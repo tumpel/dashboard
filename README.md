@@ -9,6 +9,26 @@ The web dashboard for tumpel, and `@tumpel/pages`, the design tokens and page sh
 
 The types, schemas and API client come from the `tumpel/protocol` release tarballs, pinned by URL in `packages/dashboard/package.json`.
 
+## Screenshots
+
+The screenshots show the dashboard with the placeholder data from the Storybook stories.
+
+![Overview: setup progress, host and session counts, metrics and box slots.](doc/screenshots/overview.png)
+
+![Sessions: the session list with state filters and per-session actions.](doc/screenshots/sessions.png)
+
+![Session detail: the startup timeline and the live transcript of a running turn.](doc/screenshots/session-detail.png)
+
+![Hosts: enrolled hosts with state, version, labels and free box slots.](doc/screenshots/hosts.png)
+
+![Metrics: turns, failures, startup time and spend over the last 24 hours.](doc/screenshots/metrics.png)
+
+![Triggers: the events that start sessions, with the last run of each.](doc/screenshots/triggers.png)
+
+![Secret sets: credential sets with expiry and the personas that use them.](doc/screenshots/secret-sets.png)
+
+![Account: signed-in devices, notifications and the MCP server URL.](doc/screenshots/account.png)
+
 ## The API origin
 
 One build serves every stage. The dashboard reads the control plane origin at runtime from a meta tag in the page head:
