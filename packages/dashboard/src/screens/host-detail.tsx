@@ -101,7 +101,12 @@ const diskFreeValue = (usage: ReportedHostUsage | undefined): ReactNode => {
   if (usage?.diskFree.state !== "Reported") {
     return <span className="text-muted-foreground">Not reported by this supervisor.</span>;
   }
-  return `${formatMib(usage.diskFree.diskAvailableMib)}, keeps ${formatMib(usage.diskFree.diskFloorMib)} free`;
+  return (
+    <span className="grid gap-0.5">
+      <span>{formatMib(usage.diskFree.diskAvailableMib)}</span>
+      <span className="text-muted-foreground">New boxes keep {formatMib(usage.diskFree.diskFloorMib)} free</span>
+    </span>
+  );
 };
 
 const AdmissionPanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | undefined }) => {
