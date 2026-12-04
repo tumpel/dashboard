@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host } from "../src/api/port.ts";
-import { activeHost, mcpUrl } from "../src/fleet.ts";
+import { activeHost, admissionBudget, mcpUrl } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
   hostId,
   tenantId: "tnt_a",
   name: hostId,
   state,
-  ...(state === "Online" ? { presence: "Online", heardAt: "2026-11-15T13:00:00Z" } : { presence: "Offline" }),
+  presence: "Offline",
   health: "Healthy",
   reportedHealth: "Healthy",
   architecture: "Amd64",
@@ -18,6 +18,8 @@ const host = (hostId: string, state: Host["state"]): Host => ({
   publicKey: "key",
   supervisorVersion: "0.9.2",
   labels: [],
+  memoryOversubscriptionPercent: 25,
+  diskOversubscriptionPercent: 100,
   supervisorUpdateStep: { state: "NotReported" },
   supervisorUpdateFailure: { state: "NotReported" },
   channelProtocol: { state: "NotReported" },
@@ -39,4 +41,11 @@ test("only revoked hosts leave the host step open", () => {
 test("the connector URL is the API origin plus the MCP path", () => {
   assert.equal(mcpUrl("https://api.example.com"), `https://api.example.com${MCP_PATH}`);
   assert.equal(mcpUrl("https://api.other.example.com"), `https://api.other.example.com${MCP_PATH}`);
+});
+
+test("an admission budget applies its percentage from the first channel that supports it", () => {
+  assert.deepEqual(admissionBudget(36_130, 25, 43, 43), { applied: true, budgetMib: 45_162 });
+  assert.deepEqual(admissionBudget(36_130, 25, 42, 43), { applied: false, budgetMib: 36_130 });
+  assert.deepEqual(admissionBudget(394_357, 100, 44, 44), { applied: true, budgetMib: 788_714 });
+  assert.deepEqual(admissionBudget(394_357, 0, 44, 44), { applied: true, budgetMib: 394_357 });
 });

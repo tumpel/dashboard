@@ -42,6 +42,7 @@ const host = (
   state: Host["state"],
   version: string,
   labels: string[],
+  negotiatedChannelProtocol = 44,
   supervisorUpdateStep: Host["supervisorUpdateStep"] = { state: "NotReported" },
   supervisorUpdateFailure: Host["supervisorUpdateFailure"] = { state: "NotReported" },
 ): Host => ({
@@ -49,7 +50,21 @@ const host = (
   tenantId: TENANT_ID,
   name,
   state,
-  ...(state === "Online" ? { presence: "Online", heardAt: at(0) } : { presence: "Offline" }),
+  ...(state === "Online"
+    ? {
+        presence: "Online",
+        heardAt: at(0),
+        negotiatedChannelProtocol,
+        usage: {
+          loadAverage: 1.2,
+          memoryAvailableMib: 9812,
+          diskBudgetMib: 262_144,
+          diskHeldMib: 65_536,
+          memoryBudgetMib: 36_130,
+          memoryHeldMib: 8192,
+        },
+      }
+    : { presence: "Offline" }),
   architecture: "Amd64",
   cpuCount: 16,
   memoryBytes: 64 * 1024 ** 3,
@@ -58,6 +73,8 @@ const host = (
   publicKey: "placeholder-public-key",
   supervisorVersion: version,
   labels,
+  memoryOversubscriptionPercent: 25,
+  diskOversubscriptionPercent: 100,
   supervisorUpdateStep,
   supervisorUpdateFailure,
   channelProtocol: { state: "NotReported" },
@@ -67,7 +84,7 @@ const host = (
 });
 
 export const HOSTS: Host[] = [
-  host("hst_placeholder01", "host-a", "Online", "0.9.2", ["gpu", "home"], {
+  host("hst_placeholder01", "host-a", "Online", "0.9.2", ["gpu", "home"], 44, {
     state: "Reported",
     step: {
       fromSha256: OLD_SUPERVISOR,
@@ -84,6 +101,7 @@ export const HOSTS: Host[] = [
     "Online",
     "0.9.2",
     ["office"],
+    43,
     {
       state: "Reported",
       step: {
@@ -113,6 +131,7 @@ export const HOSTS: Host[] = [
   host("hst_placeholder03", "host-c", "Offline", "0.8.7", []),
   host("hst_placeholder04", "host-d", "Enrolled", "0.9.2", []),
   host("hst_placeholder05", "host-old", "Revoked", "0.8.7", []),
+  host("hst_placeholder06", "host-e", "Online", "0.8.9", [], 42),
 ];
 
 const usage = (
@@ -122,6 +141,7 @@ const usage = (
   loadAverage: number,
   memoryAvailableMib: number,
   updatedAt: number,
+  channelProtocol = 44,
 ): ReportedHostUsage => ({
   hostId,
   tenantId: TENANT_ID,
@@ -133,16 +153,21 @@ const usage = (
   diskHeldMib: boxesRunning * 16_384,
   memoryBudgetMib: 65_536,
   memoryHeldMib: boxesRunning * 4096,
+  diskFree:
+    channelProtocol >= 44
+      ? { state: "Reported", diskAvailableMib: 181_248, diskFloorMib: 34_406 }
+      : { state: "NotReported" },
   reportedHealth: "Healthy",
-  channelProtocol: 18,
+  channelProtocol,
   createdAt: updatedAt,
   updatedAt,
 });
 
 export const USAGE: ReportedHostUsage[] = [
   usage("hst_placeholder01", 4, 2, 1.2, 9812, NOW),
-  usage("hst_placeholder02", 2, 0, 0.08, 3020, NOW - 6000),
+  usage("hst_placeholder02", 2, 0, 0.08, 3020, NOW - 6000, 43),
   usage("hst_placeholder03", 2, 0, 0.31, 1204, Date.parse("2026-11-14T22:40:00+01:00")),
+  usage("hst_placeholder06", 2, 1, 0.64, 12_288, NOW, 42),
 ];
 
 const session = (

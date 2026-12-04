@@ -14,7 +14,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import { formatMib, formatTime, freeSlots } from "../fleet";
+import {
+  type AdmissionBudget,
+  admissionBudget,
+  DISK_OVERSUBSCRIPTION_CHANNEL,
+  formatMib,
+  formatTime,
+  freeSlots,
+  MEMORY_OVERSUBSCRIPTION_CHANNEL,
+} from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { EMPTY_SEARCH } from "../metrics-search";
 import { keys, useHost, useHostUsage } from "../queries";
@@ -66,6 +74,92 @@ const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | un
         ]}
       />
       <p className="text-xs text-muted-foreground">Refreshes on window focus and after each action.</p>
+    </div>
+  );
+};
+
+const BudgetValue = ({ budget, percent, baseMib }: { budget: AdmissionBudget; percent: number; baseMib: number }) => {
+  if (!budget.applied) {
+    return (
+      <span className="grid gap-0.5">
+        <span>{formatMib(budget.budgetMib)}</span>
+        <span className="text-muted-foreground">The supervisor needs an update before the {percent}% applies.</span>
+      </span>
+    );
+  }
+  return (
+    <span className="grid gap-0.5">
+      <span>{formatMib(budget.budgetMib)}</span>
+      <span className="text-muted-foreground">
+        {formatMib(baseMib)} plus {percent}%
+      </span>
+    </span>
+  );
+};
+
+const diskFreeValue = (usage: ReportedHostUsage | undefined): ReactNode => {
+  if (usage?.diskFree.state !== "Reported") {
+    return <span className="text-muted-foreground">Not reported by this supervisor.</span>;
+  }
+  return `${formatMib(usage.diskFree.diskAvailableMib)}, keeps ${formatMib(usage.diskFree.diskFloorMib)} free`;
+};
+
+const AdmissionPanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | undefined }) => {
+  const memoryPercent: [string, ReactNode] = ["Memory oversubscription", `${host.memoryOversubscriptionPercent}%`];
+  const diskPercent: [string, ReactNode] = ["Disk oversubscription", `${host.diskOversubscriptionPercent}%`];
+  if (host.presence !== "Online" && host.presence !== "Degraded") {
+    return (
+      <div className="grid gap-3">
+        <Facts rows={[memoryPercent, diskPercent]} />
+        <p className="text-sm text-muted-foreground">Admission budgets show while the host is online.</p>
+      </div>
+    );
+  }
+  const { usage: held, negotiatedChannelProtocol } = host;
+  const memory = admissionBudget(
+    held.memoryBudgetMib,
+    host.memoryOversubscriptionPercent,
+    negotiatedChannelProtocol,
+    MEMORY_OVERSUBSCRIPTION_CHANNEL,
+  );
+  const disk = admissionBudget(
+    held.diskBudgetMib,
+    host.diskOversubscriptionPercent,
+    negotiatedChannelProtocol,
+    DISK_OVERSUBSCRIPTION_CHANNEL,
+  );
+  return (
+    <div className="grid gap-3">
+      <Facts
+        rows={[
+          memoryPercent,
+          [
+            "Memory budget",
+            <BudgetValue
+              key="memory"
+              budget={memory}
+              percent={host.memoryOversubscriptionPercent}
+              baseMib={held.memoryBudgetMib}
+            />,
+          ],
+          ["Memory held", formatMib(held.memoryHeldMib)],
+          diskPercent,
+          [
+            "Disk budget",
+            <BudgetValue
+              key="disk"
+              budget={disk}
+              percent={host.diskOversubscriptionPercent}
+              baseMib={held.diskBudgetMib}
+            />,
+          ],
+          ["Disk reserved", formatMib(held.diskHeldMib)],
+          ["Disk free", diskFreeValue(usage)],
+        ]}
+      />
+      <p className="text-xs text-muted-foreground">
+        Disk figures are reservation estimates. Box disks use less space than they reserve.
+      </p>
     </div>
   );
 };
@@ -264,6 +358,14 @@ export const HostDetailScreen = () => {
           </CardContent>
         </Card>
       </div>
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle>Admission</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AdmissionPanel host={data} usage={hostUsage} />
+        </CardContent>
+      </Card>
       <Card className="mt-4">
         <CardHeader>
           <CardTitle>Supervisor updates</CardTitle>

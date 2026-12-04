@@ -13,3 +13,5 @@ export const UpdateFailed: Story = { args: { path: tenantPath("/hosts/hst_placeh
 export const NoReport: Story = { args: { path: tenantPath("/hosts/hst_placeholder04") } };
 
 export const Revoked: Story = { args: { path: tenantPath("/hosts/hst_placeholder05") } };
+
+export const SupervisorNeedsUpdate: Story = { args: { path: tenantPath("/hosts/hst_placeholder06") } };
