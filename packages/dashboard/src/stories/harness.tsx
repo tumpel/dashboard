@@ -36,104 +36,6 @@ const NEW_SUPERVISOR = "2".repeat(64);
 const BAD_SUPERVISOR = "3".repeat(64);
 const at = (minutesAgo: number): string => new Date(NOW - minutesAgo * 60_000).toISOString();
 
-const host = (
-  hostId: string,
-  name: string,
-  state: Host["state"],
-  version: string,
-  labels: string[],
-  negotiatedChannelProtocol = 44,
-  supervisorUpdateStep: Host["supervisorUpdateStep"] = { state: "NotReported" },
-  supervisorUpdateFailure: Host["supervisorUpdateFailure"] = { state: "NotReported" },
-): Host => ({
-  hostId,
-  tenantId: TENANT_ID,
-  name,
-  state,
-  ...(state === "Online"
-    ? {
-        presence: "Online",
-        heardAt: at(0),
-        negotiatedChannelProtocol,
-        usage: {
-          loadAverage: 1.2,
-          memoryAvailableMib: 9812,
-          diskBudgetMib: 262_144,
-          diskHeldMib: 65_536,
-          memoryBudgetMib: 36_130,
-          memoryHeldMib: 8192,
-        },
-      }
-    : { presence: "Offline" }),
-  architecture: "Amd64",
-  cpuCount: 16,
-  memoryBytes: 64 * 1024 ** 3,
-  health: "Healthy",
-  reportedHealth: "Healthy",
-  publicKey: "placeholder-public-key",
-  supervisorVersion: version,
-  labels,
-  memoryOversubscriptionPercent: 25,
-  diskOversubscriptionPercent: 100,
-  supervisorUpdateStep,
-  supervisorUpdateFailure,
-  channelProtocol: { state: "NotReported" },
-  guestProtocol: { state: "NotReported" },
-  createdAt: Date.parse("2026-11-01T10:14:00+01:00"),
-  updatedAt: NOW,
-});
-
-export const HOSTS: Host[] = [
-  host("hst_placeholder01", "host-a", "Online", "0.9.2", ["gpu", "home"], 44, {
-    state: "Reported",
-    step: {
-      fromSha256: OLD_SUPERVISOR,
-      toSha256: NEW_SUPERVISOR,
-      releaseVersion: "v0.9.2",
-      boxesRunning: 0,
-      phase: "Online",
-      at: at(42),
-    },
-  }),
-  host(
-    "hst_placeholder02",
-    "host-b",
-    "Online",
-    "0.9.2",
-    ["office"],
-    43,
-    {
-      state: "Reported",
-      step: {
-        fromSha256: NEW_SUPERVISOR,
-        toSha256: BAD_SUPERVISOR,
-        releaseVersion: "v0.9.3",
-        boxesRunning: 1,
-        phase: "DryRunning",
-        at: at(12),
-      },
-    },
-    {
-      state: "Reported",
-      failure: {
-        fromSha256: NEW_SUPERVISOR,
-        toSha256: BAD_SUPERVISOR,
-        reason: "SupervisorUpdateDryRunFailed",
-        detail: `the check of supervisor ${BAD_SUPERVISOR.slice(0, 12)} exited with status 3; the running supervisor stays, and this host skips that binary until the release names another`,
-        outputTail: [
-          `supervisor ${BAD_SUPERVISOR.slice(0, 12)} starts as host hst_placeholder02`,
-          "NotEnrolled: runtime.json does not match the SupervisorRuntime schema",
-        ],
-        failedAt: at(11),
-      },
-    },
-  ),
-  host("hst_placeholder03", "host-c", "Offline", "0.8.7", []),
-  host("hst_placeholder04", "host-d", "Enrolled", "0.9.2", []),
-  host("hst_placeholder05", "host-old", "Revoked", "0.8.7", []),
-  host("hst_placeholder06", "host-e", "Online", "0.8.9", [], 42),
-];
-
 const usage = (
   hostId: string,
   boxCapacity: number,
@@ -168,6 +70,110 @@ export const USAGE: ReportedHostUsage[] = [
   usage("hst_placeholder02", 2, 0, 0.08, 3020, NOW - 6000, 43),
   usage("hst_placeholder03", 2, 0, 0.31, 1204, Date.parse("2026-11-14T22:40:00+01:00")),
   usage("hst_placeholder06", 2, 1, 0.64, 12_288, NOW, 42),
+];
+
+const projection = (
+  hostId: string,
+): Pick<Extract<Host, { presence: "Online" }>, "presence" | "heardAt" | "negotiatedChannelProtocol" | "usage"> => {
+  const report = USAGE.find((row) => row.hostId === hostId);
+  if (report === undefined) throw new Error(`Story host ${hostId} is Online but has no report fixture.`);
+  return {
+    presence: "Online",
+    heardAt: new Date(report.updatedAt).toISOString(),
+    negotiatedChannelProtocol: report.channelProtocol,
+    usage: {
+      loadAverage: report.loadAverage,
+      memoryAvailableMib: report.memoryAvailableMib,
+      diskBudgetMib: report.diskBudgetMib,
+      diskHeldMib: report.diskHeldMib,
+      memoryBudgetMib: report.memoryBudgetMib,
+      memoryHeldMib: report.memoryHeldMib,
+    },
+  };
+};
+
+const host = (
+  hostId: string,
+  name: string,
+  state: Host["state"],
+  version: string,
+  labels: string[],
+  supervisorUpdateStep: Host["supervisorUpdateStep"] = { state: "NotReported" },
+  supervisorUpdateFailure: Host["supervisorUpdateFailure"] = { state: "NotReported" },
+): Host => ({
+  hostId,
+  tenantId: TENANT_ID,
+  name,
+  state,
+  ...(state === "Online" ? projection(hostId) : { presence: "Offline" }),
+  architecture: "Amd64",
+  cpuCount: 16,
+  memoryBytes: 64 * 1024 ** 3,
+  health: "Healthy",
+  reportedHealth: "Healthy",
+  publicKey: "placeholder-public-key",
+  supervisorVersion: version,
+  labels,
+  memoryOversubscriptionPercent: 25,
+  diskOversubscriptionPercent: 100,
+  supervisorUpdateStep,
+  supervisorUpdateFailure,
+  channelProtocol: { state: "NotReported" },
+  guestProtocol: { state: "NotReported" },
+  createdAt: Date.parse("2026-11-01T10:14:00+01:00"),
+  updatedAt: NOW,
+});
+
+export const HOSTS: Host[] = [
+  host("hst_placeholder01", "host-a", "Online", "0.9.2", ["gpu", "home"], {
+    state: "Reported",
+    step: {
+      fromSha256: OLD_SUPERVISOR,
+      toSha256: NEW_SUPERVISOR,
+      releaseVersion: "v0.9.2",
+      boxesRunning: 0,
+      phase: "Online",
+      at: at(42),
+    },
+  }),
+  host(
+    "hst_placeholder02",
+    "host-b",
+    "Online",
+    "0.9.2",
+    ["office"],
+    {
+      state: "Reported",
+      step: {
+        fromSha256: NEW_SUPERVISOR,
+        toSha256: BAD_SUPERVISOR,
+        releaseVersion: "v0.9.3",
+        boxesRunning: 1,
+        phase: "DryRunning",
+        at: at(12),
+      },
+    },
+    {
+      state: "Reported",
+      failure: {
+        fromSha256: NEW_SUPERVISOR,
+        toSha256: BAD_SUPERVISOR,
+        reason: "SupervisorUpdateDryRunFailed",
+        detail: `the check of supervisor ${BAD_SUPERVISOR.slice(0, 12)} exited with status 3; the running supervisor stays, and this host skips that binary until the release names another`,
+        outputTail: [
+          `supervisor ${BAD_SUPERVISOR.slice(0, 12)} starts as host hst_placeholder02`,
+          "NotEnrolled: runtime.json does not match the SupervisorRuntime schema",
+        ],
+        failedAt: at(11),
+      },
+    },
+  ),
+  host("hst_placeholder03", "host-c", "Offline", "0.8.7", []),
+  host("hst_placeholder04", "host-d", "Enrolled", "0.9.2", []),
+  host("hst_placeholder05", "host-old", "Revoked", "0.8.7", []),
+  host("hst_placeholder06", "host-e", "Online", "0.8.9", [
+    "rack=eu-west-1a.row-12.slot-07.owner=platform-infrastructure-op",
+  ]),
 ];
 
 const session = (

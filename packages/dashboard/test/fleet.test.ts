@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host } from "../src/api/port.ts";
-import { activeHost, admissionBudget, mcpUrl } from "../src/fleet.ts";
+import { activeHost, admissionBudgets, mcpUrl } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
   hostId,
@@ -43,9 +43,47 @@ test("the connector URL is the API origin plus the MCP path", () => {
   assert.equal(mcpUrl("https://api.other.example.com"), `https://api.other.example.com${MCP_PATH}`);
 });
 
-test("an admission budget applies its percentage from the first channel that supports it", () => {
-  assert.deepEqual(admissionBudget(36_130, 25, 43, 43), { applied: true, budgetMib: 45_162 });
-  assert.deepEqual(admissionBudget(36_130, 25, 42, 43), { applied: false, budgetMib: 36_130 });
-  assert.deepEqual(admissionBudget(394_357, 100, 44, 44), { applied: true, budgetMib: 788_714 });
-  assert.deepEqual(admissionBudget(394_357, 0, 44, 44), { applied: true, budgetMib: 394_357 });
+const usage = {
+  loadAverage: 0.5,
+  memoryAvailableMib: 20_000,
+  diskBudgetMib: 394_357,
+  diskHeldMib: 360_448,
+  memoryBudgetMib: 36_130,
+  memoryHeldMib: 34_816,
+};
+
+test("a supervisor before channel 43 admits against both bare budgets", () => {
+  assert.deepEqual(
+    admissionBudgets({
+      memoryOversubscriptionPercent: 25,
+      diskOversubscriptionPercent: 100,
+      negotiatedChannelProtocol: 42,
+      usage,
+    }),
+    { memory: { applied: false, budgetMib: 36_130 }, disk: { applied: false, budgetMib: 394_357 } },
+  );
+});
+
+test("channel 43 applies the memory percentage but not the disk percentage", () => {
+  assert.deepEqual(
+    admissionBudgets({
+      memoryOversubscriptionPercent: 25,
+      diskOversubscriptionPercent: 100,
+      negotiatedChannelProtocol: 43,
+      usage,
+    }),
+    { memory: { applied: true, budgetMib: 45_162 }, disk: { applied: false, budgetMib: 394_357 } },
+  );
+});
+
+test("channel 44 applies both percentages and keeps an explicit zero", () => {
+  assert.deepEqual(
+    admissionBudgets({
+      memoryOversubscriptionPercent: 0,
+      diskOversubscriptionPercent: 100,
+      negotiatedChannelProtocol: 44,
+      usage,
+    }),
+    { memory: { applied: true, budgetMib: 36_130 }, disk: { applied: true, budgetMib: 788_714 } },
+  );
 });

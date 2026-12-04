@@ -14,15 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import {
-  type AdmissionBudget,
-  admissionBudget,
-  DISK_OVERSUBSCRIPTION_CHANNEL,
-  formatMib,
-  formatTime,
-  freeSlots,
-  MEMORY_OVERSUBSCRIPTION_CHANNEL,
-} from "../fleet";
+import { type AdmissionBudget, admissionBudgets, formatMib, formatTime, freeSlots } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { EMPTY_SEARCH } from "../metrics-search";
 import { keys, useHost, useHostUsage } from "../queries";
@@ -39,6 +31,19 @@ const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
     ))}
   </dl>
 );
+
+const diskFreeValue = (diskFree: ReportedHostUsage["diskFree"]): ReactNode => {
+  if (diskFree.state === "NotReported") {
+    return <span className="text-muted-foreground">Not reported by this supervisor.</span>;
+  }
+  if (diskFree.state !== "Reported") return UNRECOGNISED_LABEL;
+  return (
+    <span className="grid gap-0.5">
+      <span>{formatMib(diskFree.diskAvailableMib)}</span>
+      <span className="text-muted-foreground">New boxes keep {formatMib(diskFree.diskFloorMib)} free</span>
+    </span>
+  );
+};
 
 const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | undefined }) => {
   if (host.state === "Revoked") return <p className="text-sm text-muted-foreground">Revoked hosts report nothing.</p>;
@@ -70,6 +75,7 @@ const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | un
         rows={[
           ["Load average", usage.loadAverage.toFixed(2)],
           ["Memory free", formatMib(usage.memoryAvailableMib)],
+          ["Disk free", diskFreeValue(usage.diskFree)],
           ["Last report", formatTime(usage.updatedAt)],
         ]}
       />
@@ -97,19 +103,7 @@ const BudgetValue = ({ budget, percent, baseMib }: { budget: AdmissionBudget; pe
   );
 };
 
-const diskFreeValue = (usage: ReportedHostUsage | undefined): ReactNode => {
-  if (usage?.diskFree.state !== "Reported") {
-    return <span className="text-muted-foreground">Not reported by this supervisor.</span>;
-  }
-  return (
-    <span className="grid gap-0.5">
-      <span>{formatMib(usage.diskFree.diskAvailableMib)}</span>
-      <span className="text-muted-foreground">New boxes keep {formatMib(usage.diskFree.diskFloorMib)} free</span>
-    </span>
-  );
-};
-
-const AdmissionPanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | undefined }) => {
+const AdmissionPanel = ({ host }: { host: Host }) => {
   const memoryPercent: [string, ReactNode] = ["Memory oversubscription", `${host.memoryOversubscriptionPercent}%`];
   const diskPercent: [string, ReactNode] = ["Disk oversubscription", `${host.diskOversubscriptionPercent}%`];
   if (host.presence !== "Online" && host.presence !== "Degraded") {
@@ -120,52 +114,41 @@ const AdmissionPanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage 
       </div>
     );
   }
-  const { usage: held, negotiatedChannelProtocol } = host;
-  const memory = admissionBudget(
-    held.memoryBudgetMib,
-    host.memoryOversubscriptionPercent,
-    negotiatedChannelProtocol,
-    MEMORY_OVERSUBSCRIPTION_CHANNEL,
-  );
-  const disk = admissionBudget(
-    held.diskBudgetMib,
-    host.diskOversubscriptionPercent,
-    negotiatedChannelProtocol,
-    DISK_OVERSUBSCRIPTION_CHANNEL,
-  );
+  const held = host.usage;
+  const { memory, disk } = admissionBudgets(host);
   return (
-    <div className="grid gap-3">
-      <Facts
-        rows={[
-          memoryPercent,
-          [
-            "Memory budget",
-            <BudgetValue
-              key="memory"
-              budget={memory}
-              percent={host.memoryOversubscriptionPercent}
-              baseMib={held.memoryBudgetMib}
-            />,
-          ],
-          ["Memory held", formatMib(held.memoryHeldMib)],
-          diskPercent,
-          [
-            "Disk budget",
-            <BudgetValue
-              key="disk"
-              budget={disk}
-              percent={host.diskOversubscriptionPercent}
-              baseMib={held.diskBudgetMib}
-            />,
-          ],
-          ["Disk reserved", formatMib(held.diskHeldMib)],
-          ["Disk free", diskFreeValue(usage)],
-        ]}
-      />
-      <p className="text-xs text-muted-foreground">
-        Disk figures are reservation estimates. Box disks use less space than they reserve.
-      </p>
-    </div>
+    <Facts
+      rows={[
+        memoryPercent,
+        [
+          "Memory budget",
+          <BudgetValue
+            key="memory"
+            budget={memory}
+            percent={host.memoryOversubscriptionPercent}
+            baseMib={held.memoryBudgetMib}
+          />,
+        ],
+        ["Memory held", formatMib(held.memoryHeldMib)],
+        diskPercent,
+        [
+          "Disk budget",
+          <BudgetValue
+            key="disk"
+            budget={disk}
+            percent={host.diskOversubscriptionPercent}
+            baseMib={held.diskBudgetMib}
+          />,
+        ],
+        [
+          "Disk reserved",
+          <span key="reserved" className="grid gap-0.5">
+            <span>{formatMib(held.diskHeldMib)}</span>
+            <span className="text-muted-foreground">Reservation estimate</span>
+          </span>,
+        ],
+      ]}
+    />
   );
 };
 
@@ -368,7 +351,7 @@ export const HostDetailScreen = () => {
           <CardTitle>Admission</CardTitle>
         </CardHeader>
         <CardContent>
-          <AdmissionPanel host={data} usage={hostUsage} />
+          <AdmissionPanel host={data} />
         </CardContent>
       </Card>
       <Card className="mt-4">
@@ -387,7 +370,11 @@ export const HostDetailScreen = () => {
           {data.labels.length === 0 ? (
             <span className="text-sm text-muted-foreground">No labels.</span>
           ) : (
-            data.labels.map((label) => <Badge key={label}>{label}</Badge>)
+            data.labels.map((label) => (
+              <Badge key={label} className="max-w-full whitespace-normal break-all">
+                {label}
+              </Badge>
+            ))
           )}
         </CardContent>
       </Card>

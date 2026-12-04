@@ -103,20 +103,37 @@ export const formatDate = (epochMs: number): string => formatTime(epochMs).slice
 
 export const mcpUrl = (apiOrigin: string): string => `${apiOrigin}${MCP_PATH}`;
 
-export const MEMORY_OVERSUBSCRIPTION_CHANNEL = 43;
-export const DISK_OVERSUBSCRIPTION_CHANNEL = 44;
-
 export interface AdmissionBudget {
   applied: boolean;
   budgetMib: number;
 }
 
-export const admissionBudget = (
-  budgetMib: number,
-  percent: number,
-  negotiatedChannelProtocol: number,
-  firstChannel: number,
-): AdmissionBudget => {
-  if (negotiatedChannelProtocol < firstChannel) return { applied: false, budgetMib };
-  return { applied: true, budgetMib: Math.floor((budgetMib * (100 + percent)) / 100) };
+export interface AdmissionBudgets {
+  memory: AdmissionBudget;
+  disk: AdmissionBudget;
+}
+
+type ProjectedHost = Extract<Host, { presence: "Online" | "Degraded" }>;
+
+const admissionBudget = (budgetMib: number, percent: number, applied: boolean): AdmissionBudget => {
+  if (!applied) return { applied, budgetMib };
+  return { applied, budgetMib: Math.floor((budgetMib * (100 + percent)) / 100) };
 };
+
+export const admissionBudgets = (
+  host: Pick<
+    ProjectedHost,
+    "memoryOversubscriptionPercent" | "diskOversubscriptionPercent" | "negotiatedChannelProtocol" | "usage"
+  >,
+): AdmissionBudgets => ({
+  memory: admissionBudget(
+    host.usage.memoryBudgetMib,
+    host.memoryOversubscriptionPercent,
+    host.negotiatedChannelProtocol >= 43,
+  ),
+  disk: admissionBudget(
+    host.usage.diskBudgetMib,
+    host.diskOversubscriptionPercent,
+    host.negotiatedChannelProtocol >= 44,
+  ),
+});
