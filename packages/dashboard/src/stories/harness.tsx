@@ -644,6 +644,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => ({
   listHostUsage: async () => USAGE,
   getHost: async (hostId) => findHost(hostId),
   revokeHost: async (hostId) => ({ ...findHost(hostId), state: "Revoked" }),
+  patchHost: async (hostId, patch) => ({ ...findHost(hostId), ...patch, updatedAt: Date.now() }),
   mintEnrolmentToken: async (expiresInSeconds) => ({
     enrolmentToken: {
       enrolmentTokenId: "ent_placeholder01",

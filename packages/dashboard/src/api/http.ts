@@ -192,6 +192,8 @@ export const createHttpApi = (
     listHostUsage: () => settleList("Hosts_listUsage", "ReportedHostUsageSchema", client.GET("/v1/hosts/usage")),
     getHost: (hostId) =>
       settle("Hosts_get", "HostSchema", client.GET("/v1/hosts/{hostId}", { params: { path: { hostId } } })),
+    patchHost: (hostId, body) =>
+      settle("Hosts_patch", "HostSchema", client.PATCH("/v1/hosts/{hostId}", { params: { path: { hostId } }, body })),
     revokeHost: (hostId) =>
       settle("Hosts_revoke", "HostSchema", client.POST("/v1/hosts/{hostId}/revoke", { params: { path: { hostId } } })),
     mintEnrolmentToken: (expiresInSeconds) =>

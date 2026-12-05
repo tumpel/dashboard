@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host } from "../src/api/port.ts";
-import { activeHost, admissionBudgets, mcpUrl } from "../src/fleet.ts";
+import { activeHost, admissionBudgets, boxesThatFit, hostPatchOf, mcpUrl } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
   hostId,
@@ -85,5 +85,47 @@ test("channel 44 applies both percentages and keeps an explicit zero", () => {
       usage,
     }),
     { memory: { applied: true, budgetMib: 36_130 }, disk: { applied: true, budgetMib: 788_714 } },
+  );
+});
+
+test("a draft percentage changes how many boxes fit in what the host holds", () => {
+  const held = { ...usage, memoryHeldMib: 34_816, diskHeldMib: 360_448 };
+  const stored = admissionBudgets({
+    memoryOversubscriptionPercent: 0,
+    diskOversubscriptionPercent: 0,
+    negotiatedChannelProtocol: 44,
+    usage: held,
+  });
+  const draft = admissionBudgets({
+    memoryOversubscriptionPercent: 25,
+    diskOversubscriptionPercent: 100,
+    negotiatedChannelProtocol: 44,
+    usage: held,
+  });
+  assert.deepEqual(
+    [stored, draft].map(({ memory, disk }) => [
+      boxesThatFit(memory, held.memoryHeldMib, 2048),
+      boxesThatFit(memory, held.memoryHeldMib, 4096),
+      boxesThatFit(disk, held.diskHeldMib, 32_768),
+    ]),
+    [
+      [0, 0, 1],
+      [5, 2, 13],
+    ],
+  );
+});
+
+test("a host patch carries only the changed fields and keeps an explicit zero", () => {
+  const stored = { name: "host-a", memoryOversubscriptionPercent: 25, diskOversubscriptionPercent: 100 };
+  assert.deepEqual(hostPatchOf(stored, stored), {});
+  assert.deepEqual(hostPatchOf(stored, { ...stored, memoryOversubscriptionPercent: 0 }), {
+    memoryOversubscriptionPercent: 0,
+  });
+  assert.deepEqual(
+    hostPatchOf(stored, { name: "host-b", memoryOversubscriptionPercent: 25, diskOversubscriptionPercent: 300 }),
+    {
+      name: "host-b",
+      diskOversubscriptionPercent: 300,
+    },
   );
 });

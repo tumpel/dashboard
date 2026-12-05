@@ -3,6 +3,7 @@ import { PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type {
   Host,
+  HostPatch,
   KnownPersona,
   KnownSecretSet,
   Persona,
@@ -136,4 +137,19 @@ export const admissionBudgets = (
     host.diskOversubscriptionPercent,
     host.negotiatedChannelProtocol >= 44,
   ),
+});
+
+export const boxesThatFit = (budget: AdmissionBudget, heldMib: number, boxMib: number): number =>
+  Math.max(0, Math.floor((budget.budgetMib - heldMib) / boxMib));
+
+type HostPolicy = Pick<Host, "name" | "memoryOversubscriptionPercent" | "diskOversubscriptionPercent">;
+
+export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch => ({
+  ...(draft.name === stored.name ? {} : { name: draft.name }),
+  ...(draft.memoryOversubscriptionPercent === stored.memoryOversubscriptionPercent
+    ? {}
+    : { memoryOversubscriptionPercent: draft.memoryOversubscriptionPercent }),
+  ...(draft.diskOversubscriptionPercent === stored.diskOversubscriptionPercent
+    ? {}
+    : { diskOversubscriptionPercent: draft.diskOversubscriptionPercent }),
 });

@@ -7,6 +7,7 @@ import type {
   EventQuerySchema,
   GitHubRepositoryPathSchema,
   HarnessPinCreateSchema,
+  HostPatchSchema,
   InvitationCreateSchema,
   MetricBucketSchema,
   MetricKindSchema,
@@ -43,6 +44,7 @@ export type DecodeKey = Parameters<typeof decode>[0];
 export type Decoded<K extends DecodeKey> = Extract<ReturnType<typeof decode<K>>, { success: true }>["data"];
 
 export type Host = Decoded<"HostSchema">;
+export type HostPatch = z.infer<typeof HostPatchSchema>;
 export type TenantEvent = Exclude<Decoded<"TenantEventSchema">, { event: "Unrecognised" }>;
 export type EventQuery = z.infer<typeof EventQuerySchema>;
 export type EventPage = Decoded<"EventPageSchema">;
@@ -199,6 +201,7 @@ export interface TumpelApi {
   listHosts(): Promise<Host[]>;
   listHostUsage(): Promise<ReportedHostUsage[]>;
   getHost(hostId: string): Promise<Host>;
+  patchHost(hostId: string, patch: HostPatch): Promise<Host>;
   revokeHost(hostId: string): Promise<Host>;
   mintEnrolmentToken(expiresInSeconds: number): Promise<MintedEnrolmentToken>;
   listSessions(query: Omit<SessionListQuery, "limit" | "after">): Promise<Session[]>;

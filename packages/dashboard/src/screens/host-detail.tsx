@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import { type AdmissionBudget, admissionBudgets, formatMib, formatTime, freeSlots } from "../fleet";
+import { type AdmissionBudget, admissionBudgets, boxesThatFit, formatMib, formatTime, freeSlots } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { EMPTY_SEARCH } from "../metrics-search";
 import { keys, useHost, useHostUsage } from "../queries";
@@ -103,7 +103,21 @@ const BudgetValue = ({ budget, percent, baseMib }: { budget: AdmissionBudget; pe
   );
 };
 
-const AdmissionPanel = ({ host }: { host: Host }) => {
+const Estimate = ({ value, label }: { value: string; label: string }) => (
+  <span className="grid gap-0.5">
+    <span>{value}</span>
+    <span className="text-muted-foreground">{label}</span>
+  </span>
+);
+
+const reportLine = (host: Extract<Host, { presence: "Online" | "Degraded" }>): string => {
+  const heard = formatTime(Date.parse(host.heardAt));
+  if (host.presence === "Degraded")
+    return `The host has not reported since ${heard}. These figures come from that report.`;
+  return `From the host's report at ${heard}.`;
+};
+
+export const AdmissionPanel = ({ host }: { host: Host }) => {
   const memoryPercent: [string, ReactNode] = ["Memory oversubscription", `${host.memoryOversubscriptionPercent}%`];
   const diskPercent: [string, ReactNode] = ["Disk oversubscription", `${host.diskOversubscriptionPercent}%`];
   if (host.presence !== "Online" && host.presence !== "Degraded") {
@@ -117,38 +131,54 @@ const AdmissionPanel = ({ host }: { host: Host }) => {
   const held = host.usage;
   const { memory, disk } = admissionBudgets(host);
   return (
-    <Facts
-      rows={[
-        memoryPercent,
-        [
-          "Memory budget",
-          <BudgetValue
-            key="memory"
-            budget={memory}
-            percent={host.memoryOversubscriptionPercent}
-            baseMib={held.memoryBudgetMib}
-          />,
-        ],
-        ["Memory held", formatMib(held.memoryHeldMib)],
-        diskPercent,
-        [
-          "Disk budget",
-          <BudgetValue
-            key="disk"
-            budget={disk}
-            percent={host.diskOversubscriptionPercent}
-            baseMib={held.diskBudgetMib}
-          />,
-        ],
-        [
-          "Disk reserved",
-          <span key="reserved" className="grid gap-0.5">
-            <span>{formatMib(held.diskHeldMib)}</span>
-            <span className="text-muted-foreground">Reservation estimate</span>
-          </span>,
-        ],
-      ]}
-    />
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">{reportLine(host)}</p>
+      <Facts
+        rows={[
+          memoryPercent,
+          [
+            "Memory budget",
+            <BudgetValue
+              key="memory"
+              budget={memory}
+              percent={host.memoryOversubscriptionPercent}
+              baseMib={held.memoryBudgetMib}
+            />,
+          ],
+          ["Memory held", formatMib(held.memoryHeldMib)],
+          [
+            "Memory fits",
+            <Estimate
+              key="memory-fits"
+              value={`${boxesThatFit(memory, held.memoryHeldMib, 2048)} boxes of 2 GiB or ${boxesThatFit(memory, held.memoryHeldMib, 4096)} of 4 GiB`}
+              label="Estimate"
+            />,
+          ],
+          diskPercent,
+          [
+            "Disk budget",
+            <BudgetValue
+              key="disk"
+              budget={disk}
+              percent={host.diskOversubscriptionPercent}
+              baseMib={held.diskBudgetMib}
+            />,
+          ],
+          [
+            "Disk reserved",
+            <Estimate key="reserved" value={formatMib(held.diskHeldMib)} label="Reservation estimate" />,
+          ],
+          [
+            "Disk fits",
+            <Estimate
+              key="disk-fits"
+              value={`${boxesThatFit(disk, held.diskHeldMib, 32_768)} box disks of 32 GiB`}
+              label="Reservation estimate"
+            />,
+          ],
+        ]}
+      />
+    </div>
   );
 };
 
@@ -292,6 +322,13 @@ export const HostDetailScreen = () => {
                 Open metrics
               </Link>
             </Button>
+            {data.state !== "Revoked" && (
+              <Button variant="outline" asChild>
+                <Link to="/t/$tenantId/hosts/$hostId/edit" params={{ tenantId, hostId }}>
+                  Edit
+                </Link>
+              </Button>
+            )}
             {data.state !== "Revoked" && (
               <Button variant="destructive" asChild>
                 <Link to="." hash="revoke">
