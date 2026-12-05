@@ -105,7 +105,6 @@ before(async () => {
     }
     if (request.url === "/v1/hosts/hst_a") return reply(200, stored);
     if (request.url === "/v1/hosts/usage") return reply(200, []);
-    if (request.url === "/v1/hosts") return reply(200, [stored]);
     reply(404, {
       type: "about:blank",
       title: "Not found",
@@ -125,13 +124,6 @@ after(async () => {
   await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
   await GlobalRegistrator.unregister();
 });
-
-const type = (input: HTMLElement, value: string): void => {
-  let prototype = Object.getPrototypeOf(input);
-  while (!Object.hasOwn(prototype, "value")) prototype = Object.getPrototypeOf(prototype);
-  Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-};
 
 const factOf = (term: string): string | null | undefined =>
   screen.getByText(term, { selector: "dt" }).nextElementSibling?.textContent;
@@ -166,15 +158,17 @@ test("a host edit previews one percentage at a time, patches only it and shows t
   );
 
   const memory = await screen.findByLabelText("Memory oversubscription (%)", undefined, { timeout: 60_000 });
-  type(memory, "50");
+  fireEvent.input(memory, { target: { value: "50" } });
   await waitFor(() => assert.equal(factOf("Memory fits"), "9 boxes of 2 GiB or 4 of 4 GiBEstimate"));
   assert.equal(factOf("Memory budget"), "54 195 MiB36 130 MiB plus 50%");
   assert.equal(factOf("Disk fits"), "13 box disks of 32 GiBReservation estimate");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  fireEvent.click(await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 }));
+  const reopen = await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 });
   assert.deepEqual(patches, [{ memoryOversubscriptionPercent: 50 }]);
+  assert.deepEqual([factOf("Memory oversubscription"), factOf("Disk oversubscription")], ["50%", "100%"]);
+  fireEvent.click(reopen);
   const disk = await screen.findByLabelText("Disk oversubscription (%)", undefined, { timeout: 10_000 });
-  type(disk, "200");
+  fireEvent.input(disk, { target: { value: "200" } });
   await waitFor(() => assert.equal(factOf("Disk fits"), "25 box disks of 32 GiBReservation estimate"));
   assert.equal(factOf("Disk budget"), "1 183 071 MiB394 357 MiB plus 200%");
   assert.equal(factOf("Memory fits"), "9 boxes of 2 GiB or 4 of 4 GiBEstimate");
