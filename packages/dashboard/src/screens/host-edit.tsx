@@ -70,9 +70,9 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
   const navigate = useNavigate();
   const nameId = useId();
   const [edits, setEdits] = useState<Edits>({});
-  const edit = (field: keyof Edits, text: string, saved: string) => {
+  const edit = (field: keyof Edits, text: string, matchesSaved: boolean) => {
     const { [field]: _, ...others } = edits;
-    setEdits(text === saved ? others : { ...others, [field]: text });
+    setEdits(matchesSaved ? others : { ...others, [field]: text });
   };
   const name = edits.name ?? host.name;
   const memoryText = edits.memory ?? String(host.memoryOversubscriptionPercent);
@@ -119,7 +119,7 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
                 value={name}
                 disabled={save.isPending}
                 aria-invalid={!nameValid}
-                onChange={(event) => edit("name", event.target.value, host.name)}
+                onChange={(event) => edit("name", event.target.value, event.target.value === host.name)}
               />
             </Field>
             <PercentField
@@ -128,7 +128,9 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
               range={`A whole number from 0 to ${MEMORY_PERCENT.maxValue}.`}
               invalid={memoryPercent === null}
               disabled={save.isPending}
-              onChange={(text) => edit("memory", text, String(host.memoryOversubscriptionPercent))}
+              onChange={(text) =>
+                edit("memory", text, percentOf(text, MEMORY_PERCENT) === host.memoryOversubscriptionPercent)
+              }
             />
             <PercentField
               label="Disk oversubscription (%)"
@@ -136,7 +138,9 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
               range={`A whole number from 0 to ${DISK_PERCENT.maxValue}.`}
               invalid={diskPercent === null}
               disabled={save.isPending}
-              onChange={(text) => edit("disk", text, String(host.diskOversubscriptionPercent))}
+              onChange={(text) =>
+                edit("disk", text, percentOf(text, DISK_PERCENT) === host.diskOversubscriptionPercent)
+              }
             />
             <p className="text-sm text-muted-foreground">A change applies to boxes placed after you save.</p>
           </CardContent>

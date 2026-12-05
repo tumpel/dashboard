@@ -79,8 +79,9 @@ let controlPlane: Server;
 let root: Root;
 let stored = host({});
 const saves = [
-  host({ memoryOversubscriptionPercent: 50, updatedAt: 2 }),
-  host({ memoryOversubscriptionPercent: 50, diskOversubscriptionPercent: 200, updatedAt: 3 }),
+  host({ name: "host-b", diskOversubscriptionPercent: 150, updatedAt: 3 }),
+  host({ name: "host-b", memoryOversubscriptionPercent: 50, diskOversubscriptionPercent: 150, updatedAt: 4 }),
+  host({ name: "host-b", memoryOversubscriptionPercent: 50, diskOversubscriptionPercent: 200, updatedAt: 5 }),
 ];
 const patches: unknown[] = [];
 
@@ -157,15 +158,26 @@ test("a host edit previews one percentage at a time, patches only it and shows t
     }),
   );
 
-  const memory = await screen.findByLabelText("Memory oversubscription (%)", undefined, { timeout: 60_000 });
+  const firstDisk = await screen.findByLabelText("Disk oversubscription (%)", undefined, { timeout: 60_000 });
+  fireEvent.input(firstDisk, { target: { value: "150" } });
+  fireEvent.input(firstDisk, { target: { value: "0100" } });
+  stored = host({ diskOversubscriptionPercent: 150, updatedAt: 2 });
+  window.dispatchEvent(new Event("visibilitychange"));
+  await waitFor(() => assert.equal((firstDisk as HTMLInputElement).value, "150"));
+  fireEvent.input(screen.getByLabelText("Name"), { target: { value: "host-b" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 }));
+  assert.deepEqual(patches, [{ name: "host-b" }]);
+
+  const memory = await screen.findByLabelText("Memory oversubscription (%)", undefined, { timeout: 10_000 });
   fireEvent.input(memory, { target: { value: "50" } });
   await waitFor(() => assert.equal(factOf("Memory fits"), "9 boxes of 2 GiB or 4 of 4 GiBEstimate"));
   assert.equal(factOf("Memory budget"), "54 195 MiB36 130 MiB plus 50%");
-  assert.equal(factOf("Disk fits"), "13 box disks of 32 GiBReservation estimate");
+  assert.equal(factOf("Disk fits"), "19 box disks of 32 GiBReservation estimate");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   const reopen = await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 });
-  assert.deepEqual(patches, [{ memoryOversubscriptionPercent: 50 }]);
-  assert.deepEqual([factOf("Memory oversubscription"), factOf("Disk oversubscription")], ["50%", "100%"]);
+  assert.deepEqual(patches, [{ name: "host-b" }, { memoryOversubscriptionPercent: 50 }]);
+  assert.deepEqual([factOf("Memory oversubscription"), factOf("Disk oversubscription")], ["50%", "150%"]);
   fireEvent.click(reopen);
   const disk = await screen.findByLabelText("Disk oversubscription (%)", undefined, { timeout: 10_000 });
   fireEvent.input(disk, { target: { value: "200" } });
@@ -174,6 +186,10 @@ test("a host edit previews one percentage at a time, patches only it and shows t
   assert.equal(factOf("Memory fits"), "9 boxes of 2 GiB or 4 of 4 GiBEstimate");
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 });
-  assert.deepEqual(patches, [{ memoryOversubscriptionPercent: 50 }, { diskOversubscriptionPercent: 200 }]);
+  assert.deepEqual(patches, [
+    { name: "host-b" },
+    { memoryOversubscriptionPercent: 50 },
+    { diskOversubscriptionPercent: 200 },
+  ]);
   assert.deepEqual([factOf("Memory oversubscription"), factOf("Disk oversubscription")], ["50%", "200%"]);
 });
