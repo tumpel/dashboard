@@ -2,7 +2,7 @@ import type { TranscriptPage, TranscriptText } from "./api/port";
 
 export const IDLE_READ_MS = 250;
 export const IDLE_READ_CAP_MS = 5000;
-export const CATCH_UP_READ_MS = 100;
+export const CATCH_UP_READ_MS = 1000;
 
 export interface TranscriptView {
   lines: TranscriptText[];
