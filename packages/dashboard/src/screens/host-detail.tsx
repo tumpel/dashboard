@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import { formatMib, formatTime, freeSlots } from "../fleet";
+import { type AdmissionBudget, admissionBudgets, boxesThatFit, formatMib, formatTime, freeSlots } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { EMPTY_SEARCH } from "../metrics-search";
 import { keys, useHost, useHostUsage } from "../queries";
@@ -31,6 +31,19 @@ const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
     ))}
   </dl>
 );
+
+const diskFreeValue = (diskFree: ReportedHostUsage["diskFree"]): ReactNode => {
+  if (diskFree.state === "NotReported") {
+    return <span className="text-muted-foreground">Not reported by this supervisor.</span>;
+  }
+  if (diskFree.state !== "Reported") return UNRECOGNISED_LABEL;
+  return (
+    <span className="grid gap-0.5">
+      <span>{formatMib(diskFree.diskAvailableMib)}</span>
+      <span className="text-muted-foreground">New boxes keep {formatMib(diskFree.diskFloorMib)} free</span>
+    </span>
+  );
+};
 
 const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | undefined }) => {
   if (host.state === "Revoked") return <p className="text-sm text-muted-foreground">Revoked hosts report nothing.</p>;
@@ -62,10 +75,109 @@ const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | un
         rows={[
           ["Load average", usage.loadAverage.toFixed(2)],
           ["Memory free", formatMib(usage.memoryAvailableMib)],
+          ["Disk free", diskFreeValue(usage.diskFree)],
           ["Last report", formatTime(usage.updatedAt)],
         ]}
       />
       <p className="text-xs text-muted-foreground">Refreshes on window focus and after each action.</p>
+    </div>
+  );
+};
+
+const BudgetValue = ({ budget, percent, baseMib }: { budget: AdmissionBudget; percent: number; baseMib: number }) => {
+  if (!budget.applied) {
+    return (
+      <span className="grid gap-0.5">
+        <span>{formatMib(budget.budgetMib)}</span>
+        <span className="text-muted-foreground">The supervisor needs an update before the {percent}% applies.</span>
+      </span>
+    );
+  }
+  return (
+    <span className="grid gap-0.5">
+      <span>{formatMib(budget.budgetMib)}</span>
+      <span className="text-muted-foreground">
+        {formatMib(baseMib)} plus {percent}%
+      </span>
+    </span>
+  );
+};
+
+const Estimate = ({ value, label }: { value: string; label: string }) => (
+  <span className="grid gap-0.5">
+    <span>{value}</span>
+    <span className="text-muted-foreground">{label}</span>
+  </span>
+);
+
+const reportLine = (host: Extract<Host, { presence: "Online" | "Degraded" }>): string => {
+  const heard = formatTime(Date.parse(host.heardAt));
+  if (host.presence === "Degraded")
+    return `The host has not reported since ${heard}. These figures come from that report.`;
+  return `From the host's report at ${heard}.`;
+};
+
+export const AdmissionPanel = ({ host }: { host: Host }) => {
+  const memoryPercent: [string, ReactNode] = ["Memory oversubscription", `${host.memoryOversubscriptionPercent}%`];
+  const diskPercent: [string, ReactNode] = ["Disk oversubscription", `${host.diskOversubscriptionPercent}%`];
+  if (host.presence !== "Online" && host.presence !== "Degraded") {
+    return (
+      <div className="grid gap-3">
+        <Facts rows={[memoryPercent, diskPercent]} />
+        <p className="text-sm text-muted-foreground">Admission budgets show while the host is online.</p>
+      </div>
+    );
+  }
+  const held = host.usage;
+  const { memory, disk } = admissionBudgets(host);
+  return (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">{reportLine(host)}</p>
+      <Facts
+        rows={[
+          memoryPercent,
+          [
+            "Memory budget",
+            <BudgetValue
+              key="memory"
+              budget={memory}
+              percent={host.memoryOversubscriptionPercent}
+              baseMib={held.memoryBudgetMib}
+            />,
+          ],
+          ["Memory held", formatMib(held.memoryHeldMib)],
+          [
+            "Memory fits",
+            <Estimate
+              key="memory-fits"
+              value={`${boxesThatFit(memory, held.memoryHeldMib, 2048)} boxes of 2 GiB or ${boxesThatFit(memory, held.memoryHeldMib, 4096)} of 4 GiB`}
+              label="Estimate"
+            />,
+          ],
+          diskPercent,
+          [
+            "Disk budget",
+            <BudgetValue
+              key="disk"
+              budget={disk}
+              percent={host.diskOversubscriptionPercent}
+              baseMib={held.diskBudgetMib}
+            />,
+          ],
+          [
+            "Disk reserved",
+            <Estimate key="reserved" value={formatMib(held.diskHeldMib)} label="Reservation estimate" />,
+          ],
+          [
+            "Disk fits",
+            <Estimate
+              key="disk-fits"
+              value={`${boxesThatFit(disk, held.diskHeldMib, 32_768)} box disks of 32 GiB`}
+              label="Reservation estimate"
+            />,
+          ],
+        ]}
+      />
     </div>
   );
 };
@@ -211,6 +323,13 @@ export const HostDetailScreen = () => {
               </Link>
             </Button>
             {data.state !== "Revoked" && (
+              <Button variant="outline" asChild>
+                <Link to="/t/$tenantId/hosts/$hostId/edit" params={{ tenantId, hostId }}>
+                  Edit
+                </Link>
+              </Button>
+            )}
+            {data.state !== "Revoked" && (
               <Button variant="destructive" asChild>
                 <Link to="." hash="revoke">
                   Revoke host
@@ -266,6 +385,14 @@ export const HostDetailScreen = () => {
       </div>
       <Card className="mt-4">
         <CardHeader>
+          <CardTitle>Admission</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AdmissionPanel host={data} />
+        </CardContent>
+      </Card>
+      <Card className="mt-4">
+        <CardHeader>
           <CardTitle>Supervisor updates</CardTitle>
         </CardHeader>
         <CardContent>
@@ -280,7 +407,11 @@ export const HostDetailScreen = () => {
           {data.labels.length === 0 ? (
             <span className="text-sm text-muted-foreground">No labels.</span>
           ) : (
-            data.labels.map((label) => <Badge key={label}>{label}</Badge>)
+            data.labels.map((label) => (
+              <Badge key={label} className="max-w-full whitespace-normal break-all">
+                {label}
+              </Badge>
+            ))
           )}
         </CardContent>
       </Card>

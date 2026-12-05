@@ -30,6 +30,7 @@ import {
 } from "./screens/create-prebuild";
 import { HarnessesScreen } from "./screens/harnesses";
 import { HostDetailScreen } from "./screens/host-detail";
+import { EditHostScreen } from "./screens/host-edit";
 import { HostsListScreen } from "./screens/hosts-list";
 import { LandingScreen } from "./screens/landing";
 import { MembersScreen } from "./screens/members";
@@ -203,6 +204,12 @@ const hostRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/hosts/$hostId",
   component: HostDetailScreen,
+});
+
+const editHostRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/hosts/$hostId/edit",
+  component: EditHostScreen,
 });
 
 const SessionsSearchSchema = z.object({
@@ -462,6 +469,7 @@ const routeTree = rootRoute.addChildren([
     metricsExploreRoute,
     hostsRoute,
     hostRoute,
+    editHostRoute,
     sessionsRoute,
     startSessionRoute,
     sessionRoute,
