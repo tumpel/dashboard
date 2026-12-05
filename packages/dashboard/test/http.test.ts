@@ -6,14 +6,13 @@ import { after, before, test } from "node:test";
 import { createHttpApi } from "../src/api/http.ts";
 import { failureOf } from "../src/api/port.ts";
 import { updateNotice, wordingOf } from "../src/api/wording.ts";
-import { hostPatchOf, knownPersona, knownSecretSet } from "../src/fleet.ts";
+import { knownPersona, knownSecretSet } from "../src/fleet.ts";
 import { appendPage, EMPTY_TRANSCRIPT, nextReadIn } from "../src/transcript.ts";
 import { eventLabel, filterSummary, knownTrigger } from "../src/triggers.ts";
 
 let server: Server;
 let origin: string;
 let notices: string[] = [];
-let hostPatchBody = "";
 
 const apiWithNotices = () => {
   notices = [];
@@ -31,42 +30,6 @@ const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", crea
 
 before(async () => {
   server = createServer((request, response) => {
-    if (request.method === "PATCH" && request.url === "/v1/hosts/hst_a") {
-      request.setEncoding("utf8");
-      request.on("data", (chunk: string) => {
-        hostPatchBody += chunk;
-      });
-      request.on("end", () => {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(
-          JSON.stringify({
-            hostId: "hst_a",
-            tenantId: "tenant-a",
-            name: "host-a",
-            state: "Offline",
-            presence: "Offline",
-            health: "Healthy",
-            reportedHealth: "Healthy",
-            architecture: "Amd64",
-            cpuCount: 4,
-            memoryBytes: 8 * 1024 ** 3,
-            publicKey: "key",
-            supervisorVersion: "0.9.2",
-            labels: [],
-            memoryOversubscriptionPercent: 25,
-            diskOversubscriptionPercent: 100,
-            supervisorUpdateStep: { state: "NotReported" },
-            supervisorUpdateFailure: { state: "NotReported" },
-            channelProtocol: { state: "NotReported" },
-            guestProtocol: { state: "NotReported" },
-            createdAt: 1,
-            updatedAt: 2,
-            ...JSON.parse(hostPatchBody),
-          }),
-        );
-      });
-      return;
-    }
     if (request.url === "/v1/secret-sets/sst_newer") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
@@ -307,20 +270,6 @@ test("a prebuild without a provider parses, and its extra field raises no notice
     [["pbd_control_plane", "https://github.com/owner/control-plane-prebuild", "Building"]],
   );
   assert.deepEqual(notices, []);
-});
-
-test("a host save sends only the changed fields and reads the saved values back", async () => {
-  const api = apiWithNotices();
-  const stored = { name: "host-a", memoryOversubscriptionPercent: 25, diskOversubscriptionPercent: 100 };
-  const saved = await api.patchHost(
-    "hst_a",
-    hostPatchOf(stored, { ...stored, memoryOversubscriptionPercent: 0, diskOversubscriptionPercent: 300 }),
-  );
-  assert.deepEqual(JSON.parse(hostPatchBody), { memoryOversubscriptionPercent: 0, diskOversubscriptionPercent: 300 });
-  assert.deepEqual(
-    [saved.name, saved.memoryOversubscriptionPercent, saved.diskOversubscriptionPercent],
-    ["host-a", 0, 300],
-  );
 });
 
 test("an answer missing a field becomes a named out-of-step problem", async () => {

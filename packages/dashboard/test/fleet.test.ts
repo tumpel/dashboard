@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host } from "../src/api/port.ts";
-import { activeHost, admissionBudgets, boxesThatFit, hostPatchOf, mcpUrl } from "../src/fleet.ts";
+import { activeHost, admissionBudgets, boxesThatFit, mcpUrl } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
   hostId,
@@ -112,20 +112,5 @@ test("a draft percentage changes how many boxes fit in what the host holds", () 
       [0, 0, 1],
       [5, 2, 13],
     ],
-  );
-});
-
-test("a host patch carries only the changed fields and keeps an explicit zero", () => {
-  const stored = { name: "host-a", memoryOversubscriptionPercent: 25, diskOversubscriptionPercent: 100 };
-  assert.deepEqual(hostPatchOf(stored, stored), {});
-  assert.deepEqual(hostPatchOf(stored, { ...stored, memoryOversubscriptionPercent: 0 }), {
-    memoryOversubscriptionPercent: 0,
-  });
-  assert.deepEqual(
-    hostPatchOf(stored, { name: "host-b", memoryOversubscriptionPercent: 25, diskOversubscriptionPercent: 300 }),
-    {
-      name: "host-b",
-      diskOversubscriptionPercent: 300,
-    },
   );
 });

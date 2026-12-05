@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fireEvent, within } from "storybook/test";
+import type { Host } from "../api/port";
 import { fakeApi, HOSTS, StoryApp, tenantPath } from "./harness";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Hosts/HostEdit", component: StoryApp };
@@ -7,10 +8,21 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const onlineHost = (): Extract<Host, { presence: "Online" }> => {
+  const host = HOSTS.find((item) => item.hostId === "hst_placeholder01");
+  if (host?.presence !== "Online") throw new Error("Story host hst_placeholder01 must be Online.");
+  return host;
+};
+
+const LONG_NAME = "build-runner-".padEnd(100, "x");
+
 export const Default: Story = { args: { path: tenantPath("/hosts/hst_placeholder01/edit") } };
 
 export const DraftPercentages: Story = {
-  args: { path: tenantPath("/hosts/hst_placeholder01/edit") },
+  args: {
+    path: tenantPath("/hosts/hst_placeholder01/edit"),
+    api: fakeApi({ getHost: async () => ({ ...onlineHost(), name: LONG_NAME }) }),
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const memory = await canvas.findByLabelText("Memory oversubscription (%)", undefined, { timeout: 5000 });
@@ -27,11 +39,7 @@ export const StaleReport: Story = {
   args: {
     path: tenantPath("/hosts/hst_placeholder01/edit"),
     api: fakeApi({
-      getHost: async () => {
-        const host = HOSTS.find((item) => item.hostId === "hst_placeholder01");
-        if (host?.presence !== "Online") throw new Error("Story host hst_placeholder01 must be Online.");
-        return { ...host, presence: "Degraded", heardAt: "2026-11-15T12:40:00Z" };
-      },
+      getHost: async () => ({ ...onlineHost(), presence: "Degraded", heardAt: "2026-11-15T12:40:00Z" }),
     }),
   },
 };

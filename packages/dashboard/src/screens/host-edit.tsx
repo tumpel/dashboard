@@ -30,17 +30,19 @@ const percentOf = (text: string, schema: typeof MEMORY_PERCENT): number | null =
 const PercentField = ({
   label,
   text,
-  schema,
+  range,
+  invalid,
+  disabled,
   onChange,
 }: {
   label: string;
   text: string;
-  schema: typeof MEMORY_PERCENT;
+  range: string;
+  invalid: boolean;
+  disabled: boolean;
   onChange: (text: string) => void;
 }) => {
   const id = useId();
-  const range = `A whole number from 0 to ${schema.maxValue}.`;
-  const invalid = percentOf(text, schema) === null;
   return (
     <Field id={id} label={label} error={invalid ? range : null} hint={range}>
       <Input
@@ -48,6 +50,7 @@ const PercentField = ({
         inputMode="numeric"
         className="text-base sm:text-sm"
         value={text}
+        disabled={disabled}
         aria-invalid={invalid}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -55,23 +58,30 @@ const PercentField = ({
   );
 };
 
+interface Edits {
+  name?: string;
+  memory?: string;
+  disk?: string;
+}
+
 const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const nameId = useId();
-  const [name, setName] = useState(host.name);
-  const [memoryText, setMemoryText] = useState(String(host.memoryOversubscriptionPercent));
-  const [diskText, setDiskText] = useState(String(host.diskOversubscriptionPercent));
+  const [edits, setEdits] = useState<Edits>({});
+  const name = edits.name ?? host.name;
+  const memoryText = edits.memory ?? String(host.memoryOversubscriptionPercent);
+  const diskText = edits.disk ?? String(host.diskOversubscriptionPercent);
   const memoryPercent = percentOf(memoryText, MEMORY_PERCENT);
   const diskPercent = percentOf(diskText, DISK_PERCENT);
-  const nameValid = NAME.safeParse(name.trim()).success;
+  const nameValid = NAME.safeParse(name).success;
   const draft = {
     ...host,
     memoryOversubscriptionPercent: memoryPercent ?? host.memoryOversubscriptionPercent,
     diskOversubscriptionPercent: diskPercent ?? host.diskOversubscriptionPercent,
   };
-  const patch = hostPatchOf(host, { ...draft, name: name.trim() });
+  const patch = hostPatchOf(host, { ...draft, name });
   const changed = Object.keys(patch).length > 0;
   const valid = nameValid && memoryPercent !== null && diskPercent !== null;
   const guard = useUnsavedGuard(changed || !valid);
@@ -85,10 +95,6 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
       void navigate({ to: "/t/$tenantId/hosts/$hostId", params: { tenantId, hostId: saved.hostId } });
     },
   });
-  const edit = (set: (text: string) => void) => (text: string) => {
-    set(text);
-    save.reset();
-  };
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 md:grid-cols-2">
@@ -107,21 +113,26 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
                 id={nameId}
                 className="text-base sm:text-sm"
                 value={name}
+                disabled={save.isPending}
                 aria-invalid={!nameValid}
-                onChange={(event) => edit(setName)(event.target.value)}
+                onChange={(event) => setEdits({ ...edits, name: event.target.value })}
               />
             </Field>
             <PercentField
               label="Memory oversubscription (%)"
               text={memoryText}
-              schema={MEMORY_PERCENT}
-              onChange={edit(setMemoryText)}
+              range={`A whole number from 0 to ${MEMORY_PERCENT.maxValue}.`}
+              invalid={memoryPercent === null}
+              disabled={save.isPending}
+              onChange={(text) => setEdits({ ...edits, memory: text })}
             />
             <PercentField
               label="Disk oversubscription (%)"
               text={diskText}
-              schema={DISK_PERCENT}
-              onChange={edit(setDiskText)}
+              range={`A whole number from 0 to ${DISK_PERCENT.maxValue}.`}
+              invalid={diskPercent === null}
+              disabled={save.isPending}
+              onChange={(text) => setEdits({ ...edits, disk: text })}
             />
             <p className="text-sm text-muted-foreground">A change applies to boxes placed after you save.</p>
           </CardContent>
@@ -159,25 +170,26 @@ export const EditHostScreen = () => {
       Hosts /
     </Link>
   );
-  if (host.isPending) {
+  if (host.data === undefined) {
     return (
       <>
         <PageHeader title="Edit host" crumb={crumb} />
-        <Skeleton className="h-64 w-full" />
-      </>
-    );
-  }
-  if (host.isError) {
-    return (
-      <>
-        <PageHeader title="Edit host" crumb={crumb} />
-        <ProblemBlock error={host.error} onRetry={() => void host.refetch()} />
+        {host.isError ? (
+          <ProblemBlock error={host.error} onRetry={() => void host.refetch()} />
+        ) : (
+          <Skeleton className="h-64 w-full" />
+        )}
       </>
     );
   }
   return (
     <>
       <PageHeader title={`Edit ${host.data.name}`} crumb={crumb} />
+      {host.isError && (
+        <div className="mb-4">
+          <ProblemBlock error={host.error} onRetry={() => void host.refetch()} />
+        </div>
+      )}
       <HostEditor tenantId={tenantId} host={host.data} />
     </>
   );
