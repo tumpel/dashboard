@@ -6,7 +6,7 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
-export const Redirecting: Story = { args: { path: "/signin" } };
+export const Redirecting: Story = { args: { path: "/signin", auth: fakeAuth({ signedInTenants: () => [] }) } };
 
 export const Finishing: Story = { args: { path: "/auth/callback?code=placeholder&state=placeholder" } };
 

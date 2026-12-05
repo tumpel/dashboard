@@ -116,7 +116,7 @@ const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", comp
 const signInRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/signin",
-  component: () => <SignInScreen returnPath="/" />,
+  component: () => <Tenantless path="/" />,
 });
 
 const callbackRoute = createRoute({
