@@ -11,7 +11,7 @@ The types, schemas and API client come from the `tumpel/protocol` release tarbal
 
 ## Screenshots
 
-The screenshots show the dashboard with the placeholder data from the Storybook stories.
+The screenshots show the dashboard with the placeholder data from the Storybook stories. Every push to `main` publishes the Storybook at <https://tumpel.github.io/dashboard/>.
 
 ![Overview: setup progress, host and session counts, metrics and box slots.](doc/screenshots/overview.png)
 
