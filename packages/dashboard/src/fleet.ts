@@ -63,7 +63,7 @@ export const formatKib = (bytes: number): string => `${Math.ceil(bytes / 1024)} 
 
 export const expiryDate = (expiresAt: string): string => expiresAt.slice(0, 10);
 
-export const formatMib = (mib: number): string => `${mib.toLocaleString("en-GB").replace(/,/g, " ")} MiB`;
+export const formatMib = (mib: number): string => `${mib.toLocaleString("en-GB").replace(/,/g, "\u00a0")}\u00a0MiB`;
 
 export const repositoryLabel = (repository: string): string =>
   repository.replace(/^https?:\/\/(www\.)?github\.com\//, "").replace(/\.git$/, "");
@@ -102,3 +102,38 @@ export const SECRET_KIND_NAMES: Record<SecretKey["kind"], string> = {
 export const formatDate = (epochMs: number): string => formatTime(epochMs).slice(0, 10);
 
 export const mcpUrl = (apiOrigin: string): string => `${apiOrigin}${MCP_PATH}`;
+
+export interface AdmissionBudget {
+  applied: boolean;
+  budgetMib: number;
+}
+
+export interface AdmissionBudgets {
+  memory: AdmissionBudget;
+  disk: AdmissionBudget;
+}
+
+type ProjectedHost = Extract<Host, { presence: "Online" | "Degraded" }>;
+
+const admissionBudget = (budgetMib: number, percent: number, applied: boolean): AdmissionBudget => {
+  if (!applied) return { applied, budgetMib };
+  return { applied, budgetMib: Math.floor((budgetMib * (100 + percent)) / 100) };
+};
+
+export const admissionBudgets = (
+  host: Pick<
+    ProjectedHost,
+    "memoryOversubscriptionPercent" | "diskOversubscriptionPercent" | "negotiatedChannelProtocol" | "usage"
+  >,
+): AdmissionBudgets => ({
+  memory: admissionBudget(
+    host.usage.memoryBudgetMib,
+    host.memoryOversubscriptionPercent,
+    host.negotiatedChannelProtocol >= 43,
+  ),
+  disk: admissionBudget(
+    host.usage.diskBudgetMib,
+    host.diskOversubscriptionPercent,
+    host.negotiatedChannelProtocol >= 44,
+  ),
+});

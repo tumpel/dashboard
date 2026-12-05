@@ -53,7 +53,9 @@ const columnsFor = (tenantId: string, usageFailed: boolean) => [
     cell: ({ row }) => (
       <span className="flex flex-wrap gap-1">
         {row.original.host.labels.map((label) => (
-          <Badge key={label}>{label}</Badge>
+          <Badge key={label} className="max-w-full whitespace-normal break-all">
+            {label}
+          </Badge>
         ))}
       </span>
     ),
