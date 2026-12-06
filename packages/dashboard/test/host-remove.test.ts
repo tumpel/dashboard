@@ -4,11 +4,8 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { fireEvent, renderApp, screen, waitFor } from "./app-dom.ts";
 
-const host = (hostId: string, name: string, state: string) => ({
-  hostId,
+const offlineHost = {
   tenantId: "tnt_a",
-  name,
-  state,
   presence: "Offline",
   health: "Healthy",
   reportedHealth: "Healthy",
@@ -26,27 +23,26 @@ const host = (hostId: string, name: string, state: string) => ({
   guestProtocol: { state: "NotReported" },
   createdAt: 1,
   updatedAt: 1,
-});
+};
 
 let controlPlane: Server;
 let stop: () => Promise<void>;
-let hosts = [host("hst_a", "host-a", "Offline"), host("hst_b", "host-b", "Revoked")];
-const deletes: string[] = [];
+const lists: unknown[][] = [];
+const requests: string[] = [];
 
 before(async () => {
   controlPlane = createHttpServer((request, response) => {
+    requests.push(`${request.method} ${request.url}`);
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (request.method === "DELETE" && request.url === "/v1/hosts/hst_a") {
-      deletes.push(request.url);
-      hosts = hosts.filter((item) => item.hostId !== "hst_a");
+    if (request.method === "DELETE") {
       response.writeHead(204);
       response.end();
       return;
     }
-    if (request.url === "/v1/hosts") return reply(200, hosts);
+    if (request.url === "/v1/hosts") return reply(200, lists.shift() ?? assert.fail("an unplanned host list read"));
     if (request.url === "/v1/hosts/usage") return reply(200, []);
     reply(404, {
       type: "about:blank",
@@ -67,6 +63,9 @@ after(async () => {
 });
 
 test("removing a host after typing its name deletes it and drops it from the Hosts list", async () => {
+  const hostA = { ...offlineHost, hostId: "hst_a", name: "host-a", state: "Offline" };
+  const hostB = { ...offlineHost, hostId: "hst_b", name: "host-b", state: "Revoked" };
+  lists.push([hostA, hostB], [hostB]);
   stop = renderApp(`http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`, "/t/tnt_a/hosts");
 
   fireEvent.click(await screen.findByRole("button", { name: "Remove host-a" }, { timeout: 60_000 }));
@@ -83,5 +82,8 @@ test("removing a host after typing its name deletes it and drops it from the Hos
       ),
     { timeout: 10_000 },
   );
-  assert.deepEqual(deletes, ["/v1/hosts/hst_a"]);
+  assert.deepEqual(
+    requests.filter((request) => request.startsWith("DELETE") || request === "GET /v1/hosts"),
+    ["GET /v1/hosts", "DELETE /v1/hosts/hst_a", "GET /v1/hosts"],
+  );
 });

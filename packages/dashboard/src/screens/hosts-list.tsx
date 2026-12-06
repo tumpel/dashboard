@@ -2,17 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { XIcon } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Host, ReportedHostUsage } from "../api/port";
-import { ConfirmDialog } from "../components/confirm-dialog";
 import { EmptyState } from "../components/empty-state";
+import { HostNameConfirmDialog } from "../components/host-name-confirm";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
@@ -28,44 +27,45 @@ interface HostRow {
 
 const column = createColumnHelper<HostRow>();
 
-const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host: Host; onClose: () => void }) => {
+const RemoveHostDialog = ({
+  tenantId,
+  host,
+  onClose,
+  onRemoved,
+}: {
+  tenantId: string;
+  host: Host;
+  onClose: () => void;
+  onRemoved: (hostId: string) => void;
+}) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const [typed, setTyped] = useState("");
-  const confirmId = useId();
   const remove = useMutation({
     mutationFn: () => api.removeHost(host.hostId),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: keys.host(tenantId, host.hostId) });
       void queryClient.invalidateQueries({ queryKey: keys.hosts(tenantId) });
+      void queryClient.invalidateQueries({ queryKey: keys.hostUsage(tenantId) });
       toast(`${host.name} removed.`);
-      onClose();
+      onRemoved(host.hostId);
     },
   });
   return (
-    <ConfirmDialog
-      open
-      onClose={onClose}
+    <HostNameConfirmDialog
+      host={host}
       title={`Remove ${host.name}?`}
       description={
         <>
           {host.state !== "Revoked" && <p>It is revoked first: its connection closes and its running turns fail.</p>}
           <p>Its record, labels and usage are deleted, and it leaves this list.</p>
           <p>The machine must enrol again with a new token to come back.</p>
-          <label htmlFor={confirmId} className="mt-2 text-foreground">
-            Type <span className="font-mono">{host.name}</span> to confirm
-          </label>
-          <Input id={confirmId} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
         </>
       }
-      cancelLabel="Cancel"
       confirmLabel="Remove host"
       pendingLabel="Removing..."
-      destructive
-      confirmDisabled={typed !== host.name}
       mutation={remove}
-      refusalActions={null}
       onConfirm={() => remove.mutate()}
+      onClose={onClose}
     />
   );
 };
@@ -273,7 +273,14 @@ export const HostsListScreen = () => {
       </fieldset>
       {body()}
       <EnrolHostDialog tenantId={tenantId} />
-      {removing !== null && <RemoveHostDialog tenantId={tenantId} host={removing} onClose={() => setRemoving(null)} />}
+      {removing !== null && (
+        <RemoveHostDialog
+          tenantId={tenantId}
+          host={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={(hostId) => setRemoving((current) => (current?.hostId === hostId ? null : current))}
+        />
+      )}
     </>
   );
 };

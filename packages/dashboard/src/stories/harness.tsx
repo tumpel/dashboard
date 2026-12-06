@@ -645,9 +645,16 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => ({
   listHostUsage: async () => USAGE,
   getHost: async (hostId) => findHost(hostId),
   revokeHost: async (hostId) => ({ ...findHost(hostId), state: "Revoked" }),
-  removeHost: async (hostId) => {
-    findHost(hostId);
-  },
+  removeHost: () =>
+    Promise.reject(
+      problem(
+        409,
+        "Conflict",
+        "Stories keep their hosts",
+        "This story shows the confirm step and keeps its host list fixed",
+        "Remove a host in a running dashboard",
+      ),
+    ),
   patchHost: async (hostId, patch) => ({ ...findHost(hostId), ...patch, updatedAt: Date.now() }),
   mintEnrolmentToken: async (expiresInSeconds) => ({
     enrolmentToken: {
