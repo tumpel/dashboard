@@ -203,6 +203,7 @@ export interface TumpelApi {
   getHost(hostId: string): Promise<Host>;
   patchHost(hostId: string, patch: HostPatch): Promise<Host>;
   revokeHost(hostId: string): Promise<Host>;
+  removeHost(hostId: string): Promise<void>;
   mintEnrolmentToken(expiresInSeconds: number): Promise<MintedEnrolmentToken>;
   listSessions(query: Omit<SessionListQuery, "limit" | "after">): Promise<Session[]>;
   getSession(sessionId: string): Promise<Session>;

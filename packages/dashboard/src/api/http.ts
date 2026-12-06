@@ -196,6 +196,8 @@ export const createHttpApi = (
       settle("Hosts_patch", "HostSchema", client.PATCH("/v1/hosts/{hostId}", { params: { path: { hostId } }, body })),
     revokeHost: (hostId) =>
       settle("Hosts_revoke", "HostSchema", client.POST("/v1/hosts/{hostId}/revoke", { params: { path: { hostId } } })),
+    removeHost: (hostId) =>
+      settleEmpty("Hosts_remove", client.DELETE("/v1/hosts/{hostId}", { params: { path: { hostId } } })),
     mintEnrolmentToken: (expiresInSeconds) =>
       settle(
         "EnrolmentTokens_mint",
