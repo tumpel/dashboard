@@ -1,3 +1,4 @@
+import type { QueryFunction } from "@tanstack/react-query";
 import type { TranscriptPage, TranscriptText } from "./api/port";
 
 export const TRANSCRIPT_READ_MS = 1000;
@@ -33,3 +34,16 @@ export const mergeFrame = (
   frame: { after: number; page: TranscriptPage },
 ): { view: TranscriptView; gap: boolean } =>
   frame.after > view.cursor ? { view, gap: true } : { view: mergePage(view, frame.page), gap: false };
+
+export const drainTranscript =
+  (readPage: (after: number) => Promise<TranscriptPage>): QueryFunction<TranscriptView> =>
+  async ({ client, queryKey }) => {
+    const cachedView = (): TranscriptView => client.getQueryData<TranscriptView>(queryKey) ?? EMPTY_TRANSCRIPT;
+    for (;;) {
+      const after = cachedView().cursor;
+      const page = await readPage(after);
+      const view = mergePage(cachedView(), page);
+      if (page.form === "Unrecognised" || page.finished || page.cursor === after) return view;
+      client.setQueryData(queryKey, view);
+    }
+  };

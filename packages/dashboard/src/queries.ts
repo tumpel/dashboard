@@ -30,13 +30,7 @@ import { AUTHORIZATION_READ_MS, type PendingAuthorization, stillAwaiting } from 
 import { useTenantApi } from "./context";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import {
-  EMPTY_TRANSCRIPT,
-  mergePage,
-  TRANSCRIPT_PAGE_BYTES,
-  TRANSCRIPT_READ_MS,
-  type TranscriptView,
-} from "./transcript";
+import { drainTranscript, TRANSCRIPT_PAGE_BYTES, TRANSCRIPT_READ_MS } from "./transcript";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
 export const keys = {
@@ -582,20 +576,17 @@ export const useLiveEvents = (tenantId: string): void => {
 
 export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
   const api = useTenantApi(tenantId);
-  const queryClient = useQueryClient();
   const queryKey = keys.transcript(tenantId, sessionId, turnId, compact);
   return useQuery({
     queryKey,
-    queryFn: async () => {
-      const view = queryClient.getQueryData<TranscriptView>(queryKey) ?? EMPTY_TRANSCRIPT;
-      const page = await api.readTranscript(sessionId, {
+    queryFn: drainTranscript((after) =>
+      api.readTranscript(sessionId, {
         turnId,
         compact: compact ? true : undefined,
-        after: view.cursor === 0 ? undefined : view.cursor,
+        after,
         maxBytes: TRANSCRIPT_PAGE_BYTES,
-      });
-      return mergePage(view, page);
-    },
+      }),
+    ),
     refetchInterval: ({ state }) =>
       state.status === "error" || state.data?.finished || state.data?.unrecognised ? false : TRANSCRIPT_READ_MS,
     staleTime: Number.POSITIVE_INFINITY,
