@@ -18,9 +18,10 @@ test("a hidden tab marks event queries and reads them only when it becomes visib
   const listener = Promise.withResolvers<EventListener>();
   const stop = followLiveQueries(
     client,
+    "tenant-a",
     (events) => {
       listener.resolve(events);
-      return () => undefined;
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
     },
     () => [{ queryKey: options.queryKey }],
     {},
@@ -63,9 +64,10 @@ test("a failed tab refetches an active query on focus without an event", async (
   const listener = Promise.withResolvers<EventListener>();
   const stop = followLiveQueries(
     client,
+    "tenant-a",
     (events) => {
       listener.resolve(events);
-      return () => undefined;
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
     },
     () => assert.fail("the failed tab received an event"),
     {},

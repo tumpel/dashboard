@@ -1,8 +1,10 @@
+import { TranscriptFollowSchema } from "@tumpel/schemas";
 import { pEvent } from "p-event";
 import pTimeout from "p-timeout";
 import { z } from "zod";
 import { runEvents, TOKEN_TIMEOUT_MS } from "./event-connection.ts";
 import { eventLockName, TokenReplySchema, type WorkerMessage, type WorkerState } from "./event-messages.ts";
+import type { TranscriptFollowPair } from "./port.ts";
 
 const WorkerNameSchema = z.tuple([z.url(), z.string(), z.string(), z.number()]);
 
@@ -20,6 +22,8 @@ interface WorkerLifetime {
 
 const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime => {
   const ports: MessagePort[] = [];
+  const follows = new Map<MessagePort, TranscriptFollowPair[]>();
+  let socket: WebSocket | undefined;
   let state: WorkerState = "Connecting";
   const controller = new AbortController();
   const { signal } = controller;
@@ -32,6 +36,16 @@ const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime =
 
   const broadcast = (message: WorkerMessage): void => {
     for (const port of ports) port.postMessage(message);
+  };
+
+  const sendFollows = (): void => {
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    const sessions = new Map<string, TranscriptFollowPair>();
+    for (const pairs of follows.values()) {
+      for (const pair of pairs) sessions.set(JSON.stringify([pair.sessionId, pair.compact]), pair);
+    }
+    const follow = TranscriptFollowSchema.safeParse({ type: "TranscriptFollow", sessions: [...sessions.values()] });
+    if (follow.success) socket.send(JSON.stringify(follow.data));
   };
 
   const provideToken = async (): Promise<string | null> => {
@@ -73,6 +87,11 @@ const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime =
       },
       () => {
         state = "Connecting";
+        socket = undefined;
+      },
+      (opened) => {
+        socket = opened;
+        sendFollows();
       },
     ).catch(() => {
       if (signal.aborted) return;
@@ -86,11 +105,23 @@ const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime =
     port.onmessage = ({ data }: MessageEvent<unknown>) => {
       const index = ports.indexOf(port);
       if (index < 0) return;
+      const follow = TranscriptFollowSchema.safeParse(data);
+      if (follow.success) {
+        if (follow.data.sessions.length > 0) {
+          follows.set(port, follow.data.sessions);
+          sendFollows();
+        } else if (follows.delete(port)) sendFollows();
+        return;
+      }
       if (data === "Reconnect" && state === "Failed") start();
       if (data !== "Detach") return;
       ports.splice(index, 1);
       port.close();
-      if (ports.length > 0) return;
+      const removed = follows.delete(port);
+      if (ports.length > 0) {
+        if (removed) sendFollows();
+        return;
+      }
       controller.abort();
       void running.then(released.resolve);
     };

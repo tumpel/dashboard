@@ -50,6 +50,7 @@ export const runEvents = async (
   signal: AbortSignal,
   onFrame: (text: string, decoded: FrameDecode | null) => void,
   onClose?: () => void,
+  onOpen?: (socket: WebSocket) => void,
 ): Promise<never> => {
   let afterEventId: number | undefined;
   const deliver = (text: string): void => {
@@ -81,6 +82,7 @@ export const runEvents = async (
     socket.addEventListener("message", ({ data }: SocketMessage) => {
       if (typeof data === "string") deliver(data);
     });
+    onOpen?.(socket);
     await pEvent(socket, "close", { rejectionEvents: [], signal }).catch((cause: unknown) => {
       socket.close();
       throw cause;

@@ -31,7 +31,7 @@ import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import { drainTranscript, TRANSCRIPT_PAGE_BYTES, TRANSCRIPT_READ_MS } from "./transcript";
+import { requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
 export const keys = {
@@ -50,8 +50,7 @@ export const keys = {
   secretSet: (tenantId: string, secretSetId: string) => [tenantId, "secretSets", secretSetId] as const,
   session: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId] as const,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
-  transcript: (tenantId: string, sessionId: string, turnId: string, compact: boolean) =>
-    [tenantId, "sessions", sessionId, "transcript", turnId, compact] as const,
+  transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
   handovers: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "handovers"] as const,
   stopFailures: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "stopFailures"] as const,
@@ -566,6 +565,7 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
     setFailure(null);
     return followLiveQueries(
       queryClient,
+      tenantId,
       (listener) => api.followEvents(listener),
       (event) => staleQueriesOf(tenantId, event),
       { queryKey: [tenantId], predicate: notTranscript },
@@ -577,19 +577,14 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
 
 export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
   const api = useTenantApi(tenantId);
-  const queryKey = keys.transcript(tenantId, sessionId, turnId, compact);
-  return useQuery({
-    queryKey,
-    queryFn: drainTranscript((after, signal) =>
-      api.readTranscript(
-        sessionId,
-        { turnId, compact: compact ? true : undefined, after, maxBytes: TRANSCRIPT_PAGE_BYTES },
-        signal,
-      ),
-    ),
-    refetchInterval: ({ state }) =>
-      state.status === "error" || state.data?.finished || state.data?.unrecognised ? false : TRANSCRIPT_READ_MS,
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-  });
+  const client = useQueryClient();
+  const options = transcriptOptions(api, tenantId, sessionId, turnId, compact);
+  const transcript = useQuery(options);
+  return {
+    ...transcript,
+    resume: () => {
+      const query = client.getQueryCache().find({ queryKey: options.queryKey, exact: true });
+      if (query !== undefined) requestTranscriptDrain(client, query);
+    },
+  };
 };

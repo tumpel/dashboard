@@ -741,7 +741,10 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       createdAt: NOW,
     }),
     deletePushSubscription: async () => undefined,
-    followEvents: () => () => undefined,
+    followEvents: (listener) => ({
+      setTranscriptFollows: (sessions) => listener.onTranscript({ event: "TranscriptFollowing", sessions }),
+      stop: () => undefined,
+    }),
     ...overrides,
   };
 };

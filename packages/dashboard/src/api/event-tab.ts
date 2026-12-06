@@ -3,7 +3,7 @@ import pTimeout from "p-timeout";
 import type { TokenLookup } from "../auth/oauth.ts";
 import { onSignInsChanged, readSignIns } from "../auth/token-store.ts";
 import { eventLockName, WorkerMessageSchema } from "./event-messages.ts";
-import type { EventListener } from "./port.ts";
+import type { EventListener, EventSubscription, TranscriptFollowPair } from "./port.ts";
 
 const ATTACH_TIMEOUT_MS = 5_000;
 
@@ -13,12 +13,19 @@ export const followEvents = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
   listener: EventListener,
-): (() => void) => {
+): EventSubscription => {
   const lifecycle = new AbortController();
   let disconnect: (() => void) | undefined;
   let attachedName: string | undefined;
   let failed = false;
   let paused = false;
+  let seenReady = false;
+  let follows: TranscriptFollowPair[] = [];
+  let followPort: MessagePort | undefined;
+
+  const sendFollows = (): void => {
+    followPort?.postMessage({ type: "TranscriptFollow", sessions: follows });
+  };
 
   const currentName = (): string | undefined => {
     const signIn = readSignIns()[tenantId];
@@ -29,6 +36,7 @@ export const followEvents = (
   const detach = (): void => {
     disconnect?.();
     disconnect = undefined;
+    followPort = undefined;
   };
   const ready = (): void => {
     failed = false;
@@ -46,6 +54,7 @@ export const followEvents = (
   };
   const attach = (): void => {
     const name = currentName();
+    if (name !== attachedName) seenReady = false;
     attachedName = name;
     if (paused || name === undefined) return;
     if (typeof SharedWorker === "undefined") {
@@ -77,6 +86,8 @@ export const followEvents = (
       releasePrevious();
     };
     disconnect = close;
+    followPort = port;
+    if (follows.length > 0) sendFollows();
 
     const isAttached = (): boolean => !signal.aborted && currentName() === name;
     const reconnect = (): void => {
@@ -106,6 +117,7 @@ export const followEvents = (
       if (disconnect !== close || !isAttached()) return;
       if (message.kind === "Attached") {
         waitingForReady = message.state === "Connecting";
+        if (message.state === "Ready") seenReady = true;
         acknowledged.resolve();
         if (message.state === "Failed") reportFailure(reconnect);
         if (message.state === "Ready" && failed) ready();
@@ -122,15 +134,24 @@ export const followEvents = (
       if (!decoded.success) return listener.onGap();
       if (decoded.unrecognised.length > 0) notify(decoded.unrecognised);
       const event = decoded.data;
-      if (event.event === "EventsReady" && (waitingForReady || failed)) {
+      if (event.event === "EventsReady") {
+        if (seenReady) listener.onTranscriptReconnect();
+        seenReady = true;
+        if (waitingForReady || failed) ready();
         waitingForReady = false;
-        ready();
       }
       if (event.event === "EventsReset") {
         waitingForReady = false;
         failed = false;
+        seenReady = true;
         return listener.onReset();
       }
+      if (
+        event.event === "TranscriptFollowing" ||
+        event.event === "TranscriptAppended" ||
+        event.event === "TranscriptStored"
+      )
+        return listener.onTranscript(event);
       if (event.event !== "Unrecognised" && "eventId" in event) listener.onEvent(event);
     };
 
@@ -180,9 +201,15 @@ export const followEvents = (
   });
   attach();
 
-  return () => {
-    lifecycle.abort();
-    stopWatching();
-    detach();
+  return {
+    setTranscriptFollows: (sessions) => {
+      follows = sessions;
+      sendFollows();
+    },
+    stop: () => {
+      lifecycle.abort();
+      stopWatching();
+      detach();
+    },
   };
 };

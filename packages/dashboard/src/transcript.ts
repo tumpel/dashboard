@@ -1,7 +1,6 @@
 import type { QueryFunction } from "@tanstack/react-query";
 import type { TranscriptPage, TranscriptText } from "./api/port";
 
-export const TRANSCRIPT_READ_MS = 1000;
 export const TRANSCRIPT_PAGE_BYTES = 262144;
 
 export interface TranscriptView {

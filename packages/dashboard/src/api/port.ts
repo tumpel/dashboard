@@ -33,6 +33,7 @@ import type {
   TenantConfigApplySchema,
   TenantConfigPlanRequestSchema,
   TenantConfigSchema,
+  TranscriptFollowPairSchema,
   TranscriptQuerySchema,
   TriggerCreateSchema,
   TriggerPatchSchema,
@@ -58,6 +59,12 @@ export type TriggerTest = z.infer<typeof TriggerTestSchema>;
 export type TriggerTestResult = Decoded<"TriggerTestResultSchema">;
 export type TriggerStartRefused = Decoded<"TriggerStartRefusedEventSchema">;
 
+export type TranscriptFollowPair = z.infer<typeof TranscriptFollowPairSchema>;
+export type TranscriptFrame =
+  | Decoded<"TranscriptFollowingSchema">
+  | Decoded<"TranscriptAppendedSchema">
+  | Decoded<"TranscriptStoredSchema">;
+
 export interface EventListener {
   onEvent(event: TenantEvent): void;
   onGap(): void;
@@ -65,6 +72,13 @@ export interface EventListener {
   onRestore(): void;
   onReset(): void;
   onFailed(reconnect?: () => void): void;
+  onTranscript(frame: TranscriptFrame): void;
+  onTranscriptReconnect(): void;
+}
+
+export interface EventSubscription {
+  setTranscriptFollows(sessions: TranscriptFollowPair[]): void;
+  stop(): void;
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
@@ -287,7 +301,7 @@ export interface TumpelApi {
   clearConnectorCredential(connector: Connector): Promise<Connector>;
   authorizeConnector(connector: Connector): Promise<ConnectorAuthorization>;
   listEvents(query: EventQuery): Promise<EventPage>;
-  followEvents(listener: EventListener): () => void;
+  followEvents(listener: EventListener): EventSubscription;
   listTriggers(): Promise<Trigger[]>;
   getTrigger(triggerId: string): Promise<Trigger>;
   createTrigger(trigger: TriggerCreate): Promise<Trigger>;
