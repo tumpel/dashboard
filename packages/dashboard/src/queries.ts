@@ -566,18 +566,18 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
 export const useLiveEvents = (tenantId: string): void => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  useEffect(
-    () =>
-      api.followEvents({
-        onEvent: (event) => {
-          for (const filters of staleQueriesOf(tenantId, event)) {
-            void queryClient.invalidateQueries(filters);
-          }
-        },
-        onGap: () => void queryClient.invalidateQueries({ queryKey: [tenantId], predicate: notTranscript }),
-      }),
-    [api, queryClient, tenantId],
-  );
+  useEffect(() => {
+    const refresh = async (filters: InvalidateQueryFilters) => {
+      await queryClient.cancelQueries(filters);
+      await queryClient.invalidateQueries(filters);
+    };
+    return api.followEvents({
+      onEvent: (event) => {
+        for (const filters of staleQueriesOf(tenantId, event)) void refresh(filters);
+      },
+      onGap: () => void refresh({ queryKey: [tenantId], predicate: notTranscript }),
+    });
+  }, [api, queryClient, tenantId]);
 };
 
 export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
