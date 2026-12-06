@@ -174,6 +174,8 @@ export const useSession = (tenantId: string, sessionId: string) => {
     queryKey: keys.session(tenantId, sessionId),
     queryFn: () => api.getSession(sessionId),
     refetchInterval: SESSION_STATE_READ_MS,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 };
 
@@ -183,6 +185,8 @@ export const useTurns = (tenantId: string, sessionId: string) => {
     queryKey: keys.turns(tenantId, sessionId),
     queryFn: () => api.listTurns(sessionId),
     refetchInterval: SESSION_STATE_READ_MS,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 };
 
