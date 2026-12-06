@@ -15,7 +15,6 @@ export const Overview: Story = { args: { path: tenantPath("/metrics") } };
 
 export const OverviewOnAPhone: Story = {
   args: { path: tenantPath("/metrics") },
-  globals: { viewport: { value: "mobile1", isRotated: false } },
 };
 
 export const OverviewLastWeek: Story = { args: { path: tenantPath("/metrics?range=7d") } };
@@ -48,7 +47,6 @@ export const StartupBucketPanel: Story = {
 
 export const StartupBucketPanelOnAPhone: Story = {
   args: { path: tenantPath(`/metrics/startup?metric=turn.startup&${BUCKET}&group=harness:ClaudeCode`) },
-  globals: { viewport: { value: "mobile1", isRotated: false } },
 };
 
 export const Hosts: Story = { args: { path: tenantPath("/metrics/hosts") } };

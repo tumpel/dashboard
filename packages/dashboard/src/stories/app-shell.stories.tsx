@@ -49,5 +49,4 @@ export const Unreachable: Story = {
 
 export const PhoneMoreSheet: Story = {
   args: { path: tenantPath("/overview#more") },
-  globals: { viewport: { value: "mobile1", isRotated: false } },
 };

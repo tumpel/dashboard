@@ -22,7 +22,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
-import { Logo } from "../components/logo";
+import { Logo, logoSrc } from "../components/logo";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
@@ -319,7 +319,7 @@ export const AppShell = () => {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center gap-2 border-b bg-card px-4">
           <span className="lg:hidden">
-            <img src="/logo128.png" alt="" width={24} height={24} />
+            <img src={logoSrc} alt="" width={24} height={24} />
           </span>
           <TenantSwitcher tenantId={tenantId} tenantName={tenantName} switchTo={switchTo} holdsToken={holdsToken} />
           <div className="flex-1" />

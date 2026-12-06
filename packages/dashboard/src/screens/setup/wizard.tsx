@@ -2,6 +2,7 @@ import { Link, Navigate, useLocation, useParams } from "@tanstack/react-router";
 import { CheckIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiFailure, type Failure } from "../../api/port";
+import { logoSrc } from "../../components/logo";
 import { ProblemBlock } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
@@ -174,7 +175,7 @@ const Frame = ({
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
-        <img src="/logo128.png" alt="" width={24} height={24} />
+        <img src={logoSrc} alt="" width={24} height={24} />
         <span className="font-semibold">Tumpel</span>
         <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
         <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">
