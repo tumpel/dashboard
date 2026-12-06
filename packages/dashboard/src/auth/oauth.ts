@@ -99,7 +99,7 @@ export const createAuth = (
     held.set(key, { token: token.access_token, expiresAt: Date.now() + token.expires_in * 1000 });
   };
 
-  const refresh = async (tenantId: string, signedInAt: number, key: string): Promise<TokenLookup> =>
+  const refresh = async (tenantId: string, signedInAt: number): Promise<TokenLookup> =>
     await navigator.locks.request(`tumpel.refresh.${tenantId}`, async (): Promise<TokenLookup> => {
       const stored = readSignIns()[tenantId];
       if (stored?.signedInAt !== signedInAt) return { kind: "None" };
@@ -110,6 +110,7 @@ export const createAuth = (
       });
       if (readSignIns()[tenantId]?.signedInAt !== signedInAt) return { kind: "None" };
       if (!answer.ok) return { kind: "Failed", failure: answer.failure };
+      const key = tokenKey(tenantId, signedInAt);
       const token = OAuthTokenSchema.safeParse(answer.body);
       if (token.success) {
         writeSignIn({ ...stored, refreshToken: token.data.refresh_token });
@@ -134,7 +135,7 @@ export const createAuth = (
     if (current !== undefined && current.expiresAt - EARLY_REFRESH_MS > Date.now()) {
       return { kind: "Token", token: current.token };
     }
-    const pending = refreshing.get(key) ?? refresh(tenantId, signedInAt, key).finally(() => refreshing.delete(key));
+    const pending = refreshing.get(key) ?? refresh(tenantId, signedInAt).finally(() => refreshing.delete(key));
     refreshing.set(key, pending);
     const result = await pending;
     return readSignIns()[tenantId]?.signedInAt === signedInAt ? result : { kind: "None" };
