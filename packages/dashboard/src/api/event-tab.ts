@@ -14,23 +14,18 @@ export const followEvents = (
   notify: (unrecognised: unknown[]) => void,
   listener: EventListener,
 ): (() => void) => {
-  const signIn = readSignIns()[tenantId];
-  if (signIn === undefined) return () => undefined;
-  if (typeof SharedWorker === "undefined") {
-    listener.onFailed();
-    return () => undefined;
-  }
-  const { email, signedInAt } = signIn;
-  const name = JSON.stringify([apiOrigin, tenantId, email, signedInAt]);
-  const lock = eventLockName(name);
   const lifecycle = new AbortController();
   let disconnect: (() => void) | undefined;
+  let attachedName: string | undefined;
   let failed = false;
+  let paused = false;
 
-  const isCurrent = (): boolean => {
-    const current = readSignIns()[tenantId];
-    return current?.email === email && current.signedInAt === signedInAt;
+  const currentName = (): string | undefined => {
+    const signIn = readSignIns()[tenantId];
+    if (signIn === undefined) return undefined;
+    return JSON.stringify([apiOrigin, tenantId, signIn.email, signIn.signedInAt]);
   };
+  const isCurrent = (): boolean => currentName() === attachedName;
   const detach = (): void => {
     disconnect?.();
     disconnect = undefined;
@@ -50,7 +45,14 @@ export const followEvents = (
     });
   };
   const attach = (): void => {
-    if (!isCurrent()) return;
+    const name = currentName();
+    attachedName = name;
+    if (paused || name === undefined) return;
+    if (typeof SharedWorker === "undefined") {
+      listener.onFailed();
+      return;
+    }
+    const lock = eventLockName(name);
     let worker: SharedWorker;
     try {
       worker = new SharedWorker(new URL("./event-worker.ts", import.meta.url), { type: "module", name });
@@ -76,7 +78,7 @@ export const followEvents = (
     };
     disconnect = close;
 
-    const isAttached = (): boolean => !signal.aborted && isCurrent();
+    const isAttached = (): boolean => !signal.aborted && currentName() === name;
     const reconnect = (): void => {
       if (disconnect === close && isAttached()) port.postMessage("Reconnect");
     };
@@ -149,12 +151,19 @@ export const followEvents = (
   };
 
   const restore = (): void => {
-    if (!isCurrent()) return;
+    paused = false;
     attach();
-    listener.onRestore();
+    if (attachedName !== undefined) listener.onRestore();
   };
   const { signal } = lifecycle;
-  window.addEventListener("pagehide", detach, { signal });
+  window.addEventListener(
+    "pagehide",
+    () => {
+      paused = true;
+      detach();
+    },
+    { signal },
+  );
   window.addEventListener(
     "pageshow",
     ({ persisted }) => {
@@ -164,11 +173,12 @@ export const followEvents = (
   );
   document.addEventListener("resume", restore, { signal });
   const stopWatching = onSignInsChanged(() => {
-    if (!isCurrent()) detach();
+    if (!isCurrent()) {
+      detach();
+      attach();
+    }
   });
-  queueMicrotask(() => {
-    if (!signal.aborted && disconnect === undefined) attach();
-  });
+  attach();
 
   return () => {
     lifecycle.abort();

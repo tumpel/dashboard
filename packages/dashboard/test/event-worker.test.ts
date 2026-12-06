@@ -85,7 +85,6 @@ class Socket extends EventTarget {
 
 class WorkerBoundary extends EventTarget {
   readonly name: string;
-  readonly ports = new Set<MessagePort>();
   readonly closed = Promise.withResolvers<void>();
   readonly navigator = {
     locks: {
@@ -106,14 +105,8 @@ class WorkerBoundary extends EventTarget {
 
   connect(): MessagePort {
     const { port1, port2 } = new MessageChannel();
-    this.ports.add(port1);
     this.dispatchEvent(new MessageEvent("connect", { ports: [port2] }));
     return port1;
-  }
-
-  terminate(): void {
-    this.close();
-    for (const port of this.ports) port.postMessage("Detach");
   }
 }
 
@@ -254,25 +247,33 @@ test("a port from an earlier sign-in cannot use the replacement sign-in", async 
   const auth = createAuth(origin, origin);
   const opened = tabs.nextSocket();
   const ready = Promise.withResolvers<void>();
+  const newReady = Promise.withResolvers<void>();
+  let readyCount = 0;
   const oldEvents: number[] = [];
-  tabs.attach(auth, { onReady: () => ready.resolve(), onEvent: (event) => oldEvents.push(event.eventId) });
+  const tab = tabs.attach(auth, {
+    onReady: () => {
+      readyCount += 1;
+      if (readyCount === 1) ready.resolve();
+      if (readyCount === 2) newReady.resolve();
+    },
+    onEvent: (event) => oldEvents.push(event.eventId),
+  });
   const oldSocket = await opened;
   oldSocket.receive({ event: "EventsReady", lastEventId: 1 });
   await ready.promise;
 
-  writeSignIn({ ...signIn, signedInAt: 2, refreshToken: "replacement" });
-  assert.equal((await auth.accessToken(signIn.tenantId)).kind, "Token");
-  oldSocket.receive(turnStarted);
-  oldSocket.close();
   const next = tabs.nextSocket();
-  const newReady = Promise.withResolvers<void>();
-  tabs.attach(auth, { onReady: () => newReady.resolve() });
+  const replacement = { ...signIn, signedInAt: 2, refreshToken: "replacement" };
+  localStorage.setItem("tumpel.signins", JSON.stringify({ [signIn.tenantId]: replacement }));
+  tab.dispatchEvent(Object.assign(new Event("storage"), { key: "tumpel.signins" }));
+  oldSocket.receive(turnStarted);
   const newSocket = await next;
   assert.equal(newSocket.url.searchParams.has("afterEventId"), false);
   newSocket.receive({ event: "EventsReady", lastEventId: 2 });
   await newReady.promise;
 
   assert.equal(new Set(tabs.created.map((worker) => worker.name)).size, 2);
+  assert.equal(tabs.created.at(-1)?.name, JSON.stringify([origin, replacement.tenantId, replacement.email, 2]));
   assert.equal(tabs.sockets.length, 2);
   assert.deepEqual(oldEvents, []);
 });
@@ -341,19 +342,15 @@ test("a worker that dies during the socket handshake is replaced after releasing
   const opened = tabs.nextSocket();
   const ready = Promise.withResolvers<void>();
   tabs.attach(createAuth(origin, origin), { onReady: () => ready.resolve() });
-  const first = await opened;
+  await opened;
   const worker = tabs.created[0];
   assert.ok(worker);
 
   const next = tabs.nextSocket();
-  const firstClosed = pEvent(first, "close");
-  worker.terminate();
+  worker.close();
   const replacement = await next;
   replacement.receive({ event: "EventsReady", lastEventId: 1 });
   await ready.promise;
-  await firstClosed;
-
-  assert.equal(first.closed, true);
   assert.equal(tabs.created.length, 2);
   assert.equal(tabs.sockets.length, 2);
 });

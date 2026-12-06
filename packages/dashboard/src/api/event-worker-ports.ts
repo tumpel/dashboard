@@ -12,15 +12,20 @@ type WorkerScope = EventTarget & {
   close(): void;
 };
 
-export const serveEventPorts = (scope: WorkerScope): void => {
-  const [apiOrigin] = WorkerNameSchema.parse(JSON.parse(scope.name));
+interface WorkerLifetime {
+  signal: AbortSignal;
+  finished: Promise<void>;
+  attach(port: MessagePort): void;
+}
+
+const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime => {
   const ports: MessagePort[] = [];
   let state: WorkerState = "Connecting";
   const controller = new AbortController();
   const { signal } = controller;
   const acquired = Promise.withResolvers<void>();
   const released = Promise.withResolvers<void>();
-  void scope.navigator.locks.request(eventLockName(scope.name), () => {
+  const finished = scope.navigator.locks.request(eventLockName(scope.name), () => {
     acquired.resolve();
     return released.promise;
   });
@@ -53,9 +58,10 @@ export const serveEventPorts = (scope: WorkerScope): void => {
     return token.data;
   };
 
+  let running: Promise<void>;
   const start = (): void => {
     state = "Connecting";
-    void runEvents(
+    running = runEvents(
       apiOrigin,
       provideToken,
       signal,
@@ -76,10 +82,6 @@ export const serveEventPorts = (scope: WorkerScope): void => {
   };
 
   const attach = (port: MessagePort): void => {
-    if (signal.aborted) {
-      port.close();
-      return;
-    }
     ports.unshift(port);
     port.onmessage = ({ data }: MessageEvent<unknown>) => {
       const index = ports.indexOf(port);
@@ -90,16 +92,35 @@ export const serveEventPorts = (scope: WorkerScope): void => {
       port.close();
       if (ports.length > 0) return;
       controller.abort();
-      released.resolve();
-      scope.close();
+      void running.then(released.resolve);
     };
     port.postMessage({ kind: "Attached", state } satisfies WorkerMessage);
     if (ports.length === 1) start();
   };
 
+  return {
+    signal,
+    finished,
+    attach: (port) => {
+      void acquired.promise.then(() => attach(port));
+    },
+  };
+};
+
+export const serveEventPorts = (scope: WorkerScope): void => {
+  const [apiOrigin] = WorkerNameSchema.parse(JSON.parse(scope.name));
+  let lifetime: WorkerLifetime | undefined;
   scope.addEventListener("connect", (event) => {
     if (!(event instanceof MessageEvent)) return;
     const port = event.ports[0];
-    if (port !== undefined) void acquired.promise.then(() => attach(port));
+    if (port === undefined) return;
+    if (lifetime === undefined || lifetime.signal.aborted) {
+      const current = holdEventsLock(scope, apiOrigin);
+      lifetime = current;
+      void current.finished.then(() => {
+        if (lifetime === current) scope.close();
+      });
+    }
+    lifetime.attach(port);
   });
 };
