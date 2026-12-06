@@ -36,12 +36,12 @@ export const mergeFrame = (
   frame.after > view.cursor ? { view, gap: true } : { view: mergePage(view, frame.page), gap: false };
 
 export const drainTranscript =
-  (readPage: (after: number) => Promise<TranscriptPage>): QueryFunction<TranscriptView> =>
-  async ({ client, queryKey }) => {
+  (readPage: (after: number, signal: AbortSignal) => Promise<TranscriptPage>): QueryFunction<TranscriptView> =>
+  async ({ client, queryKey, signal }) => {
     const cachedView = (): TranscriptView => client.getQueryData<TranscriptView>(queryKey) ?? EMPTY_TRANSCRIPT;
     for (;;) {
       const after = cachedView().cursor;
-      const page = await readPage(after);
+      const page = await readPage(after, signal);
       const view = mergePage(cachedView(), page);
       if (page.form === "Unrecognised" || page.finished || page.cursor === after) return view;
       client.setQueryData(queryKey, view);

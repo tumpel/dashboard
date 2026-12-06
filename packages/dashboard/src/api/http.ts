@@ -175,7 +175,8 @@ export const createHttpApi = (
   const { settle, settleList, settleEmpty } = settling(notify);
   const client = createClient<paths>({
     baseUrl: apiOrigin,
-    fetch: (request) => fetch(request, { signal: AbortSignal.timeout(REQUEST_LIMIT_MS) }),
+    fetch: (request) =>
+      fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_LIMIT_MS)]) }),
   });
   client.use({
     async onRequest({ request }) {
@@ -263,11 +264,11 @@ export const createHttpApi = (
         "SteerSchema",
         client.POST("/v1/turns/{turnId}/steers", { params: { path: { turnId } }, body: { prompt } }),
       ),
-    readTranscript: (sessionId, query) =>
+    readTranscript: (sessionId, query, signal) =>
       settle(
         "Transcripts_read",
         "TranscriptPageSchema",
-        client.GET("/v1/sessions/{sessionId}/transcript", { params: { path: { sessionId }, query } }),
+        client.GET("/v1/sessions/{sessionId}/transcript", { params: { path: { sessionId }, query }, signal }),
       ),
     listSnapshots: (sessionId) =>
       settleList(

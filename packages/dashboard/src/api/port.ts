@@ -214,7 +214,7 @@ export interface TumpelApi {
   listTurns(sessionId: string): Promise<Turn[]>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;
-  readTranscript(sessionId: string, query: TranscriptQuery): Promise<TranscriptPage>;
+  readTranscript(sessionId: string, query: TranscriptQuery, signal: AbortSignal): Promise<TranscriptPage>;
   listSnapshots(sessionId: string): Promise<Snapshot[]>;
   listCredentialHandovers(sessionId: string): Promise<CredentialHandover[]>;
   listStopFailures(sessionId: string): Promise<StopFailure[]>;

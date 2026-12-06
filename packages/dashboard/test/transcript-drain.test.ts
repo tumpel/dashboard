@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { createHttpApi } from "../src/api/http.ts";
 import type { TranscriptPage } from "../src/api/port.ts";
 import { drainTranscript, EMPTY_TRANSCRIPT, mergeFrame, type TranscriptView } from "../src/transcript.ts";
 
@@ -101,4 +102,31 @@ test("a terminal turn with no lines stops after one read at its baseline", async
 
   assert.deepEqual(requests, [0]);
   assert.deepEqual(result, { ...EMPTY_TRANSCRIPT, cursor: 12, finished: true });
+});
+
+test("the last observer leaving aborts the transcript HTTP read", async (t) => {
+  const started = Promise.withResolvers<AbortSignal>();
+  t.mock.method(globalThis, "fetch", (_request: Request, { signal }: RequestInit) => {
+    assert.ok(signal);
+    started.resolve(signal);
+    return new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  });
+  const api = createHttpApi(
+    "https://api.example.com",
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    () => assert.fail("the read raised a notice"),
+  );
+  const observer = new QueryObserver(new QueryClient(), {
+    queryKey: ["transcript"],
+    queryFn: drainTranscript((after, signal) => api.readTranscript("ses_1", { turnId: "trn_1", after }, signal)),
+    gcTime: 0,
+  });
+  const unsubscribe = observer.subscribe(() => undefined);
+  const signal = await started.promise;
+  unsubscribe();
+
+  assert.equal(signal.aborted, true);
 });

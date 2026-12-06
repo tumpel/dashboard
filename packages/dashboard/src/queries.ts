@@ -579,13 +579,12 @@ export const useTranscript = (tenantId: string, sessionId: string, turnId: strin
   const queryKey = keys.transcript(tenantId, sessionId, turnId, compact);
   return useQuery({
     queryKey,
-    queryFn: drainTranscript((after) =>
-      api.readTranscript(sessionId, {
-        turnId,
-        compact: compact ? true : undefined,
-        after,
-        maxBytes: TRANSCRIPT_PAGE_BYTES,
-      }),
+    queryFn: drainTranscript((after, signal) =>
+      api.readTranscript(
+        sessionId,
+        { turnId, compact: compact ? true : undefined, after, maxBytes: TRANSCRIPT_PAGE_BYTES },
+        signal,
+      ),
     ),
     refetchInterval: ({ state }) =>
       state.status === "error" || state.data?.finished || state.data?.unrecognised ? false : TRANSCRIPT_READ_MS,
