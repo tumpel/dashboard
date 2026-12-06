@@ -173,8 +173,11 @@ export const followEvents = (
 
   const restore = (): void => {
     paused = false;
+    if (currentName() !== undefined) {
+      listener.onReady();
+      listener.onTranscriptReconnect();
+    }
     attach();
-    if (attachedName !== undefined) listener.onRestore();
   };
   const { signal } = lifecycle;
   window.addEventListener(

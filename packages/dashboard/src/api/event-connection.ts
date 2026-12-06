@@ -49,7 +49,7 @@ export const runEvents = async (
   provideToken: () => Promise<string | null>,
   signal: AbortSignal,
   onFrame: (text: string, decoded: FrameDecode | null) => void,
-  onClose?: () => void,
+  onClose: () => void,
   onOpen?: (socket: WebSocket) => void,
 ): Promise<never> => {
   let afterEventId: number | undefined;
@@ -87,6 +87,6 @@ export const runEvents = async (
       socket.close();
       throw cause;
     });
-    onClose?.();
+    onClose();
   }
 };

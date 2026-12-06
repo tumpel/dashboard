@@ -6,7 +6,8 @@ import { after, before, type TestContext, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { environmentManager, QueryClient, QueryObserver, type QueryObserverResult } from "@tanstack/react-query";
 import { TranscriptFollowSchema } from "@tumpel/schemas";
-import { pEvent } from "p-event";
+import { pEvent, pEventMultiple } from "p-event";
+import { WorkerMessageSchema } from "../src/api/event-messages.ts";
 import { serveEventPorts } from "../src/api/event-worker-ports.ts";
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener, TranscriptFollowPair, TranscriptPage, TumpelApi } from "../src/api/port.ts";
@@ -229,7 +230,7 @@ const tabsAndSockets = (t: TestContext) => {
   return {
     sockets,
     created,
-    nextSocket: (): Promise<Socket> => pEvent<"socket", Socket>(opened, "socket"),
+    nextSocket: (signal?: AbortSignal): Promise<Socket> => pEvent<"socket", Socket>(opened, "socket", { signal }),
     attach: (
       auth: ReturnType<typeof createAuth>,
       listeners: Partial<EventListener> = {},
@@ -242,7 +243,6 @@ const tabsAndSockets = (t: TestContext) => {
             onEvent: () => undefined,
             onGap: () => assert.fail("the worker reported a gap"),
             onReady: () => undefined,
-            onRestore: () => undefined,
             onReset: () => assert.fail("the worker reported a reset"),
             onFailed: () => assert.fail("the worker reported a failure"),
             onTranscript: () => undefined,
@@ -492,6 +492,43 @@ test("the worker keeps serving the remaining tab when its first tab closes", asy
   assert.equal(socket.closed, false);
   assert.equal(tabs.created.length, 1);
   assert.equal(tabs.sockets.length, 1);
+});
+
+test("the worker starts a fresh run when a tab attaches just after the last detach", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const auth = createAuth(origin, origin);
+  const opening = tabs.nextSocket(t.signal);
+  const ready = Promise.withResolvers<void>();
+  const first = tabs.attach(auth, { onReady: () => ready.resolve() });
+  const socket = await opening;
+  socket.receive({ event: "EventsReady", lastEventId: 1 });
+  await ready.promise;
+  const worker = tabs.created[0];
+  assert.ok(worker);
+
+  const closed = pEvent(socket, "close", { signal: t.signal, rejectionEvents: [] });
+  first.dispatchEvent(new Event("pagehide"));
+  await closed;
+  const port = worker.connect();
+  try {
+    const messages = pEventMultiple<"message", MessageEvent<unknown>>(port, "message", { count: 2, signal: t.signal });
+    port.start();
+    const [attached, request] = await messages;
+    assert.deepEqual(WorkerMessageSchema.parse(attached?.data), { kind: "Attached", state: "Connecting" });
+    assert.deepEqual(WorkerMessageSchema.parse(request?.data), { kind: "TokenRequest" });
+    const reply = request?.ports[0];
+    assert.ok(reply);
+    const token = await auth.accessToken(signIn.tenantId);
+    assert.equal(token.kind, "Token");
+    const replacement = tabs.nextSocket(t.signal);
+    reply.postMessage(token.token);
+    reply.close();
+    assert.notEqual(await replacement, socket);
+    assert.equal(tabs.sockets.length, 2);
+  } finally {
+    port.postMessage("Detach");
+    port.close();
+  }
 });
 
 test("a tab attaching after the worker fails hears the failure", async (t) => {

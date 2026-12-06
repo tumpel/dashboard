@@ -69,7 +69,6 @@ export interface EventListener {
   onEvent(event: TenantEvent): void;
   onGap(): void;
   onReady(): void;
-  onRestore(): void;
   onReset(): void;
   onFailed(reconnect?: () => void): void;
   onTranscript(frame: TranscriptFrame): void;

@@ -90,6 +90,7 @@ test("ten provider failures end the run in Failed", async (t) => {
       },
       new AbortController().signal,
       () => assert.fail("a failed provider delivered a frame"),
+      () => undefined,
     ),
     /token request failed/,
   );
@@ -114,6 +115,7 @@ test("ten handshake failures end the run in Failed", async (t) => {
       async () => "token",
       new AbortController().signal,
       () => assert.fail("a failed handshake delivered a frame"),
+      () => undefined,
     ),
     /handshake failed/,
   );
@@ -164,6 +166,7 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
       async () => "token",
       controller.signal,
       (frame) => received.push(frame),
+      () => undefined,
     ),
     { name: "AbortError" },
   );
@@ -199,6 +202,7 @@ test("an abort ends the run and closes the accepted socket", async (t) => {
       async () => "token",
       controller.signal,
       (frame) => frames.push(frame),
+      () => undefined,
     ),
     { name: "AbortError" },
   );

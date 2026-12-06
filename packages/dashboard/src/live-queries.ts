@@ -45,10 +45,6 @@ export const followLiveQueries = (
       clearFailure();
       void client.refetchQueries({ type: "active", predicate: otherQueries });
     },
-    onRestore: () => {
-      void client.refetchQueries({ type: "active", predicate: otherQueries });
-      transcripts.drainOpen();
-    },
     onReset: () => {
       clearFailure();
       void client.refetchQueries({ predicate: otherQueries });
