@@ -6,10 +6,6 @@ import { fakeApi, never, problem, StoryApp, tenantPath } from "./harness";
 const meta: Meta<typeof StoryApp> = {
   title: "Dashboard/Shared/RepositoryPicker",
   component: StoryApp,
-  parameters: {
-    viewport: { options: { phone: { name: "Phone, 390 px", styles: { width: "390px", height: "844px" } } } },
-  },
-  globals: { viewport: { value: "phone", isRotated: false } },
 };
 export default meta;
 
@@ -55,7 +51,7 @@ export const Loading: Story = { args: listing(never), play: open };
 
 export const Results: Story = { args: five, play: open };
 
-export const ResultsWide: Story = { args: five, globals: { viewport: { value: undefined } }, play: open };
+export const ResultsWide: Story = { args: five, play: open };
 
 export const Filtering: Story = { args: five, play: typeSearch("api") };
 

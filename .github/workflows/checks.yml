@@ -60,3 +60,23 @@ jobs:
 
       - if: steps.changes.outputs.code == 'true'
         run: npm run screenshots:mobile:check
+
+      - if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: packages/dashboard/dist-storybook
+
+  deploy-storybook:
+    if: github.event_name == 'push'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
