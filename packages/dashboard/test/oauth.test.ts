@@ -1,14 +1,9 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { test } from "node:test";
 import { createAuth } from "../src/auth/oauth.ts";
 import { readSignIns, writeSignIn } from "../src/auth/token-store.ts";
 
-const locks = navigator.locks;
-GlobalRegistrator.register({ url: "http://localhost/" });
-Object.defineProperty(navigator, "locks", { value: locks });
-
-after(() => GlobalRegistrator.unregister());
+Object.defineProperty(globalThis, "window", { value: globalThis });
 
 test("a stored sign-in without a timestamp reads as zero", () => {
   const legacy = { tenantId: "tenant-a", tenantName: "Tenant A", email: "person@example.com", refreshToken: "old" };
