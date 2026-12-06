@@ -3,11 +3,11 @@ import { decode, EventProblemSchema, ProblemSchema } from "@tumpel/schemas";
 import createClient from "openapi-fetch";
 import type { z } from "zod";
 import type { TokenLookup } from "../auth/oauth";
+import { followEvents } from "./event-tab.ts";
 import {
   ApiFailure,
   type Decoded,
   type DecodeKey,
-  type EventListener,
   type PersonaFileUpload,
   type Problem,
   type Session,
@@ -18,9 +18,6 @@ type Sent = { data?: unknown; error?: unknown; response: Response };
 
 const SESSION_PAGE = 50;
 const REQUEST_LIMIT_MS = 15_000;
-const RECONNECT_MS = 1000;
-const RECONNECT_CAP_MS = 30_000;
-const BEARER_SUBPROTOCOL = "tumpel.bearer";
 
 const timedOut = (error: unknown): boolean => error instanceof DOMException && error.name === "TimeoutError";
 
@@ -121,51 +118,6 @@ const notSignedIn = (tenantId: string): ApiFailure =>
     },
   });
 
-const followEvents = (
-  apiOrigin: string,
-  tenantId: string,
-  accessToken: (tenantId: string) => Promise<TokenLookup>,
-  notify: (unrecognised: unknown[]) => void,
-  listener: EventListener,
-): (() => void) => {
-  const url = new URL("/v1/events", apiOrigin);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  let socket: WebSocket | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  let opened = false;
-  let delay = RECONNECT_MS;
-  const reconnect = (): void => {
-    if (stopped) return;
-    timer = setTimeout(open, delay);
-    delay = Math.min(delay * 2, RECONNECT_CAP_MS);
-  };
-  const open = async (): Promise<void> => {
-    const lookup = await accessToken(tenantId);
-    if (stopped || lookup.kind === "None") return;
-    if (lookup.kind === "Failed") return reconnect();
-    socket = new WebSocket(url, [BEARER_SUBPROTOCOL, `${BEARER_SUBPROTOCOL}.${lookup.token}`]);
-    socket.onopen = () => {
-      delay = RECONNECT_MS;
-      if (opened) listener.onGap();
-      opened = true;
-    };
-    socket.onmessage = (message) => {
-      const event = decode("TenantEventSchema", JSON.parse(String(message.data)));
-      if (!event.success) return listener.onGap();
-      if (event.unrecognised.length > 0) notify(event.unrecognised);
-      if (event.data.event !== "Unrecognised") listener.onEvent(event.data);
-    };
-    socket.onclose = reconnect;
-  };
-  void open();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    socket?.close();
-  };
-};
-
 export const createHttpApi = (
   apiOrigin: string,
   tenantId: string,
@@ -175,7 +127,8 @@ export const createHttpApi = (
   const { settle, settleList, settleEmpty } = settling(notify);
   const client = createClient<paths>({
     baseUrl: apiOrigin,
-    fetch: (request) => fetch(request, { signal: AbortSignal.timeout(REQUEST_LIMIT_MS) }),
+    fetch: (request) =>
+      fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_LIMIT_MS)]) }),
   });
   client.use({
     async onRequest({ request }) {
@@ -263,11 +216,11 @@ export const createHttpApi = (
         "SteerSchema",
         client.POST("/v1/turns/{turnId}/steers", { params: { path: { turnId } }, body: { prompt } }),
       ),
-    readTranscript: (sessionId, query) =>
+    readTranscript: (sessionId, query, signal) =>
       settle(
         "Transcripts_read",
         "TranscriptPageSchema",
-        client.GET("/v1/sessions/{sessionId}/transcript", { params: { path: { sessionId }, query } }),
+        client.GET("/v1/sessions/{sessionId}/transcript", { params: { path: { sessionId }, query }, signal }),
       ),
     listSnapshots: (sessionId) =>
       settleList(
