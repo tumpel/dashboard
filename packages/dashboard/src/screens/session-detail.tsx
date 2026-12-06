@@ -32,7 +32,6 @@ import {
   useTriggers,
   useTurns,
 } from "../queries";
-import type { TranscriptView } from "../transcript";
 import { ARCHIVABLE, SessionActionDialogs, STOPPABLE } from "./session-actions";
 import { SessionCostTab } from "./session-cost";
 import { SessionStartupCard } from "./session-startup";
@@ -206,30 +205,17 @@ const TranscriptPanel = ({
 }) => {
   const queryClient = useQueryClient();
   const signedOut = useSignedOut();
-  const transcript = useTranscript(tenantId, session.sessionId, turn.turnId, compact);
+  const transcript = useTranscript(tenantId, session.sessionId, turn.turnId, compact, turn.state === "Running");
   const scroller = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const view = transcript.data;
   const lineCount = view?.lines.length ?? 0;
   const finished = view?.finished ?? false;
-  const turnInFlight = IN_FLIGHT.has(turn.state);
-  useEffect(() => {
-    if (!finished || !turnInFlight) return;
-    void queryClient.invalidateQueries({ queryKey: keys.turns(tenantId, session.sessionId) });
-    void queryClient.invalidateQueries({ queryKey: keys.session(tenantId, session.sessionId), exact: true });
-    void queryClient.invalidateQueries({ queryKey: keys.sessions(tenantId), exact: true });
-  }, [finished, turnInFlight, queryClient, tenantId, session.sessionId]);
   useEffect(() => {
     const element = scroller.current;
     if (element !== null && following && lineCount > 0) element.scrollTop = element.scrollHeight;
   }, [lineCount, following]);
-  const resume = () => {
-    queryClient.setQueryData<TranscriptView>(
-      keys.transcript(tenantId, session.sessionId, turn.turnId, compact),
-      (current) => current && { ...current, idleReads: 0 },
-    );
-    void transcript.refetch();
-  };
+  const resume = () => void transcript.refetch();
   const jump = () => {
     setFollowing(true);
     const element = scroller.current;
