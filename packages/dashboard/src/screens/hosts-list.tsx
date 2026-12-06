@@ -1,19 +1,24 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { XIcon } from "lucide-react";
-import { useMemo } from "react";
+import { useId, useMemo, useState } from "react";
+import { toast } from "sonner";
 import type { Host, ReportedHostUsage } from "../api/port";
+import { ConfirmDialog } from "../components/confirm-dialog";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { useTenantApi } from "../context";
 import { formatTime, freeSlots, HOST_STATES, usageByHost } from "../fleet";
 import { cn } from "../lib";
-import { useHosts, useHostUsage } from "../queries";
+import { keys, useHosts, useHostUsage } from "../queries";
 import { EnrolHostDialog } from "./enrol-host";
 
 interface HostRow {
@@ -23,7 +28,49 @@ interface HostRow {
 
 const column = createColumnHelper<HostRow>();
 
-const columnsFor = (tenantId: string, usageFailed: boolean) => [
+const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host: Host; onClose: () => void }) => {
+  const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const [typed, setTyped] = useState("");
+  const confirmId = useId();
+  const remove = useMutation({
+    mutationFn: () => api.removeHost(host.hostId),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: keys.host(tenantId, host.hostId) });
+      void queryClient.invalidateQueries({ queryKey: keys.hosts(tenantId) });
+      toast(`${host.name} removed.`);
+      onClose();
+    },
+  });
+  return (
+    <ConfirmDialog
+      open
+      onClose={onClose}
+      title={`Remove ${host.name}?`}
+      description={
+        <>
+          {host.state !== "Revoked" && <p>It is revoked first: its connection closes and its running turns fail.</p>}
+          <p>Its record, labels and usage are deleted, and it leaves this list.</p>
+          <p>The machine must enrol again with a new token to come back.</p>
+          <label htmlFor={confirmId} className="mt-2 text-foreground">
+            Type <span className="font-mono">{host.name}</span> to confirm
+          </label>
+          <Input id={confirmId} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
+        </>
+      }
+      cancelLabel="Cancel"
+      confirmLabel="Remove host"
+      pendingLabel="Removing..."
+      destructive
+      confirmDisabled={typed !== host.name}
+      mutation={remove}
+      refusalActions={null}
+      onConfirm={() => remove.mutate()}
+    />
+  );
+};
+
+const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Host) => void) => [
   column.display({
     id: "name",
     header: "Host",
@@ -76,10 +123,34 @@ const columnsFor = (tenantId: string, usageFailed: boolean) => [
     header: "Last report",
     cell: ({ row }) => (row.original.usage === undefined ? "" : formatTime(row.original.usage.updatedAt)),
   }),
+  column.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => (
+      <Button
+        size="sm"
+        variant="outline"
+        aria-label={`Remove ${row.original.host.name}`}
+        onClick={() => onRemove(row.original.host)}
+      >
+        Remove
+      </Button>
+    ),
+  }),
 ];
 
-const HostTable = ({ tenantId, rows, usageFailed }: { tenantId: string; rows: HostRow[]; usageFailed: boolean }) => {
-  const columns = useMemo(() => columnsFor(tenantId, usageFailed), [tenantId, usageFailed]);
+const HostTable = ({
+  tenantId,
+  rows,
+  usageFailed,
+  onRemove,
+}: {
+  tenantId: string;
+  rows: HostRow[];
+  usageFailed: boolean;
+  onRemove: (host: Host) => void;
+}) => {
+  const columns = useMemo(() => columnsFor(tenantId, usageFailed, onRemove), [tenantId, usageFailed, onRemove]);
   const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });
   return (
     <Table mobile>
@@ -99,7 +170,7 @@ const HostTable = ({ tenantId, rows, usageFailed }: { tenantId: string; rows: Ho
               <TableCell
                 key={cell.id}
                 label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
-                mobile={cell.column.id === "name" ? "primary" : cell.column.id === "state" ? "summary" : undefined}
+                mobile={MOBILE_CELL[cell.column.id]}
               >
                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
               </TableCell>
@@ -109,6 +180,12 @@ const HostTable = ({ tenantId, rows, usageFailed }: { tenantId: string; rows: Ho
       </TableBody>
     </Table>
   );
+};
+
+const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
+  name: "primary",
+  state: "summary",
+  actions: "action",
 };
 
 const TableSkeleton = () => (
@@ -125,6 +202,7 @@ export const HostsListScreen = () => {
   const navigate = useNavigate({ from: "/t/$tenantId/hosts" });
   const hosts = useHosts(tenantId);
   const usage = useHostUsage(tenantId);
+  const [removing, setRemoving] = useState<Host | null>(null);
   const toggle = (state: (typeof chosen)[number]) =>
     void navigate({
       search: { state: chosen.includes(state) ? chosen.filter((item) => item !== state) : [...chosen, state] },
@@ -165,7 +243,7 @@ export const HostsListScreen = () => {
     return (
       <div className="grid gap-3">
         {usage.isError && <ProblemBlock error={usage.error} onRetry={() => void usage.refetch()} />}
-        <HostTable tenantId={tenantId} rows={rows} usageFailed={usage.isError} />
+        <HostTable tenantId={tenantId} rows={rows} usageFailed={usage.isError} onRemove={setRemoving} />
       </div>
     );
   };
@@ -195,6 +273,7 @@ export const HostsListScreen = () => {
       </fieldset>
       {body()}
       <EnrolHostDialog tenantId={tenantId} />
+      {removing !== null && <RemoveHostDialog tenantId={tenantId} host={removing} onClose={() => setRemoving(null)} />}
     </>
   );
 };
