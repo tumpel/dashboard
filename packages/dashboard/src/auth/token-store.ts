@@ -5,6 +5,7 @@ const StoredSignInSchema = z.object({
   tenantName: z.string(),
   email: z.string(),
   refreshToken: z.string(),
+  signedInAt: z.number().default(0),
 });
 
 const StoredSignInsSchema = z.record(z.string(), StoredSignInSchema);
