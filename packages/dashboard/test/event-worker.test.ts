@@ -12,7 +12,11 @@ import type { EventListener } from "../src/api/port.ts";
 import { createAuth } from "../src/auth/oauth.ts";
 import { writeSignIn } from "../src/auth/token-store.ts";
 
-Object.defineProperty(globalThis, "window", { value: globalThis });
+Object.defineProperty(globalThis, "window", {
+  configurable: true,
+  value: Object.assign(new EventTarget(), { localStorage }),
+});
+Object.defineProperty(globalThis, "document", { value: new EventTarget() });
 
 const signIn = {
   tenantId: "tenant-a",
@@ -23,8 +27,7 @@ const signIn = {
 };
 let server: Server;
 let origin: string;
-const slowStarted = Promise.withResolvers<void>();
-const releaseSlowReply = Promise.withResolvers<void>();
+let slowRefresh: { started: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> } | undefined;
 let firstRefreshes = 0;
 
 before(async () => {
@@ -34,9 +37,9 @@ before(async () => {
     const refresh = new URLSearchParams(body).get("refresh_token");
     if (refresh === "first") {
       firstRefreshes += 1;
-      if (firstRefreshes === 2) {
-        slowStarted.resolve();
-        await releaseSlowReply.promise;
+      if (firstRefreshes === 2 && slowRefresh !== undefined) {
+        slowRefresh.started.resolve();
+        await slowRefresh.release.promise;
       }
     }
     response.writeHead(200, { "content-type": "application/json" });
@@ -55,13 +58,14 @@ before(async () => {
 });
 
 after(async () => {
-  releaseSlowReply.resolve();
+  slowRefresh?.release.resolve();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
 class Socket extends EventTarget {
   readonly url: URL;
   readonly protocols: string[];
+  closed = false;
 
   constructor(url: URL, protocols: string[]) {
     super();
@@ -74,7 +78,42 @@ class Socket extends EventTarget {
   }
 
   close(): void {
+    this.closed = true;
     this.dispatchEvent(new Event("close"));
+  }
+}
+
+class WorkerBoundary extends EventTarget {
+  readonly name: string;
+  readonly ports = new Set<MessagePort>();
+  readonly closed = Promise.withResolvers<void>();
+  readonly navigator = {
+    locks: {
+      request: (name: string, hold: () => Promise<void>): Promise<void> =>
+        navigator.locks.request(name, () => Promise.race([hold(), this.closed.promise])),
+    },
+  };
+
+  constructor(name: string) {
+    super();
+    this.name = name;
+    serveEventPorts(this);
+  }
+
+  close(): void {
+    this.closed.resolve();
+  }
+
+  connect(): MessagePort {
+    const { port1, port2 } = new MessageChannel();
+    this.ports.add(port1);
+    this.dispatchEvent(new MessageEvent("connect", { ports: [port2] }));
+    return port1;
+  }
+
+  terminate(): void {
+    this.close();
+    for (const port of this.ports) port.postMessage("Detach");
   }
 }
 
@@ -91,7 +130,9 @@ const tabsAndSockets = (t: TestContext) => {
   localStorage.clear();
   writeSignIn(signIn);
   firstRefreshes = 0;
-  const scopes = new Map<string, EventTarget>();
+  slowRefresh = undefined;
+  const scopes = new Map<string, WorkerBoundary>();
+  const created: WorkerBoundary[] = [];
   const sockets: Socket[] = [];
   const opened = new EventEmitter<{ socket: [Socket] }>();
   const unsubscribe: (() => void)[] = [];
@@ -106,30 +147,35 @@ const tabsAndSockets = (t: TestContext) => {
     value: function SharedWorkerBoundary(_script: URL, { name }: { name: string }) {
       let scope = scopes.get(name);
       if (scope === undefined) {
-        scope = new EventTarget();
-        serveEventPorts(scope, name);
+        scope = new WorkerBoundary(name);
         scopes.set(name, scope);
+        created.push(scope);
+        const worker = scope;
+        void worker.closed.promise.then(() => {
+          if (scopes.get(name) === worker) scopes.delete(name);
+        });
       }
-      const { port1, port2 } = new MessageChannel();
-      scope.dispatchEvent(new MessageEvent("connect", { ports: [port2] }));
-      return { port: port1 };
+      return { port: scope.connect() };
     },
   });
   t.after(async () => {
     for (const detach of unsubscribe) detach();
-    await setImmediate();
+    slowRefresh?.release.resolve();
+    await Promise.all(created.map((worker) => worker.closed.promise));
     Reflect.deleteProperty(globalThis, "SharedWorker");
   });
 
   return {
     sockets,
-    scopes,
+    created,
     nextSocket: (): Promise<Socket> => pEvent<"socket", Socket>(opened, "socket"),
     attach: (
       auth: ReturnType<typeof createAuth>,
       listeners: Partial<EventListener> = {},
       notify: (values: unknown[]) => void = () => undefined,
-    ): void => {
+    ): EventTarget => {
+      const tab = Object.assign(new EventTarget(), { localStorage });
+      Object.defineProperty(globalThis, "window", { configurable: true, value: tab });
       const api = createHttpApi(origin, signIn.tenantId, auth.accessToken, notify);
       unsubscribe.push(
         api.followEvents({
@@ -139,6 +185,7 @@ const tabsAndSockets = (t: TestContext) => {
           ...listeners,
         }),
       );
+      return tab;
     },
   };
 };
@@ -165,6 +212,7 @@ test("two tabs on one sign-in share one socket and receive its events", async (t
     },
     (values) => notices.push(values),
   );
+  await setImmediate();
   socket.receive({ event: "EventFromANewerControlPlane", eventId: 1 });
   socket.receive(turnStarted);
 
@@ -221,13 +269,15 @@ test("a port from an earlier sign-in cannot use the replacement sign-in", async 
   newSocket.receive({ event: "EventsReady", lastEventId: 2 });
   await newReady.promise;
 
-  assert.equal(tabs.scopes.size, 2);
+  assert.equal(new Set(tabs.created.map((worker) => worker.name)).size, 2);
   assert.equal(tabs.sockets.length, 2);
   assert.deepEqual(oldEvents, []);
 });
 
 test("a late token reply is discarded and its tab remains attached", async (t) => {
   const tabs = tabsAndSockets(t);
+  const slow = { started: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() };
+  slowRefresh = slow;
   const firstAuth = createAuth(origin, origin);
   const slowAuth = createAuth(origin, origin);
   const opened = tabs.nextSocket();
@@ -239,12 +289,13 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
 
   const slowTabEvent = Promise.withResolvers<number>();
   tabs.attach(slowAuth, { onEvent: (event) => slowTabEvent.resolve(event.eventId) });
+  await setImmediate();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   firstSocket.close();
-  await slowStarted.promise;
+  await slow.started.promise;
   t.mock.timers.tick(5_000);
   await setImmediate();
-  releaseSlowReply.resolve();
+  slow.release.resolve();
   assert.equal((await slowAuth.accessToken(signIn.tenantId)).kind, "Token");
   await setImmediate();
   assert.equal(tabs.sockets.length, 1);
@@ -257,4 +308,109 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
   await setImmediate();
   replacement.receive(turnStarted);
   assert.equal(await slowTabEvent.promise, 2);
+});
+
+test("a worker that dies before acknowledging the attach times out", async (t) => {
+  const tabs = tabsAndSockets(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let attempts = 0;
+  Object.defineProperty(globalThis, "SharedWorker", {
+    configurable: true,
+    value: function ClosedWorkerBoundary() {
+      attempts += 1;
+      const { port1, port2 } = new MessageChannel();
+      port2.close();
+      return { port: port1 };
+    },
+  });
+  const failed = Promise.withResolvers<void>();
+  tabs.attach(createAuth(origin, origin), { onGap: () => failed.resolve() });
+  await setImmediate();
+  t.mock.timers.tick(5_000);
+  await failed.promise;
+
+  assert.equal(attempts, 1);
+  assert.equal(tabs.sockets.length, 0);
+});
+
+test("a worker that dies during the socket handshake is replaced after releasing its lock", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const opened = tabs.nextSocket();
+  const ready = Promise.withResolvers<void>();
+  tabs.attach(createAuth(origin, origin), { onReady: () => ready.resolve() });
+  const first = await opened;
+  const worker = tabs.created[0];
+  assert.ok(worker);
+
+  const next = tabs.nextSocket();
+  const firstClosed = pEvent(first, "close");
+  worker.terminate();
+  const replacement = await next;
+  replacement.receive({ event: "EventsReady", lastEventId: 1 });
+  await ready.promise;
+  await firstClosed;
+
+  assert.equal(first.closed, true);
+  assert.equal(tabs.created.length, 2);
+  assert.equal(tabs.sockets.length, 2);
+});
+
+test("the worker retries on the remaining tab when the token tab closes", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const slow = { started: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() };
+  slowRefresh = slow;
+  const firstAuth = createAuth(origin, origin);
+  const opened = tabs.nextSocket();
+  const ready = Promise.withResolvers<void>();
+  const received = Promise.withResolvers<number>();
+  tabs.attach(firstAuth, {
+    onReady: () => ready.resolve(),
+    onEvent: (event) => received.resolve(event.eventId),
+  });
+  const first = await opened;
+  first.receive({ event: "EventsReady", lastEventId: 1 });
+  await ready.promise;
+  const tokenTab = tabs.attach(createAuth(origin, origin));
+  await setImmediate();
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  first.close();
+  await slow.started.promise;
+  tokenTab.dispatchEvent(new Event("pagehide"));
+  t.mock.timers.tick(5_000);
+  await setImmediate();
+
+  const next = tabs.nextSocket();
+  t.mock.timers.tick(1_000);
+  const replacement = await next;
+  assert.deepEqual(replacement.protocols, first.protocols);
+  replacement.receive({ event: "EventsReady", lastEventId: 1 });
+  await setImmediate();
+  replacement.receive(turnStarted);
+
+  assert.equal(await received.promise, 2);
+  assert.equal(tabs.created.length, 1);
+  assert.equal(tabs.sockets.length, 2);
+});
+
+test("the worker keeps serving the remaining tab when its first tab closes", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const opened = tabs.nextSocket();
+  const ready = Promise.withResolvers<void>();
+  const first = tabs.attach(createAuth(origin, origin), { onReady: () => ready.resolve() });
+  const socket = await opened;
+  socket.receive({ event: "EventsReady", lastEventId: 1 });
+  await ready.promise;
+  const received = Promise.withResolvers<number>();
+  tabs.attach(createAuth(origin, origin), { onEvent: (event) => received.resolve(event.eventId) });
+  await setImmediate();
+
+  first.dispatchEvent(new Event("pagehide"));
+  await setImmediate();
+  socket.receive(turnStarted);
+
+  assert.equal(await received.promise, 2);
+  assert.equal(socket.closed, false);
+  assert.equal(tabs.created.length, 1);
+  assert.equal(tabs.sockets.length, 1);
 });

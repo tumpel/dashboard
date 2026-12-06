@@ -9,3 +9,4 @@ export const WorkerMessageSchema = z.discriminatedUnion("kind", [
 
 export type WorkerMessage = z.infer<typeof WorkerMessageSchema>;
 export const TokenReplySchema = z.string().nullable();
+export const eventLockName = (name: string): string => `tumpel.events.${name}`;
