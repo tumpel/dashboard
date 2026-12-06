@@ -161,7 +161,6 @@ test("a host edit previews one percentage at a time, patches only it and shows t
   const firstDisk = await screen.findByLabelText("Disk oversubscription (%)", undefined, { timeout: 60_000 });
   fireEvent.input(firstDisk, { target: { value: "150" } });
   fireEvent.input(firstDisk, { target: { value: "0100" } });
-  stored = host({ diskOversubscriptionPercent: 150, updatedAt: 2 });
   fireEvent.input(screen.getByLabelText("Name"), { target: { value: "host-b" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   fireEvent.click(await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 }));

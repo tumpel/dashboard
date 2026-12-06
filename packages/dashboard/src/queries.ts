@@ -1,6 +1,7 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
+  type QueryKey,
   skipToken,
   type UseMutationResult,
   type UseQueryResult,
@@ -267,7 +268,10 @@ export const useConnectors = (tenantId: string, awaiting: PendingAuthorization |
   return useQuery({
     queryKey: keys.connectors(tenantId),
     queryFn: () => api.listConnectors(),
-    refetchInterval: () => (awaiting !== null && stillAwaiting(awaiting, Date.now()) ? AUTHORIZATION_READ_MS : false),
+    refetchInterval: ({ state }) =>
+      state.status !== "error" && awaiting !== null && stillAwaiting(awaiting, Date.now())
+        ? AUTHORIZATION_READ_MS
+        : false,
     refetchIntervalInBackground: true,
   });
 };
@@ -544,13 +548,15 @@ export const useSessionPoints = (
   });
 };
 
+const notTranscript = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[3] !== "transcript";
+
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
   if ("sessionId" in event) {
     return [
       { queryKey: keys.sessions(tenantId), exact: true },
       { queryKey: [tenantId, "triggerSessions"] },
-      { queryKey: keys.session(tenantId, event.sessionId) },
+      { queryKey: keys.session(tenantId, event.sessionId), predicate: notTranscript },
     ];
   }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
@@ -564,9 +570,15 @@ export const useLiveEvents = (tenantId: string): void => {
     () =>
       api.followEvents({
         onEvent: (event) => {
-          for (const filters of staleQueriesOf(tenantId, event)) void queryClient.invalidateQueries(filters);
+          for (const filters of staleQueriesOf(tenantId, event)) {
+            void queryClient.invalidateQueries(filters, { cancelRefetch: false });
+          }
         },
-        onGap: () => void queryClient.invalidateQueries({ queryKey: [tenantId] }),
+        onGap: () =>
+          void queryClient.invalidateQueries(
+            { queryKey: [tenantId], predicate: notTranscript },
+            { cancelRefetch: false },
+          ),
       }),
     [api, queryClient, tenantId],
   );
