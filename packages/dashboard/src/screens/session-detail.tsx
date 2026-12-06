@@ -293,16 +293,21 @@ const TranscriptPanel = ({
         </div>
         <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-sm">
           {footer()}
-          {!following && (
-            <Button size="sm" variant="ghost" onClick={jump}>
-              Jump to latest
-            </Button>
-          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {(!finished || transcript.isError) && !signedOut && (
+              <Button size="sm" variant="outline" onClick={resume}>
+                Resume
+              </Button>
+            )}
+            {!following && (
+              <Button size="sm" variant="ghost" onClick={jump}>
+                Jump to latest
+              </Button>
+            )}
+          </div>
         </div>
       </section>
-      {transcript.isError && !signedOut && (
-        <ProblemBlock error={transcript.error} retryLabel="Resume" onRetry={resume} />
-      )}
+      {transcript.isError && !signedOut && <ProblemBlock error={transcript.error} />}
       {finished && turn.state === "Failed" && <TurnFailureBlock label={label} turn={turn} />}
     </div>
   );

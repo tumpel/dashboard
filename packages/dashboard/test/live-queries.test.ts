@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import type { EventListener } from "../src/api/port.ts";
+import { followLiveQueries } from "../src/live-queries.ts";
+
+test("a hidden tab marks event queries and reads them only when it becomes visible", async (t) => {
+  const client = new QueryClient();
+  let reads = 0;
+  const options = { queryKey: ["sessions"], queryFn: async () => ++reads, staleTime: Infinity };
+  await client.fetchQuery(options);
+  const refreshed = Promise.withResolvers<number>();
+  const observer = new QueryObserver(client, options);
+  const unsubscribe = observer.subscribe(({ data }) => {
+    if (data === 2) refreshed.resolve(data);
+  });
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    (events) => {
+      listener.resolve(events);
+      return () => undefined;
+    },
+    () => [{ queryKey: options.queryKey }],
+    {},
+    () => assert.fail("a tenant event reported a failure"),
+  );
+  t.after(() => {
+    stop();
+    unsubscribe();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(false);
+  (await listener.promise).onEvent({
+    event: "TurnStarted",
+    eventId: 1,
+    tenantId: "tenant-a",
+    sessionId: "ses_1",
+    turnId: "trn_1",
+    createdAt: 1,
+  });
+  await setImmediate();
+  assert.equal(reads, 1);
+  assert.equal(client.getQueryState(options.queryKey)?.isInvalidated, true);
+
+  focusManager.setFocused(true);
+  assert.equal(await refreshed.promise, 2);
+  assert.equal(reads, 2);
+});
+
+test("a failed tab refetches an active query on focus without an event", async (t) => {
+  const client = new QueryClient();
+  let stored = "before";
+  const options = { queryKey: ["sessions"], queryFn: async () => stored, staleTime: Infinity };
+  await client.fetchQuery(options);
+  const updated = Promise.withResolvers<string>();
+  const observer = new QueryObserver(client, options);
+  const unsubscribe = observer.subscribe(({ data }) => {
+    if (data === "after") updated.resolve(data);
+  });
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    (events) => {
+      listener.resolve(events);
+      return () => undefined;
+    },
+    () => assert.fail("the failed tab received an event"),
+    {},
+    () => undefined,
+  );
+  t.after(() => {
+    stop();
+    unsubscribe();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(false);
+  (await listener.promise).onFailed();
+  stored = "after";
+  assert.equal(client.getQueryData(options.queryKey), "before");
+  assert.equal(client.getQueryState(options.queryKey)?.isInvalidated, false);
+
+  focusManager.setFocused(true);
+  assert.equal(await updated.promise, "after");
+});

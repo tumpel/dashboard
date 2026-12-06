@@ -280,7 +280,7 @@ export const AppShell = () => {
   const { ports } = useDashboard();
   const signedOut = useSignedOut();
   const whoami = useWhoami(tenantId);
-  useLiveEvents(tenantId);
+  const liveFailure = useLiveEvents(tenantId);
   const stored = ports.auth.signedInTenants().find((tenant) => tenant.tenantId === tenantId);
   const tenantName = whoami.data?.tenant.name ?? stored?.tenantName ?? tenantId;
   const email = whoami.data?.principal.email ?? stored?.email ?? "";
@@ -326,6 +326,16 @@ export const AppShell = () => {
           <AccountMenu tenantId={tenantId} email={email} role={role} />
         </header>
         {signedOut && <SignedOutNotice />}
+        {!signedOut && liveFailure !== null && (
+          <div role="status" className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm">
+            <span>Live updates stopped</span>
+            {liveFailure.reconnect !== undefined && (
+              <Button size="sm" variant="outline" onClick={liveFailure.reconnect}>
+                Reconnect
+              </Button>
+            )}
+          </div>
+        )}
         {switching !== null && (
           <div className="border-b px-4 py-3 lg:px-6">
             <SwitchingNotice switching={switching} onRetry={() => switchTo(switching.target)} />

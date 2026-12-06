@@ -17,13 +17,15 @@ export const followEvents = (
   const signIn = readSignIns()[tenantId];
   if (signIn === undefined) return () => undefined;
   if (typeof SharedWorker === "undefined") {
-    listener.onGap();
+    listener.onFailed();
     return () => undefined;
   }
   const { email, signedInAt } = signIn;
   const name = JSON.stringify([apiOrigin, tenantId, email, signedInAt]);
   const lock = eventLockName(name);
+  const lifecycle = new AbortController();
   let disconnect: (() => void) | undefined;
+  let failed = false;
 
   const isCurrent = (): boolean => {
     const current = readSignIns()[tenantId];
@@ -33,9 +35,30 @@ export const followEvents = (
     disconnect?.();
     disconnect = undefined;
   };
+  const ready = (): void => {
+    failed = false;
+    listener.onReady();
+  };
+  const reportFailure = (reconnect: () => void): void => {
+    failed = true;
+    listener.onFailed(reconnect);
+  };
+  const attachFailed = (): void => {
+    detach();
+    reportFailure(() => {
+      if (!lifecycle.signal.aborted && disconnect === undefined) attach();
+    });
+  };
   const attach = (): void => {
     if (!isCurrent()) return;
-    const { port } = new SharedWorker(new URL("./event-worker.ts", import.meta.url), { type: "module", name });
+    let worker: SharedWorker;
+    try {
+      worker = new SharedWorker(new URL("./event-worker.ts", import.meta.url), { type: "module", name });
+    } catch {
+      attachFailed();
+      return;
+    }
+    const { port } = worker;
     const controller = new AbortController();
     const { signal } = controller;
     const acknowledged = Promise.withResolvers<void>();
@@ -54,6 +77,9 @@ export const followEvents = (
     disconnect = close;
 
     const isAttached = (): boolean => !signal.aborted && isCurrent();
+    const reconnect = (): void => {
+      if (disconnect === close && isAttached()) port.postMessage("Reconnect");
+    };
     const answerToken = async (reply: MessagePort): Promise<void> => {
       try {
         const lookup = isAttached() ? await accessToken(tenantId) : null;
@@ -79,10 +105,11 @@ export const followEvents = (
       if (message.kind === "Attached") {
         waitingForReady = message.state === "Connecting";
         acknowledged.resolve();
-        if (message.state === "Failed") listener.onGap();
+        if (message.state === "Failed") reportFailure(reconnect);
+        if (message.state === "Ready" && failed) ready();
         return;
       }
-      if (message.kind === "Failed") return listener.onGap();
+      if (message.kind === "Failed") return reportFailure(reconnect);
       let value: unknown;
       try {
         value = JSON.parse(message.text);
@@ -93,11 +120,15 @@ export const followEvents = (
       if (!decoded.success) return listener.onGap();
       if (decoded.unrecognised.length > 0) notify(decoded.unrecognised);
       const event = decoded.data;
-      if (event.event === "EventsReady" && waitingForReady) {
+      if (event.event === "EventsReady" && (waitingForReady || failed)) {
         waitingForReady = false;
-        listener.onReady();
+        ready();
       }
-      if (event.event === "EventsReset") return listener.onGap();
+      if (event.event === "EventsReset") {
+        waitingForReady = false;
+        failed = false;
+        return listener.onReset();
+      }
       if (event.event !== "Unrecognised" && "eventId" in event) listener.onEvent(event);
     };
 
@@ -113,17 +144,15 @@ export const followEvents = (
       })
       .catch(() => {
         if (disconnect !== close || !isAttached()) return;
-        detach();
-        listener.onGap();
+        attachFailed();
       });
   };
 
   const restore = (): void => {
     if (!isCurrent()) return;
     attach();
-    listener.onReady();
+    listener.onRestore();
   };
-  const lifecycle = new AbortController();
   const { signal } = lifecycle;
   window.addEventListener("pagehide", detach, { signal });
   window.addEventListener(

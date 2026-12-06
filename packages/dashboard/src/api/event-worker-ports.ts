@@ -53,26 +53,8 @@ export const serveEventPorts = (scope: WorkerScope): void => {
     return token.data;
   };
 
-  const attach = (port: MessagePort): void => {
-    if (signal.aborted) {
-      port.close();
-      return;
-    }
-    ports.unshift(port);
-    port.onmessage = ({ data }: MessageEvent<unknown>) => {
-      if (data !== "Detach") return;
-      const index = ports.indexOf(port);
-      if (index < 0) return;
-      ports.splice(index, 1);
-      port.close();
-      if (ports.length > 0) return;
-      controller.abort();
-      released.resolve();
-      scope.close();
-    };
-    port.postMessage({ kind: "Attached", state } satisfies WorkerMessage);
-    if (ports.length > 1) return;
-
+  const start = (): void => {
+    state = "Connecting";
     void runEvents(
       apiOrigin,
       provideToken,
@@ -91,6 +73,28 @@ export const serveEventPorts = (scope: WorkerScope): void => {
       state = "Failed";
       broadcast({ kind: "Failed" });
     });
+  };
+
+  const attach = (port: MessagePort): void => {
+    if (signal.aborted) {
+      port.close();
+      return;
+    }
+    ports.unshift(port);
+    port.onmessage = ({ data }: MessageEvent<unknown>) => {
+      const index = ports.indexOf(port);
+      if (index < 0) return;
+      if (data === "Reconnect" && state === "Failed") start();
+      if (data !== "Detach") return;
+      ports.splice(index, 1);
+      port.close();
+      if (ports.length > 0) return;
+      controller.abort();
+      released.resolve();
+      scope.close();
+    };
+    port.postMessage({ kind: "Attached", state } satisfies WorkerMessage);
+    if (ports.length === 1) start();
   };
 
   scope.addEventListener("connect", (event) => {

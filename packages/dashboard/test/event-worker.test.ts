@@ -182,6 +182,9 @@ const tabsAndSockets = (t: TestContext) => {
           onEvent: () => undefined,
           onGap: () => assert.fail("the worker reported a gap"),
           onReady: () => undefined,
+          onRestore: () => undefined,
+          onReset: () => assert.fail("the worker reported a reset"),
+          onFailed: () => assert.fail("the worker reported a failure"),
           ...listeners,
         }),
       );
@@ -324,7 +327,7 @@ test("a worker that dies before acknowledging the attach times out", async (t) =
     },
   });
   const failed = Promise.withResolvers<void>();
-  tabs.attach(createAuth(origin, origin), { onGap: () => failed.resolve() });
+  tabs.attach(createAuth(origin, origin), { onFailed: () => failed.resolve() });
   await setImmediate();
   t.mock.timers.tick(5_000);
   await failed.promise;
@@ -422,7 +425,7 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const failed = Promise.withResolvers<void>();
   let opening = tabs.nextSocket();
-  tabs.attach(auth, { onGap: () => failed.resolve() });
+  tabs.attach(auth, { onFailed: () => failed.resolve() });
   for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]) {
     (await opening).dispatchEvent(new Event("error"));
     await setImmediate();
@@ -432,9 +435,23 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   (await opening).dispatchEvent(new Event("error"));
   await failed.promise;
 
-  const lateFailure = Promise.withResolvers<void>();
-  tabs.attach(auth, { onGap: () => lateFailure.resolve() });
-  await lateFailure.promise;
+  const lateFailure = Promise.withResolvers<() => void>();
+  const ready = Promise.withResolvers<void>();
+  tabs.attach(auth, {
+    onFailed: (reconnect) => {
+      assert.ok(reconnect);
+      lateFailure.resolve(reconnect);
+    },
+    onReady: () => ready.resolve(),
+  });
+  const reconnect = await lateFailure.promise;
   assert.equal(tabs.sockets.length, 10);
+  assert.equal(tabs.created.length, 1);
+
+  const reopened = tabs.nextSocket();
+  reconnect();
+  (await reopened).receive({ event: "EventsReady", lastEventId: 0 });
+  await ready.promise;
+  assert.equal(tabs.sockets.length, 11);
   assert.equal(tabs.created.length, 1);
 });

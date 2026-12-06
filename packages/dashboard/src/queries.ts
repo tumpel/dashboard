@@ -28,6 +28,7 @@ import {
 import { nextSetupReadIn } from "./claude-setup-reads";
 import { AUTHORIZATION_READ_MS, type PendingAuthorization, stillAwaiting } from "./connectors";
 import { useTenantApi } from "./context";
+import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
 import { drainTranscript, TRANSCRIPT_PAGE_BYTES, TRANSCRIPT_READ_MS } from "./transcript";
@@ -557,22 +558,21 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   return [{ queryKey: prebuildKeys.all(tenantId) }];
 };
 
-export const useLiveEvents = (tenantId: string): void => {
+export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
+  const [failure, setFailure] = useState<LiveEventsFailure | null>(null);
   useEffect(() => {
-    const refresh = async (filters: InvalidateQueryFilters) => {
-      await queryClient.cancelQueries(filters);
-      await queryClient.invalidateQueries(filters);
-    };
-    return api.followEvents({
-      onEvent: (event) => {
-        for (const filters of staleQueriesOf(tenantId, event)) void refresh(filters);
-      },
-      onGap: () => void refresh({ queryKey: [tenantId], predicate: notTranscript }),
-      onReady: () => void queryClient.refetchQueries({ type: "active" }),
-    });
+    setFailure(null);
+    return followLiveQueries(
+      queryClient,
+      (listener) => api.followEvents(listener),
+      (event) => staleQueriesOf(tenantId, event),
+      { queryKey: [tenantId], predicate: notTranscript },
+      setFailure,
+    );
   }, [api, queryClient, tenantId]);
+  return failure;
 };
 
 export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
