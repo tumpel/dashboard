@@ -570,6 +570,7 @@ export const useLiveEvents = (tenantId: string): void => {
         for (const filters of staleQueriesOf(tenantId, event)) void refresh(filters);
       },
       onGap: () => void refresh({ queryKey: [tenantId], predicate: notTranscript }),
+      onReady: () => void queryClient.refetchQueries({ type: "active" }),
     });
   }, [api, queryClient, tenantId]);
 };

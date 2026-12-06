@@ -3,12 +3,11 @@ import { decode, EventProblemSchema, ProblemSchema } from "@tumpel/schemas";
 import createClient from "openapi-fetch";
 import type { z } from "zod";
 import type { TokenLookup } from "../auth/oauth";
-import { runEvents } from "./event-connection.ts";
+import { followEvents } from "./event-tab.ts";
 import {
   ApiFailure,
   type Decoded,
   type DecodeKey,
-  type EventListener,
   type PersonaFileUpload,
   type Problem,
   type Session,
@@ -118,35 +117,6 @@ const notSignedIn = (tenantId: string): ApiFailure =>
       fix: "Sign in again.",
     },
   });
-
-const followEvents = (
-  apiOrigin: string,
-  tenantId: string,
-  accessToken: (tenantId: string) => Promise<TokenLookup>,
-  notify: (unrecognised: unknown[]) => void,
-  listener: EventListener,
-): (() => void) => {
-  const controller = new AbortController();
-  void runEvents(
-    apiOrigin,
-    async () => {
-      const lookup = await accessToken(tenantId);
-      if (lookup.kind === "Failed") throw new ApiFailure(lookup.failure);
-      return lookup.kind === "Token" ? lookup.token : null;
-    },
-    controller.signal,
-    (_text, decoded) => {
-      if (!decoded?.success) return listener.onGap();
-      if (decoded.unrecognised.length > 0) notify(decoded.unrecognised);
-      const event = decoded.data;
-      if (event.event === "EventsReset") return listener.onGap();
-      if (event.event !== "Unrecognised" && "eventId" in event) listener.onEvent(event);
-    },
-  ).then((result) => {
-    if (result.kind === "Failed") listener.onGap();
-  });
-  return () => controller.abort();
-};
 
 export const createHttpApi = (
   apiOrigin: string,

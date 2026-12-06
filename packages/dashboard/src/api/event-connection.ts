@@ -3,7 +3,7 @@ import { pEvent } from "p-event";
 import pRetry from "p-retry";
 import pTimeout from "p-timeout";
 
-const TOKEN_TIMEOUT_MS = 5_000;
+export const TOKEN_TIMEOUT_MS = 5_000;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const BEARER_SUBPROTOCOL = "tumpel.bearer";
 

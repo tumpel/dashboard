@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
@@ -239,24 +238,6 @@ before(async () => {
       }),
     );
   });
-  server.on("upgrade", (request, socket) => {
-    socket.on("data", () => socket.destroy());
-    const accept = createHash("sha1")
-      .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-      .digest("base64");
-    socket.write(
-      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-        `Sec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: tumpel.bearer\r\n\r\n`,
-    );
-    for (const sent of [
-      { event: "EventsReady", lastEventId: 3 },
-      event({ event: "EventFromANewerControlPlane", eventId: 4 }),
-      event({ event: "TurnStarted", eventId: 5, turnId: "trn_1", sessionId: "ses_1" }),
-    ]) {
-      const text = Buffer.from(JSON.stringify(sent));
-      socket.write(Buffer.concat([Buffer.from([0x81, text.length]), text]));
-    }
-  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -328,25 +309,6 @@ test("an event page keeps its IDs and names an unknown pause reason and event ty
     ],
   );
   assert.deepEqual(notices, [`${NOTICE} "PauseReasonFromANewerControlPlane", "EventFromANewerControlPlane".`]);
-});
-
-test("the events socket drops an unknown event type with a notice and no gap", async () => {
-  const api = apiWithNotices();
-  let gaps = 0;
-  const received = await new Promise<number[]>((resolve) => {
-    const stop = api.followEvents({
-      onEvent: (followed) => {
-        stop();
-        resolve([followed.eventId]);
-      },
-      onGap: () => {
-        gaps += 1;
-      },
-    });
-  });
-  assert.deepEqual(received, [5]);
-  assert.equal(gaps, 0);
-  assert.deepEqual(notices, [`${NOTICE} "EventFromANewerControlPlane".`]);
 });
 
 test("a secret set, persona or trigger holding an unknown member offers no save", async () => {

@@ -61,6 +61,7 @@ export type TriggerStartRefused = Decoded<"TriggerStartRefusedEventSchema">;
 export interface EventListener {
   onEvent(event: TenantEvent): void;
   onGap(): void;
+  onReady(): void;
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
