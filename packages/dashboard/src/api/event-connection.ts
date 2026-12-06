@@ -49,6 +49,7 @@ export const runEvents = async (
   provideToken: () => Promise<string | null>,
   signal: AbortSignal,
   onFrame: (text: string, decoded: FrameDecode | null) => void,
+  onClose?: () => void,
 ): Promise<never> => {
   let afterEventId: number | undefined;
   const deliver = (text: string): void => {
@@ -84,5 +85,6 @@ export const runEvents = async (
       socket.close();
       throw cause;
     });
+    onClose?.();
   }
 };

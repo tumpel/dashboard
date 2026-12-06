@@ -77,8 +77,9 @@ export const followEvents = (
       }
       if (disconnect !== close || !isAttached()) return;
       if (message.kind === "Attached") {
-        waitingForReady = !message.ready;
+        waitingForReady = message.state === "Connecting";
         acknowledged.resolve();
+        if (message.state === "Failed") listener.onGap();
         return;
       }
       if (message.kind === "Failed") return listener.onGap();

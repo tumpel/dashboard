@@ -2,7 +2,7 @@ import { pEvent } from "p-event";
 import pTimeout from "p-timeout";
 import { z } from "zod";
 import { runEvents, TOKEN_TIMEOUT_MS } from "./event-connection.ts";
-import { eventLockName, TokenReplySchema, type WorkerMessage } from "./event-messages.ts";
+import { eventLockName, TokenReplySchema, type WorkerMessage, type WorkerState } from "./event-messages.ts";
 
 const WorkerNameSchema = z.tuple([z.url(), z.string(), z.string(), z.number()]);
 
@@ -15,7 +15,7 @@ type WorkerScope = EventTarget & {
 export const serveEventPorts = (scope: WorkerScope): void => {
   const [apiOrigin] = WorkerNameSchema.parse(JSON.parse(scope.name));
   const ports: MessagePort[] = [];
-  let ready = false;
+  let state: WorkerState = "Connecting";
   const controller = new AbortController();
   const { signal } = controller;
   const acquired = Promise.withResolvers<void>();
@@ -30,7 +30,6 @@ export const serveEventPorts = (scope: WorkerScope): void => {
   };
 
   const provideToken = async (): Promise<string | null> => {
-    ready = false;
     const port = ports[0];
     if (port === undefined) return null;
     const channel = new MessageChannel();
@@ -71,15 +70,26 @@ export const serveEventPorts = (scope: WorkerScope): void => {
       released.resolve();
       scope.close();
     };
-    port.postMessage({ kind: "Attached", ready } satisfies WorkerMessage);
+    port.postMessage({ kind: "Attached", state } satisfies WorkerMessage);
     if (ports.length > 1) return;
 
-    void runEvents(apiOrigin, provideToken, signal, (text, decoded) => {
-      if (decoded?.success && (decoded.data.event === "EventsReady" || decoded.data.event === "EventsReset"))
-        ready = true;
-      broadcast({ kind: "Frame", text });
-    }).catch(() => {
-      if (!signal.aborted) broadcast({ kind: "Failed" });
+    void runEvents(
+      apiOrigin,
+      provideToken,
+      signal,
+      (text, decoded) => {
+        if (decoded?.success && (decoded.data.event === "EventsReady" || decoded.data.event === "EventsReset")) {
+          state = "Ready";
+        }
+        broadcast({ kind: "Frame", text });
+      },
+      () => {
+        state = "Connecting";
+      },
+    ).catch(() => {
+      if (signal.aborted) return;
+      state = "Failed";
+      broadcast({ kind: "Failed" });
     });
   };
 

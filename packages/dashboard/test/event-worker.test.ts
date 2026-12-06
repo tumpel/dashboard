@@ -414,3 +414,27 @@ test("the worker keeps serving the remaining tab when its first tab closes", asy
   assert.equal(tabs.created.length, 1);
   assert.equal(tabs.sockets.length, 1);
 });
+
+test("a tab attaching after the worker fails hears the failure", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const auth = createAuth(origin, origin);
+  await auth.accessToken(signIn.tenantId);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const failed = Promise.withResolvers<void>();
+  let opening = tabs.nextSocket();
+  tabs.attach(auth, { onGap: () => failed.resolve() });
+  for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]) {
+    (await opening).dispatchEvent(new Event("error"));
+    await setImmediate();
+    opening = tabs.nextSocket();
+    t.mock.timers.tick(delay);
+  }
+  (await opening).dispatchEvent(new Event("error"));
+  await failed.promise;
+
+  const lateFailure = Promise.withResolvers<void>();
+  tabs.attach(auth, { onGap: () => lateFailure.resolve() });
+  await lateFailure.promise;
+  assert.equal(tabs.sockets.length, 10);
+  assert.equal(tabs.created.length, 1);
+});
