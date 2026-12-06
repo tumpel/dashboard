@@ -216,7 +216,6 @@ const TranscriptPanel = ({
     const element = scroller.current;
     if (element !== null && following && lineCount > 0) element.scrollTop = element.scrollHeight;
   }, [lineCount, following]);
-  const resume = () => void transcript.refetch();
   const jump = () => {
     setFollowing(true);
     const element = scroller.current;
@@ -281,7 +280,7 @@ const TranscriptPanel = ({
           }}
           className="max-h-[60vh] min-h-48 overflow-y-auto px-3 py-3"
         >
-          {transcript.isPending ? (
+          {!transcript.isFetched && transcript.isFetching ? (
             <div aria-busy className="grid gap-2">
               {[0, 1, 2, 3, 4, 5].map((row) => (
                 <Skeleton key={row} className="h-4" style={{ width: `${40 + ((row * 7) % 5) * 10}%` }} />
@@ -293,16 +292,21 @@ const TranscriptPanel = ({
         </div>
         <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-sm">
           {footer()}
-          {!following && (
-            <Button size="sm" variant="ghost" onClick={jump}>
-              Jump to latest
-            </Button>
-          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {(!finished || transcript.isError) && !signedOut && (
+              <Button size="sm" variant="outline" onClick={transcript.resume}>
+                Resume
+              </Button>
+            )}
+            {!following && (
+              <Button size="sm" variant="ghost" onClick={jump}>
+                Jump to latest
+              </Button>
+            )}
+          </div>
         </div>
       </section>
-      {transcript.isError && !signedOut && (
-        <ProblemBlock error={transcript.error} retryLabel="Resume" onRetry={resume} />
-      )}
+      {transcript.isError && !signedOut && <ProblemBlock error={transcript.error} />}
       {finished && turn.state === "Failed" && <TurnFailureBlock label={label} turn={turn} />}
     </div>
   );

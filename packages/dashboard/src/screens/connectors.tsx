@@ -57,6 +57,10 @@ const FAILURES: Record<Failed["reason"], { title: string; fix: string }> = {
     title: "Token refresh refused",
     fix: "Authorize again to grant a new token.",
   },
+  RecallAccountConflict: {
+    title: "This connector belongs to another Recall account",
+    fix: "Add a new connector.",
+  },
 };
 
 const day = (iso: string): string => formatDate(Date.parse(iso));

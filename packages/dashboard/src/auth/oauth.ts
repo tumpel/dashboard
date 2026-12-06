@@ -1,7 +1,7 @@
 import { OAuthErrorSchema, OAuthTokenSchema, ProblemSchema, WhoamiSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type { AuthPort, Failure, SignInOutcome } from "../api/port";
-import { forgetAllSignIns, forgetSignIn, readSignIns, storageOf, writeSignIn } from "./token-store";
+import { forgetAllSignIns, forgetSignIn, readSignIns, storageOf, writeSignIn } from "./token-store.ts";
 
 const CLIENT_ID = "tumpel-dashboard";
 const CALLBACK_PATH = "/auth/callback";
@@ -85,6 +85,8 @@ const formPost = (what: string, url: string, params: Record<string, string>): Pr
 
 export type TokenLookup = { kind: "Token"; token: string } | { kind: "None" } | { kind: "Failed"; failure: Failure };
 
+const tokenKey = (tenantId: string, signedInAt: number): string => JSON.stringify([tenantId, signedInAt]);
+
 export const createAuth = (
   apiOrigin: string,
   dashboardOrigin: string,
@@ -93,49 +95,50 @@ export const createAuth = (
   const held = new Map<string, HeldToken>();
   const refreshing = new Map<string, Promise<TokenLookup>>();
 
-  const freshToken = (tenantId: string): string | null => {
-    const current = held.get(tenantId);
-    return current !== undefined && current.expiresAt - EARLY_REFRESH_MS > Date.now() ? current.token : null;
+  const hold = (key: string, token: OAuthToken): void => {
+    held.set(key, { token: token.access_token, expiresAt: Date.now() + token.expires_in * 1000 });
   };
 
-  const hold = (tenantId: string, token: OAuthToken): void => {
-    held.set(tenantId, { token: token.access_token, expiresAt: Date.now() + token.expires_in * 1000 });
-  };
-
-  const refresh = async (tenantId: string): Promise<TokenLookup> =>
+  const refresh = async (tenantId: string, signedInAt: number): Promise<TokenLookup> =>
     await navigator.locks.request(`tumpel.refresh.${tenantId}`, async (): Promise<TokenLookup> => {
-      const current = freshToken(tenantId);
-      if (current !== null) return { kind: "Token", token: current };
       const stored = readSignIns()[tenantId];
-      if (stored === undefined) return { kind: "None" };
+      if (stored?.signedInAt !== signedInAt) return { kind: "None" };
       const answer = await formPost("The token refresh", `${apiOrigin}/oauth/token`, {
         grant_type: "refresh_token",
         refresh_token: stored.refreshToken,
         client_id: CLIENT_ID,
       });
+      if (readSignIns()[tenantId]?.signedInAt !== signedInAt) return { kind: "None" };
       if (!answer.ok) return { kind: "Failed", failure: answer.failure };
+      const key = tokenKey(tenantId, signedInAt);
       const token = OAuthTokenSchema.safeParse(answer.body);
       if (token.success) {
         writeSignIn({ ...stored, refreshToken: token.data.refresh_token });
-        hold(tenantId, token.data);
+        hold(key, token.data);
         return { kind: "Token", token: token.data.access_token };
       }
       const error = OAuthErrorSchema.safeParse(answer.body);
       if (error.success && error.data.error === "invalid_grant") {
         forgetSignIn(tenantId);
-        held.delete(tenantId);
+        held.delete(key);
         return { kind: "None" };
       }
       return { kind: "Failed", failure: answerFailure("The token refresh", answer.status, answer.body) };
     });
 
-  const accessToken = (tenantId: string): Promise<TokenLookup> => {
-    const current = freshToken(tenantId);
-    if (current !== null) return Promise.resolve({ kind: "Token", token: current });
-    if (readSignIns()[tenantId] === undefined) return Promise.resolve({ kind: "None" });
-    const pending = refreshing.get(tenantId) ?? refresh(tenantId).finally(() => refreshing.delete(tenantId));
-    refreshing.set(tenantId, pending);
-    return pending;
+  const accessToken = async (tenantId: string): Promise<TokenLookup> => {
+    const stored = readSignIns()[tenantId];
+    if (stored === undefined) return { kind: "None" };
+    const { signedInAt } = stored;
+    const key = tokenKey(tenantId, signedInAt);
+    const current = held.get(key);
+    if (current !== undefined && current.expiresAt - EARLY_REFRESH_MS > Date.now()) {
+      return { kind: "Token", token: current.token };
+    }
+    const pending = refreshing.get(key) ?? refresh(tenantId, signedInAt).finally(() => refreshing.delete(key));
+    refreshing.set(key, pending);
+    const result = await pending;
+    return readSignIns()[tenantId]?.signedInAt === signedInAt ? result : { kind: "None" };
   };
 
   const signIn = async (returnPath: string): Promise<Failure> => {
@@ -222,13 +225,15 @@ export const createAuth = (
       };
     }
     const tenantId = whoami.data.tenant.tenantId;
+    const signedInAt = Date.now();
     writeSignIn({
       tenantId,
       tenantName: whoami.data.tenant.name,
       email: whoami.data.principal.email,
       refreshToken: token.data.refresh_token,
+      signedInAt,
     });
-    hold(tenantId, token.data);
+    hold(tokenKey(tenantId, signedInAt), token.data);
     return { ok: true, tenantId, returnPath: pending.data.returnPath };
   };
 
