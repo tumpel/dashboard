@@ -3,6 +3,7 @@ import { decode, EventProblemSchema, ProblemSchema } from "@tumpel/schemas";
 import createClient from "openapi-fetch";
 import type { z } from "zod";
 import type { TokenLookup } from "../auth/oauth";
+import { runEvents } from "./event-connection.ts";
 import {
   ApiFailure,
   type Decoded,
@@ -18,9 +19,6 @@ type Sent = { data?: unknown; error?: unknown; response: Response };
 
 const SESSION_PAGE = 50;
 const REQUEST_LIMIT_MS = 15_000;
-const RECONNECT_MS = 1000;
-const RECONNECT_CAP_MS = 30_000;
-const BEARER_SUBPROTOCOL = "tumpel.bearer";
 
 const timedOut = (error: unknown): boolean => error instanceof DOMException && error.name === "TimeoutError";
 
@@ -128,42 +126,26 @@ const followEvents = (
   notify: (unrecognised: unknown[]) => void,
   listener: EventListener,
 ): (() => void) => {
-  const url = new URL("/v1/events", apiOrigin);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  let socket: WebSocket | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  let opened = false;
-  let delay = RECONNECT_MS;
-  const reconnect = (): void => {
-    if (stopped) return;
-    timer = setTimeout(open, delay);
-    delay = Math.min(delay * 2, RECONNECT_CAP_MS);
-  };
-  const open = async (): Promise<void> => {
-    const lookup = await accessToken(tenantId);
-    if (stopped || lookup.kind === "None") return;
-    if (lookup.kind === "Failed") return reconnect();
-    socket = new WebSocket(url, [BEARER_SUBPROTOCOL, `${BEARER_SUBPROTOCOL}.${lookup.token}`]);
-    socket.onopen = () => {
-      delay = RECONNECT_MS;
-      if (opened) listener.onGap();
-      opened = true;
-    };
-    socket.onmessage = (message) => {
-      const event = decode("TenantEventSchema", JSON.parse(String(message.data)));
-      if (!event.success) return listener.onGap();
-      if (event.unrecognised.length > 0) notify(event.unrecognised);
-      if (event.data.event !== "Unrecognised") listener.onEvent(event.data);
-    };
-    socket.onclose = reconnect;
-  };
-  void open();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    socket?.close();
-  };
+  const controller = new AbortController();
+  void runEvents(
+    apiOrigin,
+    async () => {
+      const lookup = await accessToken(tenantId);
+      if (lookup.kind === "Failed") throw new ApiFailure(lookup.failure);
+      return lookup.kind === "Token" ? lookup.token : null;
+    },
+    controller.signal,
+    (_text, decoded) => {
+      if (!decoded?.success) return listener.onGap();
+      if (decoded.unrecognised.length > 0) notify(decoded.unrecognised);
+      const event = decoded.data;
+      if (event.event === "EventsReset") return listener.onGap();
+      if (event.event !== "Unrecognised" && "eventId" in event) listener.onEvent(event);
+    },
+  ).then((result) => {
+    if (result.kind === "Failed") listener.onGap();
+  });
+  return () => controller.abort();
 };
 
 export const createHttpApi = (

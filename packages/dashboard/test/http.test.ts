@@ -249,6 +249,7 @@ before(async () => {
         `Sec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: tumpel.bearer\r\n\r\n`,
     );
     for (const sent of [
+      { event: "EventsReady", lastEventId: 3 },
       event({ event: "EventFromANewerControlPlane", eventId: 4 }),
       event({ event: "TurnStarted", eventId: 5, turnId: "trn_1", sessionId: "ses_1" }),
     ]) {
