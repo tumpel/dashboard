@@ -11,8 +11,7 @@ import {
 export const transcriptKey = (tenantId: string, sessionId: string, turnId: string, compact: boolean) =>
   [tenantId, "sessions", sessionId, "transcript", turnId, compact] as const;
 
-export const isTranscriptQuery = ({ queryKey }: { queryKey: QueryKey }): boolean =>
-  queryKey[1] === "sessions" && queryKey[3] === "transcript";
+export const notTranscript = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[3] !== "transcript";
 
 export const transcriptOptions = (
   api: Pick<TumpelApi, "readTranscript">,
@@ -55,7 +54,7 @@ export const transcriptEvents = (client: QueryClient, tenantId: string) => {
   const cache = client.getQueryCache();
   const openViews = () =>
     cache
-      .findAll({ queryKey: [tenantId, "sessions"], type: "active", predicate: isTranscriptQuery })
+      .findAll({ queryKey: [tenantId, "sessions"], type: "active", predicate: (query) => !notTranscript(query) })
       .flatMap((query) => {
         const { queryKey } = query;
         const sessionId = queryKey[2];
@@ -67,9 +66,12 @@ export const transcriptEvents = (client: QueryClient, tenantId: string) => {
       });
 
   const drain = (query: Query): void => requestTranscriptDrain(client, query);
+  const drainOpen = (): void => {
+    for (const { query } of openViews()) drain(query);
+  };
 
   return {
-    watch: (send: (pairs: TranscriptFollowPair[]) => void): (() => void) => {
+    watch: (send: (pairs: TranscriptFollowPair[]) => void, isFailed: () => boolean): (() => void) => {
       const sendOpen = (): void => {
         const pairs = new Map<string, TranscriptFollowPair>();
         for (const { sessionId, compact } of openViews()) {
@@ -78,13 +80,12 @@ export const transcriptEvents = (client: QueryClient, tenantId: string) => {
         send([...pairs.values()]);
       };
       sendOpen();
+      if (isFailed()) drainOpen();
       return cache.subscribe(({ type, query }) => {
-        if (
-          (type === "observerAdded" || type === "observerRemoved") &&
-          query.queryKey[0] === tenantId &&
-          isTranscriptQuery(query)
-        )
-          sendOpen();
+        if (type !== "observerAdded" && type !== "observerRemoved") return;
+        if (query.queryKey[0] !== tenantId || notTranscript(query)) return;
+        sendOpen();
+        if (type === "observerAdded" && isFailed() && query.getObserversCount() === 1) drain(query);
       });
     },
     onFrame: (frame: TranscriptFrame): void => {
@@ -111,8 +112,6 @@ export const transcriptEvents = (client: QueryClient, tenantId: string) => {
         if (event.sessionId === sessionId && event.turnId === turnId) drain(query);
       }
     },
-    drainOpen: (): void => {
-      for (const { query } of openViews()) drain(query);
-    },
+    drainOpen,
   };
 };

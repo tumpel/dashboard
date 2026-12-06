@@ -1,7 +1,6 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
-  type QueryKey,
   skipToken,
   type UseMutationResult,
   type UseQueryResult,
@@ -31,7 +30,7 @@ import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import { requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
+import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
 export const keys = {
@@ -541,8 +540,6 @@ export const useSessionPoints = (
       : skipToken,
   });
 };
-
-const notTranscript = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[3] !== "transcript";
 
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];

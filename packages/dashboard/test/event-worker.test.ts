@@ -13,7 +13,7 @@ import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener, TranscriptFollowPair, TranscriptPage, TumpelApi } from "../src/api/port.ts";
 import { createAuth } from "../src/auth/oauth.ts";
 import { writeSignIn } from "../src/auth/token-store.ts";
-import { followLiveQueries } from "../src/live-queries.ts";
+import { followLiveQueries, type LiveEventsFailure } from "../src/live-queries.ts";
 import type { TranscriptView } from "../src/transcript.ts";
 import { transcriptKey, transcriptOptions } from "../src/transcript-queries.ts";
 
@@ -251,16 +251,12 @@ const tabsAndSockets = (t: TestContext) => {
           }).stop,
         notify,
       ).tab,
-    watchQueries: (client: QueryClient): TumpelApi =>
+    watchQueries: (
+      client: QueryClient,
+      onFailure: (failure: LiveEventsFailure | null) => void = () => undefined,
+    ): TumpelApi =>
       connectTab(createAuth(origin, origin), (api) =>
-        followLiveQueries(
-          client,
-          signIn.tenantId,
-          api.followEvents,
-          () => [],
-          {},
-          () => undefined,
-        ),
+        followLiveQueries(client, signIn.tenantId, api.followEvents, () => [], {}, onFailure),
       ).api,
   };
 };
@@ -550,16 +546,24 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
 
   const lateFailure = Promise.withResolvers<() => void>();
   const ready = Promise.withResolvers<void>();
-  tabs.attach(auth, {
-    onFailed: (reconnect) => {
-      assert.ok(reconnect);
-      lateFailure.resolve(reconnect);
-    },
-    onReady: () => ready.resolve(),
+  const client = new QueryClient();
+  const api = tabs.watchQueries(client, (failure) => {
+    if (failure === null) return ready.resolve();
+    assert.ok(failure.reconnect);
+    lateFailure.resolve(failure.reconnect);
   });
   const reconnect = await lateFailure.promise;
   assert.equal(tabs.sockets.length, 10);
   assert.equal(tabs.created.length, 1);
+
+  let reads = 0;
+  transcriptResponse = () => {
+    reads += 1;
+    return compactPage(1, [], true);
+  };
+  const view = observeTranscript(t, client, api);
+  const settled = await view.until(({ isFetching }) => !isFetching);
+  assert.deepEqual({ finished: settled.data?.finished, reads }, { finished: true, reads: 1 });
 
   const reopened = tabs.nextSocket();
   reconnect();

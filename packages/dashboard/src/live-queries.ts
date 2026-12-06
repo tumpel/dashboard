@@ -1,6 +1,6 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
 import type { TenantEvent, TumpelApi } from "./api/port.ts";
-import { isTranscriptQuery, transcriptEvents } from "./transcript-queries.ts";
+import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
   reconnect?: () => void;
@@ -16,7 +16,6 @@ export const followLiveQueries = (
 ): (() => void) => {
   let failed = false;
   const transcripts = transcriptEvents(client, tenantId);
-  const otherQueries = (query: Parameters<typeof isTranscriptQuery>[0]): boolean => !isTranscriptQuery(query);
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
     if (focusManager.isFocused()) await client.cancelQueries(filters);
     await client.invalidateQueries({ ...filters, refetchType: focusManager.isFocused() ? "active" : "none" });
@@ -30,7 +29,7 @@ export const followLiveQueries = (
     if (focused) {
       void client.refetchQueries({
         type: "active",
-        predicate: (query) => otherQueries(query) && (failed || query.state.isInvalidated),
+        predicate: (query) => notTranscript(query) && (failed || query.state.isInvalidated),
       });
       if (failed) transcripts.drainOpen();
     }
@@ -43,11 +42,11 @@ export const followLiveQueries = (
     onGap: () => void invalidate(gapFilters),
     onReady: () => {
       clearFailure();
-      void client.refetchQueries({ type: "active", predicate: otherQueries });
+      void client.refetchQueries({ type: "active", predicate: notTranscript });
     },
     onReset: () => {
       clearFailure();
-      void client.refetchQueries({ predicate: otherQueries });
+      void client.refetchQueries({ predicate: notTranscript });
       transcripts.drainOpen();
     },
     onFailed: (reconnect) => {
@@ -57,7 +56,7 @@ export const followLiveQueries = (
     onTranscript: transcripts.onFrame,
     onTranscriptReconnect: transcripts.drainOpen,
   });
-  const stopFollows = transcripts.watch(subscription.setTranscriptFollows);
+  const stopFollows = transcripts.watch(subscription.setTranscriptFollows, () => failed);
   return () => {
     stopFocus();
     stopFollows();
