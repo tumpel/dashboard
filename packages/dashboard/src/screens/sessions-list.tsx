@@ -155,7 +155,7 @@ export const SessionsListScreen = () => {
     const allPicked = selectable.length > 0 && selectable.every((sessionId) => selected.has(sessionId));
     return (
       <div className="grid gap-3">
-        <label className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm sm:hidden">
+        <label className="flex min-h-11 items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm sm:hidden">
           <input
             type="checkbox"
             checked={allPicked}
@@ -203,12 +203,14 @@ export const SessionsListScreen = () => {
               <TableRow key={session.sessionId}>
                 <TableCell label="Select">
                   {ARCHIVABLE.has(session.state) && (
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${sessionLabel(session)}`}
-                      checked={selected.has(session.sessionId)}
-                      onChange={(event) => select([session.sessionId], event.target.checked)}
-                    />
+                    <label className="inline-flex size-11 items-center justify-center sm:size-auto">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${sessionLabel(session)}`}
+                        checked={selected.has(session.sessionId)}
+                        onChange={(event) => select([session.sessionId], event.target.checked)}
+                      />
+                    </label>
                   )}
                 </TableCell>
                 <TableCell mobile="primary">
