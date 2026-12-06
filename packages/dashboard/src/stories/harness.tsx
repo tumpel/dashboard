@@ -61,6 +61,7 @@ const usage = (
       : { state: "NotReported" },
   reportedHealth: "Healthy",
   channelProtocol,
+  present: true,
   createdAt: updatedAt,
   updatedAt,
 });
@@ -223,19 +224,25 @@ const session = (
 const MINUTE = 60_000;
 
 export const SESSIONS: Session[] = [
-  session("ses_1", "hst_placeholder01", "Running", "ClaudeCode", undefined, undefined, NOW - MINUTE),
-  session(
-    "ses_2",
-    "hst_placeholder01",
-    "Running",
-    "ClaudeCode",
-    "https://github.com/owner/other-repo",
-    "prs_placeholder02",
-    NOW - 3 * MINUTE,
-  ),
+  {
+    ...session("ses_1", "hst_placeholder01", "Running", "ClaudeCode", undefined, undefined, NOW - MINUTE),
+    name: "wise owl",
+  },
   {
     ...session(
-      "ses_3",
+      "5c1e7a90-3b2d-4f6e-9a81-0d4c7b2e6f13",
+      "hst_placeholder01",
+      "Running",
+      "ClaudeCode",
+      "https://github.com/owner/other-repo",
+      "prs_placeholder02",
+      NOW - 3 * MINUTE,
+    ),
+    name: "incomprehensibilities counterrevolutionaries",
+  },
+  {
+    ...session(
+      "b7b0a2d1-e289-4871-bf74-580468420203",
       "hst_placeholder02",
       "Idle",
       "Codex",
@@ -245,16 +252,22 @@ export const SESSIONS: Session[] = [
     ),
     startedBy: { kind: "Trigger", triggerId: "trg_placeholder01", deliveryId: "d81f2c5e-4c10-11f1-8a2b-placeholder" },
   },
-  session("ses_4", "hst_placeholder01", "Idle", "ClaudeCode", undefined, undefined, NOW - 67 * MINUTE),
-  session(
-    "ses_5",
-    "hst_placeholder02",
-    "Starting",
-    "ClaudeCode",
-    "https://github.com/owner/docs-site",
-    "prs_placeholder02",
-    NOW,
-  ),
+  {
+    ...session("ses_4", "hst_placeholder01", "Idle", "ClaudeCode", undefined, undefined, NOW - 67 * MINUTE),
+    name: "elegant elephant",
+  },
+  {
+    ...session(
+      "ses_5",
+      "hst_placeholder02",
+      "Starting",
+      "ClaudeCode",
+      "https://github.com/owner/docs-site",
+      "prs_placeholder02",
+      NOW,
+    ),
+    name: "quiet heron",
+  },
   {
     ...session(
       "ses_6",

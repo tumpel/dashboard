@@ -153,3 +153,10 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
     ? {}
     : { diskOversubscriptionPercent: draft.diskOversubscriptionPercent }),
 });
+
+export const sessionLabel = (session: Pick<Session, "sessionId" | "name">): string => session.name ?? session.sessionId;
+
+export const matchesSessionSearch = (session: Pick<Session, "sessionId" | "name">, query: string): boolean => {
+  const needle = query.trim().toLowerCase();
+  return needle === "" || session.sessionId.toLowerCase().includes(needle) || (session.name ?? "").includes(needle);
+};
