@@ -39,9 +39,13 @@ test("a handshake timeout closes its socket before the next attempt opens", asyn
 
   const attempt = connectEvents("https://api.example.com", async () => "token");
   await Promise.race([nextOpened.promise, attempt]);
-  const handshake = JSON.stringify({ event: "EventsReset", lastEventId: 7 });
-  next.dispatchEvent(new MessageEvent("message", { data: handshake }));
-  assert.deepEqual(await attempt, { socket: next, handshake });
+  const frames = [
+    JSON.stringify({ event: "TurnStarted", eventId: 5 }),
+    JSON.stringify({ event: "TurnCompleted", eventId: 6 }),
+    JSON.stringify({ event: "EventsReady", lastEventId: 6 }),
+  ];
+  for (const data of frames) next.dispatchEvent(new MessageEvent("message", { data }));
+  assert.deepEqual(await attempt, { socket: next, frames });
 });
 
 test("a socket that opens after the handshake deadline is never accepted", async (t) => {
