@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host } from "../src/api/port.ts";
-import { activeHost, admissionBudgets, boxesThatFit, mcpUrl } from "../src/fleet.ts";
+import { activeHost, admissionBudgets, boxesThatFit, matchesSessionSearch, mcpUrl } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
   hostId,
@@ -111,6 +111,27 @@ test("a draft percentage changes how many boxes fit in what the host holds", () 
     [
       [0, 0, 1],
       [5, 2, 13],
+    ],
+  );
+});
+
+test("a session search matches a name part in any case or a piece of the ID, and an unnamed session by ID", () => {
+  const named = { sessionId: "b7b0a2d1-e289-4871-bf74-580468420203", name: "wise owl" };
+  const unnamed = { sessionId: "0f3c9e10-1d2a-4b5c-8d7e-6f5a4b3c2d1e" };
+  assert.deepEqual(
+    ["", "  ", "OWL", "Wise Owl", "e289", "B7B0A2D1", "heron", "0f3c"].map((query) => [
+      matchesSessionSearch(named, query),
+      matchesSessionSearch(unnamed, query),
+    ]),
+    [
+      [true, true],
+      [true, true],
+      [true, false],
+      [true, false],
+      [true, false],
+      [true, false],
+      [false, false],
+      [false, true],
     ],
   );
 });

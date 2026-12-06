@@ -8,6 +8,8 @@ type Story = StoryObj<typeof StoryApp>;
 
 export const Default: Story = { args: { path: tenantPath("/sessions") } };
 
+export const SearchByName: Story = { args: { path: tenantPath("/sessions?q=owl") } };
+
 export const Loading: Story = {
   args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: never, listHosts: never, listPersonas: never }) },
 };

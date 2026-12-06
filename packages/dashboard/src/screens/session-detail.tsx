@@ -7,6 +7,7 @@ import { UNRECOGNISED_LABEL } from "../api/wording";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { SessionId } from "../components/session-name";
 import { TriggerOriginNote } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
@@ -15,7 +16,7 @@ import { Textarea } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useSignedOut, useTenantApi } from "../context";
-import { formatMib, formatTime, HARNESS_NAMES, hostName, personaName, repositoryLabel } from "../fleet";
+import { formatMib, formatTime, HARNESS_NAMES, hostName, personaName, repositoryLabel, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { shortDigest } from "../prebuild-rows";
@@ -62,7 +63,7 @@ const crumbFor = (tenantId: string) => (
   <Link
     to="/t/$tenantId/sessions"
     params={{ tenantId }}
-    search={{ state: [], hostId: [], trigger: [] }}
+    search={{ state: [], hostId: [], trigger: [], q: [] }}
     className="hover:underline"
   >
     Sessions /
@@ -71,7 +72,7 @@ const crumbFor = (tenantId: string) => (
 
 const SessionsLink = ({ tenantId }: { tenantId: string }) => (
   <Button size="sm" variant="outline" asChild>
-    <Link to="/t/$tenantId/sessions" params={{ tenantId }} search={{ state: [], hostId: [], trigger: [] }}>
+    <Link to="/t/$tenantId/sessions" params={{ tenantId }} search={{ state: [], hostId: [], trigger: [], q: [] }}>
       Open Sessions
     </Link>
   </Button>
@@ -710,12 +711,13 @@ export const SessionDetailScreen = () => {
   };
   return (
     <>
-      <PageHeader title={repositoryLabel(data.repository)} crumb={crumb} actions={actions} />
+      <PageHeader title={sessionLabel(data)} crumb={crumb} actions={actions} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <SessionStateBadge state={data.state} />
+        <SessionId session={data} />
         <span>
-          {personaName(personas.data ?? [], data.personaId)} / {HARNESS_NAMES[data.harness]} {data.harnessVersion} /{" "}
-          {data.model} / {hostNameOf(data.hostId)}
+          {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}
+          {HARNESS_NAMES[data.harness]} {data.harnessVersion} / {data.model} / {hostNameOf(data.hostId)}
         </span>
       </div>
       <TriggerOriginNote tenantId={tenantId} startedBy={data.startedBy} triggers={triggers.data ?? []} />

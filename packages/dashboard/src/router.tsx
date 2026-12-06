@@ -216,6 +216,7 @@ const SessionsSearchSchema = z.object({
   state: z.array(SessionStateSchema).catch([]),
   hostId: z.array(z.string()).catch([]),
   trigger: z.array(z.string()).catch([]),
+  q: z.array(z.string()).catch([]),
 });
 
 const sessionsRoute = createRoute({
