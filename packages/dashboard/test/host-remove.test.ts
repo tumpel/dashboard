@@ -63,7 +63,7 @@ const offlineHost = (hostId: string, name: string, state: string) => ({
   updatedAt: 1,
 });
 
-test("removing a host after the confirm step deletes it and drops it from the Hosts list", async () => {
+test("removing a host after the confirm step deletes it and drops it from the Hosts list", async (t) => {
   const hostA = offlineHost("hst_a", "host-a", "Offline");
   const hostB = offlineHost("hst_b", "host-b", "Revoked");
   const plan: Record<string, { status: number; body?: unknown }[]> = {
@@ -78,6 +78,8 @@ test("removing a host after the confirm step deletes it and drops it from the Ho
     "DELETE /v1/hosts/hst_a": [{ status: 204 }],
   };
   const requests: string[] = [];
+  const planned = Object.values(plan).flat().length;
+  let written = 0;
   let answered: () => void = () => assert.fail("the plan settled before the server started");
   const allAnswered = new Promise<void>((resolve) => {
     answered = resolve;
@@ -85,10 +87,17 @@ test("removing a host after the confirm step deletes it and drops it from the Ho
   const controlPlane: Server = createHttpServer((request, response) => {
     const route = `${request.method} ${request.url}`;
     requests.push(route);
-    const answer = plan[route]?.shift() ?? { status: 404, body: { code: "NotFound", detail: route } };
+    const answer = plan[route]?.shift();
+    if (answer === undefined) {
+      response.writeHead(404, { "content-type": "application/json" });
+      response.end(JSON.stringify({ code: "NotFound", detail: route }));
+      return;
+    }
     response.writeHead(answer.status, { "content-type": "application/json" });
-    response.end(answer.body === undefined ? undefined : JSON.stringify(answer.body));
-    if (Object.values(plan).every((answers) => answers.length === 0)) answered();
+    response.end(answer.body === undefined ? undefined : JSON.stringify(answer.body), () => {
+      written += 1;
+      if (written === planned) answered();
+    });
   });
   await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
@@ -118,15 +127,24 @@ test("removing a host after the confirm step deletes it and drops it from the Ho
       history: createMemoryHistory({ initialEntries: ["/t/tnt_a/hosts"] }),
     }),
   );
+  t.after(async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    await act(async () => root.unmount());
+    controlPlane.closeAllConnections();
+    await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
+    await GlobalRegistrator.unregister();
+  });
 
   fireEvent.click(await screen.findByRole("button", { name: "Remove host-a" }, { timeout: 60_000 }));
   fireEvent.click(await screen.findByRole("button", { name: "Remove host" }));
   await waitFor(
-    () =>
+    () => {
       assert.deepEqual(
         screen.getAllByRole("link", { name: /^host-/ }).map((link) => link.textContent),
         ["host-b"],
-      ),
+      );
+      assert.equal(requests.filter((request) => request === "GET /v1/hosts/usage").length, 2);
+    },
     { timeout: 10_000 },
   );
   await allAnswered;
@@ -134,10 +152,4 @@ test("removing a host after the confirm step deletes it and drops it from the Ho
     Object.keys(plan).map((route) => requests.filter((request) => request === route).length),
     [2, 2, 1],
   );
-
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  await act(async () => root.unmount());
-  controlPlane.closeAllConnections();
-  await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
-  await GlobalRegistrator.unregister();
 });
