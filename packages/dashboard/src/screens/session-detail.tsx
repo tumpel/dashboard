@@ -206,7 +206,7 @@ const TranscriptPanel = ({
 }) => {
   const queryClient = useQueryClient();
   const signedOut = useSignedOut();
-  const transcript = useTranscript(tenantId, session.sessionId, turn.turnId, compact, turn.state === "Running");
+  const transcript = useTranscript(tenantId, session.sessionId, turn.turnId, compact);
   const scroller = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const view = transcript.data;
