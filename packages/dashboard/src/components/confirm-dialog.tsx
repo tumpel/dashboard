@@ -44,8 +44,8 @@ export const ConfirmDialog = ({
   };
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)]">
-        <DialogTitle className="pr-6 wrap-anywhere">{title}</DialogTitle>
+      <DialogContent>
+        <DialogTitle>{title}</DialogTitle>
         <DialogDescription asChild>
           <div className="grid gap-1">{description}</div>
         </DialogDescription>

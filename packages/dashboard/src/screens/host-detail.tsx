@@ -1,16 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import type { Host, ReportedHostUsage } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { HostNameConfirmDialog } from "../components/host-name-confirm";
+import { ConfirmDialog } from "../components/confirm-dialog";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { type AdmissionBudget, admissionBudgets, boxesThatFit, formatMib, formatTime, freeSlots } from "../fleet";
@@ -239,31 +240,45 @@ const RevokeHostDialog = ({ tenantId, host }: { tenantId: string; host: Host }) 
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const dialog = useHashDialog();
+  const [typed, setTyped] = useState("");
+  const confirmId = useId();
+  const close = () => {
+    setTyped("");
+    dialog.close();
+  };
   const revoke = useMutation({
     mutationFn: () => api.revokeHost(host.hostId),
     onSuccess: (revoked) => {
       queryClient.setQueryData(keys.host(tenantId, host.hostId), revoked);
       void queryClient.invalidateQueries({ queryKey: keys.hosts(tenantId) });
       toast(`${host.name} revoked. Its connection is closed.`);
-      dialog.close();
+      close();
     },
   });
   return (
-    <HostNameConfirmDialog
-      host={host}
+    <ConfirmDialog
+      open={dialog.isOpen("revoke")}
+      onClose={close}
       title={`Revoke ${host.name}?`}
       description={
         <>
           <p>Its connection closes at once and its running turns fail.</p>
           <p>Its sessions take their next turn on another Online host.</p>
           <p>The machine must enrol again with a new token.</p>
+          <label htmlFor={confirmId} className="mt-2 text-foreground">
+            Type <span className="font-mono">{host.name}</span> to confirm
+          </label>
+          <Input id={confirmId} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
         </>
       }
+      cancelLabel="Cancel"
       confirmLabel="Revoke host"
       pendingLabel="Revoking..."
+      destructive
+      confirmDisabled={typed !== host.name}
       mutation={revoke}
+      refusalActions={null}
       onConfirm={() => revoke.mutate()}
-      onClose={dialog.close}
     />
   );
 };
@@ -272,7 +287,6 @@ export const HostDetailScreen = () => {
   const { tenantId, hostId } = useParams({ from: "/t/$tenantId/hosts/$hostId" });
   const host = useHost(tenantId, hostId);
   const usage = useHostUsage(tenantId);
-  const revokeOpen = useHashDialog().isOpen("revoke");
   const crumb = (
     <Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }} className="hover:underline">
       Hosts /
@@ -401,7 +415,7 @@ export const HostDetailScreen = () => {
           )}
         </CardContent>
       </Card>
-      {revokeOpen && <RevokeHostDialog tenantId={tenantId} host={data} />}
+      <RevokeHostDialog tenantId={tenantId} host={data} />
     </>
   );
 };
