@@ -571,14 +571,10 @@ export const useLiveEvents = (tenantId: string): void => {
       api.followEvents({
         onEvent: (event) => {
           for (const filters of staleQueriesOf(tenantId, event)) {
-            void queryClient.invalidateQueries(filters, { cancelRefetch: false });
+            void queryClient.invalidateQueries(filters);
           }
         },
-        onGap: () =>
-          void queryClient.invalidateQueries(
-            { queryKey: [tenantId], predicate: notTranscript },
-            { cancelRefetch: false },
-          ),
+        onGap: () => void queryClient.invalidateQueries({ queryKey: [tenantId], predicate: notTranscript }),
       }),
     [api, queryClient, tenantId],
   );
