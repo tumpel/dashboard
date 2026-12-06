@@ -166,7 +166,7 @@ export const sessionFakes = (sessions: Session[], personas: Persona[], now: numb
     startSession: async (body) => {
       const base = sessions[0];
       if (base === undefined) throw notFound("session", "ses_new");
-      const session: Session = { ...base, ...body, sessionId: "ses_new", state: "Starting" };
+      const session: Session = { ...base, ...body, sessionId: "ses_new", name: "brave otter", state: "Starting" };
       const first = turnsFor(session, "Offered")[0];
       if (first === undefined) throw notFound("turn", "first");
       return { session, turn: { ...first, prompt: body.prompt } };
@@ -183,6 +183,7 @@ export const sessionFakes = (sessions: Session[], personas: Persona[], now: numb
         model: body.model,
         repository: `https://github.com/${body.owner}/${body.name}`,
         sessionId: "ses_new",
+        name: "brave otter",
         state: "Starting",
       };
       const first = turnsFor(session, "Offered")[0];
@@ -200,7 +201,10 @@ export const sessionFakes = (sessions: Session[], personas: Persona[], now: numb
       };
     },
     stopSession: async (sessionId) => ({ ...find(sessionId), state: "Stopping" }),
-    archiveSession: async (sessionId) => ({ ...find(sessionId), state: "Archived" }),
+    archiveSession: async (sessionId) => {
+      const { name: _, ...archived } = find(sessionId);
+      return { ...archived, state: "Archived" };
+    },
     listTurns: async (sessionId) => turnsFor(find(sessionId)),
     steerTurn: async (turnId, prompt) => ({
       steerId: `${turnId}-steer`,

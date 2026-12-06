@@ -711,11 +711,10 @@ export const SessionDetailScreen = () => {
   };
   return (
     <>
-      <PageHeader title={sessionLabel(data)} crumb={crumb} actions={actions} />
+      <PageHeader title={sessionLabel(data)} crumb={crumb} detail={<SessionId session={data} />} actions={actions} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <SessionStateBadge state={data.state} />
-        <SessionId session={data} />
-        <span>
+        <span className="min-w-0 wrap-anywhere">
           {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}
           {HARNESS_NAMES[data.harness]} {data.harnessVersion} / {data.model} / {hostNameOf(data.hostId)}
         </span>

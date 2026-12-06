@@ -139,11 +139,14 @@ export const SessionsListScreen = () => {
     if (rows.length === 0) {
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          <p className="font-medium">
-            No {chosen.join(" or ")} sessions{hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`}
-            {triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`}
-            {query === "" ? "" : ` matching ${query}`}
-          </p>
+          {query === "" ? (
+            <p className="font-medium">
+              No {chosen.join(" or ")} sessions{hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`}
+              {triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`}
+            </p>
+          ) : (
+            <p className="font-medium">No matching sessions.</p>
+          )}
           <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "")}>
             Clear filter
           </Button>

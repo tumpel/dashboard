@@ -31,7 +31,7 @@ export const Idle: Story = { args: { path: turnPath("ses_4") } };
 
 export const Unnamed: Story = { args: { path: turnPath("b7b0a2d1-e289-4871-bf74-580468420203") } };
 
-export const LongName: Story = { args: { path: turnPath("ses_2") } };
+export const LongName: Story = { args: { path: turnPath("5c1e7a90-3b2d-4f6e-9a81-0d4c7b2e6f13") } };
 
 export const WithoutPrebuild: Story = {
   args: {

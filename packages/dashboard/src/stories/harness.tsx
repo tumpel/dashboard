@@ -230,7 +230,7 @@ export const SESSIONS: Session[] = [
   },
   {
     ...session(
-      "ses_2",
+      "5c1e7a90-3b2d-4f6e-9a81-0d4c7b2e6f13",
       "hst_placeholder01",
       "Running",
       "ClaudeCode",
