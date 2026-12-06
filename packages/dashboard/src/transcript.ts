@@ -1,6 +1,7 @@
 import type { TranscriptPage, TranscriptText } from "./api/port";
 
-export const TRANSCRIPT_READ_MS = 500;
+export const LIVE_READ_MS = 500;
+export const DRAIN_READ_MS = 1000;
 export const TRANSCRIPT_PAGE_BYTES = 262144;
 
 export interface TranscriptView {
@@ -27,9 +28,12 @@ export const appendPage = (view: TranscriptView, page: TranscriptPage): Transcri
   };
 };
 
-export const nextReadIn = (state: { status: string; data: TranscriptView | undefined }): number | false => {
+export const nextReadIn = (
+  state: { status: string; data: TranscriptView | undefined },
+  turnRunning: boolean,
+): number | false => {
   if (state.status === "error") return false;
   const view = state.data;
   if (view === undefined || view.finished || view.unrecognised) return false;
-  return TRANSCRIPT_READ_MS;
+  return turnRunning ? LIVE_READ_MS : DRAIN_READ_MS;
 };

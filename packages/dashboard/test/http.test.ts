@@ -397,7 +397,7 @@ test("a trigger list holding an unknown event shows the update notice and keeps 
 test("a transcript page of an unrecognised form stops reads but leaves the turn unfinished", () => {
   const view = appendPage(EMPTY_TRANSCRIPT, { form: "Unrecognised" });
   assert.deepEqual(
-    [view.finished, view.unrecognised, nextReadIn({ status: "success", data: view })],
+    [view.finished, view.unrecognised, nextReadIn({ status: "success", data: view }, true)],
     [false, true, false],
   );
 });
