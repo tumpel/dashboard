@@ -7,7 +7,7 @@ import { createHttpApi } from "../src/api/http.ts";
 import { failureOf } from "../src/api/port.ts";
 import { updateNotice, wordingOf } from "../src/api/wording.ts";
 import { knownPersona, knownSecretSet } from "../src/fleet.ts";
-import { appendPage, EMPTY_TRANSCRIPT } from "../src/transcript.ts";
+import { EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
 import { eventLabel, filterSummary, knownTrigger } from "../src/triggers.ts";
 
 let server: Server;
@@ -395,6 +395,6 @@ test("a trigger list holding an unknown event shows the update notice and keeps 
 });
 
 test("a transcript page of an unrecognised form stops reads but leaves the turn unfinished", () => {
-  const view = appendPage(EMPTY_TRANSCRIPT, { form: "Unrecognised" });
+  const view = mergePage(EMPTY_TRANSCRIPT, { form: "Unrecognised" });
   assert.deepEqual([view.finished, view.unrecognised], [false, true]);
 });

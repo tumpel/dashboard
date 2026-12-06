@@ -31,8 +31,8 @@ import { useTenantApi } from "./context";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
 import {
-  appendPage,
   EMPTY_TRANSCRIPT,
+  mergePage,
   TRANSCRIPT_PAGE_BYTES,
   TRANSCRIPT_READ_MS,
   type TranscriptView,
@@ -594,7 +594,7 @@ export const useTranscript = (tenantId: string, sessionId: string, turnId: strin
         after: view.cursor === 0 ? undefined : view.cursor,
         maxBytes: TRANSCRIPT_PAGE_BYTES,
       });
-      return appendPage(view, page);
+      return mergePage(view, page);
     },
     refetchInterval: ({ state }) =>
       state.status === "error" || state.data?.finished || state.data?.unrecognised ? false : TRANSCRIPT_READ_MS,
