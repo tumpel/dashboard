@@ -254,6 +254,7 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
   const replacement = await next;
   assert.deepEqual(replacement.protocols, firstSocket.protocols);
   replacement.receive({ event: "EventsReady", lastEventId: 1 });
+  await setImmediate();
   replacement.receive(turnStarted);
   assert.equal(await slowTabEvent.promise, 2);
 });

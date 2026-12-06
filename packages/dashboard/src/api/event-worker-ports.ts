@@ -71,8 +71,8 @@ export const serveEventPorts = (scope: EventTarget, name: string): void => {
           ready = true;
         broadcast({ kind: "Frame", text });
       },
-    ).then((result) => {
-      if (result.kind === "Failed") broadcast({ kind: "Failed" });
+    ).catch(() => {
+      if (!signal.aborted) broadcast({ kind: "Failed" });
     });
   });
 };

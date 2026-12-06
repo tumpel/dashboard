@@ -54,9 +54,7 @@ test("a handshake timeout closes its socket before the next attempt opens", asyn
     JSON.stringify({ event: "EventsReady", lastEventId: 6 }),
   ];
   for (const data of frames) next.dispatchEvent(new MessageEvent("message", { data }));
-  const connected = await attempt;
-  assert.equal(connected.socket, next);
-  assert.deepEqual(connected.frames, frames);
+  assert.deepEqual(await attempt, { socket: next, frames });
 });
 
 test("a socket that opens after the handshake deadline is never accepted", async (t) => {
@@ -83,21 +81,22 @@ test("a socket that opens after the handshake deadline is never accepted", async
 test("ten provider failures end the run in Failed", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let requests = 0;
-  const run = runEvents(
-    "https://api.example.com",
-    async () => {
-      requests += 1;
-      throw new Error("No provider response");
-    },
-    new AbortController().signal,
-    () => assert.fail("a failed provider delivered a frame"),
+  const failed = assert.rejects(
+    runEvents(
+      "https://api.example.com",
+      async () => {
+        requests += 1;
+        throw new Error("No provider response");
+      },
+      new AbortController().signal,
+      () => assert.fail("a failed provider delivered a frame"),
+    ),
+    /token request failed/,
   );
   await advanceRetries(t);
 
-  const result = await run;
+  await failed;
   assert.equal(requests, 10);
-  assert.equal(result.kind, "Failed");
-  assert.match(String(result.error), /token request failed/);
 });
 
 test("ten handshake failures end the run in Failed", async (t) => {
@@ -109,19 +108,20 @@ test("ten handshake failures end the run in Failed", async (t) => {
     queueMicrotask(() => socket.dispatchEvent(new Event("error")));
     return socket;
   });
-  const run = runEvents(
-    "https://api.example.com",
-    async () => "token",
-    new AbortController().signal,
-    () => assert.fail("a failed handshake delivered a frame"),
+  const failed = assert.rejects(
+    runEvents(
+      "https://api.example.com",
+      async () => "token",
+      new AbortController().signal,
+      () => assert.fail("a failed handshake delivered a frame"),
+    ),
+    /handshake failed/,
   );
   await advanceRetries(t);
 
-  const result = await run;
+  await failed;
   assert.equal(sockets.length, 10);
   assert.ok(sockets.every((socket) => socket.closed));
-  assert.equal(result.kind, "Failed");
-  assert.match(String(result.error), /handshake failed/);
 });
 
 test("the tenth attempt is accepted and delivers replay before live frames", async (t) => {
@@ -150,7 +150,7 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
     }
     if (urls.length === 10) {
       queueMicrotask(() => {
-        for (const data of [...replay, live]) accepted.dispatchEvent(new MessageEvent("message", { data }));
+        for (const data of replay) accepted.dispatchEvent(new MessageEvent("message", { data }));
       });
       return accepted;
     }
@@ -158,15 +158,21 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
   });
   const controller = new AbortController();
   const received: string[] = [];
-  const run = runEvents(
-    "https://api.example.com",
-    async () => "token",
-    controller.signal,
-    (frame) => received.push(frame),
+  const aborted = assert.rejects(
+    runEvents(
+      "https://api.example.com",
+      async () => "token",
+      controller.signal,
+      (frame) => received.push(frame),
+    ),
+    { name: "AbortError" },
   );
   await advanceRetries(t);
   await setImmediate();
   assert.equal(urls.length, 10);
+  assert.deepEqual(received, replay);
+
+  accepted.dispatchEvent(new MessageEvent("message", { data: live }));
   assert.deepEqual(received, [...replay, live]);
 
   accepted.close();
@@ -175,28 +181,36 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
   assert.equal(urls[10]?.searchParams.get("afterEventId"), "6");
 
   controller.abort();
-  assert.deepEqual(await run, { kind: "Aborted" });
+  await aborted;
   assert.equal(resumed.closed, true);
 });
 
-test("an abort ends the run and closes a socket waiting for its handshake", async (t) => {
+test("an abort ends the run and closes the accepted socket", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const socket = new TestSocket();
   const open = t.mock.method(globalThis, "WebSocket", function open() {
     return socket;
   });
   const controller = new AbortController();
-  const run = runEvents(
-    "https://api.example.com",
-    async () => "token",
-    controller.signal,
-    () => assert.fail("an aborted attempt delivered a frame"),
+  const frames: string[] = [];
+  const aborted = assert.rejects(
+    runEvents(
+      "https://api.example.com",
+      async () => "token",
+      controller.signal,
+      (frame) => frames.push(frame),
+    ),
+    { name: "AbortError" },
   );
   await setImmediate();
   assert.equal(open.mock.callCount(), 1);
+  const ready = JSON.stringify({ event: "EventsReady", lastEventId: 5 });
+  socket.dispatchEvent(new MessageEvent("message", { data: ready }));
+  await setImmediate();
+  assert.deepEqual(frames, [ready]);
   controller.abort();
 
-  assert.deepEqual(await run, { kind: "Aborted" });
+  await aborted;
   assert.equal(socket.closed, true);
   t.mock.timers.tick(30_000);
   await setImmediate();
