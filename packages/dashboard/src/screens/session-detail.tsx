@@ -32,7 +32,6 @@ import {
   useTriggers,
   useTurns,
 } from "../queries";
-import type { TranscriptView } from "../transcript";
 import { ARCHIVABLE, SessionActionDialogs, STOPPABLE } from "./session-actions";
 import { SessionCostTab } from "./session-cost";
 import { SessionStartupCard } from "./session-startup";
@@ -223,13 +222,7 @@ const TranscriptPanel = ({
     const element = scroller.current;
     if (element !== null && following && lineCount > 0) element.scrollTop = element.scrollHeight;
   }, [lineCount, following]);
-  const resume = () => {
-    queryClient.setQueryData<TranscriptView>(
-      keys.transcript(tenantId, session.sessionId, turn.turnId, compact),
-      (current) => current && { ...current, idleReads: 0 },
-    );
-    void transcript.refetch();
-  };
+  const resume = () => void transcript.refetch();
   const jump = () => {
     setFollowing(true);
     const element = scroller.current;

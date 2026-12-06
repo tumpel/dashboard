@@ -29,7 +29,7 @@ import { AUTHORIZATION_READ_MS, type PendingAuthorization, stillAwaiting } from 
 import { useTenantApi } from "./context";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import { appendPage, EMPTY_TRANSCRIPT, nextReadIn, type TranscriptView } from "./transcript";
+import { appendPage, EMPTY_TRANSCRIPT, nextReadIn, TRANSCRIPT_PAGE_BYTES, type TranscriptView } from "./transcript";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
 export const keys = {
@@ -137,6 +137,7 @@ export const useWhoami = (tenantId: string) => {
     queryKey: keys.whoami(tenantId),
     queryFn: () => api.whoami(),
     staleTime: Number.POSITIVE_INFINITY,
+    refetchInterval: false,
   });
 };
 
@@ -430,6 +431,7 @@ export const useTenants = (tenantId: string) => {
     queryKey: memberKeys.tenants(tenantId),
     queryFn: () => api.listTenants(),
     staleTime: Number.POSITIVE_INFINITY,
+    refetchInterval: false,
   });
 };
 
@@ -577,6 +579,7 @@ export const useTranscript = (tenantId: string, sessionId: string, turnId: strin
         turnId,
         compact: compact ? true : undefined,
         after: view.cursor === 0 ? undefined : view.cursor,
+        maxBytes: TRANSCRIPT_PAGE_BYTES,
       });
       return appendPage(view, page);
     },
