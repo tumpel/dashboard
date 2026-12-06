@@ -1,7 +1,6 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
-  type QueryKey,
   skipToken,
   type UseMutationResult,
   type UseQueryResult,
@@ -30,7 +29,13 @@ import { AUTHORIZATION_READ_MS, type PendingAuthorization, stillAwaiting } from 
 import { useTenantApi } from "./context";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import { appendPage, EMPTY_TRANSCRIPT, nextReadIn, TRANSCRIPT_PAGE_BYTES, type TranscriptView } from "./transcript";
+import {
+  appendPage,
+  EMPTY_TRANSCRIPT,
+  TRANSCRIPT_PAGE_BYTES,
+  TRANSCRIPT_READ_MS,
+  type TranscriptView,
+} from "./transcript";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
 export const keys = {
@@ -166,16 +171,11 @@ export const useSessions = (tenantId: string, triggerId: string | null = null) =
   });
 };
 
-const SESSION_STATE_READ_MS = 1000;
-
 export const useSession = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: keys.session(tenantId, sessionId),
     queryFn: () => api.getSession(sessionId),
-    refetchInterval: SESSION_STATE_READ_MS,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
 };
 
@@ -184,9 +184,6 @@ export const useTurns = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.turns(tenantId, sessionId),
     queryFn: () => api.listTurns(sessionId),
-    refetchInterval: SESSION_STATE_READ_MS,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
 };
 
@@ -262,7 +259,6 @@ export const usePersona = (tenantId: string, personaId: string) => {
   return useQuery({
     queryKey: keys.persona(tenantId, personaId),
     queryFn: () => api.getPersona(personaId),
-    refetchOnWindowFocus: false,
   });
 };
 
@@ -286,7 +282,6 @@ export const useSecretSet = (tenantId: string, secretSetId: string) => {
   return useQuery({
     queryKey: keys.secretSet(tenantId, secretSetId),
     queryFn: () => api.getSecretSet(secretSetId),
-    refetchOnWindowFocus: false,
   });
 };
 
@@ -374,7 +369,6 @@ export const useRepositoryConfig = (tenantId: string, repository: string, person
                 }
                 throw error;
               }),
-    refetchOnWindowFocus: false,
   });
 };
 
@@ -391,7 +385,6 @@ export const useTemplatePreview = (
       personaId === null || template === undefined
         ? skipToken
         : () => api.previewPrebuild({ source: "Supplied", repository, personaId, devcontainer: template.devcontainer }),
-    refetchOnWindowFocus: false,
   });
 };
 
@@ -419,7 +412,6 @@ export const useTrigger = (tenantId: string, triggerId: string) => {
   return useQuery({
     queryKey: triggerKeys.trigger(tenantId, triggerId),
     queryFn: () => api.getTrigger(triggerId),
-    refetchOnWindowFocus: false,
   });
 };
 
@@ -552,16 +544,13 @@ export const useSessionPoints = (
   });
 };
 
-const polled = ({ queryKey }: { queryKey: QueryKey }): boolean =>
-  queryKey[1] === "sessions" && (queryKey.length === 3 || queryKey[3] === "turns" || queryKey[3] === "transcript");
-
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
   if ("sessionId" in event) {
     return [
       { queryKey: keys.sessions(tenantId), exact: true },
       { queryKey: [tenantId, "triggerSessions"] },
-      { queryKey: keys.session(tenantId, event.sessionId), predicate: (query) => !polled(query) },
+      { queryKey: keys.session(tenantId, event.sessionId) },
     ];
   }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
@@ -577,19 +566,13 @@ export const useLiveEvents = (tenantId: string): void => {
         onEvent: (event) => {
           for (const filters of staleQueriesOf(tenantId, event)) void queryClient.invalidateQueries(filters);
         },
-        onGap: () => void queryClient.invalidateQueries({ queryKey: [tenantId], predicate: (query) => !polled(query) }),
+        onGap: () => void queryClient.invalidateQueries({ queryKey: [tenantId] }),
       }),
     [api, queryClient, tenantId],
   );
 };
 
-export const useTranscript = (
-  tenantId: string,
-  sessionId: string,
-  turnId: string,
-  compact: boolean,
-  turnRunning: boolean,
-) => {
+export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const queryKey = keys.transcript(tenantId, sessionId, turnId, compact);
@@ -605,7 +588,8 @@ export const useTranscript = (
       });
       return appendPage(view, page);
     },
-    refetchInterval: (query) => nextReadIn(query.state, turnRunning),
+    refetchInterval: ({ state }) =>
+      state.status === "error" || state.data?.finished || state.data?.unrecognised ? false : TRANSCRIPT_READ_MS,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });

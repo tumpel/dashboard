@@ -27,7 +27,7 @@ export const createSignedOutStore = (): SignedOutStore => {
 export const createQueryClient = (signedOut: SignedOutStore): QueryClient => {
   const client: QueryClient = new QueryClient({
     defaultOptions: {
-      queries: { retry: false, refetchOnWindowFocus: true },
+      queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
       mutations: { retry: false },
     },
     queryCache: new QueryCache({ onError: (error) => enterSignedOut(error) }),
