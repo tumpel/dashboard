@@ -5,3 +5,5 @@ const meta: Meta<typeof StoryApp> = { title: "Dashboard/SecretSets/SecretSetDeta
 export default meta;
 
 export const Expired: StoryObj<typeof StoryApp> = { args: { path: tenantPath("/secrets/sst_placeholder01") } };
+
+export const MistralKey: StoryObj<typeof StoryApp> = { args: { path: tenantPath("/secrets/sst_placeholder04") } };

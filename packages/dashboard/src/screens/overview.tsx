@@ -15,9 +15,9 @@ import {
   formatTime,
   freeSlots,
   HOST_STATES,
-  hostName,
   OPEN_SESSION_STATES,
   SESSION_STATES,
+  sessionHostName,
   slotTotals,
   usageByHost,
 } from "../fleet";
@@ -266,7 +266,7 @@ export const OverviewScreen = () => {
         <div className="mt-8 grid gap-3 md:grid-cols-2">
           <Breakdown
             title="Sessions by host"
-            counts={countBy(sessions.data, (session) => hostName(hosts.data ?? [], session.hostId))}
+            counts={countBy(sessions.data, (session) => sessionHostName(hosts.data ?? [], session))}
           />
           <Breakdown
             title="Sessions by harness"

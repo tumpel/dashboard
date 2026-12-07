@@ -1,7 +1,9 @@
 import { MCP_PATH } from "@tumpel/api/constants";
+import { type CredentialProblem, checkCredential, credentialProblem } from "@tumpel/api/credentials";
 import { PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type {
+  HarnessCatalogEntry,
   Host,
   HostPatch,
   KnownPersona,
@@ -52,6 +54,14 @@ export const usageByHost = (usage: readonly ReportedHostUsage[]): Map<string, Re
 export const hostName = (hosts: readonly Host[], hostId: string): string =>
   hosts.find((host) => host.hostId === hostId)?.name ?? hostId;
 
+export const sessionHostId = (session: Session): string | undefined =>
+  "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
+
+export const sessionHostName = (hosts: readonly Host[], session: Session): string => {
+  const hostId = sessionHostId(session);
+  return hostId === undefined ? "Not placed yet" : hostName(hosts, hostId);
+};
+
 export const formatTime = (epochMs: number): string => {
   const date = new Date(epochMs);
   const pad = (value: number): string => String(value).padStart(2, "0");
@@ -87,7 +97,7 @@ export const HARNESS_NAMES: Record<Session["harness"], string> = {
   Codex: "Codex",
   OpenCode: "OpenCode",
   PiDev: "Pi.dev",
-  MistralAgent: "Mistral agent",
+  MistralAgent: "Mistral Vibe",
   Gemini: "Gemini CLI",
   Unrecognised: UNRECOGNISED_LABEL,
 };
@@ -159,4 +169,44 @@ export const sessionLabel = (session: Pick<Session, "sessionId" | "name">): stri
 export const matchesSessionSearch = (session: Pick<Session, "sessionId" | "name">, query: string): boolean => {
   const needle = query.trim().toLowerCase();
   return needle === "" || session.sessionId.toLowerCase().includes(needle) || (session.name ?? "").includes(needle);
+};
+
+export type PersonaReadiness =
+  | { kind: "Ready"; persona: Persona; secretSet: SecretSet; expiresAt: string | null }
+  | { kind: "Refused"; persona: Persona; secretSet: SecretSet; problem: CredentialProblem }
+  | { kind: "Missing" };
+
+export const readyPersona = (
+  personas: readonly Persona[],
+  sets: readonly SecretSet[],
+  catalog: readonly HarnessCatalogEntry[],
+  now: number,
+): PersonaReadiness => {
+  const byId = new Map(sets.map((set) => [set.secretSetId, set]));
+  let refused: PersonaReadiness = { kind: "Missing" };
+  for (const persona of personas) {
+    const secretSet = byId.get(persona.secretSetId);
+    const entry = catalog.find((each) => each.harness === persona.harness);
+    if (secretSet === undefined || entry === undefined) continue;
+    const checked = checkCredential(entry, secretSet.keys, now);
+    if (checked.kind === "Usable") {
+      const { credential } = checked;
+      return {
+        kind: "Ready",
+        persona,
+        secretSet,
+        expiresAt: credential.kind === "SubscriptionToken" ? credential.expiresAt : null,
+      };
+    }
+    if (refused.kind === "Missing") {
+      const problem = credentialProblem(
+        checked,
+        `secret set ${secretSet.name}`,
+        HARNESS_NAMES[persona.harness],
+        "start a session",
+      );
+      refused = { kind: "Refused", persona, secretSet, problem };
+    }
+  }
+  return refused;
 };

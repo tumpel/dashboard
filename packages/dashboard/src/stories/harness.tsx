@@ -25,7 +25,7 @@ import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
 import { openRouterFakes } from "./openrouter-fixtures";
 import { templateFakes } from "./prebuild-template-fixtures";
-import { sessionFakes } from "./session-fixtures";
+import { type PlacedSession, sessionFakes } from "./session-fixtures";
 import { triggerFakes } from "./trigger-fixtures";
 
 const NOW = Date.parse("2026-11-15T14:02:11+01:00");
@@ -185,7 +185,7 @@ const session = (
   repository = "https://github.com/owner/repo-name",
   personaId = "prs_placeholder01",
   updatedAt = NOW,
-): Session => ({
+): PlacedSession => ({
   sessionId,
   tenantId: TENANT_ID,
   principalId: "prn_placeholder01",
@@ -223,7 +223,7 @@ const session = (
 
 const MINUTE = 60_000;
 
-export const SESSIONS: Session[] = [
+export const SESSIONS: PlacedSession[] = [
   {
     ...session("ses_1", "hst_placeholder01", "Running", "ClaudeCode", undefined, undefined, NOW - MINUTE),
     name: "wise owl",
@@ -412,6 +412,32 @@ export const CATALOG: HarnessCatalogEntry[] = [
     compactTranscript: true,
     goals: false,
   },
+  {
+    harness: "MistralAgent",
+    harnessVersion: "3.2.0",
+    credentialChoice: "CatalogOrder",
+    credentials: [
+      {
+        provider: "Mistral",
+        kind: "ApiKey",
+        variable: "MISTRAL_API_KEY",
+        fixed: [],
+        arguments: [],
+        costBasis: "NotReported",
+        modelSupport: { kind: "Listed", models: ["mistral-large-4-0", "mistral-medium-3.5"] },
+      },
+    ],
+    personaFilePaths: [".vibe/config.toml", ".vibe/AGENTS.md"],
+    installRecipe: {
+      kind: "UvTool",
+      package: "mistral-vibe",
+      packageVersion: "3.2.0",
+      python: "3.14",
+      wheels: [{ architecture: "Amd64", url: "https://files.example.com/mistral_vibe-3.2.0.whl", sha256: digest("9") }],
+    },
+    compactTranscript: true,
+    goals: false,
+  },
 ];
 
 export const PINS: EffectiveHarnessVersion[] = [
@@ -419,6 +445,7 @@ export const PINS: EffectiveHarnessVersion[] = [
   { harness: "Codex", harnessVersion: "0.48.0", pinned: true },
   { harness: "OpenCode", harnessVersion: "1.0.2", pinned: false },
   { harness: "PiDev", harnessVersion: "0.9.0", pinned: false },
+  { harness: "MistralAgent", harnessVersion: "3.2.0", pinned: false },
 ];
 
 const image = (
@@ -536,6 +563,22 @@ export const SECRET_SETS: SecretSet[] = [
     createdAt: Date.parse("2026-11-02T10:00:00+01:00"),
     updatedAt: Date.parse("2026-11-02T10:00:00+01:00"),
   },
+  {
+    secretSetId: "sst_placeholder04",
+    tenantId: TENANT_ID,
+    name: "Mistral",
+    keys: [
+      {
+        kind: "ApiKey",
+        name: "MISTRAL_API_KEY",
+        provider: "Mistral",
+        updatedAt: Date.parse("2026-11-04T10:00:00+01:00"),
+      },
+      { kind: "Variable", name: "GITHUB_TOKEN", updatedAt: Date.parse("2026-11-04T10:00:00+01:00") },
+    ],
+    createdAt: Date.parse("2026-11-04T10:00:00+01:00"),
+    updatedAt: Date.parse("2026-11-04T10:00:00+01:00"),
+  },
 ];
 
 const storedFile = (path: string, digest: string, sizeBytes: number): Persona["files"][number] => ({
@@ -563,7 +606,9 @@ const persona = (
   name,
   harness,
   secretSetId,
+  secretSetIds: [secretSetId],
   connectorIds: [],
+  toolIds: [],
   boxRetention: "Auto",
   tumpelMcp: false,
   files,
@@ -581,6 +626,10 @@ export const PERSONAS: Persona[] = [
   },
   persona("prs_placeholder02", "Reviewer", "ClaudeCode", "sst_placeholder02", [file(".claude/CLAUDE.md", 4, "c")]),
   persona("prs_placeholder03", "Writer", "Codex", "sst_placeholder01", [file(".codex/AGENTS.md", 71, "d")]),
+  persona("prs_placeholder04", "Vibe worker", "MistralAgent", "sst_placeholder04", [
+    file(".vibe/config.toml", 2, "e"),
+    file(".vibe/AGENTS.md", 9, "f"),
+  ]),
 ];
 
 const filesOf = (writes: PersonaFileWrite[]): Persona["files"] =>

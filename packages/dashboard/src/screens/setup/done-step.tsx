@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ProblemBlock } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
-import { activeHost } from "../../fleet";
+import { activeHost, readyPersona } from "../../fleet";
 import {
   allDone,
   CHECKED_STEPS,
@@ -11,7 +11,6 @@ import {
   claudeGrant,
   isOpen,
   openSteps,
-  readyPersona,
   type SetupReads,
   STEP_LABELS,
 } from "../../setup";
@@ -68,7 +67,7 @@ export const DoneStep = ({ tenantId, reads }: { tenantId: string; reads: SetupRe
   const left = openSteps(reads.states);
   const all = allDone(reads.states);
   const busy = CHECKED_STEPS.some((step) => reads.states[step].kind === "Loading");
-  const footerButton = "max-sm:h-12 max-sm:flex-1";
+  const footerButton = "max-sm:h-12 max-sm:min-w-0 max-sm:flex-1 max-sm:whitespace-normal";
   return (
     <StepCard
       tenantId={tenantId}

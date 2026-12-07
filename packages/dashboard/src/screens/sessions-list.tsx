@@ -19,6 +19,8 @@ import {
   personaName,
   repositoryLabel,
   SESSION_STATES,
+  sessionHostId,
+  sessionHostName,
   sessionLabel,
 } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
@@ -133,7 +135,7 @@ export const SessionsListScreen = () => {
     }
     const rows = sessions.data
       .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
-      .filter((session) => hostId === "" || session.hostId === hostId)
+      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
       .filter((session) => matchesSessionSearch(session, query))
       .sort((a, b) => b.updatedAt - a.updatedAt);
     if (rows.length === 0) {
@@ -241,7 +243,7 @@ export const SessionsListScreen = () => {
                 <TableCell mobile="summary">
                   <SessionStateBadge state={session.state} />
                 </TableCell>
-                <TableCell label="Host">{hostName(hosts.data ?? [], session.hostId)}</TableCell>
+                <TableCell label="Host">{sessionHostName(hosts.data ?? [], session)}</TableCell>
                 <TableCell label="Updated">{formatTime(session.updatedAt)}</TableCell>
                 <TableCell mobile="action" className="text-right">
                   <RowActions session={session} onPick={pick} />

@@ -10,6 +10,8 @@ import {
   type Turn,
 } from "../api/port";
 
+export type PlacedSession = Session & { hostId: string; boxId: string };
+
 type SessionApi = Pick<
   TumpelApi,
   | "getSession"
@@ -72,7 +74,7 @@ const PROMPTS = [
 ];
 
 export const turnsFor = (
-  session: Session,
+  session: PlacedSession,
   last: Exclude<Turn["state"], "Unknown"> = session.state === "Running" ? "Running" : "Completed",
 ): Turn[] =>
   PROMPTS.map((prompt, index): Turn => {
@@ -118,7 +120,7 @@ const RAW = COMPACT.map((text) =>
 export const FIRST_LINE = 1600;
 
 export const transcriptPage = (
-  session: Session,
+  session: PlacedSession,
   query: TranscriptQuery,
   finished: boolean,
   now: number,
@@ -155,8 +157,8 @@ const notFound = (what: string, id: string) =>
     },
   });
 
-export const sessionFakes = (sessions: Session[], personas: Persona[], now: number): SessionApi => {
-  const find = (sessionId: string): Session => {
+export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now: number): SessionApi => {
+  const find = (sessionId: string): PlacedSession => {
     const found = sessions.find((item) => item.sessionId === sessionId);
     if (found === undefined) throw notFound("session", sessionId);
     return found;
@@ -166,7 +168,7 @@ export const sessionFakes = (sessions: Session[], personas: Persona[], now: numb
     startSession: async (body) => {
       const base = sessions[0];
       if (base === undefined) throw notFound("session", "ses_new");
-      const session: Session = { ...base, ...body, sessionId: "ses_new", name: "brave otter", state: "Starting" };
+      const session: PlacedSession = { ...base, ...body, sessionId: "ses_new", name: "brave otter", state: "Starting" };
       const first = turnsFor(session, "Offered")[0];
       if (first === undefined) throw notFound("turn", "first");
       return { session, turn: { ...first, prompt: body.prompt } };
@@ -177,7 +179,7 @@ export const sessionFakes = (sessions: Session[], personas: Persona[], now: numb
       const picked = ISSUES[body.name]?.find((item) => item.issueNumber === body.issueNumber);
       if (picked === undefined) throw notFound("issue", String(body.issueNumber));
       const branch = `ticket/${picked.issueNumber}-placeholder-branch`;
-      const session: Session = {
+      const session: PlacedSession = {
         ...base,
         personaId: body.personaId,
         model: body.model,

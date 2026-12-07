@@ -1,10 +1,9 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { type CredentialProblem, checkCredential, credentialProblem } from "@tumpel/api/credentials";
 import { ClaudeSetupMemberSchema } from "@tumpel/schemas";
 import { useEffect, useState } from "react";
 import type { GitHubInstallation, HarnessCatalogEntry, Host, OAuthGrant, Persona, SecretSet, Whoami } from "./api/port";
 import { useTenantApi } from "./context";
-import { activeHost } from "./fleet";
+import { activeHost, readyPersona } from "./fleet";
 import { keys, useHarnessCatalog, useHosts, useOAuthGrants, usePersonas, useSecretSets, useWhoami } from "./queries";
 
 export const SETUP_STEPS = ["tenant", "github", "host", "claude", "persona", "done"] as const;
@@ -71,41 +70,6 @@ export const useGitHubStepRead = (tenantId: string): UseQueryResult<GitHubStepRe
     queryFn: () => api.listGitHubInstallations(),
     select: gitHubStepRead,
   });
-};
-
-export type PersonaReadiness =
-  | { kind: "Ready"; persona: Persona; secretSet: SecretSet; expiresAt: string | null }
-  | { kind: "Refused"; persona: Persona; secretSet: SecretSet; problem: CredentialProblem }
-  | { kind: "Missing" };
-
-export const readyPersona = (
-  personas: readonly Persona[],
-  sets: readonly SecretSet[],
-  catalog: readonly HarnessCatalogEntry[],
-  now: number,
-): PersonaReadiness => {
-  const byId = new Map(sets.map((set) => [set.secretSetId, set]));
-  let refused: PersonaReadiness = { kind: "Missing" };
-  for (const persona of personas) {
-    const secretSet = byId.get(persona.secretSetId);
-    const entry = catalog.find((each) => each.harness === persona.harness);
-    if (secretSet === undefined || entry === undefined) continue;
-    const checked = checkCredential(entry, secretSet.keys, now);
-    if (checked.kind === "Usable") {
-      const { credential } = checked;
-      return {
-        kind: "Ready",
-        persona,
-        secretSet,
-        expiresAt: credential.kind === "SubscriptionToken" ? credential.expiresAt : null,
-      };
-    }
-    if (refused.kind === "Missing") {
-      const problem = credentialProblem(checked, `secret set ${secretSet.name}`, persona.harness, "start a session");
-      refused = { kind: "Refused", persona, secretSet, problem };
-    }
-  }
-  return refused;
 };
 
 const fromQuery = <T>(query: UseQueryResult<T>, done: (data: T) => boolean): StepState => {
