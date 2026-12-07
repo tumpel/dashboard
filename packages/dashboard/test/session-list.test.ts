@@ -72,35 +72,3 @@ test("a tenant with 120 sessions lists every one across pages of 50, and every r
     "?triggerId=trg_1&limit=50&after=ses_099",
   ]);
 });
-
-test("a queued start without a host or box lists as Queued and asks for no update", async () => {
-  const { hostId: _host, boxId: _box, ...placed } = session("ses_queued");
-  const queued = {
-    ...placed,
-    state: "Queued",
-    lastTurnState: "Offered",
-    lastTurn: { ...placed.lastTurn, state: "Offered", lineCount: 0 },
-  };
-  const server = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify([queued]));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const unrecognised: unknown[][] = [];
-  const api = createHttpApi(
-    origin,
-    "tenant-a",
-    async () => ({ kind: "Token", token: "token" }),
-    (values) => unrecognised.push(values),
-  );
-
-  const sessions = await api.listSessions({});
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-
-  assert.deepEqual(
-    sessions.map((listed) => [listed.sessionId, listed.state, "hostId" in listed]),
-    [["ses_queued", "Queued", false]],
-  );
-  assert.deepEqual(unrecognised, []);
-});

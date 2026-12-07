@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast as notify } from "sonner";
 import { type ApiFailure, failureOf, refusedAlone, type Session } from "../api/port";
@@ -11,8 +12,8 @@ import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
 import { keys } from "../queries";
 
-export const STOPPABLE: ReadonlySet<Session["state"]> = new Set(["Starting", "Idle"]);
-export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Stopped", "Failed"]);
+export const STOPPABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Idle"]);
+export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idle", "Stopped", "Failed"]);
 
 export type SessionAction = "stop" | "archive";
 
@@ -38,13 +39,22 @@ const SessionActionDialog = ({
   toast: string;
 }) => {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const action = useMutation({
     mutationFn: run,
     onSuccess: (session) => {
-      queryClient.setQueryData(keys.session(tenantId, session.sessionId), session);
       void queryClient.invalidateQueries({ queryKey: keys.sessions(tenantId), exact: true });
       notify(toast);
       action.reset();
+      if (session.state === "Queued") {
+        void navigate({
+          to: "/t/$tenantId/sessions",
+          params: { tenantId },
+          search: { state: [], hostId: [], trigger: [], q: [] },
+        });
+        return;
+      }
+      queryClient.setQueryData(keys.session(tenantId, session.sessionId), session);
       onClose();
     },
   });

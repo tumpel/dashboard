@@ -1,18 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
-import {
-  fakeApi,
-  never,
-  problem,
-  QUEUED,
-  QUEUED_FAILED,
-  SESSIONS,
-  StoryApp,
-  signedOutFailure,
-  tenantPath,
-} from "./harness";
+import { fakeApi, never, problem, SESSIONS, StoryApp, signedOutFailure, tenantPath } from "./harness";
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
-import { type PlacedSession, transcriptPage, turnId, turnsFor } from "./session-fixtures";
+import { type PlacedSession, QUEUED, QUEUED_FAILED, transcriptPage, turnId, turnsFor } from "./session-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/SessionDetail", component: StoryApp };
 export default meta;
@@ -174,14 +164,19 @@ export const StartupNotReported: Story = {
 
 export const Queued: Story = {
   args: {
-    path: tenantPath(`/sessions/${QUEUED.session.sessionId}/turns/${QUEUED.session.lastTurnId}`),
-    api: fakeApi({ getSession: async () => QUEUED.session, listTurns: async () => QUEUED.turns }),
+    path: tenantPath(`/sessions/${QUEUED.sessionId}/turns/${QUEUED.lastTurnId}`),
+    api: fakeApi({
+      getSession: async () => QUEUED,
+      listTurns: async () => [QUEUED.lastTurn],
+      stopSession: async () => QUEUED,
+      archiveSession: async () => QUEUED,
+    }),
   },
 };
 
 export const QueuedFailed: Story = {
   args: {
-    path: tenantPath(`/sessions/${QUEUED_FAILED.session.sessionId}/turns/${QUEUED_FAILED.session.lastTurnId}`),
-    api: fakeApi({ getSession: async () => QUEUED_FAILED.session, listTurns: async () => QUEUED_FAILED.turns }),
+    path: tenantPath(`/sessions/${QUEUED_FAILED.sessionId}/turns/${QUEUED_FAILED.lastTurnId}`),
+    api: fakeApi({ getSession: async () => QUEUED_FAILED, listTurns: async () => [QUEUED_FAILED.lastTurn] }),
   },
 };
