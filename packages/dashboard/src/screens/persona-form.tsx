@@ -17,7 +17,7 @@ import {
   type TumpelApi,
 } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
-import { HARNESS_LABELS } from "../catalog";
+import { catalogEntryOf, HARNESS_LABELS } from "../catalog";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
@@ -239,15 +239,6 @@ const HarnessChangeDialog = ({
     onConfirm={onConfirm}
   />
 );
-
-const catalogEntryOf = (
-  catalog: readonly HarnessCatalogEntry[],
-  versions: readonly EffectiveHarnessVersion[],
-  harness: Persona["harness"],
-): HarnessCatalogEntry | undefined => {
-  const runs = versions.find((version) => version.harness === harness)?.harnessVersion;
-  return catalog.find((entry) => entry.harness === harness && entry.harnessVersion === runs);
-};
 
 const PersonaEditor = ({
   tenantId,

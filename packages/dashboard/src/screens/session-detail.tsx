@@ -16,7 +16,16 @@ import { Textarea } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useSignedOut, useTenantApi } from "../context";
-import { formatMib, formatTime, HARNESS_NAMES, hostName, personaName, repositoryLabel, sessionLabel } from "../fleet";
+import {
+  formatMib,
+  formatTime,
+  HARNESS_NAMES,
+  hostName,
+  personaName,
+  repositoryLabel,
+  sessionHostName,
+  sessionLabel,
+} from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { shortDigest } from "../prebuild-rows";
@@ -720,7 +729,7 @@ export const SessionDetailScreen = () => {
         <SessionStateBadge state={data.state} />
         <span className="min-w-0 wrap-anywhere">
           {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}
-          {HARNESS_NAMES[data.harness]} {data.harnessVersion} / {data.model} / {hostNameOf(data.hostId)}
+          {HARNESS_NAMES[data.harness]} {data.harnessVersion} / {data.model} / {sessionHostName(hosts.data ?? [], data)}
         </span>
       </div>
       <TriggerOriginNote tenantId={tenantId} startedBy={data.startedBy} triggers={triggers.data ?? []} />

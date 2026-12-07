@@ -10,17 +10,9 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
-import { expiryDate, HARNESS_NAMES, knownSecretSet } from "../../fleet";
+import { expiryDate, HARNESS_NAMES, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
 import { keys, useClaudeSetup, useHarnessPins } from "../../queries";
-import {
-  CLAUDE_TOKEN,
-  DEFAULT_NAME,
-  GITHUB_TOKEN,
-  type PersonaReadiness,
-  readyPersona,
-  type SetupReads,
-  STEP_TITLES,
-} from "../../setup";
+import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
 import { toOffsetIso } from "../secret-set-form";
 import { Rows, Status } from "./parts";

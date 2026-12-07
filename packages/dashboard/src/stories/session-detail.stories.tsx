@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
-import type { Session } from "../api/port";
 import { fakeApi, never, problem, SESSIONS, StoryApp, signedOutFailure, tenantPath } from "./harness";
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
-import { transcriptPage, turnId, turnsFor } from "./session-fixtures";
+import { type PlacedSession, transcriptPage, turnId, turnsFor } from "./session-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/SessionDetail", component: StoryApp };
 export default meta;
@@ -12,7 +11,7 @@ type Story = StoryObj<typeof StoryApp>;
 
 const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 
-const sessionOf = (sessionId: string): Session => {
+const sessionOf = (sessionId: string): PlacedSession => {
   const found = SESSIONS.find((session) => session.sessionId === sessionId);
   if (found === undefined) throw new Error(`No story session ${sessionId}; add it to SESSIONS in harness.tsx`);
   return found;

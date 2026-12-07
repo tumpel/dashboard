@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fakeApi, StoryApp } from "../harness";
+import { fakeApi, PERSONAS, SECRET_SETS, StoryApp } from "../harness";
 import { allDone, setupPath, THREE_DONE } from "./fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/FirstRun/DoneStep", component: StoryApp };
@@ -10,3 +10,13 @@ type Story = StoryObj<typeof StoryApp>;
 export const AllDone: Story = { args: { path: setupPath("done"), api: allDone() } };
 
 export const StepsLeft: Story = { args: { path: setupPath("done"), api: fakeApi(THREE_DONE) } };
+
+export const AllDoneWithVibe: Story = {
+  args: {
+    path: setupPath("done"),
+    api: allDone({
+      listPersonas: async () => PERSONAS.filter((persona) => persona.harness === "MistralAgent"),
+      listSecretSets: async () => SECRET_SETS.filter((set) => set.secretSetId === "sst_placeholder04"),
+    }),
+  },
+};

@@ -55,7 +55,9 @@ before(async () => {
           name: "newer",
           harness: "ClaudeCode",
           secretSetId: "sst_newer",
+          secretSetIds: ["sst_newer"],
           connectorIds: [],
+          toolIds: [],
           boxRetention: "Auto",
           tumpelMcp: true,
           files: [

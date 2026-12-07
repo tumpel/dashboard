@@ -37,6 +37,22 @@ export const PlainTokenReplacing: Story = {
   },
 };
 
+export const PlainMistralKey: Story = {
+  args: { path: add("sst_placeholder03", "Plain"), api: fakeApi({}) },
+  play: async ({ canvasElement }) => {
+    await choose(canvasElement, "For", "Mistral");
+    await choose(canvasElement, "API key", "placeholder-key");
+  },
+};
+
+export const PlainMistralKeyReplacing: Story = {
+  args: { path: add("sst_placeholder04", "Plain"), api: fakeApi({}) },
+  play: async ({ canvasElement }) => {
+    await choose(canvasElement, "For", "Mistral");
+    await choose(canvasElement, "API key", "placeholder-key");
+  },
+};
+
 export const PlainVariable: Story = {
   args: { path: add("sst_placeholder03", "Plain"), api: fakeApi({}) },
   play: async ({ canvasElement }) => {

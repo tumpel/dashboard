@@ -33,3 +33,7 @@ export const TooLarge: Story = {
     await typeIntoFile(canvasElement, 295);
   },
 };
+
+export const CreateVibe: Story = { args: { path: tenantPath("/personas/new?harness=MistralAgent") } };
+
+export const EditVibe: Story = { args: { path: tenantPath("/personas/prs_placeholder04?file=.vibe%2Fconfig.toml") } };
