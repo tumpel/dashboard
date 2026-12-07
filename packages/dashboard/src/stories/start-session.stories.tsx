@@ -112,25 +112,6 @@ export const WritePrompt: Story = { args: { path: filled } };
 
 export const Submitting: Story = { args: { path: filled, api: fakeApi({ startSession: never }) }, play: submit };
 
-export const PoolExhausted: Story = {
-  args: {
-    path: filled,
-    api: fakeApi({
-      startSession: () =>
-        Promise.reject(
-          problem(
-            503,
-            "PoolExhausted",
-            "No box is free: PoolExhausted",
-            "host-a: 4 of 4 slots in use. host-b: Offline since 2026-11-14 22:40.",
-            "Stop an Idle session, bring host-b back Online, or enrol a host.",
-          ),
-        ),
-    }),
-  },
-  play: submit,
-};
-
 export const CredentialRefused: Story = {
   args: {
     path: filled,
