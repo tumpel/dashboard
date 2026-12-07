@@ -68,6 +68,13 @@ const persona = {
   updatedAt: 1,
 };
 
+const reviewer = {
+  ...persona,
+  personaId: "prs_b",
+  name: "Reviewer",
+  connectorIds: [],
+};
+
 const connector = {
   auth: "OAuth",
   connectorId: "con_a",
@@ -110,8 +117,16 @@ let connectorTrigger = trigger({
   prompt: "Scrape {{data.url}}.",
 });
 
+let targetedTrigger = trigger({
+  triggerId: "trg_targeted",
+  name: "wake-on-answer",
+  sessionId: "ses_a",
+  source: { kind: "Connector", connectorId: "con_a", event: "answer.posted", conditions: [] },
+  prompt: "Read {{data.answer}}.",
+});
+
 let controlPlane: Server;
-let root: Root;
+let root: Root | undefined;
 const patches: unknown[] = [];
 
 before(async () => {
@@ -121,6 +136,20 @@ before(async () => {
       response.end(JSON.stringify(body));
     };
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (request.method === "PATCH" && path === "/v1/triggers/trg_targeted") {
+      let body = "";
+      request.setEncoding("utf8");
+      request.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        const patch = JSON.parse(body);
+        patches.push(patch);
+        targetedTrigger = { ...targetedTrigger, ...patch, updatedAt: 2 };
+        reply(200, targetedTrigger);
+      });
+      return;
+    }
     if (request.method === "PATCH" && path === "/v1/triggers/trg_connector") {
       let body = "";
       request.setEncoding("utf8");
@@ -136,10 +165,11 @@ before(async () => {
       return;
     }
     if (path === "/v1/whoami") return reply(200, whoami);
-    if (path === "/v1/personas") return reply(200, [persona]);
+    if (path === "/v1/personas") return reply(200, [reviewer, persona]);
     if (path === "/v1/connectors") return reply(200, [connector]);
     if (path === "/v1/triggers") return reply(200, [githubTrigger, connectorTrigger]);
     if (path === "/v1/triggers/trg_connector") return reply(200, connectorTrigger);
+    if (path === "/v1/triggers/trg_targeted") return reply(200, targetedTrigger);
     if (path === "/v1/sessions") return reply(200, []);
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
     if (path === "/v1/github-connection/repositories") return reply(200, []);
@@ -156,7 +186,7 @@ before(async () => {
 });
 
 after(async () => {
-  root.unmount();
+  root?.unmount();
   await new Promise((resolve) => setTimeout(resolve, 10));
   controlPlane.closeAllConnections();
   await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
@@ -232,4 +262,101 @@ test("the trigger list shows both sources and the form edits an untargeted conne
       prompt: "Scrape {{data.url}}.",
     },
   ]);
+});
+
+test("the form edits a targeted connector trigger without a repository", async () => {
+  root?.unmount();
+  patches.length = 0;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    apiOrigin,
+    "tnt_a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    createElement(App, {
+      ports: {
+        apiFor: () => api,
+        apiOrigin,
+        auth: {
+          signIn: () => assert.fail("signIn"),
+          finishSignIn: () => assert.fail("finishSignIn"),
+          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+          signOut: async () => null,
+        },
+        reportIssueUrl: "https://example.com/issues",
+        now: Date.now,
+      },
+      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/triggers/trg_targeted/edit"] }),
+    }),
+  );
+
+  const source = await screen.findByLabelText<HTMLSelectElement>("Source", undefined, { timeout: 10_000 });
+  assert.equal(source.selectedOptions[0]?.textContent, "Planner");
+  assert.equal(screen.queryByLabelText("Repository"), null);
+
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-sonnet-5-5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("wake-on-answer saved.", undefined, { timeout: 10_000 });
+  assert.deepEqual(patches, [
+    {
+      name: "wake-on-answer",
+      source: { kind: "Connector", connectorId: "con_a", event: "answer.posted", conditions: [] },
+      personaId: "prs_a",
+      model: "claude-sonnet-5-5",
+      prompt: "Read {{data.answer}}.",
+    },
+  ]);
+});
+
+test("picking a connector source lists only the personas that have the connector", async () => {
+  root?.unmount();
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    apiOrigin,
+    "tnt_a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    createElement(App, {
+      ports: {
+        apiFor: () => api,
+        apiOrigin,
+        auth: {
+          signIn: () => assert.fail("signIn"),
+          finishSignIn: () => assert.fail("finishSignIn"),
+          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+          signOut: async () => null,
+        },
+        reportIssueUrl: "https://example.com/issues",
+        now: Date.now,
+      },
+      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/triggers/new"] }),
+    }),
+  );
+
+  const source = await screen.findByLabelText<HTMLSelectElement>("Source", undefined, { timeout: 10_000 });
+  const persona = screen.getByLabelText<HTMLSelectElement>("Persona");
+  assert.deepEqual(
+    [...persona.options].map((option) => option.textContent),
+    ["Reviewer", "Scraper"],
+  );
+  assert.equal(persona.value, "prs_b");
+
+  fireEvent.change(source, { target: { value: "con_a" } });
+  await waitFor(() =>
+    assert.deepEqual(
+      [...persona.options].map((option) => option.textContent),
+      ["Scraper"],
+    ),
+  );
+  assert.equal(persona.value, "prs_a");
 });
