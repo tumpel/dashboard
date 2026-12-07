@@ -42,7 +42,7 @@ const ROUTE = "/t/$tenantId/sessions/new";
 export const START_SOURCES = ["prompt", "issue"] as const;
 export type StartSource = (typeof START_SOURCES)[number];
 
-const POOL_CODES: ReadonlySet<Problem["code"]> = new Set(["PoolExhausted", "NoHostAvailable", "HostOffline"]);
+const POOL_CODES: ReadonlySet<Problem["code"]> = new Set(["NoHostAvailable", "HostOffline"]);
 const ISSUE_CODES: ReadonlySet<Problem["code"]> = new Set(["IssueNotOpen", "IssueNotFound"]);
 
 const IssueNumberSchema = z.coerce.number().pipe(SessionStartFromIssueSchema.shape.issueNumber);
