@@ -29,13 +29,19 @@ export const SESSION_STATES = [
 ] as const;
 export const activeHost = (hosts: readonly Host[]): Host | undefined => hosts.find((host) => host.state !== "Revoked");
 
-export const OPEN_SESSION_STATES: ReadonlySet<Session["state"]> = new Set([
+const OPEN_SESSION_STATES: ReadonlySet<Session["state"]> = new Set([
   "Queued",
   "Starting",
   "Idle",
   "Running",
   "Stopping",
 ]);
+
+export const queuedStartFailed = (session: Session): boolean =>
+  session.state === "Queued" && session.lastTurnState === "Failed";
+
+export const isOpenSession = (session: Session): boolean =>
+  OPEN_SESSION_STATES.has(session.state) && !queuedStartFailed(session);
 
 export const freeSlots = (usage: ReportedHostUsage): number => Math.max(0, usage.boxCapacity - usage.boxesRunning);
 

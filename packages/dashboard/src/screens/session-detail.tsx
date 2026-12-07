@@ -22,6 +22,7 @@ import {
   HARNESS_NAMES,
   hostName,
   personaName,
+  queuedStartFailed,
   repositoryLabel,
   sessionHostName,
   sessionLabel,
@@ -60,7 +61,8 @@ const TAB_LABELS: [SessionTab, string][] = [
   ["stop-failures", "Stop failures"],
 ];
 
-const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Stopped"]);
+const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Stopped", "Queued"]);
+const canSend = (session: Session): boolean => SENDABLE.has(session.state) && !queuedStartFailed(session);
 const IN_FLIGHT: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
 
 const turnLabel = (turns: readonly Turn[], turnId: string): string => {
@@ -186,15 +188,15 @@ const TranscriptLines = ({ prompt, lines }: { prompt: string; lines: TranscriptT
   </ol>
 );
 
-const TurnFailureBlock = ({ label, turn }: { label: string; turn: Extract<Turn, { state: "Failed" }> }) => (
-  <ProblemCard
-    wording={{
-      title: `${label} failed: ${turn.reason}`,
-      detail: turn.detail,
-      fix: "Fix what the detail names, then send the next prompt to start a new turn.",
-    }}
-  />
-);
+const TurnFailureBlock = ({
+  label,
+  turn,
+  fix,
+}: {
+  label: string;
+  turn: Extract<Turn, { state: "Failed" }>;
+  fix: string;
+}) => <ProblemCard wording={{ title: `${label} failed: ${turn.reason}`, detail: turn.detail, fix }} />;
 
 const TranscriptPanel = ({
   tenantId,
@@ -316,13 +318,19 @@ const TranscriptPanel = ({
         </div>
       </section>
       {transcript.isError && !signedOut && <ProblemBlock error={transcript.error} />}
-      {finished && turn.state === "Failed" && <TurnFailureBlock label={label} turn={turn} />}
+      {finished && turn.state === "Failed" && (
+        <TurnFailureBlock
+          label={label}
+          turn={turn}
+          fix="Fix what the detail names, then send the next prompt to start a new turn."
+        />
+      )}
     </div>
   );
 };
 
 const QueuedNote = ({ label, turn }: { label: string; turn: Turn }) => {
-  if (turn.state === "Failed") return <TurnFailureBlock label={label} turn={turn} />;
+  if (turn.state === "Failed") return <TurnFailureBlock label={label} turn={turn} fix="Start a new session." />;
   return (
     <div className="rounded-lg border bg-muted p-3">
       <p className="font-semibold">Queued. No host has room for this session yet.</p>
@@ -332,9 +340,8 @@ const QueuedNote = ({ label, turn }: { label: string; turn: Turn }) => {
 };
 
 const composerHint = (session: Session): string => {
-  if (session.state === "Queued" && session.lastTurnState === "Failed")
-    return "This session never started. Start a new session.";
-  if (session.state === "Queued") return "Send unlocks once the session starts.";
+  if (queuedStartFailed(session)) return "This session never started. Start a new session.";
+  if (session.state === "Queued") return "A send queues behind the first turn.";
   if (session.state === "Idle") return "Ctrl Enter sends. The session is Idle.";
   if (session.state === "Stopped") return "A send boots a fresh box from the last snapshot.";
   if (session.state === "Stopping") return "The session takes no prompts while it stops.";
@@ -375,7 +382,7 @@ const Composer = ({
     mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string }) => api.steerTurn(turnId, prompt),
     onSuccess: () => setDraft(""),
   });
-  const sendable = SENDABLE.has(session.state) && draft.trim() !== "" && !send.isPending;
+  const sendable = canSend(session) && draft.trim() !== "" && !send.isPending;
   const steerable = running?.state === "Running" && draft.trim() !== "" && !steer.isPending;
   const submit = () => {
     if (sendable) send.mutate(draft.trim());
@@ -387,7 +394,7 @@ const Composer = ({
           aria-label="Next prompt"
           rows={3}
           disabled={session.state === "Stopping" || session.state === "Failed"}
-          placeholder={SENDABLE.has(session.state) ? "Next prompt" : "Write the next prompt while the turn runs"}
+          placeholder={canSend(session) ? "Next prompt" : "Write the next prompt while the turn runs"}
           value={draft}
           onChange={(event) => {
             send.reset();
@@ -776,7 +783,15 @@ export const SessionDetailScreen = () => {
         sessionId={sessionId}
         action={dialog.isOpen("stop") ? "stop" : dialog.isOpen("archive") ? "archive" : null}
         running={data.state === "Running"}
+        queued={data.state === "Queued"}
         onClose={dialog.close}
+        onDeleted={() =>
+          void navigate({
+            to: "/t/$tenantId/sessions",
+            params: { tenantId },
+            search: { state: [], hostId: [], trigger: [], q: [] },
+          })
+        }
       />
     </>
   );

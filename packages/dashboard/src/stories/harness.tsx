@@ -15,7 +15,6 @@ import {
   type SecretSet,
   type Session,
   type TumpelApi,
-  type Turn,
 } from "../api/port";
 import { App } from "../app";
 import { claudeSetupFakes } from "./claude-setup-fixtures";
@@ -282,58 +281,6 @@ export const SESSIONS: PlacedSession[] = [
     startedBy: { kind: "Turn", sessionId: "ses_1", turnId: "trn_ses_1" },
   },
 ];
-
-const queuedTurn = (sessionId: string, failed: boolean): Turn => {
-  const base = {
-    turnId: `trn_${sessionId}_1`,
-    tenantId: TENANT_ID,
-    sessionId,
-    boxId: `box_${sessionId}`,
-    prompt: "Work issue #42: Add a retry budget to the uploader.",
-    lineCount: 0,
-    createdAt: NOW - 4 * MINUTE,
-    updatedAt: NOW - 4 * MINUTE,
-  };
-  if (!failed) return { ...base, state: "Offered" };
-  return {
-    ...base,
-    state: "Failed",
-    reason: "PoolExhausted",
-    detail: "no host of this tenant can take this box any more: host-a was revoked while the start waited",
-    failedAt: "2026-11-15T13:59:40+01:00",
-  };
-};
-
-const queued = (sessionId: string, failed: boolean): { session: Session; turns: Turn[] } => {
-  const lastTurn = queuedTurn(sessionId, failed);
-  return {
-    session: {
-      sessionId,
-      tenantId: TENANT_ID,
-      principalId: "prn_placeholder01",
-      personaId: "prs_placeholder01",
-      repository: "https://github.com/owner/repo-name",
-      origin: { kind: "Prompt" },
-      startedBy: { kind: "Person", principalId: "prn_placeholder01" },
-      tags: [],
-      harness: "ClaudeCode",
-      harnessVersion: "2.1.4",
-      model: "placeholder-model",
-      boxRetention: "Auto",
-      state: "Queued",
-      lastTurnId: lastTurn.turnId,
-      lastTurnState: lastTurn.state,
-      lastTurnAt: new Date(lastTurn.createdAt).toISOString(),
-      lastTurn,
-      createdAt: lastTurn.createdAt,
-      updatedAt: lastTurn.createdAt,
-    },
-    turns: [lastTurn],
-  };
-};
-
-export const QUEUED = queued("ses_queued", false);
-export const QUEUED_FAILED = queued("ses_queued_failed", true);
 
 export const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
 

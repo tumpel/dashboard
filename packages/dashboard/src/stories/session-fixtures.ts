@@ -312,3 +312,56 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
     ],
   };
 };
+
+const QUEUED_TURN: Turn = {
+  turnId: "trn_ses_queued_1",
+  tenantId: "tnt_placeholder01",
+  sessionId: "ses_queued",
+  boxId: "box_ses_queued",
+  prompt: "Work issue #42: Add a retry budget to the uploader.",
+  state: "Offered",
+  lineCount: 0,
+  createdAt: Date.parse("2026-11-15T13:58:11+01:00"),
+  updatedAt: Date.parse("2026-11-15T13:58:11+01:00"),
+};
+
+export const QUEUED: Session = {
+  sessionId: "ses_queued",
+  tenantId: "tnt_placeholder01",
+  principalId: "prn_placeholder01",
+  personaId: "prs_placeholder01",
+  repository: "https://github.com/owner/repo-name",
+  origin: { kind: "Prompt" },
+  startedBy: { kind: "Person", principalId: "prn_placeholder01" },
+  tags: [],
+  harness: "ClaudeCode",
+  harnessVersion: "2.1.4",
+  model: "placeholder-model",
+  boxRetention: "Auto",
+  state: "Queued",
+  lastTurnId: QUEUED_TURN.turnId,
+  lastTurnState: "Offered",
+  lastTurnAt: "2026-11-15T12:58:11.000Z",
+  lastTurn: QUEUED_TURN,
+  createdAt: QUEUED_TURN.createdAt,
+  updatedAt: QUEUED_TURN.createdAt,
+};
+
+const QUEUED_FAILED_TURN: Turn = {
+  ...QUEUED_TURN,
+  turnId: "trn_ses_queued_failed_1",
+  sessionId: "ses_queued_failed",
+  boxId: "box_ses_queued_failed",
+  state: "Failed",
+  reason: "PoolExhausted",
+  detail: "no host of this tenant can take this box any more: host-a was revoked while the start waited",
+  failedAt: "2026-11-15T13:59:40+01:00",
+};
+
+export const QUEUED_FAILED: Session = {
+  ...QUEUED,
+  sessionId: "ses_queued_failed",
+  lastTurnId: QUEUED_FAILED_TURN.turnId,
+  lastTurnState: "Failed",
+  lastTurn: QUEUED_FAILED_TURN,
+};

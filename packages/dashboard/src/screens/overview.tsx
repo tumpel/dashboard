@@ -15,7 +15,7 @@ import {
   formatTime,
   freeSlots,
   HOST_STATES,
-  OPEN_SESSION_STATES,
+  isOpenSession,
   SESSION_STATES,
   sessionHostName,
   slotTotals,
@@ -93,7 +93,7 @@ const SlotsTile = ({ tenantId, usage }: { tenantId: string; usage: ReportedHostU
 
 const SessionsTile = ({ sessions }: { sessions: Session[] }) => {
   const counts = countBy(sessions, (session) => session.state);
-  const open = sessions.filter((session) => OPEN_SESSION_STATES.has(session.state)).length;
+  const open = sessions.filter(isOpenSession).length;
   return (
     <>
       <span className="text-2xl font-semibold">{open} open</span>
