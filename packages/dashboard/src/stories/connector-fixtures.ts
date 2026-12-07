@@ -21,14 +21,36 @@ const connector = (
 ): Connector => ({ auth, connectorId, tenantId: TENANT_ID, name, url, status, createdAt: CREATED, updatedAt: CREATED });
 
 export const CONNECTORS: Connector[] = [
-  connector("con_placeholder01", "Static", "Docs search", "https://docs.example.com/mcp", {
-    state: "Connected",
-    connectedAt: "2026-11-10T09:31:00+01:00",
-  }),
-  connector("con_placeholder02", "OAuth", "Issue tracker", "https://mcp.tracker.example.com/mcp", {
-    state: "Connected",
-    connectedAt: "2026-11-12T16:04:00+01:00",
-  }),
+  {
+    ...connector("con_placeholder01", "Static", "Docs search", "https://docs.example.com/mcp", {
+      state: "Connected",
+      connectedAt: "2026-11-10T09:31:00+01:00",
+    }),
+    webhook: {
+      state: "Failed",
+      events: ["index.rebuilt"],
+      detail:
+        "the webhook create call at https://docs.example.com/v1/webhooks answered 403: the token lacks the webhooks scope",
+      updatedAt: CREATED,
+    },
+  },
+  {
+    ...connector("con_placeholder02", "OAuth", "Issue tracker", "https://mcp.tracker.example.com/mcp", {
+      state: "Connected",
+      connectedAt: "2026-11-12T16:04:00+01:00",
+    }),
+    webhook: {
+      state: "Registered",
+      events: [
+        "answer.posted",
+        "item.created",
+        "item.moved",
+        "scrape.requested",
+        "question.answer.attachment.uploaded",
+      ],
+      updatedAt: CREATED,
+    },
+  },
   connector("con_placeholder03", "OAuth", "Design files", "https://mcp.design.example.com/sse", {
     state: "AuthorizationFailed",
     reason: "RefreshRefused",

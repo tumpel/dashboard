@@ -7,9 +7,9 @@ import { RunState } from "../components/run-state";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { formatTime, personaName } from "../fleet";
-import { useOwner, usePersonas, useRefusedStarts, useSessions, useTriggers } from "../queries";
-import { eventLabel, filterSummary, runsOf } from "../triggers";
+import { formatTime, personaName, repositoryLabel } from "../fleet";
+import { useConnectors, useOwner, usePersonas, useRefusedStarts, useSessions, useTriggers } from "../queries";
+import { eventLabel, filterSummary, runsOf, sourceLabel } from "../triggers";
 
 const LastRun = ({
   triggerId,
@@ -35,6 +35,7 @@ export const TriggersListScreen = () => {
   const owner = useOwner(tenantId);
   const triggers = useTriggers(tenantId);
   const personas = usePersonas(tenantId);
+  const connectors = useConnectors(tenantId);
   const sessions = useSessions(tenantId);
   const refused = useRefusedStarts(tenantId, null);
   const refusalsOf = Map.groupBy(refused.data ?? [], (event) => event.triggerId);
@@ -54,8 +55,8 @@ export const TriggersListScreen = () => {
           title="No triggers yet"
           detail={
             owner
-              ? "A trigger starts a session when a GitHub event matches its conditions, such as a merged pull request or a label on an issue."
-              : "A trigger starts a session when a GitHub event matches its conditions. An Owner creates them."
+              ? "A trigger starts a session when a GitHub or connector event matches its conditions, such as a merged pull request or a label on an issue."
+              : "A trigger starts a session when a GitHub or connector event matches its conditions. An Owner creates them."
           }
           action={create}
         />
@@ -64,12 +65,14 @@ export const TriggersListScreen = () => {
     return (
       <div className="grid gap-3">
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
+        {connectors.isError && <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />}
         {sessions.isError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
         {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
         <Table mobile>
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
+              <TableHead>Source</TableHead>
               <TableHead>Event</TableHead>
               <TableHead>Filter</TableHead>
               <TableHead>Persona</TableHead>
@@ -89,16 +92,21 @@ export const TriggersListScreen = () => {
                     {trigger.name}
                   </Link>
                 </TableCell>
-                <TableCell label="Event" className="font-mono text-xs">
+                <TableCell label="Source">{sourceLabel(trigger.source, connectors.data ?? [])}</TableCell>
+                <TableCell label="Event" className="font-mono text-xs break-all">
                   {eventLabel(trigger.source)}
                 </TableCell>
-                <TableCell label="Filter" className="max-w-80 whitespace-normal">
+                <TableCell label="Filter" className="max-w-80 whitespace-normal break-words">
                   {filterSummary(trigger.source)}
                 </TableCell>
                 <TableCell label="Persona">{personaName(personas.data ?? [], trigger.personaId)}</TableCell>
                 <TableCell label="Target">
                   {trigger.sessionId === undefined ? (
-                    "New session"
+                    trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
+                      `New session on ${repositoryLabel(trigger.source.repository)}`
+                    ) : (
+                      "New session"
+                    )
                   ) : (
                     <Link
                       to="/t/$tenantId/sessions/$sessionId"

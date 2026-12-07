@@ -10,6 +10,13 @@ type Story = StoryObj<typeof StoryApp>;
 
 export const Owner: Story = { args: { path: tenantPath("/connectors") } };
 
+export const Webhooks: Story = {
+  args: {
+    path: tenantPath("/connectors"),
+    api: fakeApi({ listConnectors: async () => CONNECTORS.filter((connector) => connector.webhook !== undefined) }),
+  },
+};
+
 export const Member: Story = { args: { path: tenantPath("/connectors"), api: fakeApi({ whoami: memberWhoami }) } };
 
 export const Loading: Story = { args: { path: tenantPath("/connectors"), api: fakeApi({ listConnectors: never }) } };

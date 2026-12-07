@@ -84,6 +84,33 @@ const StatusBadge = ({ status, waiting }: { status: ConnectorStatus; waiting: bo
   return <Badge variant="outline">Not connected</Badge>;
 };
 
+const Webhook = ({ connector, owner }: { connector: Connector; owner: boolean }) => {
+  const { webhook } = connector;
+  if (webhook === undefined) return <span className="text-muted-foreground">none</span>;
+  if (webhook.state === "Unrecognised") return <Badge variant="outline">{UNRECOGNISED_LABEL}</Badge>;
+  const retry = connector.auth === "OAuth" ? "Authorize again to retry." : "Replace the token to retry.";
+  return (
+    <div className="grid min-w-0 justify-items-start gap-1.5">
+      {webhook.state === "Registered" ? (
+        <Badge variant="success">Receiving events</Badge>
+      ) : (
+        <>
+          <Badge variant="destructive">Registration failed {formatDate(webhook.updatedAt)}</Badge>
+          <span className="text-sm wrap-anywhere">{webhook.detail}</span>
+          <span className="text-sm text-muted-foreground">{owner ? retry : "Ask an Owner to connect it again."}</span>
+        </>
+      )}
+      <ul aria-label={`Events of ${connector.name}`} className="flex max-w-full flex-wrap gap-1 sm:max-w-80">
+        {webhook.events.map((event) => (
+          <li key={event} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
+            {event}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 const useAuthorization = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   const refresh = useRefreshConnectors(tenantId);
@@ -533,7 +560,7 @@ const ConnectorRows = ({
   onAction: (action: Action) => void;
   onAuthorize: (connector: Connector) => void;
 }) => {
-  const columns = owner ? 6 : 5;
+  const columns = owner ? 7 : 6;
   return (
     <Table mobile>
       <TableHeader>
@@ -543,6 +570,7 @@ const ConnectorRows = ({
           <TableHead>Sign-in</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Used by</TableHead>
+          <TableHead>Webhook</TableHead>
           {owner && <TableHead className="text-right">Actions</TableHead>}
         </TableRow>
       </TableHeader>
@@ -576,6 +604,9 @@ const ConnectorRows = ({
                   ) : (
                     usedBy.map((persona) => persona.name).join(", ")
                   )}
+                </TableCell>
+                <TableCell label="Webhook">
+                  <Webhook connector={connector} owner={owner} />
                 </TableCell>
                 {owner && (
                   <TableCell mobile="action">

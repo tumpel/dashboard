@@ -1,6 +1,7 @@
 import { DraftTriggerTestSchema, GitHubTriggerEventSchema, TriggerSourceSchema } from "@tumpel/schemas";
 import {
   ApiFailure,
+  type Connector,
   type EventPage,
   type Session,
   type Trigger,
@@ -90,20 +91,23 @@ const PROMPT_FIELDS: Record<TriggerEvent, readonly string[]> = {
   pull_request_review: ["review.html_url", "pull_request.html_url", "pull_request.head.sha"],
 };
 
-export const promptFields = (event: TriggerEvent): string[] => [
-  ...PROMPT_FIELDS[event],
-  ...PRESETS[event].map((item) => item.field),
-];
+export type SourceEvent = { kind: "GitHub"; event: TriggerEvent } | { kind: "Connector"; event: string };
 
-export const presetOf = (event: TriggerEvent, field: string): Preset | undefined =>
-  PRESETS[event].find((item) => item.field === field);
+export const presetsOf = (source: SourceEvent): readonly Preset[] =>
+  source.kind === "GitHub" ? PRESETS[source.event] : [];
 
-export const conditionLabel = (event: TriggerEvent, field: string): string => presetOf(event, field)?.label ?? field;
+export const promptFields = (source: SourceEvent): string[] =>
+  source.kind === "GitHub" ? [...PROMPT_FIELDS[source.event], ...PRESETS[source.event].map((item) => item.field)] : [];
 
-const conditionText = (event: TriggerEvent, condition: TriggerCondition): string => {
+export const presetOf = (source: SourceEvent, field: string): Preset | undefined =>
+  presetsOf(source).find((item) => item.field === field);
+
+export const conditionLabel = (source: SourceEvent, field: string): string => presetOf(source, field)?.label ?? field;
+
+const conditionText = (source: SourceEvent, condition: TriggerCondition): string => {
   const values = condition.values.join(" or ");
-  if (condition.field === REPOSITORY.field) return values;
-  return `${conditionLabel(event, condition.field)} ${values}`;
+  if (source.kind === "GitHub" && condition.field === REPOSITORY.field) return values;
+  return `${conditionLabel(source, condition.field)} ${values}`;
 };
 
 export type KnownTrigger = Omit<Trigger, "source"> & { source: TriggerSource };
@@ -120,12 +124,19 @@ export const knownTrigger = (trigger: Trigger): KnownTrigger | null => {
 
 export const eventLabel = (source: Trigger["source"]): string => knownSource(source)?.event ?? UNRECOGNISED_LABEL;
 
+export const sourceLabel = (source: Trigger["source"], connectors: readonly Connector[]): string => {
+  const known = knownSource(source);
+  if (known === null) return UNRECOGNISED_LABEL;
+  if (known.kind === "GitHub") return "GitHub";
+  return connectors.find((connector) => connector.connectorId === known.connectorId)?.name ?? known.connectorId;
+};
+
 export const filterSummary = (source: Trigger["source"]): string => {
   const known = knownSource(source);
   if (known === null) return UNRECOGNISED_LABEL;
   return known.conditions.length === 0
     ? `Every ${known.event} event`
-    : known.conditions.map((condition) => conditionText(known.event, condition)).join(" · ");
+    : known.conditions.map((condition) => conditionText(known, condition)).join(" · ");
 };
 
 export const isRefusal = (event: EventPage["events"][number]): event is TriggerStartRefused =>

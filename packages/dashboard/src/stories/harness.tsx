@@ -507,8 +507,6 @@ export const RELEASE: ReleaseManifest = {
       imageDigest: digest("1"),
       kernelDigest: digest("2"),
       manifestDigest: digest("3"),
-      ociDigest: digest("6"),
-      rootfsDigest: digest("7"),
     },
   ],
 };
