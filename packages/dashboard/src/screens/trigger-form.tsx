@@ -342,12 +342,16 @@ const TriggerEditor = ({
     trigger?.source.kind === "Connector" ? (trigger.source.repository ?? "") : "",
   );
   const [rows, setRows] = useState<Row[]>(() => rowsOf(trigger));
+  const personasFor = (source: Picked): Persona[] =>
+    source.kind === "GitHub" ? personas : personas.filter((item) => item.connectorIds.includes(source.connectorId));
   const [personaId, setPersonaId] = useState(trigger?.personaId ?? personas[0]?.personaId ?? "");
+  const untargeted = trigger?.sessionId === undefined;
   const [model, setModel] = useState(trigger?.model ?? "");
   const [promptText, setPromptText] = useState(trigger?.prompt ?? "");
   const [dirty, setDirty] = useState(false);
   const guard = useUnsavedGuard(dirty);
 
+  const choices = personasFor(picked);
   const conditions = rows.map((row) => ({
     field: row.field.trim(),
     values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
@@ -367,7 +371,7 @@ const TriggerEditor = ({
     draft.source.conditions.some((condition) => condition.field === "" || condition.values.length === 0)
       ? "a field and a value in every condition"
       : null,
-    picked.kind === "Connector" && repository === "" ? "a repository" : null,
+    picked.kind === "Connector" && untargeted && repository === "" ? "a repository" : null,
     personaId === "" ? "a persona" : null,
     draft.model === "" ? "a model" : null,
     promptText.trim() === "" ? "a prompt" : null,
@@ -414,12 +418,13 @@ const TriggerEditor = ({
   const pickSource = (value: string) => {
     const next = connectors.find((item) => item.connectorId === value);
     edit(() => {
-      setRows([]);
-      setPicked(
+      const source: Picked =
         next === undefined
           ? { kind: "GitHub", event: "pull_request" }
-          : { kind: "Connector", connectorId: next.connectorId, event: catalogOf(next)[0] ?? "" },
-      );
+          : { kind: "Connector", connectorId: next.connectorId, event: catalogOf(next)[0] ?? "" };
+      setRows([]);
+      setPicked(source);
+      if (source.kind === "Connector") setPersonaId(personasFor(source)[0]?.personaId ?? "");
     });
   };
   const pickEvent = (value: string) => {
@@ -541,6 +546,7 @@ const TriggerEditor = ({
         <fieldset className="grid gap-4">
           <legend className="mb-1 text-sm font-medium">Start a session</legend>
           {picked.kind === "Connector" &&
+            untargeted &&
             (readOnly ? (
               <Field id={ids.repository} label="Repository" error={null} hint={null}>
                 <Input id={ids.repository} value={repositoryLabel(repository)} disabled />
@@ -560,7 +566,13 @@ const TriggerEditor = ({
               id={ids.persona}
               label="Persona"
               error={refusal("persona")}
-              hint={personas.length === 0 ? "No persona yet. Create one under Personas first." : null}
+              hint={
+                choices.length > 0
+                  ? null
+                  : picked.kind === "GitHub"
+                    ? "No persona yet. Create one under Personas first."
+                    : "No persona has this connector. Add it to one under Personas first."
+              }
             >
               <NativeSelect
                 id={ids.persona}
@@ -568,7 +580,7 @@ const TriggerEditor = ({
                 disabled={readOnly}
                 onChange={(change) => edit(() => setPersonaId(change.target.value))}
               >
-                {personas.map((persona) => (
+                {choices.map((persona) => (
                   <option key={persona.personaId} value={persona.personaId}>
                     {persona.name}
                   </option>

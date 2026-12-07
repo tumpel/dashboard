@@ -63,6 +63,10 @@ export const ConnectorTriggerRuns: Story = { args: { path: tenantPath("/triggers
 
 export const Test: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit#test") } };
 
+export const TestTargetedConnectorTrigger: Story = {
+  args: { path: tenantPath("/triggers/trg_placeholder06/edit#test") },
+};
+
 export const ReadOnlyForMember: Story = {
   args: { path: tenantPath("/triggers/trg_placeholder01/edit#test"), api: fakeApi({ whoami: memberWhoami }) },
 };
