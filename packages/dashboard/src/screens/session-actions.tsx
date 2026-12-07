@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast as notify } from "sonner";
 import { type ApiFailure, failureOf, refusedAlone, type Session } from "../api/port";
@@ -17,6 +16,9 @@ export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idl
 
 export type SessionAction = "stop" | "archive";
 
+const QUEUED_BODY = "Tumpel deletes this queued start. Its prompt never runs, and the session cannot be opened again.";
+const QUEUED_TOAST = "Deleted the queued start.";
+
 const SessionActionDialog = ({
   tenantId,
   open,
@@ -27,6 +29,8 @@ const SessionActionDialog = ({
   pendingLabel,
   run,
   toast,
+  queued,
+  onDeleted,
 }: {
   tenantId: string;
   open: boolean;
@@ -37,21 +41,18 @@ const SessionActionDialog = ({
   pendingLabel: string;
   run: () => Promise<Session>;
   toast: string;
+  queued: boolean;
+  onDeleted: () => void;
 }) => {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const action = useMutation({
     mutationFn: run,
     onSuccess: (session) => {
       void queryClient.invalidateQueries({ queryKey: keys.sessions(tenantId), exact: true });
-      notify(toast);
+      notify(queued ? QUEUED_TOAST : toast);
       action.reset();
-      if (session.state === "Queued") {
-        void navigate({
-          to: "/t/$tenantId/sessions",
-          params: { tenantId },
-          search: { state: [], hostId: [], trigger: [], q: [] },
-        });
+      if (queued) {
+        onDeleted();
         return;
       }
       queryClient.setQueryData(keys.session(tenantId, session.sessionId), session);
@@ -63,7 +64,7 @@ const SessionActionDialog = ({
       open={open}
       onClose={onClose}
       title={title}
-      description={body}
+      description={queued ? <p>{QUEUED_BODY}</p> : body}
       cancelLabel="Cancel"
       confirmLabel={actionLabel}
       pendingLabel={pendingLabel}
@@ -81,13 +82,17 @@ export const SessionActionDialogs = ({
   sessionId,
   action,
   running,
+  queued,
   onClose,
+  onDeleted,
 }: {
   tenantId: string;
   sessionId: string;
   action: SessionAction | null;
   running: boolean;
+  queued: boolean;
   onClose: () => void;
+  onDeleted: () => void;
 }) => {
   const api = useTenantApi(tenantId);
   return (
@@ -111,6 +116,8 @@ export const SessionActionDialogs = ({
         pendingLabel="Stopping..."
         run={() => api.stopSession(sessionId, running)}
         toast="Stopping. Tumpel takes the last snapshot, then removes the box."
+        queued={queued}
+        onDeleted={onDeleted}
       />
       <SessionActionDialog
         tenantId={tenantId}
@@ -126,6 +133,8 @@ export const SessionActionDialogs = ({
         pendingLabel="Archiving..."
         run={() => api.archiveSession(sessionId)}
         toast="Archived. The transcript stays readable."
+        queued={queued}
+        onDeleted={onDeleted}
       />
     </>
   );
@@ -174,6 +183,9 @@ export const ArchiveSessionsDialog = ({
           <div className="grid gap-1">
             <p>Archiving removes each box and deletes the snapshots.</p>
             <p>The transcripts stay readable. Archived sessions cannot be resumed.</p>
+            {sessions.some((session) => session.state === "Queued") && (
+              <p>Tumpel deletes each queued start. Its prompt never runs, and the session cannot be opened again.</p>
+            )}
           </div>
         </DialogDescription>
         {run.error !== null && <ProblemBlock error={run.error} />}

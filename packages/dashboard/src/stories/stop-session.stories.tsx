@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { fakeApi, problem, SESSIONS, StoryApp, tenantPath } from "./harness";
-import { turnId } from "./session-fixtures";
+import { QUEUED, turnId } from "./session-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/StopSession", component: StoryApp };
 export default meta;
@@ -46,5 +46,12 @@ export const Refused: Story = {
   },
   play: async () => {
     await userEvent.click(await within(document.body).findByRole("button", { name: "Cancel turn and stop" }));
+  },
+};
+
+export const ConfirmQueued: Story = {
+  args: {
+    path: tenantPath(`/sessions/${QUEUED.sessionId}/turns/${QUEUED.lastTurnId}#stop`),
+    api: fakeApi({ getSession: async () => QUEUED, listTurns: async () => [QUEUED.lastTurn] }),
   },
 };

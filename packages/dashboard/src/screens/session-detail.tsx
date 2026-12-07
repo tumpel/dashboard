@@ -783,7 +783,15 @@ export const SessionDetailScreen = () => {
         sessionId={sessionId}
         action={dialog.isOpen("stop") ? "stop" : dialog.isOpen("archive") ? "archive" : null}
         running={data.state === "Running"}
+        queued={data.state === "Queued"}
         onClose={dialog.close}
+        onDeleted={() =>
+          void navigate({
+            to: "/t/$tenantId/sessions",
+            params: { tenantId },
+            search: { state: [], hostId: [], trigger: [], q: [] },
+          })
+        }
       />
     </>
   );

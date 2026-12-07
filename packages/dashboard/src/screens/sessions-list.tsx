@@ -272,7 +272,11 @@ export const SessionsListScreen = () => {
             sessionId={pending.sessionId}
             action={pending.action}
             running={false}
+            queued={sessions.data.some(
+              (session) => session.sessionId === pending.sessionId && session.state === "Queued",
+            )}
             onClose={dialog.close}
+            onDeleted={dialog.close}
           />
         )}
       </div>
