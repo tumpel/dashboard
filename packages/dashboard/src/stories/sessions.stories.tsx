@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fakeApi, never, problem, StoryApp, tenantPath } from "./harness";
+import { fakeApi, never, problem, QUEUED, QUEUED_FAILED, SESSIONS, StoryApp, tenantPath } from "./harness";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/SessionList", component: StoryApp };
 export default meta;
@@ -37,3 +37,10 @@ const ListError: Story = {
 };
 
 export { ListError as Error };
+
+export const Queued: Story = {
+  args: {
+    path: tenantPath("/sessions"),
+    api: fakeApi({ listSessions: async () => [QUEUED.session, QUEUED_FAILED.session, ...SESSIONS] }),
+  },
+};

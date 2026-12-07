@@ -321,7 +321,20 @@ const TranscriptPanel = ({
   );
 };
 
+const QueuedNote = ({ label, turn }: { label: string; turn: Turn }) => {
+  if (turn.state === "Failed") return <TurnFailureBlock label={label} turn={turn} />;
+  return (
+    <div className="rounded-lg border bg-muted p-3">
+      <p className="font-semibold">Queued. No host has room for this session yet.</p>
+      <p className="text-sm">It starts on its own as soon as a host has room.</p>
+    </div>
+  );
+};
+
 const composerHint = (session: Session): string => {
+  if (session.state === "Queued" && session.lastTurnState === "Failed")
+    return "This session never started. Start a new session.";
+  if (session.state === "Queued") return "Send unlocks once the session starts.";
   if (session.state === "Idle") return "Ctrl Enter sends. The session is Idle.";
   if (session.state === "Stopped") return "A send boots a fresh box from the last snapshot.";
   if (session.state === "Stopping") return "The session takes no prompts while it stops.";
@@ -696,18 +709,22 @@ export const SessionDetailScreen = () => {
         />
         <div className="grid min-w-0 content-start gap-3">
           <SessionStartupCard tenantId={tenantId} session={data} turns={turnList} turnId={turnId} />
-          <TranscriptPanel
-            key={`${turnId}-${compact}`}
-            tenantId={tenantId}
-            session={data}
-            turn={turn}
-            label={label}
-            compactable={compactable}
-            compact={compact}
-            onCompact={(next) =>
-              void navigate({ search: (current) => ({ ...current, compact: [next ? "1" : "0"] }), replace: true })
-            }
-          />
+          {data.state === "Queued" ? (
+            <QueuedNote label={label} turn={turn} />
+          ) : (
+            <TranscriptPanel
+              key={`${turnId}-${compact}`}
+              tenantId={tenantId}
+              session={data}
+              turn={turn}
+              label={label}
+              compactable={compactable}
+              compact={compact}
+              onCompact={(next) =>
+                void navigate({ search: (current) => ({ ...current, compact: [next ? "1" : "0"] }), replace: true })
+              }
+            />
+          )}
           {data.state === "Archived" ? (
             <ArchivedNote />
           ) : (

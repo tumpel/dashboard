@@ -17,10 +17,25 @@ import type {
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 
 export const HOST_STATES = ["Online", "Offline", "Enrolled", "Revoked"] as const;
-export const SESSION_STATES = ["Starting", "Idle", "Running", "Stopping", "Stopped", "Failed", "Archived"] as const;
+export const SESSION_STATES = [
+  "Queued",
+  "Starting",
+  "Idle",
+  "Running",
+  "Stopping",
+  "Stopped",
+  "Failed",
+  "Archived",
+] as const;
 export const activeHost = (hosts: readonly Host[]): Host | undefined => hosts.find((host) => host.state !== "Revoked");
 
-export const OPEN_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Starting", "Idle", "Running", "Stopping"]);
+export const OPEN_SESSION_STATES: ReadonlySet<Session["state"]> = new Set([
+  "Queued",
+  "Starting",
+  "Idle",
+  "Running",
+  "Stopping",
+]);
 
 export const freeSlots = (usage: ReportedHostUsage): number => Math.max(0, usage.boxCapacity - usage.boxesRunning);
 
