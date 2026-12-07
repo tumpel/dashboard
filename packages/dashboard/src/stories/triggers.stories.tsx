@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fireEvent, screen } from "storybook/test";
 import { ApiFailure } from "../api/port";
 import { fakeApi, memberWhoami, never, problem, StoryApp, tenantPath } from "./harness";
 
@@ -46,6 +47,19 @@ export const Runs: Story = { args: { path: tenantPath("/triggers/trg_placeholder
 export const New: Story = { args: { path: tenantPath("/triggers/new") } };
 
 export const Edit: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit") } };
+
+export const EditConnectorTrigger: Story = { args: { path: tenantPath("/triggers/trg_placeholder05/edit") } };
+
+export const NewConnectorTrigger: Story = {
+  args: { path: tenantPath("/triggers/new") },
+  play: async () => {
+    fireEvent.change(await screen.findByLabelText("Source", undefined, { timeout: 5000 }), {
+      target: { value: "con_placeholder02" },
+    });
+  },
+};
+
+export const ConnectorTriggerRuns: Story = { args: { path: tenantPath("/triggers/trg_placeholder05") } };
 
 export const Test: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit#test") } };
 

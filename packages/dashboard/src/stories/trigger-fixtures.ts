@@ -1,4 +1,12 @@
-import type { Trigger, TriggerSource, TriggerStartRefused, TriggerTestResult, TumpelApi } from "../api/port";
+import type {
+  ConnectorTriggerSource,
+  Trigger,
+  TriggerCondition,
+  TriggerEvent,
+  TriggerStartRefused,
+  TriggerTestResult,
+  TumpelApi,
+} from "../api/port";
 
 export type TriggerOperation =
   | "listTriggers"
@@ -16,8 +24,8 @@ const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 const trigger = (
   triggerId: string,
   name: string,
-  event: TriggerSource["event"],
-  conditions: TriggerSource["conditions"],
+  event: TriggerEvent,
+  conditions: TriggerCondition[],
   personaId: string,
   prompt: string,
 ): Trigger => ({
@@ -32,6 +40,13 @@ const trigger = (
   createdAt: CREATED,
   updatedAt: CREATED,
 });
+
+const connectorTrigger = (
+  triggerId: string,
+  name: string,
+  source: ConnectorTriggerSource,
+  prompt: string,
+): Trigger => ({ ...trigger(triggerId, name, "push", [], "prs_placeholder01", prompt), source });
 
 export const TRIGGERS: Trigger[] = [
   trigger(
@@ -82,6 +97,32 @@ export const TRIGGERS: Trigger[] = [
       ],
       "prs_placeholder01",
       "Checks finished on {{check_suite.head_sha}}. Read the pull request and carry on.",
+    ),
+    sessionId: "ses_placeholder01",
+  },
+  connectorTrigger(
+    "trg_placeholder05",
+    "scrape-on-request",
+    {
+      kind: "Connector",
+      connectorId: "con_placeholder02",
+      event: "scrape.requested",
+      conditions: [{ field: "data.kind", values: ["holiday"] }],
+      repository: "https://github.com/owner/scraper",
+    },
+    "Scrape {{data.url}} and post the result to item {{data.itemId}} through the Issue tracker tools.",
+  ),
+  {
+    ...connectorTrigger(
+      "trg_placeholder06",
+      "wake-ses-placeholder01-answer",
+      {
+        kind: "Connector",
+        connectorId: "con_placeholder02",
+        event: "answer.posted",
+        conditions: [{ field: "data.sessionId", values: ["ses_placeholder01"] }],
+      },
+      "Your question {{data.questionId}} has an answer. Read it and carry on.",
     ),
     sessionId: "ses_placeholder01",
   },

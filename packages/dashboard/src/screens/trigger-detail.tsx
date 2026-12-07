@@ -7,8 +7,8 @@ import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { formatTime, personaName, repositoryLabel } from "../fleet";
-import { useOwner, usePersonas, useRefusedStarts, useSessions, useTrigger } from "../queries";
-import { eventLabel, filterSummary, runsOf, shortDelivery } from "../triggers";
+import { useConnectors, useOwner, usePersonas, useRefusedStarts, useSessions, useTrigger } from "../queries";
+import { eventLabel, filterSummary, runsOf, shortDelivery, sourceLabel } from "../triggers";
 
 const ROUTE = "/t/$tenantId/triggers/$triggerId";
 
@@ -17,6 +17,7 @@ export const TriggerScreen = () => {
   const owner = useOwner(tenantId);
   const trigger = useTrigger(tenantId, triggerId);
   const personas = usePersonas(tenantId);
+  const connectors = useConnectors(tenantId);
   const sessions = useSessions(tenantId, triggerId);
   const refused = useRefusedStarts(tenantId, triggerId);
   const crumb = (
@@ -112,9 +113,12 @@ export const TriggerScreen = () => {
           </>
         }
       />
-      <p className="mb-4 text-sm text-muted-foreground">
-        <span className="font-mono">{eventLabel(data.source)}</span> · {filterSummary(data.source)} ·{" "}
-        {personaName(personas.data ?? [], data.personaId)} · {data.model}
+      <p className="mb-4 text-sm break-words text-muted-foreground">
+        {sourceLabel(data.source, connectors.data ?? [])} · <span className="font-mono">{eventLabel(data.source)}</span>{" "}
+        · {filterSummary(data.source)} · {personaName(personas.data ?? [], data.personaId)} · {data.model}
+        {data.source.kind === "Connector" && data.source.repository !== undefined && (
+          <> · starts on {repositoryLabel(data.source.repository)}</>
+        )}
         {data.sessionId !== undefined && (
           <>
             {" "}

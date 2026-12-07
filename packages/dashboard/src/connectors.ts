@@ -1,4 +1,4 @@
-import type { ConnectorStatus } from "./api/port";
+import type { Connector, ConnectorStatus } from "./api/port";
 
 export const AUTHORIZATION_READ_MS = 3000;
 const CALLBACK_GRACE_MS = 30_000;
@@ -23,3 +23,9 @@ export const authorizationSettled = (pending: PendingAuthorization, status: Conn
 
 export const stillAwaiting = (pending: PendingAuthorization, now: number): boolean =>
   now < Date.parse(pending.callbackDueAt) + CALLBACK_GRACE_MS;
+
+export const catalogOf = (connector: Connector): readonly string[] => {
+  const { webhook } = connector;
+  if (webhook === undefined || webhook.state === "Unrecognised") return [];
+  return webhook.events;
+};

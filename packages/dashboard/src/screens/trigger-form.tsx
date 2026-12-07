@@ -3,12 +3,20 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { failureOf, type Persona, type TriggerCreate, type TriggerEvent, type TriggerTestResult } from "../api/port";
+import {
+  type Connector,
+  failureOf,
+  type Persona,
+  type TriggerCreate,
+  type TriggerEvent,
+  type TriggerTestResult,
+} from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { RepositoryPicker } from "../components/repository-picker";
 import { Button } from "../components/ui/button";
 import {
   DropdownMenu,
@@ -21,18 +29,22 @@ import { Input, Textarea } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
+import { catalogOf } from "../connectors";
 import { useTenantApi } from "../context";
+import { repositoryLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { triggerKeys, useOwner, usePersonas, useRepositories, useTrigger } from "../queries";
+import { triggerKeys, useConnectors, useOwner, usePersonas, useRepositories, useTrigger } from "../queries";
+import { htmlUrlOf, typedPathOf } from "../repository-picker";
 import {
   conditionLabel,
   type KnownTrigger,
   knownTrigger,
-  PRESETS,
   parsePayload,
   presetOf,
+  presetsOf,
   promptFields,
+  type SourceEvent,
   TRIGGER_EVENTS,
 } from "../triggers";
 
@@ -59,10 +71,19 @@ const freshKey = (): number => {
 
 const freshValue = (text: string): Value => ({ key: freshKey(), text });
 
+type Picked = { kind: "GitHub"; event: TriggerEvent } | { kind: "Connector"; connectorId: string; event: string };
+
+const pickedOf = (trigger: KnownTrigger | null): Picked => {
+  if (trigger === null) return { kind: "GitHub", event: "pull_request" };
+  const { source } = trigger;
+  if (source.kind === "GitHub") return { kind: "GitHub", event: source.event };
+  return { kind: "Connector", connectorId: source.connectorId, event: source.event };
+};
+
 const rowsOf = (trigger: KnownTrigger | null): Row[] =>
   (trigger?.source.conditions ?? []).map((condition) => ({
     key: freshKey(),
-    custom: presetOf(trigger?.source.event ?? "pull_request", condition.field) === undefined,
+    custom: presetOf(trigger?.source ?? pickedOf(null), condition.field) === undefined,
     field: condition.field,
     values: condition.values.map(freshValue),
   }));
@@ -87,14 +108,14 @@ const refusalText = (error: Error | null): string => {
 };
 
 const ConditionRow = ({
-  event,
+  source,
   row,
   suggestions,
   readOnly,
   onChange,
   onRemove,
 }: {
-  event: TriggerEvent;
+  source: SourceEvent;
   row: Row;
   suggestions: readonly string[];
   readOnly: boolean;
@@ -102,7 +123,7 @@ const ConditionRow = ({
   onRemove: () => void;
 }) => {
   const listId = useId();
-  const label = row.custom ? "Any field" : conditionLabel(event, row.field);
+  const label = row.custom ? "Any field" : conditionLabel(source, row.field);
   return (
     <li className="grid gap-2 rounded-md border bg-card p-2 sm:grid-cols-[12rem_1fr_auto]">
       <div className="grid content-start gap-1" title={row.field}>
@@ -164,7 +185,7 @@ const ConditionRow = ({
   );
 };
 
-const TestResult = ({ event, result }: { event: TriggerEvent; result: TriggerTestResult }) => {
+const TestResult = ({ source, result }: { source: SourceEvent; result: TriggerTestResult }) => {
   const failing = result.conditions.filter((condition) => !condition.holds).length;
   return (
     <div className="grid gap-3" aria-live="polite">
@@ -184,7 +205,7 @@ const TestResult = ({ event, result }: { event: TriggerEvent; result: TriggerTes
             ) : (
               <XIcon className="size-4 text-destructive" aria-label="fails" />
             )}
-            <span className="font-medium">{conditionLabel(event, condition.field)}</span>
+            <span className="font-medium">{conditionLabel(source, condition.field)}</span>
             <span className="hidden font-mono text-xs text-muted-foreground sm:inline">{condition.field}</span>
             <span className={cn(!condition.holds && "text-destructive")}>
               {condition.actual.length === 0 ? "This payload has no such field" : condition.actual.join(", ")}
@@ -221,7 +242,11 @@ const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerCreate
         id={payloadId}
         label="Webhook payload"
         error={parsed?.ok === false ? parsed.reason : null}
-        hint="Paste a payload from your repository's recent deliveries on GitHub, under Settings, Webhooks or GitHub Apps. A test starts nothing."
+        hint={
+          draft.source.kind === "GitHub"
+            ? "Paste a payload from your repository's recent deliveries on GitHub, under Settings, Webhooks or GitHub Apps. A test starts nothing."
+            : "Paste the body of a delivery the connector's service sends. A test starts nothing."
+        }
       >
         <Textarea
           id={payloadId}
@@ -245,7 +270,7 @@ const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerCreate
         </Button>
       </div>
       {test.isError && <ProblemBlock error={test.error} />}
-      {test.isSuccess && <TestResult event={draft.source.event} result={test.data} />}
+      {test.isSuccess && <TestResult source={draft.source} result={test.data} />}
     </section>
   );
 };
@@ -286,12 +311,14 @@ const TriggerEditor = ({
   tenantId,
   trigger,
   personas,
+  connectors,
   repositories,
   readOnly,
 }: {
   tenantId: string;
   trigger: KnownTrigger | null;
   personas: Persona[];
+  connectors: Connector[];
   repositories: string[];
   readOnly: boolean;
 }) => {
@@ -299,10 +326,21 @@ const TriggerEditor = ({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const dialog = useHashDialog();
-  const ids = { name: useId(), source: useId(), event: useId(), persona: useId(), model: useId(), prompt: useId() };
+  const ids = {
+    name: useId(),
+    source: useId(),
+    event: useId(),
+    repository: useId(),
+    persona: useId(),
+    model: useId(),
+    prompt: useId(),
+  };
   const prompt = useRef<HTMLTextAreaElement>(null);
   const [name, setName] = useState(trigger?.name ?? "");
-  const [event, setEvent] = useState<TriggerEvent>(trigger?.source.event ?? "pull_request");
+  const [picked, setPicked] = useState<Picked>(() => pickedOf(trigger));
+  const [repository, setRepository] = useState(
+    trigger?.source.kind === "Connector" ? (trigger.source.repository ?? "") : "",
+  );
   const [rows, setRows] = useState<Row[]>(() => rowsOf(trigger));
   const [personaId, setPersonaId] = useState(trigger?.personaId ?? personas[0]?.personaId ?? "");
   const [model, setModel] = useState(trigger?.model ?? "");
@@ -310,16 +348,16 @@ const TriggerEditor = ({
   const [dirty, setDirty] = useState(false);
   const guard = useUnsavedGuard(dirty);
 
+  const conditions = rows.map((row) => ({
+    field: row.field.trim(),
+    values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
+  }));
   const draft: TriggerCreate = {
     name: name.trim(),
-    source: {
-      kind: "GitHub",
-      event,
-      conditions: rows.map((row) => ({
-        field: row.field.trim(),
-        values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
-      })),
-    },
+    source:
+      picked.kind === "GitHub"
+        ? { ...picked, conditions }
+        : { ...picked, conditions, ...(repository === "" ? {} : { repository }) },
     personaId,
     model: model.trim(),
     prompt: promptText,
@@ -329,6 +367,7 @@ const TriggerEditor = ({
     draft.source.conditions.some((condition) => condition.field === "" || condition.values.length === 0)
       ? "a field and a value in every condition"
       : null,
+    picked.kind === "Connector" && repository === "" ? "a repository" : null,
     personaId === "" ? "a persona" : null,
     draft.model === "" ? "a model" : null,
     promptText.trim() === "" ? "a prompt" : null,
@@ -360,7 +399,38 @@ const TriggerEditor = ({
   };
   const placed = refusedField(save.error);
   const refusal = (field: RefusedField): string | null => (placed === field ? refusalText(save.error) : null);
-  const unused = PRESETS[event].filter((item) => !rows.some((row) => !row.custom && row.field === item.field));
+  const fields = [...new Set(promptFields(picked))];
+  const connector =
+    picked.kind === "Connector" ? connectors.find((item) => item.connectorId === picked.connectorId) : undefined;
+  const sources = connectors.filter(
+    (item) => catalogOf(item).length > 0 || (picked.kind === "Connector" && item.connectorId === picked.connectorId),
+  );
+  const events =
+    picked.kind === "GitHub"
+      ? TRIGGER_EVENTS
+      : [...new Set([...(connector === undefined ? [] : catalogOf(connector)), picked.event])].filter(
+          (item) => item !== "",
+        );
+  const pickSource = (value: string) => {
+    const next = connectors.find((item) => item.connectorId === value);
+    edit(() => {
+      setRows([]);
+      setPicked(
+        next === undefined
+          ? { kind: "GitHub", event: "pull_request" }
+          : { kind: "Connector", connectorId: next.connectorId, event: catalogOf(next)[0] ?? "" },
+      );
+    });
+  };
+  const pickEvent = (value: string) => {
+    if (picked.kind === "Connector") {
+      edit(() => setPicked({ ...picked, event: value }));
+      return;
+    }
+    const next = TRIGGER_EVENTS.find((item) => item === value);
+    if (next !== undefined) edit(() => setPicked({ kind: "GitHub", event: next }));
+  };
+  const unused = presetsOf(picked).filter((item) => !rows.some((row) => !row.custom && row.field === item.field));
 
   return (
     <>
@@ -376,21 +446,40 @@ const TriggerEditor = ({
             />
           </Field>
           <Field id={ids.source} label="Source" error={null} hint={null}>
-            <NativeSelect id={ids.source} value="GitHub" disabled={readOnly}>
+            <NativeSelect
+              id={ids.source}
+              value={picked.kind === "GitHub" ? "GitHub" : picked.connectorId}
+              disabled={readOnly}
+              onChange={(change) => pickSource(change.target.value)}
+            >
               <option value="GitHub">GitHub</option>
+              {sources.map((item) => (
+                <option key={item.connectorId} value={item.connectorId}>
+                  {item.name}
+                </option>
+              ))}
+              {picked.kind === "Connector" && connector === undefined && (
+                <option value={picked.connectorId}>{picked.connectorId}</option>
+              )}
             </NativeSelect>
           </Field>
-          <Field id={ids.event} label="Event" error={null} hint="The GitHub webhook event to listen to.">
+          <Field
+            id={ids.event}
+            label="Event"
+            error={null}
+            hint={
+              picked.kind === "GitHub"
+                ? "The GitHub webhook event to listen to."
+                : "An event from the connector's catalog, shown under Connectors."
+            }
+          >
             <NativeSelect
               id={ids.event}
-              value={event}
+              value={picked.event}
               disabled={readOnly}
-              onChange={(change) => {
-                const next = TRIGGER_EVENTS.find((item) => item === change.target.value);
-                if (next !== undefined) edit(() => setEvent(next));
-              }}
+              onChange={(change) => pickEvent(change.target.value)}
             >
-              {TRIGGER_EVENTS.map((item) => (
+              {events.map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>
@@ -402,17 +491,17 @@ const TriggerEditor = ({
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">When all of these hold</legend>
           {rows.length === 0 && (
-            <p className="text-sm text-muted-foreground">No condition: every {event} event starts a session.</p>
+            <p className="text-sm text-muted-foreground">No condition: every {picked.event} event starts a session.</p>
           )}
           <ul className="grid gap-2">
             {rows.map((row) => (
               <ConditionRow
                 key={row.key}
-                event={event}
+                source={picked}
                 row={row}
                 readOnly={readOnly}
                 suggestions={
-                  row.field === "repository.full_name" ? repositories : (presetOf(event, row.field)?.suggestions ?? [])
+                  row.field === "repository.full_name" ? repositories : (presetOf(picked, row.field)?.suggestions ?? [])
                 }
                 onChange={(next) =>
                   edit(() => setRows((current) => current.map((item) => (item.key === row.key ? next : item))))
@@ -451,6 +540,21 @@ const TriggerEditor = ({
 
         <fieldset className="grid gap-4">
           <legend className="mb-1 text-sm font-medium">Start a session</legend>
+          {picked.kind === "Connector" &&
+            (readOnly ? (
+              <Field id={ids.repository} label="Repository" error={null} hint={null}>
+                <Input id={ids.repository} value={repositoryLabel(repository)} disabled />
+              </Field>
+            ) : (
+              <RepositoryPicker
+                tenantId={tenantId}
+                id={ids.repository}
+                selected={typedPathOf(repository)}
+                acceptsTyped
+                nextFocusId={ids.persona}
+                onPick={(choice) => edit(() => setRepository(htmlUrlOf(choice)))}
+              />
+            ))}
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field
               id={ids.persona}
@@ -500,7 +604,7 @@ const TriggerEditor = ({
               onChange={(change) => edit(() => setPromptText(change.target.value))}
             />
           </Field>
-          {!readOnly && (
+          {!readOnly && fields.length > 0 && (
             <div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -509,7 +613,7 @@ const TriggerEditor = ({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  {[...new Set(promptFields(event))].map((field) => (
+                  {fields.map((field) => (
                     <DropdownMenuItem key={field} className="font-mono text-xs" onSelect={() => insertField(field)}>
                       {field}
                     </DropdownMenuItem>
@@ -589,12 +693,24 @@ const TriggerPage = ({
 }) => {
   const owner = useOwner(tenantId);
   const personas = usePersonas(tenantId);
+  const connectors = useConnectors(tenantId);
   const repositories = useRepositories(tenantId);
   const body = (): ReactNode => {
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
-    if (personas.isPending) return <Skeleton className="h-96 w-full" />;
+    if (personas.isPending || connectors.isPending) return <Skeleton className="h-96 w-full" />;
     return (
       <>
+        {connectors.isError && (
+          <ProblemCard
+            className="mb-4"
+            wording={{
+              title: "Connectors did not load",
+              detail: "The Source offers GitHub only.",
+              fix: "Retry, or check the connectors under Connectors.",
+            }}
+            onRetry={() => void connectors.refetch()}
+          />
+        )}
         {repositories.isError && (
           <ProblemCard
             className="mb-4"
@@ -611,6 +727,7 @@ const TriggerPage = ({
           tenantId={tenantId}
           trigger={trigger}
           personas={personas.data}
+          connectors={connectors.data ?? []}
           repositories={(repositories.data ?? []).map((repository) => `${repository.owner}/${repository.name}`)}
           readOnly={!owner}
         />
