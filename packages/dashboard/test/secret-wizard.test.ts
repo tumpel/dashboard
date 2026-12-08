@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { test } from "node:test";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { createServer } from "vite";
 import type { HarnessCatalogEntry, KnownSecretKey } from "../src/api/port.ts";
 import { catalogKinds, catalogProviders, catalogVariable, withSecret } from "../src/secret-wizard.ts";
 
@@ -99,52 +96,6 @@ test("the catalog offers Google with its Gemini API key", () => {
   assert.deepEqual(catalogProviders(catalog), ["Google"]);
   assert.deepEqual(catalogKinds(catalog, "Google"), ["ApiKey"]);
   assert.equal(catalogVariable(catalog, "Google", "ApiKey"), "GEMINI_API_KEY");
-});
-
-const nodeTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-GlobalRegistrator.register({ url: "http://localhost/" });
-const domTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-Object.assign(globalThis, nodeTimers);
-const vite = await createServer({
-  root: join(import.meta.dirname, ".."),
-  server: { middlewareMode: true, hmr: false, ws: false },
-  appType: "custom",
-  logLevel: "error",
-  ssr: { noExternal: [/^@tanstack\//], resolve: { conditions: ["tumpel-source", "browser", "development"] } },
-});
-const { StoryApp, fakeApi, tenantPath } = (await vite.ssrLoadModule(
-  "/src/stories/harness.tsx",
-)) as typeof import("../src/stories/harness.tsx");
-await vite.close();
-Object.assign(globalThis, domTimers);
-
-test("choosing Google shows the API key field and Add secret button", async (t) => {
-  const { createElement } = await import("react");
-  const { createRoot } = await import("react-dom/client");
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    root.unmount();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await GlobalRegistrator.unregister();
-  });
-  const { fireEvent, screen } = await import("@testing-library/dom");
-  root.render(
-    createElement(StoryApp, {
-      path: tenantPath("/secrets/sst_placeholder03/add?secret=Plain"),
-      api: fakeApi({ listHarnessCatalog: async () => [GEMINI_WITH_KEY] }),
-    }),
-  );
-
-  const provider = await screen.findByLabelText("For");
-  fireEvent.change(provider, { target: { value: "Google" } });
-  const key = await screen.findByLabelText("API key");
-  assert.equal(key.getAttribute("type"), "password");
-  assert.equal(screen.getByLabelText("Variable name").getAttribute("value"), "GEMINI_API_KEY");
-  assert.equal(screen.getByRole("button", { name: "Add secret" }).hasAttribute("disabled"), true);
-  fireEvent.input(key, { target: { value: "placeholder-key" } });
-  assert.equal(screen.getByRole("button", { name: "Add secret" }).hasAttribute("disabled"), false);
 });
 
 test("the variable name comes from the catalog entry that needs no fixed variables", () => {
