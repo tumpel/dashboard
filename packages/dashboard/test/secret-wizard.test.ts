@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HarnessCatalogEntry, KnownSecretKey } from "../src/api/port.ts";
-import { catalogKinds, catalogVariable, withSecret } from "../src/secret-wizard.ts";
+import { catalogKinds, catalogProviders, catalogVariable, withSecret } from "../src/secret-wizard.ts";
 
 const credentials = (list: HarnessCatalogEntry["credentials"]): HarnessCatalogEntry =>
   ({ credentials: list }) as HarnessCatalogEntry;
@@ -48,6 +48,55 @@ const CATALOG = [
     },
   ]),
 ];
+
+const GEMINI: HarnessCatalogEntry = {
+  harness: "Gemini",
+  harnessVersion: "0.71.1",
+  credentialChoice: "CatalogOrder",
+  credentials: [
+    {
+      provider: "Google",
+      kind: "CredentialFile",
+      variable: "GEMINI_OAUTH_CREDS_JSON",
+      path: ".gemini/oauth_creds.json",
+      fixed: [],
+      arguments: [],
+      costBasis: "NotBilled",
+      modelSupport: { kind: "ProviderChecked" },
+    },
+  ],
+  personaFilePaths: [],
+  installRecipe: { kind: "Npm", package: "@google/gemini-cli", packageVersion: "0.71.1" },
+  compactTranscript: false,
+  goals: false,
+};
+
+const GEMINI_WITH_KEY: HarnessCatalogEntry = {
+  ...GEMINI,
+  credentials: [
+    ...GEMINI.credentials,
+    {
+      provider: "Google",
+      kind: "ApiKey",
+      variable: "GEMINI_API_KEY",
+      fixed: [],
+      arguments: [],
+      costBasis: "Billed",
+      modelSupport: { kind: "ProviderChecked" },
+    },
+  ],
+};
+
+test("the plain wizard omits providers that only have credential files", () => {
+  assert.deepEqual(catalogProviders([...CATALOG, GEMINI]), ["Anthropic", "OpenRouter"]);
+});
+
+test("the catalog offers Google with its Gemini API key", () => {
+  const catalog = [GEMINI_WITH_KEY];
+  assert.deepEqual(catalogProviders(catalog), ["Google"]);
+  assert.deepEqual(catalogKinds(catalog, "Google"), ["ApiKey"]);
+  assert.equal(catalogVariable(catalog, "Google", "ApiKey"), "GEMINI_API_KEY");
+});
 
 test("the variable name comes from the catalog entry that needs no fixed variables", () => {
   assert.equal(catalogVariable(CATALOG, "OpenRouter", "ApiKey"), "OPENROUTER_API_KEY");

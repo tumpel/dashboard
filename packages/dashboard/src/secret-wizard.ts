@@ -45,16 +45,18 @@ const pick = (words: readonly string[], roll: number): string =>
 
 export const suggestName = (roll: () => number): string => `${pick(FIRST, roll())}-${pick(SECOND, roll())}`;
 
+const pasted = (kind: HarnessCatalogEntry["credentials"][number]["kind"]): kind is CredentialKind =>
+  kind === "ApiKey" || kind === "SubscriptionToken";
+
 export const catalogProviders = (catalog: readonly HarnessCatalogEntry[]): ModelProvider[] => [
   ...new Set(
     catalog.flatMap((entry) =>
-      entry.credentials.flatMap((credential) => (credential.provider === "Unrecognised" ? [] : [credential.provider])),
+      entry.credentials.flatMap((credential) =>
+        credential.provider !== "Unrecognised" && pasted(credential.kind) ? [credential.provider] : [],
+      ),
     ),
   ),
 ];
-
-const pasted = (kind: HarnessCatalogEntry["credentials"][number]["kind"]): kind is CredentialKind =>
-  kind === "ApiKey" || kind === "SubscriptionToken";
 
 export const catalogKinds = (catalog: readonly HarnessCatalogEntry[], provider: ModelProvider): CredentialKind[] => [
   ...new Set(
