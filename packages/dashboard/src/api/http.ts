@@ -10,13 +10,12 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   type Problem,
-  type Session,
+  SESSION_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
 
-const SESSION_PAGE = 50;
 const REQUEST_LIMIT_MS = 15_000;
 
 const timedOut = (error: unknown): boolean => error instanceof DOMException && error.name === "TimeoutError";
@@ -157,20 +156,12 @@ export const createHttpApi = (
         "MintedEnrolmentTokenSchema",
         client.POST("/v1/enrolment-tokens", { body: { expiresInSeconds } }),
       ),
-    listSessions: async (query) => {
-      const sessions: Session[] = [];
-      for (;;) {
-        const page = await settleList(
-          "Sessions_list",
-          "SessionSchema",
-          client.GET("/v1/sessions", {
-            params: { query: { ...query, limit: SESSION_PAGE, after: sessions.at(-1)?.sessionId } },
-          }),
-        );
-        sessions.push(...page);
-        if (page.length < SESSION_PAGE) return sessions;
-      }
-    },
+    listSessions: ({ after, ...query }) =>
+      settleList(
+        "Sessions_list",
+        "SessionSchema",
+        client.GET("/v1/sessions", { params: { query: { ...query, limit: SESSION_PAGE_SIZE, after } } }),
+      ),
     getSession: (sessionId) =>
       settle(
         "Sessions_get",

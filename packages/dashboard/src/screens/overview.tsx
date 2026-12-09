@@ -4,6 +4,7 @@ import type { Host, ReportedHostUsage, Session } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { SessionListPagination } from "../components/session-list-pagination";
 import { HostStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -91,12 +92,14 @@ const SlotsTile = ({ tenantId, usage }: { tenantId: string; usage: ReportedHostU
   );
 };
 
-const SessionsTile = ({ sessions }: { sessions: Session[] }) => {
+const SessionsTile = ({ sessions, hasMore }: { sessions: Session[]; hasMore: boolean }) => {
   const counts = countBy(sessions, (session) => session.state);
   const open = sessions.filter(isOpenSession).length;
   return (
     <>
-      <span className="text-2xl font-semibold">{open} open</span>
+      <span className="text-2xl font-semibold">
+        {open} open{hasMore ? " in loaded sessions" : ""}
+      </span>
       <span className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
         {SESSION_STATES.filter((state) => counts.has(state)).map((state) => (
           <span key={state}>
@@ -245,10 +248,13 @@ export const OverviewScreen = () => {
         <Tile label="Sessions" busy={sessions.isPending}>
           {sessions.isPending ? (
             <TileSkeleton />
-          ) : sessions.isError ? (
+          ) : sessions.data === undefined ? (
             <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
           ) : (
-            <SessionsTile sessions={sessions.data} />
+            <>
+              <SessionsTile sessions={sessions.data} hasMore={sessions.hasNextPage} />
+              <SessionListPagination sessions={sessions} />
+            </>
           )}
         </Tile>
       </div>
@@ -262,14 +268,14 @@ export const OverviewScreen = () => {
       ) : (
         <HostSlotsTable tenantId={tenantId} hosts={hosts.data} usage={usage.data ?? []} />
       )}
-      {sessions.isSuccess && (
+      {sessions.data !== undefined && (
         <div className="mt-8 grid gap-3 md:grid-cols-2">
           <Breakdown
-            title="Sessions by host"
+            title={sessions.hasNextPage ? "Loaded sessions by host" : "Sessions by host"}
             counts={countBy(sessions.data, (session) => sessionHostName(hosts.data ?? [], session))}
           />
           <Breakdown
-            title="Sessions by harness"
+            title={sessions.hasNextPage ? "Loaded sessions by harness" : "Sessions by harness"}
             counts={countBy(sessions.data, (session) => `${session.harness} ${session.harnessVersion}`)}
           />
         </div>

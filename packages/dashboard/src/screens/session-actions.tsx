@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
 import { keys } from "../queries";
+import { patchSessionLists } from "../session-list-queries";
 
 export const STOPPABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Idle"]);
 export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idle", "Stopped", "Failed"]);
@@ -48,7 +49,7 @@ const SessionActionDialog = ({
   const action = useMutation({
     mutationFn: run,
     onSuccess: (session) => {
-      void queryClient.invalidateQueries({ queryKey: keys.sessions(tenantId), exact: true });
+      patchSessionLists(queryClient, tenantId, session.sessionId, queued ? null : session);
       notify(queued ? QUEUED_TOAST : toast);
       action.reset();
       if (queued) {
@@ -157,6 +158,16 @@ export const ArchiveSessionsDialog = ({
   const run = useMutation({
     mutationFn: async (): Promise<{ session: Session; failure: ApiFailure }[]> => {
       const settled = await Promise.allSettled(sessions.map((session) => api.archiveSession(session.sessionId)));
+      for (const [index, outcome] of settled.entries()) {
+        if (outcome.status !== "fulfilled") continue;
+        const session = outcome.value;
+        patchSessionLists(
+          queryClient,
+          tenantId,
+          session.sessionId,
+          sessions[index]?.state === "Queued" ? null : session,
+        );
+      }
       const fault = settled.find((outcome) => outcome.status === "rejected" && !refusedAlone(outcome.reason));
       if (fault?.status === "rejected") throw fault.reason;
       return settled.flatMap((outcome, index) => {
@@ -166,7 +177,6 @@ export const ArchiveSessionsDialog = ({
       });
     },
     onSuccess: (refused) => {
-      void queryClient.invalidateQueries({ queryKey: keys.sessions(tenantId), exact: true });
       onArchived();
       if (refused.length > 0) return;
       notify(`Archived ${sessions.length} sessions. The transcripts stay readable.`);

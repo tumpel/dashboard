@@ -370,7 +370,6 @@ const Composer = ({
       setDraft("");
       queryClient.setQueryData<Turn[]>(keys.turns(tenantId, session.sessionId), (turns) => [...(turns ?? []), turn]);
       void queryClient.invalidateQueries({ queryKey: keys.session(tenantId, session.sessionId), exact: true });
-      void queryClient.invalidateQueries({ queryKey: keys.sessions(tenantId), exact: true });
       void navigate({
         to: "/t/$tenantId/sessions/$sessionId/turns/$turnId",
         params: { tenantId, sessionId: session.sessionId, turnId: turn.turnId },

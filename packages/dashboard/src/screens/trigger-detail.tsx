@@ -2,6 +2,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
+import { SessionListPagination } from "../components/session-list-pagination";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
@@ -45,7 +46,7 @@ export const TriggerScreen = () => {
   const runs = () => {
     if (sessions.isPending || refused.isPending) return <TableSkeleton rows={3} />;
     const rows = runsOf(triggerId, sessions.data ?? [], refused.data ?? []);
-    if (rows.length === 0 && !sessions.isError && !refused.isError) {
+    if (rows.length === 0 && !sessions.isLoadingError && !refused.isError) {
       return (
         <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
           No run yet. A run appears here when a matching {eventLabel(data.source)} event arrives.
@@ -138,9 +139,10 @@ export const TriggerScreen = () => {
       )}
       <h2 className="mb-2 font-semibold">Runs</h2>
       <div className="grid gap-3">
-        {sessions.isError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
+        {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
         {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
         {runs()}
+        <SessionListPagination sessions={sessions} />
         <p className="text-xs text-muted-foreground">Newest first. Refused starts show for 7 days.</p>
       </div>
     </>
