@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
+import type { EventListener } from "../src/api/port.ts";
+import { followLiveQueries } from "../src/live-queries.ts";
+import { sessionListOptions } from "../src/session-list-queries.ts";
 
 const session = (sessionId: string) => ({
   sessionId,
@@ -13,7 +17,7 @@ const session = (sessionId: string) => ({
   personaId: "per_1",
   repository: "tumpel/dashboard",
   origin: { kind: "Prompt" },
-  startedBy: { kind: "Person", principalId: "prn_1" },
+  startedBy: { kind: "Trigger", triggerId: "trg_1", deliveryId: "delivery_1" },
   tags: [],
   harness: "ClaudeCode",
   harnessVersion: "2.1.4",
@@ -38,19 +42,24 @@ const session = (sessionId: string) => ({
   updatedAt: 2,
 });
 
-test("a tenant with 120 sessions lists every one across pages of 50, and every request carries limit", async () => {
+test("session pages load on demand and a live event reads only its changed session", { timeout: 5000 }, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
   const requests: string[] = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    requests.push(url.search);
+    requests.push(url.pathname + url.search);
+    response.writeHead(200, { "content-type": "application/json" });
+    if (url.pathname === "/v1/sessions/ses_060") {
+      response.end(JSON.stringify({ ...session("ses_060"), state: "Archived", updatedAt: 3 }));
+      return;
+    }
     const limit = Number(url.searchParams.get("limit"));
     const after = url.searchParams.get("after");
     const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
-    response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify(tenantSessions.slice(start, start + limit).map(session)));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const api = createHttpApi(
     origin,
@@ -59,16 +68,59 @@ test("a tenant with 120 sessions lists every one across pages of 50, and every r
     (unrecognised) => assert.deepEqual(unrecognised, []),
   );
 
-  const sessions = await api.listSessions({ triggerId: "trg_1" });
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-
+  const client = new QueryClient();
+  const options = sessionListOptions(api, "tenant-a", "trg_1");
+  await client.fetchInfiniteQuery(options);
+  const observer = new InfiniteQueryObserver(client, options);
   assert.deepEqual(
-    sessions.map((listed) => listed.sessionId),
-    tenantSessions,
+    observer.getCurrentResult().data?.map((row) => row.sessionId),
+    tenantSessions.slice(0, 50),
   );
+  assert.deepEqual(requests, ["/v1/sessions?triggerId=trg_1&limit=50"]);
+
+  const second = await observer.fetchNextPage();
+  assert.deepEqual(
+    second.data?.map((row) => row.sessionId),
+    tenantSessions.slice(0, 100),
+  );
+
+  const patched = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data }) => {
+    if (data?.find((row) => row.sessionId === "ses_060")?.state === "Archived") patched.resolve();
+  });
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    {},
+    () => assert.fail("live session read failed"),
+    api.getSession,
+  );
+  t.after(() => {
+    stop();
+    unsubscribe();
+    focusManager.setFocused(undefined);
+    client.clear();
+  });
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  events.onReady();
+  events.onEvent({
+    event: "SessionArchived",
+    eventId: 1,
+    tenantId: "tenant-a",
+    sessionId: "ses_060",
+    createdAt: 3,
+  });
+  await patched.promise;
   assert.deepEqual(requests, [
-    "?triggerId=trg_1&limit=50",
-    "?triggerId=trg_1&limit=50&after=ses_049",
-    "?triggerId=trg_1&limit=50&after=ses_099",
+    "/v1/sessions?triggerId=trg_1&limit=50",
+    "/v1/sessions?triggerId=trg_1&limit=50&after=ses_049",
+    "/v1/sessions/ses_060",
   ]);
 });

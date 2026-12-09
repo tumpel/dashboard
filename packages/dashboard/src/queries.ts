@@ -30,6 +30,7 @@ import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
+import { sessionKey, sessionListOptions } from "./session-list-queries";
 import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
@@ -38,8 +39,6 @@ export const keys = {
   hosts: (tenantId: string) => [tenantId, "hosts"] as const,
   host: (tenantId: string, hostId: string) => [tenantId, "hosts", hostId] as const,
   hostUsage: (tenantId: string) => [tenantId, "hostUsage"] as const,
-  sessions: (tenantId: string) => [tenantId, "sessions"] as const,
-  triggerSessions: (tenantId: string, triggerId: string) => [tenantId, "triggerSessions", triggerId] as const,
   harnessCatalog: (tenantId: string) => [tenantId, "harnessCatalog"] as const,
   harnessPins: (tenantId: string) => [tenantId, "harnessPins"] as const,
   release: (tenantId: string) => [tenantId, "release"] as const,
@@ -47,7 +46,7 @@ export const keys = {
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
   secretSets: (tenantId: string) => [tenantId, "secretSets"] as const,
   secretSet: (tenantId: string, secretSetId: string) => [tenantId, "secretSets", secretSetId] as const,
-  session: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId] as const,
+  session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
@@ -159,10 +158,7 @@ export const useHostUsage = (tenantId: string) => {
 
 export const useSessions = (tenantId: string, triggerId: string | null = null) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: triggerId === null ? keys.sessions(tenantId) : keys.triggerSessions(tenantId, triggerId),
-    queryFn: () => api.listSessions(triggerId === null ? {} : { triggerId }),
-  });
+  return useInfiniteQuery(sessionListOptions(api, tenantId, triggerId));
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {
@@ -544,11 +540,7 @@ export const useSessionPoints = (
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
   if ("sessionId" in event) {
-    return [
-      { queryKey: keys.sessions(tenantId), exact: true },
-      { queryKey: [tenantId, "triggerSessions"] },
-      { queryKey: keys.session(tenantId, event.sessionId), predicate: notTranscript },
-    ];
+    return [{ queryKey: keys.session(tenantId, event.sessionId), predicate: notTranscript }];
   }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [{ queryKey: prebuildKeys.all(tenantId) }];
@@ -567,6 +559,7 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
       (event) => staleQueriesOf(tenantId, event),
       { queryKey: [tenantId], predicate: notTranscript },
       setFailure,
+      api.getSession,
     );
   }, [api, queryClient, tenantId]);
   return failure;

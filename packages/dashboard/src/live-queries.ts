@@ -1,5 +1,6 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
-import type { TenantEvent, TumpelApi } from "./api/port.ts";
+import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
+import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
 import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
@@ -13,8 +14,11 @@ export const followLiveQueries = (
   staleQueriesOf: (event: TenantEvent) => InvalidateQueryFilters[],
   gapFilters: InvalidateQueryFilters,
   onFailure: (failure: LiveEventsFailure | null) => void,
+  getSession?: TumpelApi["getSession"],
 ): (() => void) => {
   let failed = false;
+  let listsNeedRefresh = false;
+  let stopped = false;
   const transcripts = transcriptEvents(client, tenantId);
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
     if (focusManager.isFocused()) await client.cancelQueries(filters);
@@ -25,28 +29,92 @@ export const followLiveQueries = (
     failed = false;
     onFailure(null);
   };
+  const refreshLists = (): void => {
+    listsNeedRefresh = !focusManager.isFocused();
+    if (!listsNeedRefresh) void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
+  };
+  const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
+    notTranscript(query) && !isSessionList(query);
+  const pendingSessions = new Set<string>();
+  const readingSessions = new Set<string>();
+  const readSession = (sessionId: string): void => {
+    if (stopped || getSession === undefined || !focusManager.isFocused() || readingSessions.has(sessionId)) return;
+    if (!pendingSessions.delete(sessionId)) return;
+    readingSessions.add(sessionId);
+    void client
+      .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
+      .then(
+        (session) => {
+          if (!stopped) patchSessionLists(client, tenantId, sessionId, session);
+        },
+        (error: unknown) => {
+          if (stopped) return;
+          const failure = failureOf(error);
+          if ("status" in failure && failure.status === 404) {
+            patchSessionLists(client, tenantId, sessionId, null);
+            return;
+          }
+          onFailure({
+            reconnect: () => {
+              onFailure(null);
+              pendingSessions.add(sessionId);
+              readSession(sessionId);
+            },
+          });
+        },
+      )
+      .finally(() => {
+        readingSessions.delete(sessionId);
+        readSession(sessionId);
+      });
+  };
   const stopFocus = focusManager.subscribe((focused) => {
     if (focused) {
       void client.refetchQueries({
         type: "active",
-        predicate: (query) => notTranscript(query) && (failed || query.state.isInvalidated),
+        predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
       });
+      if (failed || listsNeedRefresh) refreshLists();
+      for (const sessionId of pendingSessions) readSession(sessionId);
       if (failed) transcripts.drainOpen();
     }
   });
   const subscription = followEvents({
     onEvent: (event) => {
-      for (const filters of staleQueriesOf(event)) void invalidate(filters);
+      const filters = staleQueriesOf(event);
+      if (
+        getSession !== undefined &&
+        "sessionId" in event &&
+        (event.event.startsWith("Session") || event.event.startsWith("Turn")) &&
+        client.getQueryCache().find({ queryKey: sessionListsKey(tenantId) }) !== undefined
+      ) {
+        const { sessionId } = event;
+        pendingSessions.add(sessionId);
+        readSession(sessionId);
+        for (const filter of filters) {
+          void invalidate({ ...filter, predicate: (query) => notTranscript(query) && query.queryKey.length > 3 });
+        }
+      } else {
+        for (const filter of filters) void invalidate(filter);
+      }
       transcripts.onEvent(event);
     },
-    onGap: () => void invalidate(gapFilters),
+    onGap: () => {
+      refreshLists();
+      void invalidate({
+        ...gapFilters,
+        predicate: (query) => recoverQuery(query) && (gapFilters.predicate?.(query) ?? true),
+      });
+    },
     onReady: () => {
+      if (failed) refreshLists();
       clearFailure();
-      void client.refetchQueries({ type: "active", predicate: notTranscript });
+      void client.refetchQueries({ type: "active", predicate: recoverQuery });
     },
     onReset: () => {
       clearFailure();
-      void client.refetchQueries({ predicate: notTranscript });
+      refreshLists();
+      void client.refetchQueries({ predicate: recoverQuery });
       transcripts.drainOpen();
     },
     onFailed: (reconnect) => {
@@ -58,6 +126,8 @@ export const followLiveQueries = (
   });
   const stopFollows = transcripts.watch(subscription.setTranscriptFollows, () => failed);
   return () => {
+    stopped = true;
+    pendingSessions.clear();
     stopFocus();
     stopFollows();
     subscription.stop();

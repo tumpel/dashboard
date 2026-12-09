@@ -4,6 +4,7 @@ import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
+import { SessionListPagination } from "../components/session-list-pagination";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -15,13 +16,16 @@ const LastRun = ({
   triggerId,
   sessions,
   refusals,
+  hasMore,
 }: {
   triggerId: string;
   sessions: Session[];
   refusals: TriggerStartRefused[];
+  hasMore: boolean;
 }) => {
   const last = runsOf(triggerId, sessions, refusals)[0];
-  if (last === undefined) return <span className="text-muted-foreground">Never</span>;
+  if (last === undefined)
+    return <span className="text-muted-foreground">{hasMore ? "No run in loaded sessions" : "Never"}</span>;
   return (
     <div className="grid justify-items-start gap-0.5">
       <RunState run={last} />
@@ -66,7 +70,7 @@ export const TriggersListScreen = () => {
       <div className="grid gap-3">
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
         {connectors.isError && <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />}
-        {sessions.isError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
+        {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
         {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
         <Table mobile>
           <TableHeader>
@@ -121,6 +125,7 @@ export const TriggersListScreen = () => {
                   <LastRun
                     triggerId={trigger.triggerId}
                     sessions={sessions.data ?? []}
+                    hasMore={sessions.hasNextPage}
                     refusals={refusalsOf.get(trigger.triggerId) ?? []}
                   />
                 </TableCell>
@@ -128,6 +133,7 @@ export const TriggersListScreen = () => {
             ))}
           </TableBody>
         </Table>
+        <SessionListPagination sessions={sessions} />
       </div>
     );
   };
