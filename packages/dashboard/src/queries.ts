@@ -110,7 +110,6 @@ export const useClaudeSetup = (
     queryKey: keys.claudeSetup(tenantId, claudeSetupId ?? ""),
     queryFn: claudeSetupId === null ? skipToken : () => api.getClaudeSetup(claudeSetupId),
     refetchInterval: (query) => nextSetupReadIn(query.state),
-    refetchIntervalInBackground: true,
   });
   return {
     tenantId,
@@ -265,7 +264,6 @@ export const useConnectors = (tenantId: string, awaiting: PendingAuthorization |
       state.status !== "error" && awaiting !== null && stillAwaiting(awaiting, Date.now())
         ? AUTHORIZATION_READ_MS
         : false,
-    refetchIntervalInBackground: true,
   });
 };
 
