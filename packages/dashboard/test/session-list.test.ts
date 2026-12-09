@@ -42,7 +42,9 @@ const session = (sessionId: string) => ({
   updatedAt: 2,
 });
 
-test("session pages load on demand and a live event reads only its changed session", { timeout: 5000 }, async (t) => {
+test("mounting the session list loads one page and a live event reads only its changed session", {
+  timeout: 5000,
+}, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
   const requests: string[] = [];
   const server = createServer((request, response) => {
@@ -69,14 +71,26 @@ test("session pages load on demand and a live event reads only its changed sessi
   );
 
   const client = new QueryClient();
-  const options = sessionListOptions(api, "tenant-a", "trg_1");
-  await client.fetchInfiniteQuery(options);
+  const options = sessionListOptions(api, "tenant-a", null);
   const observer = new InfiniteQueryObserver(client, options);
+  const firstPage = Promise.withResolvers<void>();
+  const patched = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) firstPage.reject(error);
+    if (data === undefined) return;
+    firstPage.resolve();
+    if (data.find((row) => row.sessionId === "ses_060")?.state === "Archived") patched.resolve();
+  });
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+  });
+  await firstPage.promise;
   assert.deepEqual(
     observer.getCurrentResult().data?.map((row) => row.sessionId),
     tenantSessions.slice(0, 50),
   );
-  assert.deepEqual(requests, ["/v1/sessions?triggerId=trg_1&limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
 
   const second = await observer.fetchNextPage();
   assert.deepEqual(
@@ -84,10 +98,6 @@ test("session pages load on demand and a live event reads only its changed sessi
     tenantSessions.slice(0, 100),
   );
 
-  const patched = Promise.withResolvers<void>();
-  const unsubscribe = observer.subscribe(({ data }) => {
-    if (data?.find((row) => row.sessionId === "ses_060")?.state === "Archived") patched.resolve();
-  });
   const listener = Promise.withResolvers<EventListener>();
   const stop = followLiveQueries(
     client,
@@ -103,9 +113,7 @@ test("session pages load on demand and a live event reads only its changed sessi
   );
   t.after(() => {
     stop();
-    unsubscribe();
     focusManager.setFocused(undefined);
-    client.clear();
   });
   focusManager.setFocused(true);
   const events = await listener.promise;
@@ -118,9 +126,5 @@ test("session pages load on demand and a live event reads only its changed sessi
     createdAt: 3,
   });
   await patched.promise;
-  assert.deepEqual(requests, [
-    "/v1/sessions?triggerId=trg_1&limit=50",
-    "/v1/sessions?triggerId=trg_1&limit=50&after=ses_049",
-    "/v1/sessions/ses_060",
-  ]);
+  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
 });
