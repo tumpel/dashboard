@@ -12,5 +12,5 @@ type Story = StoryObj<typeof ScheduleListDesign>;
 export const Wide: Story = {};
 
 export const At390Px: Story = {
-  globals: { viewport: { value: "iphone12", isRotated: false } },
+  globals: { viewport: { value: "390-844", isRotated: false } },
 };

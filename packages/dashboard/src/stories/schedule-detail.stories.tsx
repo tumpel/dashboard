@@ -14,10 +14,10 @@ export const Armed: Story = {};
 export const Paused: Story = { args: { initiallyPaused: true } };
 
 export const Armed390Px: Story = {
-  globals: { viewport: { value: "iphone12", isRotated: false } },
+  globals: { viewport: { value: "390-844", isRotated: false } },
 };
 
 export const Paused390Px: Story = {
   args: { initiallyPaused: true },
-  globals: { viewport: { value: "iphone12", isRotated: false } },
+  globals: { viewport: { value: "390-844", isRotated: false } },
 };

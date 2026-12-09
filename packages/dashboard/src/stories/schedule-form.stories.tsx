@@ -16,15 +16,15 @@ export const At: Story = { args: { initialWhen: "At", initialTarget: "Session" }
 export const HandoverTarget: Story = { args: { initialTarget: "Handover" } };
 
 export const CronWithPreview390Px: Story = {
-  globals: { viewport: { value: "iphone12", isRotated: false } },
+  globals: { viewport: { value: "390-844", isRotated: false } },
 };
 
 export const At390Px: Story = {
   args: { initialWhen: "At", initialTarget: "Session" },
-  globals: { viewport: { value: "iphone12", isRotated: false } },
+  globals: { viewport: { value: "390-844", isRotated: false } },
 };
 
 export const HandoverTarget390Px: Story = {
   args: { initialTarget: "Handover" },
-  globals: { viewport: { value: "iphone12", isRotated: false } },
+  globals: { viewport: { value: "390-844", isRotated: false } },
 };
