@@ -86,7 +86,7 @@ export const followLiveQueries = (
         getSession !== undefined &&
         "sessionId" in event &&
         (event.event.startsWith("Session") || event.event.startsWith("Turn")) &&
-        client.getQueryCache().find({ queryKey: sessionListsKey(tenantId) }) !== undefined
+        client.getQueryCache().find({ queryKey: sessionListsKey(tenantId), exact: false }) !== undefined
       ) {
         const { sessionId } = event;
         pendingSessions.add(sessionId);
