@@ -30,7 +30,7 @@ import { CodexSignIn } from "./codex-sign-in";
 import { OpenRouterSection } from "./openrouter-connect";
 import { toOffsetIso } from "./secret-set-form";
 
-export const SECRET_CHOICES = ["Plain", "Anthropic", "OpenRouter", "Codex"] as const;
+export const SECRET_CHOICES = ["Plain", "Anthropic", "OpenRouter", "Codex", "Antigravity"] as const;
 export type SecretChoice = (typeof SECRET_CHOICES)[number];
 
 const NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
@@ -41,6 +41,7 @@ const CHOICES: { secret: SecretChoice; title: string; detail: string }[] = [
   { secret: "Anthropic", title: "Anthropic subscription", detail: "Sign in to Claude to make a Claude Code token." },
   { secret: "OpenRouter", title: "OpenRouter", detail: "Approve on OpenRouter to make an API key." },
   { secret: "Codex", title: "Codex subscription", detail: "Sign in with ChatGPT to connect Codex." },
+  { secret: "Antigravity", title: "Antigravity", detail: "Sign in with your Google account to connect Antigravity." },
 ];
 
 const KIND_LABELS: Record<CredentialKind, string> = { ApiKey: "API key", SubscriptionToken: "Subscription token" };
@@ -344,12 +345,25 @@ const ConnectSection = ({
 const holds = (secretSet: KnownSecretSet, match: (key: KnownSecretKey) => boolean): boolean =>
   secretSet.keys.some(match);
 
-const AnthropicStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: KnownSecretSet }) => {
+const CodeSignInStep = ({
+  tenantId,
+  secretSet,
+  harness,
+}: {
+  tenantId: string;
+  secretSet: KnownSecretSet;
+  harness: "ClaudeCode" | "Antigravity";
+}) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const flow = useClaudeSetup(tenantId, secretSet.secretSetId);
+  const flow = useClaudeSetup(tenantId, secretSet.secretSetId, harness);
   const ended = flow.read.data?.status.state;
-  const connected = holds(secretSet, (key) => key.kind === "SubscriptionToken" && key.provider === "Anthropic");
+  const antigravity = harness === "Antigravity";
+  const connected = holds(secretSet, (key) =>
+    antigravity
+      ? key.kind === "CredentialFile" && key.name === "ANTIGRAVITY_OAUTH_TOKEN"
+      : key.kind === "SubscriptionToken" && key.provider === "Anthropic",
+  );
   const state =
     ended === "Completed"
       ? "Connected"
@@ -361,7 +375,7 @@ const AnthropicStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: K
             ? "Connected"
             : "NotConnected";
   return (
-    <ConnectSection label="Anthropic subscription" state={state}>
+    <ConnectSection label={antigravity ? "Antigravity" : "Anthropic subscription"} state={state}>
       {flow.active ? (
         <ClaudeSetupPanel
           flow={flow}
@@ -385,8 +399,9 @@ const AnthropicStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: K
       ) : (
         <>
           <p className="text-sm">
-            A short-lived box on one of your hosts runs claude setup-token. You sign in to Claude and paste the code,
-            then the token is stored here as CLAUDE_CODE_OAUTH_TOKEN.
+            {antigravity
+              ? "Sign in with Google, then paste the code Google shows. Tumpel saves the sign-in in this secret set."
+              : "A short-lived box on one of your hosts runs claude setup-token. You sign in to Claude and paste the code, then the token is stored here as CLAUDE_CODE_OAUTH_TOKEN."}
           </p>
           <ClaudeSetupButton flow={flow} />
         </>
@@ -462,7 +477,15 @@ const SecretStep = ({
   secret: SecretChoice;
 }) => {
   if (secret === "Plain") return <PlainStep tenantId={tenantId} secretSet={secretSet} />;
-  if (secret === "Anthropic") return <AnthropicStep tenantId={tenantId} secretSet={secretSet} />;
+  if (secret === "Anthropic" || secret === "Antigravity") {
+    return (
+      <CodeSignInStep
+        tenantId={tenantId}
+        secretSet={secretSet}
+        harness={secret === "Anthropic" ? "ClaudeCode" : secret}
+      />
+    );
+  }
   if (secret === "Codex") return <CodexStep tenantId={tenantId} secretSet={secretSet} />;
   return <OpenRouterSection tenantId={tenantId} secretSet={secretSet} openRouterAuthorizationId={null} />;
 };

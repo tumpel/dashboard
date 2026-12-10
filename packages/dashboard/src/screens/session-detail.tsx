@@ -4,6 +4,7 @@ import { LoaderCircleIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Session, TranscriptText, Turn } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
+import { HARNESS_LABELS } from "../catalog.ts";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
@@ -19,7 +20,6 @@ import { useSignedOut, useTenantApi } from "../context";
 import {
   formatMib,
   formatTime,
-  HARNESS_NAMES,
   hostName,
   personaName,
   queuedStartFailed,
@@ -752,7 +752,8 @@ export const SessionDetailScreen = () => {
         <SessionStateBadge state={data.state} />
         <span className="min-w-0 wrap-anywhere">
           {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}
-          {HARNESS_NAMES[data.harness]} {data.harnessVersion} / {data.model} / {sessionHostName(hosts.data ?? [], data)}
+          {HARNESS_LABELS[data.harness]} {data.harnessVersion} / {data.model} /{" "}
+          {sessionHostName(hosts.data ?? [], data)}
         </span>
       </div>
       <TriggerOriginNote tenantId={tenantId} startedBy={data.startedBy} triggers={triggers.data ?? []} />

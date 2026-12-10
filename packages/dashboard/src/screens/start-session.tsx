@@ -14,6 +14,7 @@ import {
   type SessionStartFromIssue,
   type StartedSession,
 } from "../api/port";
+import { HARNESS_LABELS } from "../catalog.ts";
 import { Combobox, type ComboboxView } from "../components/combobox";
 import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";
@@ -25,7 +26,6 @@ import { Button } from "../components/ui/button";
 import { Input, NativeSelect, Textarea } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import { HARNESS_NAMES } from "../fleet";
 import { cn } from "../lib";
 import { keys, useIssues, usePersonas } from "../queries";
 import {
@@ -89,7 +89,7 @@ const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: 
 const personaHint = (persona: Persona | undefined): string =>
   persona === undefined
     ? "Pick the persona whose harness, files and secret set the session runs."
-    : `Runs ${HARNESS_NAMES[persona.harness]} at the pinned version.`;
+    : `Runs ${HARNESS_LABELS[persona.harness]} at the pinned version.`;
 
 const PersonaField = ({
   personas,

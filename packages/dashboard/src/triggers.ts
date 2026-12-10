@@ -114,7 +114,7 @@ export type KnownTrigger = Omit<Trigger, "source"> & { source: TriggerSource };
 
 const knownSource = (source: Trigger["source"]): TriggerSource | null => {
   const known = TriggerSourceSchema.safeParse(source);
-  return known.success ? known.data : null;
+  return known.success && (known.data.kind === "GitHub" || known.data.kind === "Connector") ? known.data : null;
 };
 
 export const knownTrigger = (trigger: Trigger): KnownTrigger | null => {

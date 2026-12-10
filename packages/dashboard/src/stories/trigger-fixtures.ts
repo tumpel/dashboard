@@ -175,8 +175,15 @@ const find = (triggerId: string): Trigger => {
 export const triggerFakes = (): Pick<TumpelApi, TriggerOperation> => ({
   listTriggers: async () => TRIGGERS,
   getTrigger: async (triggerId) => find(triggerId),
-  createTrigger: async (created) => ({ ...find("trg_placeholder01"), ...created, triggerId: "trg_placeholder09" }),
-  updateTrigger: async (triggerId, patch) => ({ ...find(triggerId), ...patch, updatedAt: Date.now() }),
+  createTrigger: async ({ source, ...created }) => {
+    if (source.kind === "Schedule") throw new Error("the form only creates webhook triggers");
+    return { ...find("trg_placeholder01"), ...created, source, triggerId: "trg_placeholder09" };
+  },
+  updateTrigger: async (triggerId, { source, ...patch }) => {
+    if (source?.kind === "Schedule") throw new Error("the form only edits webhook triggers");
+    const trigger = find(triggerId);
+    return { ...trigger, ...patch, source: source ?? trigger.source, updatedAt: Date.now() };
+  },
   deleteTrigger: async () => undefined,
   testTrigger: async () => TEST_RESULT,
   listEvents: async (query) => ({

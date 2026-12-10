@@ -9,6 +9,7 @@ import {
   type Persona,
   type TriggerCreate,
   type TriggerEvent,
+  type TriggerSource,
   type TriggerTestResult,
 } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
@@ -227,7 +228,9 @@ const TestResult = ({ source, result }: { source: SourceEvent; result: TriggerTe
   );
 };
 
-const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerCreate }) => {
+type TriggerDraft = Omit<TriggerCreate, "source"> & { source: TriggerSource };
+
+const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerDraft }) => {
   const api = useTenantApi(tenantId);
   const payloadId = useId();
   const [text, setText] = useState("");
@@ -356,7 +359,7 @@ const TriggerEditor = ({
     field: row.field.trim(),
     values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
   }));
-  const draft: TriggerCreate = {
+  const draft: TriggerDraft = {
     name: name.trim(),
     source:
       picked.kind === "GitHub"

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EffectiveHarnessVersion, HarnessCatalogEntry, Persona, SecretSet } from "../src/api/port.ts";
 import { catalogEntryOf, HARNESS_LABELS } from "../src/catalog.ts";
-import { HARNESS_NAMES, readyPersona } from "../src/fleet.ts";
+import { readyPersona } from "../src/fleet.ts";
 import { catalogKinds, catalogProviders, catalogVariable, withSecret } from "../src/secret-wizard.ts";
 
 const vibe = (harnessVersion: string): HarnessCatalogEntry => ({
@@ -59,7 +59,6 @@ const set = (keys: SecretSet["keys"]): SecretSet => ({
 
 test("every screen names the MistralAgent harness Mistral Vibe", () => {
   assert.equal(HARNESS_LABELS.MistralAgent, "Mistral Vibe");
-  assert.equal(HARNESS_NAMES.MistralAgent, "Mistral Vibe");
 });
 
 test("the persona form offers the .vibe files of the Vibe version the tenant runs", () => {
