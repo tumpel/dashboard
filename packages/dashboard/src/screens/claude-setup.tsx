@@ -64,14 +64,36 @@ const CODEX_FAILURES: Partial<Record<ClaudeSetupFailureReason, Omit<Wording, "de
   },
 };
 
+const ANTIGRAVITY_FAILURES: Partial<Record<ClaudeSetupFailureReason, Omit<Wording, "detail">>> = {
+  SetupUrlMissing: {
+    title: "Antigravity showed no sign-in link",
+    fix: "Check that the host is online and can fetch the Antigravity image, then start a new sign-in.",
+  },
+  CodeRejected: {
+    title: "Antigravity refused the sign-in code",
+    fix: "Start a new sign-in and paste the new code Google shows.",
+  },
+  ClaudeCodeExited: {
+    title: "Antigravity stopped before signing in",
+    fix: "Start a new sign-in.",
+  },
+};
+
 const failureWording = (harness: ClaudeSetup["harness"], reason: ClaudeSetupFailureReason): Omit<Wording, "detail"> =>
-  (harness === "Codex" ? CODEX_FAILURES[reason] : undefined) ?? FAILURES[reason];
+  (harness === "Codex" ? CODEX_FAILURES[reason] : undefined) ??
+  (harness === "Antigravity" ? ANTIGRAVITY_FAILURES[reason] : undefined) ??
+  FAILURES[reason];
 
 const LABELS: Record<ClaudeSetup["harness"], { section: string; saved: string; restart: string }> = {
   Unrecognised: { section: UNRECOGNISED_LABEL, saved: UNRECOGNISED_LABEL, restart: "Start a new setup" },
   ClaudeCode: { section: "Set up Claude Code", saved: "Claude token saved", restart: "Start a new setup" },
   Codex: { section: "Sign in to Codex", saved: "Codex token saved", restart: "Start a new sign-in" },
   Gemini: { section: "Sign in to Gemini CLI", saved: "Gemini CLI sign-in saved", restart: "Start a new sign-in" },
+  Antigravity: {
+    section: "Sign in to Antigravity",
+    saved: "Antigravity sign-in saved",
+    restart: "Start a new sign-in",
+  },
 };
 
 const button = "justify-self-start max-sm:h-12 max-sm:w-full";
@@ -250,7 +272,7 @@ const NoHostOnlineActions = ({ tenantId }: { tenantId: string }) => (
 
 export const ClaudeSetupButton = ({ flow }: { flow: ClaudeSetupFlow }) => (
   <Button type="button" variant="outline" className={button} onClick={() => flow.start.mutate()}>
-    Set up Claude Code
+    {flow.harness === "Antigravity" ? "Sign in with Google" : "Set up Claude Code"}
   </Button>
 );
 
@@ -323,8 +345,9 @@ export const ClaudeSetupPanel = ({
       return (
         <>
           <Status kind="Waiting" title="The setup box is booting">
-            It runs claude setup-token from your pinned Claude Code {setup.harnessVersion}. The sign-in link shows here
-            as soon as the box prints it.
+            {setup.harness === "Antigravity"
+              ? "The Google sign-in link will appear here."
+              : `It runs claude setup-token from your pinned Claude Code ${setup.harnessVersion}. The sign-in link shows here as soon as the box prints it.`}
           </Status>
           <Countdown dueAt={status.urlDueAt} read={read}>
             {(left) => `The sign-in link shows within ${left}.`}
@@ -341,7 +364,10 @@ export const ClaudeSetupPanel = ({
     if (status.state === "Minting") {
       return (
         <>
-          <Status kind="Waiting" title="Claude Code is making the token">
+          <Status
+            kind="Waiting"
+            title={setup.harness === "Antigravity" ? "Antigravity is signing in" : "Claude Code is making the token"}
+          >
             The box stores it in the secret set and stops.
           </Status>
           <Countdown dueAt={status.tokenDueAt} read={read}>

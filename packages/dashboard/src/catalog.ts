@@ -8,6 +8,7 @@ export const HARNESS_LABELS: Record<HarnessCatalogEntry["harness"], string> = {
   PiDev: "Pi.dev",
   MistralAgent: "Mistral Vibe",
   Gemini: "Gemini CLI",
+  Antigravity: "Antigravity",
   Unrecognised: UNRECOGNISED_LABEL,
 };
 

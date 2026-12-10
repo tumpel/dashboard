@@ -120,6 +120,7 @@ export const HARNESS_NAMES: Record<Session["harness"], string> = {
   PiDev: "Pi.dev",
   MistralAgent: "Mistral Vibe",
   Gemini: "Gemini CLI",
+  Antigravity: "Antigravity",
   Unrecognised: UNRECOGNISED_LABEL,
 };
 
