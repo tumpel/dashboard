@@ -14,7 +14,7 @@ import {
   type SessionStartFromIssue,
   type StartedSession,
 } from "../api/port";
-import { HARNESS_LABELS } from "../catalog";
+import { HARNESS_LABELS } from "../catalog.ts";
 import { Combobox, type ComboboxView } from "../components/combobox";
 import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";

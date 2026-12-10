@@ -15,7 +15,7 @@ import type {
   Session,
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
-import { HARNESS_LABELS } from "./catalog";
+import { HARNESS_LABELS } from "./catalog.ts";
 
 export const HOST_STATES = ["Online", "Offline", "Enrolled", "Revoked"] as const;
 export const SESSION_STATES = [

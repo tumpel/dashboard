@@ -4,7 +4,7 @@ import { LoaderCircleIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Session, TranscriptText, Turn } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { HARNESS_LABELS } from "../catalog";
+import { HARNESS_LABELS } from "../catalog.ts";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";

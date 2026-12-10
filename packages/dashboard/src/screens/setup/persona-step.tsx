@@ -4,7 +4,7 @@ import type { CredentialProblem } from "@tumpel/api/credentials";
 import { type FormEvent, useId, useState } from "react";
 import type { KnownSecretSet, Persona, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
-import { HARNESS_LABELS } from "../../catalog";
+import { HARNESS_LABELS } from "../../catalog.ts";
 import { Field } from "../../components/field";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
