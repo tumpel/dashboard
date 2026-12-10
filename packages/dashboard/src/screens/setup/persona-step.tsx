@@ -4,13 +4,14 @@ import type { CredentialProblem } from "@tumpel/api/credentials";
 import { type FormEvent, useId, useState } from "react";
 import type { KnownSecretSet, Persona, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
+import { HARNESS_LABELS } from "../../catalog";
 import { Field } from "../../components/field";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
-import { expiryDate, HARNESS_NAMES, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
+import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
 import { keys, useClaudeSetup, useHarnessPins } from "../../queries";
 import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
@@ -53,7 +54,7 @@ const Defaults = ({ tenantId, persona, secretSet }: { tenantId: string; persona:
         ["Persona", persona.name],
         [
           "Harness",
-          version === undefined ? HARNESS_NAMES[persona.harness] : `${HARNESS_NAMES[persona.harness]} ${version}`,
+          version === undefined ? HARNESS_LABELS[persona.harness] : `${HARNESS_LABELS[persona.harness]} ${version}`,
         ],
         ["Model", "Picked by the harness"],
         ["Secret set", secretSet.name],

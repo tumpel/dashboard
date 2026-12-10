@@ -15,6 +15,7 @@ import type {
   Session,
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
+import { HARNESS_LABELS } from "./catalog";
 
 export const HOST_STATES = ["Online", "Offline", "Enrolled", "Revoked"] as const;
 export const SESSION_STATES = [
@@ -111,17 +112,6 @@ export const knownPersona = (persona: Persona): KnownPersona | null => {
 export const knownSecretSet = (secretSet: SecretSet): KnownSecretSet | null => {
   const keys = z.array(SecretKeySchema).safeParse(secretSet.keys);
   return keys.success ? { ...secretSet, keys: keys.data } : null;
-};
-
-export const HARNESS_NAMES: Record<Session["harness"], string> = {
-  ClaudeCode: "Claude Code",
-  Codex: "Codex",
-  OpenCode: "OpenCode",
-  PiDev: "Pi.dev",
-  MistralAgent: "Mistral Vibe",
-  Gemini: "Gemini CLI",
-  Antigravity: "Antigravity",
-  Unrecognised: UNRECOGNISED_LABEL,
 };
 
 export const SECRET_KIND_NAMES: Record<SecretKey["kind"], string> = {
@@ -224,7 +214,7 @@ export const readyPersona = (
       const problem = credentialProblem(
         checked,
         `secret set ${secretSet.name}`,
-        HARNESS_NAMES[persona.harness],
+        HARNESS_LABELS[persona.harness],
         "start a session",
       );
       refused = { kind: "Refused", persona, secretSet, problem };
