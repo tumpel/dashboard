@@ -110,10 +110,24 @@ export const SignedOut: Story = {
   },
 };
 
+export const Suspended: Story = {
+  args: {
+    path: turnPath("ses_6"),
+    api: fakeApi({ getSession: async () => ({ ...sessionOf("ses_6"), state: "Suspended" }) }),
+  },
+};
+
 export const Archived: Story = {
   args: {
     path: turnPath("ses_6"),
     api: fakeApi({ getSession: async () => ({ ...sessionOf("ses_6"), state: "Archived" }) }),
+  },
+};
+
+export const UnrecognisedState: Story = {
+  args: {
+    path: turnPath("ses_6"),
+    api: fakeApi({ getSession: async () => ({ ...sessionOf("ses_6"), state: "Unrecognised" }) }),
   },
 };
 

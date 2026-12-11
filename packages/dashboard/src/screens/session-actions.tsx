@@ -13,7 +13,7 @@ import { keys } from "../queries";
 import { patchSessionLists } from "../session-list-queries";
 
 export const STOPPABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Idle"]);
-export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idle", "Stopped", "Failed"]);
+export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idle", "Suspended", "Stopped", "Failed"]);
 
 export type SessionAction = "stop" | "archive";
 

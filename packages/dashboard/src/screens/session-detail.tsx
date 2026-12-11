@@ -61,7 +61,7 @@ const TAB_LABELS: [SessionTab, string][] = [
   ["stop-failures", "Stop failures"],
 ];
 
-const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Stopped", "Queued"]);
+const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Suspended", "Stopped", "Queued"]);
 const canSend = (session: Session): boolean => SENDABLE.has(session.state) && !queuedStartFailed(session);
 const IN_FLIGHT: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
 
@@ -343,6 +343,7 @@ const composerHint = (session: Session): string => {
   if (queuedStartFailed(session)) return "This session never started. Start a new session.";
   if (session.state === "Queued") return "A send queues behind the first turn.";
   if (session.state === "Idle") return "Ctrl Enter sends. The session is Idle.";
+  if (session.state === "Suspended") return "A send boots a fresh box from the retained disk.";
   if (session.state === "Stopped") return "A send boots a fresh box from the last snapshot.";
   if (session.state === "Stopping") return "The session takes no prompts while it stops.";
   if (session.state === "Failed") return "The repository could not be cloned. Start a new session.";
@@ -457,6 +458,13 @@ const ArchivedNote = () => (
   <div className="rounded-lg border bg-muted p-3">
     <p className="font-semibold">Archived. The transcript stays readable; sends are refused.</p>
     <p className="text-sm">Start a new session on the same repository to continue.</p>
+  </div>
+);
+
+const UnrecognisedStateNote = () => (
+  <div className="rounded-lg border bg-muted p-3">
+    <p className="font-semibold">This session is in a state this dashboard does not recognise.</p>
+    <p className="text-sm">The transcript stays readable. Reload the page to update the dashboard.</p>
   </div>
 );
 
@@ -671,12 +679,12 @@ export const SessionDetailScreen = () => {
   const label = turnLabel(turnList, turnId);
   const hostNameOf = (hostId: string) => hostName(hosts.data ?? [], hostId);
   const actions =
-    data.state === "Archived" ? undefined : (
+    data.state === "Archived" || data.state === "Unrecognised" ? undefined : (
       <>
         <Button
           variant="outline"
           disabled={!ARCHIVABLE.has(data.state)}
-          title={ARCHIVABLE.has(data.state) ? undefined : "Wait until the session reads Idle or Stopped"}
+          title={ARCHIVABLE.has(data.state) ? undefined : "Wait until the session reads Idle, Suspended or Stopped"}
           onClick={() => void navigate({ search: (current) => current, hash: "archive" })}
         >
           Archive
@@ -733,6 +741,8 @@ export const SessionDetailScreen = () => {
           )}
           {data.state === "Archived" ? (
             <ArchivedNote />
+          ) : data.state === "Unrecognised" ? (
+            <UnrecognisedStateNote />
           ) : (
             <Composer
               tenantId={tenantId}

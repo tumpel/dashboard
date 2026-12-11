@@ -24,6 +24,7 @@ export const SESSION_STATES = [
   "Idle",
   "Running",
   "Stopping",
+  "Suspended",
   "Stopped",
   "Failed",
   "Archived",
