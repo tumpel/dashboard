@@ -1,5 +1,6 @@
 import { CircleAlertIcon } from "lucide-react";
 import type { Host, Session } from "../api/port";
+import { UNRECOGNISED_LABEL } from "../api/wording";
 import { Badge } from "./ui/badge";
 
 export const HostStateBadge = ({ state }: { state: Host["state"] }) => {
@@ -26,5 +27,5 @@ export const SessionStateBadge = ({ state }: { state: Session["state"] }) => {
         Failed
       </Badge>
     );
-  return <Badge variant="outline">{state}</Badge>;
+  return <Badge variant="outline">{state === "Unrecognised" ? UNRECOGNISED_LABEL : state}</Badge>;
 };
