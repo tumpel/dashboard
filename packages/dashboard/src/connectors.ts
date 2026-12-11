@@ -1,4 +1,5 @@
-import type { Connector, ConnectorStatus } from "./api/port";
+import { queryOptions } from "@tanstack/react-query";
+import type { Connector, ConnectorStatus, TumpelApi } from "./api/port";
 
 export const AUTHORIZATION_READ_MS = 3000;
 const CALLBACK_GRACE_MS = 30_000;
@@ -23,6 +24,23 @@ export const authorizationSettled = (pending: PendingAuthorization, status: Conn
 
 export const stillAwaiting = (pending: PendingAuthorization, now: number): boolean =>
   now < Date.parse(pending.callbackDueAt) + CALLBACK_GRACE_MS;
+
+export const connectorsKey = (tenantId: string) => [tenantId, "connectors"] as const;
+
+export const connectorsOptions = (
+  api: Pick<TumpelApi, "listConnectors">,
+  tenantId: string,
+  awaiting: PendingAuthorization | null = null,
+) =>
+  queryOptions({
+    queryKey: connectorsKey(tenantId),
+    queryFn: () => api.listConnectors(),
+    refetchInterval: ({ state }) =>
+      state.status !== "error" && awaiting !== null && stillAwaiting(awaiting, Date.now())
+        ? AUTHORIZATION_READ_MS
+        : false,
+    refetchOnWindowFocus: ({ state }) => (state.status !== "error" && awaiting !== null ? "always" : false),
+  });
 
 export const catalogOf = (connector: Connector): readonly string[] => {
   const { webhook } = connector;

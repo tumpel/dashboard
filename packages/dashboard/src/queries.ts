@@ -25,7 +25,7 @@ import {
   type TenantEvent,
 } from "./api/port";
 import { nextSetupReadIn } from "./claude-setup-reads";
-import { AUTHORIZATION_READ_MS, type PendingAuthorization, stillAwaiting } from "./connectors";
+import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors";
 import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
@@ -59,7 +59,7 @@ export const keys = {
   claudeSetup: (tenantId: string, claudeSetupId: string) => [tenantId, "claudeSetups", claudeSetupId] as const,
   claudeSetups: (tenantId: string, secretSetId: string) =>
     [tenantId, "secretSets", secretSetId, "claudeSetups"] as const,
-  connectors: (tenantId: string) => [tenantId, "connectors"] as const,
+  connectors: connectorsKey,
   repositories: (tenantId: string) => [tenantId, "githubRepositories"] as const,
   issues: (tenantId: string, owner: string, name: string) =>
     [tenantId, "githubRepositories", owner, name, "issues"] as const,
@@ -253,14 +253,7 @@ export const usePersona = (tenantId: string, personaId: string) => {
 
 export const useConnectors = (tenantId: string, awaiting: PendingAuthorization | null = null) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: keys.connectors(tenantId),
-    queryFn: () => api.listConnectors(),
-    refetchInterval: ({ state }) =>
-      state.status !== "error" && awaiting !== null && stillAwaiting(awaiting, Date.now())
-        ? AUTHORIZATION_READ_MS
-        : false,
-  });
+  return useQuery(connectorsOptions(api, tenantId, awaiting));
 };
 
 export const useSecretSets = (tenantId: string) => {
