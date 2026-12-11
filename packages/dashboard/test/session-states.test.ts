@@ -139,6 +139,18 @@ let listedSessions = [suspendedSession];
 const sentPrompts: string[] = [];
 
 before(async () => {
+  window.localStorage.setItem(
+    "tumpel.signins",
+    JSON.stringify({
+      tnt_a: {
+        tenantId: "tnt_a",
+        tenantName: "Tenant",
+        email: "user@example.com",
+        refreshToken: "refresh",
+        signedInAt: 1,
+      },
+    }),
+  );
   controlPlane = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, body: unknown) => {
@@ -235,6 +247,7 @@ before(async () => {
 after(async () => {
   root?.unmount();
   await new Promise((resolve) => setTimeout(resolve, 10));
+  window.localStorage.clear();
   controlPlane.closeAllConnections();
   await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
   await GlobalRegistrator.unregister();
@@ -281,9 +294,7 @@ test("a suspended session renders in the session list and detail from a real API
   const filter = screen.getByRole("button", { name: "Suspended" });
   fireEvent.click(filter);
   await waitFor(() => assert.equal(filter.getAttribute("aria-pressed"), "true"));
-  screen.getByRole("link", { name: "wise owl" });
-
-  fireEvent.click(link);
+  fireEvent.click(screen.getByRole("link", { name: "wise owl" }));
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
   screen.getByText("Suspended");
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
