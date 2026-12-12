@@ -323,7 +323,11 @@ const PersonaEditor = ({
       setUpload(null);
       const fields = { name: name.trim(), secretSetId, connectorIds, files };
       if (persona === null) return api.createPersona({ ...fields, harness: chosenHarness });
-      return api.updatePersona(persona.personaId, { ...fields, tumpelMcp: persona.tumpelMcp });
+      return api.updatePersona(persona.personaId, {
+        ...fields,
+        tumpelMcp: persona.tumpelMcp,
+        boxDiskMib: persona.boxDiskMib,
+      });
     },
     onSettled: () => setUpload(null),
     onSuccess: (saved) => {
