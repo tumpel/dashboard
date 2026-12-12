@@ -1,44 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
-import { createServer as createViteServer } from "vite";
-
-const nodeNetwork = {
-  fetch,
-  Request,
-  Response,
-  Headers,
-  AbortController,
-  AbortSignal,
-  Blob,
-  FormData,
-  ReadableStream,
-  WritableStream,
-  TransformStream,
-};
-const nodeTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-GlobalRegistrator.register({ url: "http://localhost/" });
-const domTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-Object.assign(globalThis, nodeNetwork, nodeTimers);
-const vite = await createViteServer({
-  root: join(import.meta.dirname, ".."),
-  server: { middlewareMode: true, hmr: false, ws: false },
-  appType: "custom",
-  logLevel: "error",
-  ssr: { noExternal: [/^@tanstack\//], resolve: { conditions: ["tumpel-source", "browser", "development"] } },
-});
-const { App } = (await vite.ssrLoadModule("/src/app.tsx")) as typeof import("../src/app.tsx");
-const { createHttpApi } = (await vite.ssrLoadModule("/src/api/http.ts")) as typeof import("../src/api/http.ts");
-await vite.close();
-Object.assign(globalThis, domTimers);
-const { fireEvent, screen, waitFor } = await import("@testing-library/dom");
-const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { createMemoryHistory } = await import("@tanstack/react-router");
+import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
 
 const host = (fields: Record<string, unknown>) => ({
   hostId: "hst_a",
@@ -123,7 +88,7 @@ after(async () => {
   await new Promise((resolve) => setTimeout(resolve, 10));
   controlPlane.closeAllConnections();
   await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
-  await GlobalRegistrator.unregister();
+  await unregisterDom();
 });
 
 const factOf = (term: string): string | null | undefined =>
@@ -131,32 +96,7 @@ const factOf = (term: string): string | null | undefined =>
 
 test("a host edit previews one percentage at a time, patches only it and shows the saved values", async () => {
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  const api = createHttpApi(
-    apiOrigin,
-    "tnt_a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  root.render(
-    createElement(App, {
-      ports: {
-        apiFor: () => api,
-        apiOrigin,
-        auth: {
-          signIn: () => assert.fail("signIn"),
-          finishSignIn: () => assert.fail("finishSignIn"),
-          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
-          signOut: async () => null,
-        },
-        reportIssueUrl: "https://example.com/issues",
-        now: Date.now,
-      },
-      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/hosts/hst_a/edit"] }),
-    }),
-  );
+  root = renderApp(apiOrigin, "/t/tnt_a/hosts/hst_a/edit");
 
   const firstDisk = await screen.findByLabelText("Disk oversubscription (%)", undefined, { timeout: 60_000 });
   fireEvent.input(firstDisk, { target: { value: "150" } });
