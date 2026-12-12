@@ -17,8 +17,11 @@ export const SIGN_IN_FAILURE_TITLES: Record<MistralSignInFailureReason, string> 
 export const mistralSignInKey = (tenantId: string, mistralSignInId: string) =>
   [tenantId, "mistralSignIns", mistralSignInId] as const;
 
-const live = (signIn: MistralSignIn): boolean =>
-  signIn.status.state === "AwaitingSignIn" || signIn.status.state === "Exchanging";
+export const nextSignInReadIn = (state: { status: string; data: MistralSignIn | undefined }): number | false => {
+  if (state.status === "error" || state.data === undefined) return false;
+  const live = state.data.status.state === "AwaitingSignIn" || state.data.status.state === "Exchanging";
+  return live ? SIGN_IN_READ_MS : false;
+};
 
 export const mistralSignInOptions = (
   api: Pick<TumpelApi, "getMistralSignIn">,
@@ -28,8 +31,7 @@ export const mistralSignInOptions = (
   queryOptions({
     queryKey: mistralSignInKey(tenantId, mistralSignInId ?? ""),
     queryFn: mistralSignInId === null ? skipToken : () => api.getMistralSignIn(mistralSignInId),
-    refetchInterval: ({ state }) =>
-      state.status !== "error" && state.data !== undefined && live(state.data) ? SIGN_IN_READ_MS : false,
+    refetchInterval: ({ state }) => nextSignInReadIn(state),
   });
 
 export const mistralUnavailable = (error: unknown): boolean => {
