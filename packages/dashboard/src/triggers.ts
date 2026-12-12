@@ -1,4 +1,6 @@
 import { DraftTriggerTestSchema, GitHubTriggerEventSchema, TriggerSourceSchema } from "@tumpel/schemas";
+import { CronExpressionParser } from "cron-parser";
+import cronstrue from "cronstrue";
 import {
   ApiFailure,
   type Connector,
@@ -234,4 +236,38 @@ export const lastRunText = (lastRun: ScheduleTriggerSource["lastRun"]): string =
   if (lastRun.kind === "Ran") return timeOf(lastRun.firedAt);
   if (lastRun.kind === "Never") return "Never";
   return UNRECOGNISED_LABEL;
+};
+
+export const TIME_ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone")];
+
+export type CronPreview =
+  | { ok: true; description: string; runs: { at: string; text: string }[] }
+  | { ok: false; reason: string };
+
+export const cronPreview = (expression: string, timeZone: string, now: Date): CronPreview => {
+  let runs: Date[];
+  let description: string;
+  try {
+    runs = CronExpressionParser.parse(expression, { tz: timeZone, currentDate: now })
+      .take(3)
+      .map((run) => run.toDate());
+    description = cronstrue.toString(expression, { use24HourTimeFormat: true });
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+  const format = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return { ok: true, description, runs: runs.map((run) => ({ at: run.toISOString(), text: format.format(run) })) };
+};
+
+export const localInputOf = (at: string): string => {
+  const date = new Date(at);
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };

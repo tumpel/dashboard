@@ -35,19 +35,30 @@ import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { triggerKeys, useConnectors, useOwner, usePersonas, useRepositories, useTrigger } from "../queries";
+import {
+  triggerKeys,
+  useConnectors,
+  useOwner,
+  usePersonas,
+  useRepositories,
+  useSessions,
+  useTrigger,
+} from "../queries";
 import { htmlUrlOf, typedPathOf } from "../repository-picker";
 import {
   conditionLabel,
+  isSchedule,
   type KnownTrigger,
   knownTrigger,
   parsePayload,
   presetOf,
   presetsOf,
   promptFields,
+  type ScheduleTrigger,
   type SourceEvent,
   TRIGGER_EVENTS,
 } from "../triggers";
+import { ScheduleEditor } from "./schedule-form";
 
 export const OWNER_ONLY =
   "Only an Owner creates, changes or deletes a trigger. Anyone can test it on a sample payload.";
@@ -323,6 +334,8 @@ const TriggerEditor = ({
   connectors,
   repositories,
   readOnly,
+  initialName,
+  onPickSchedule,
 }: {
   tenantId: string;
   trigger: KnownTrigger | null;
@@ -330,6 +343,8 @@ const TriggerEditor = ({
   connectors: Connector[];
   repositories: string[];
   readOnly: boolean;
+  initialName: string;
+  onPickSchedule: (name: string) => void;
 }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
@@ -345,7 +360,7 @@ const TriggerEditor = ({
     prompt: useId(),
   };
   const prompt = useRef<HTMLTextAreaElement>(null);
-  const [name, setName] = useState(trigger?.name ?? "");
+  const [name, setName] = useState(trigger?.name ?? initialName);
   const [picked, setPicked] = useState<Picked>(() => pickedOf(trigger));
   const [repository, setRepository] = useState(
     trigger?.source.kind === "Connector" ? (trigger.source.repository ?? "") : "",
@@ -425,6 +440,10 @@ const TriggerEditor = ({
           (item) => item !== "",
         );
   const pickSource = (value: string) => {
+    if (value === "Schedule") {
+      onPickSchedule(name);
+      return;
+    }
     const next = connectors.find((item) => item.connectorId === value);
     edit(() => {
       const source: Picked =
@@ -472,6 +491,7 @@ const TriggerEditor = ({
                   {item.name}
                 </option>
               ))}
+              {trigger === null && <option value="Schedule">Schedule</option>}
               {picked.kind === "Connector" && connector === undefined && (
                 <option value={picked.connectorId}>{picked.connectorId}</option>
               )}
@@ -707,18 +727,41 @@ const TriggerPage = ({
   tenantId,
   title,
   trigger,
+  schedule,
 }: {
   tenantId: string;
   title: string;
   trigger: KnownTrigger | null;
+  schedule: ScheduleTrigger | null;
 }) => {
   const owner = useOwner(tenantId);
   const personas = usePersonas(tenantId);
   const connectors = useConnectors(tenantId);
   const repositories = useRepositories(tenantId);
+  const sessions = useSessions(tenantId);
+  const [mode, setMode] = useState({ scheduling: schedule !== null, name: "" });
   const body = (): ReactNode => {
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
     if (personas.isPending || connectors.isPending) return <Skeleton className="h-96 w-full" />;
+    if (mode.scheduling) {
+      return (
+        <>
+          {sessions.isLoadingError && (
+            <ProblemBlock className="mb-4" error={sessions.error} onRetry={() => void sessions.refetch()} />
+          )}
+          <ScheduleEditor
+            key={`${schedule?.triggerId ?? "new"}-${schedule?.updatedAt ?? 0}`}
+            tenantId={tenantId}
+            trigger={schedule}
+            personas={personas.data}
+            sessions={sessions.data ?? []}
+            readOnly={!owner}
+            initialName={mode.name}
+            onPickEvents={(name) => setMode({ scheduling: false, name })}
+          />
+        </>
+      );
+    }
     return (
       <>
         {connectors.isError && (
@@ -751,12 +794,14 @@ const TriggerPage = ({
           connectors={connectors.data ?? []}
           repositories={(repositories.data ?? []).map((repository) => `${repository.owner}/${repository.name}`)}
           readOnly={!owner}
+          initialName={mode.name}
+          onPickSchedule={(name) => setMode({ scheduling: true, name })}
         />
       </>
     );
   };
   return (
-    <TriggerFrame tenantId={tenantId} title={trigger?.name ?? title}>
+    <TriggerFrame tenantId={tenantId} title={trigger?.name ?? schedule?.name ?? title}>
       {body()}
     </TriggerFrame>
   );
@@ -764,7 +809,7 @@ const TriggerPage = ({
 
 export const NewTriggerScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/triggers/new" });
-  return <TriggerPage tenantId={tenantId} title="New trigger" trigger={null} />;
+  return <TriggerPage tenantId={tenantId} title="New trigger" trigger={null} schedule={null} />;
 };
 
 export const EditTriggerScreen = () => {
@@ -784,6 +829,9 @@ export const EditTriggerScreen = () => {
       </TriggerFrame>
     );
   }
+  if (isSchedule(trigger.data)) {
+    return <TriggerPage tenantId={tenantId} title="Trigger" trigger={null} schedule={trigger.data} />;
+  }
   const known = knownTrigger(trigger.data);
   if (known === null) {
     return (
@@ -792,5 +840,5 @@ export const EditTriggerScreen = () => {
       </TriggerFrame>
     );
   }
-  return <TriggerPage tenantId={tenantId} title="Trigger" trigger={known} />;
+  return <TriggerPage tenantId={tenantId} title="Trigger" trigger={known} schedule={null} />;
 };

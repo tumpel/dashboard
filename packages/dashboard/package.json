@@ -56,5 +56,9 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
     "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "cron-parser": "^5.10.7",
+    "cronstrue": "^3.68.0"
   }
 }
