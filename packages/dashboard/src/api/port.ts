@@ -59,6 +59,7 @@ export type TriggerEvent = Extract<TriggerSource, { kind: "GitHub" }>["event"];
 export type TriggerCondition = TriggerSource["conditions"][number];
 export type TriggerTest = z.infer<typeof TriggerTestSchema>;
 export type TriggerTestResult = Decoded<"TriggerTestResultSchema">;
+export type ScheduleTriggerSource = Extract<Trigger["source"], { kind: "Schedule" }>;
 export type TriggerStartRefused = Decoded<"TriggerStartRefusedEventSchema">;
 
 export type TranscriptFollowPair = z.infer<typeof TranscriptFollowPairSchema>;
@@ -316,6 +317,8 @@ export interface TumpelApi {
   createTrigger(trigger: TriggerCreate): Promise<Trigger>;
   updateTrigger(triggerId: string, patch: TriggerPatch): Promise<Trigger>;
   deleteTrigger(triggerId: string): Promise<void>;
+  pauseTrigger(triggerId: string): Promise<Trigger>;
+  resumeTrigger(triggerId: string): Promise<Trigger>;
   testTrigger(test: TriggerTest): Promise<TriggerTestResult>;
 }
 

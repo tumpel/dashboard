@@ -532,6 +532,18 @@ export const createHttpApi = (
       ),
     deleteTrigger: (triggerId) =>
       settleEmpty("Triggers_delete", client.DELETE("/v1/triggers/{triggerId}", { params: { path: { triggerId } } })),
+    pauseTrigger: (triggerId) =>
+      settle(
+        "Triggers_pause",
+        "TriggerSchema",
+        client.POST("/v1/triggers/{triggerId}/pause", { params: { path: { triggerId } } }),
+      ),
+    resumeTrigger: (triggerId) =>
+      settle(
+        "Triggers_resume",
+        "TriggerSchema",
+        client.POST("/v1/triggers/{triggerId}/resume", { params: { path: { triggerId } } }),
+      ),
     testTrigger: (body) =>
       settle("Triggers_test", "TriggerTestResultSchema", client.POST("/v1/triggers/test", { body })),
   };

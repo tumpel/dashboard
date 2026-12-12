@@ -278,7 +278,13 @@ const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerDraft 
   );
 };
 
-const DeleteTriggerDialog = ({ tenantId, trigger }: { tenantId: string; trigger: KnownTrigger }) => {
+export const DeleteTriggerDialog = ({
+  tenantId,
+  trigger,
+}: {
+  tenantId: string;
+  trigger: Pick<KnownTrigger, "triggerId" | "name">;
+}) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();

@@ -3,6 +3,7 @@ import {
   ApiFailure,
   type Connector,
   type EventPage,
+  type ScheduleTriggerSource,
   type Session,
   type Trigger,
   type TriggerCondition,
@@ -12,6 +13,7 @@ import {
   type TumpelApi,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
+import { formatTime } from "./fleet.ts";
 
 export const TRIGGER_EVENTS = GitHubTriggerEventSchema.options;
 
@@ -208,4 +210,28 @@ export const parsePayload = (text: string): ParsedPayload => {
   const payload = DraftTriggerTestSchema.shape.payload.safeParse(value);
   if (!payload.success) return { ok: false, reason: "The payload must be a JSON object, as GitHub sends it." };
   return { ok: true, payload: payload.data };
+};
+
+export type ScheduleTrigger = Trigger & { source: ScheduleTriggerSource };
+
+export const isSchedule = (trigger: Trigger): trigger is ScheduleTrigger => trigger.source.kind === "Schedule";
+
+const timeOf = (iso: string): string => formatTime(Date.parse(iso));
+
+export const scheduleWhenText = (when: ScheduleTriggerSource["when"]): string => {
+  if (when.kind === "Cron") return when.expression;
+  if (when.kind === "At") return `Once at ${timeOf(when.at)}`;
+  return UNRECOGNISED_LABEL;
+};
+
+export const nextRunText = (state: ScheduleTriggerSource["state"]): string => {
+  if (state.kind === "Armed") return timeOf(state.nextRunAt);
+  if (state.kind === "Paused") return "Not scheduled";
+  return UNRECOGNISED_LABEL;
+};
+
+export const lastRunText = (lastRun: ScheduleTriggerSource["lastRun"]): string => {
+  if (lastRun.kind === "Ran") return timeOf(lastRun.firedAt);
+  if (lastRun.kind === "Never") return "Never";
+  return UNRECOGNISED_LABEL;
 };

@@ -14,6 +14,8 @@ export type TriggerOperation =
   | "createTrigger"
   | "updateTrigger"
   | "deleteTrigger"
+  | "pauseTrigger"
+  | "resumeTrigger"
   | "testTrigger"
   | "listEvents";
 
@@ -185,6 +187,12 @@ export const triggerFakes = (): Pick<TumpelApi, TriggerOperation> => ({
     return { ...trigger, ...patch, source: source ?? trigger.source, updatedAt: Date.now() };
   },
   deleteTrigger: async () => undefined,
+  pauseTrigger: async (triggerId) => {
+    throw new Error(`no schedule fixture ${triggerId}`);
+  },
+  resumeTrigger: async (triggerId) => {
+    throw new Error(`no schedule fixture ${triggerId}`);
+  },
   testTrigger: async () => TEST_RESULT,
   listEvents: async (query) => ({
     events:
