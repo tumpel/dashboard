@@ -35,15 +35,7 @@ import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import {
-  triggerKeys,
-  useConnectors,
-  useOwner,
-  usePersonas,
-  useRepositories,
-  useSessions,
-  useTrigger,
-} from "../queries";
+import { triggerKeys, useConnectors, useOwner, usePersonas, useRepositories, useTrigger } from "../queries";
 import { htmlUrlOf, typedPathOf } from "../repository-picker";
 import {
   conditionLabel,
@@ -738,28 +730,21 @@ const TriggerPage = ({
   const personas = usePersonas(tenantId);
   const connectors = useConnectors(tenantId);
   const repositories = useRepositories(tenantId);
-  const sessions = useSessions(tenantId);
   const [mode, setMode] = useState({ scheduling: schedule !== null, name: "" });
   const body = (): ReactNode => {
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
     if (personas.isPending || connectors.isPending) return <Skeleton className="h-96 w-full" />;
     if (mode.scheduling) {
       return (
-        <>
-          {sessions.isLoadingError && (
-            <ProblemBlock className="mb-4" error={sessions.error} onRetry={() => void sessions.refetch()} />
-          )}
-          <ScheduleEditor
-            key={`${schedule?.triggerId ?? "new"}-${schedule?.updatedAt ?? 0}`}
-            tenantId={tenantId}
-            trigger={schedule}
-            personas={personas.data}
-            sessions={sessions.data ?? []}
-            readOnly={!owner}
-            initialName={mode.name}
-            onPickEvents={(name) => setMode({ scheduling: false, name })}
-          />
-        </>
+        <ScheduleEditor
+          key={`${schedule?.triggerId ?? "new"}-${schedule?.updatedAt ?? 0}`}
+          tenantId={tenantId}
+          trigger={schedule}
+          personas={personas.data}
+          readOnly={!owner}
+          initialName={mode.name}
+          onPickEvents={(name) => setMode({ scheduling: false, name })}
+        />
       );
     }
     return (

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import type { Persona, Session, TriggerCreate } from "../api/port";
+import type { Persona, TriggerCreate } from "../api/port";
 import { Field } from "../components/field";
 import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker } from "../components/repository-picker";
@@ -12,7 +12,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
-import { triggerKeys } from "../queries";
+import { triggerKeys, useSessions } from "../queries";
 import { htmlUrlOf, typedPathOf } from "../repository-picker";
 import { cronPreview, localInputOf, type ScheduleTrigger, TIME_ZONES } from "../triggers";
 
@@ -51,7 +51,6 @@ export const ScheduleEditor = ({
   tenantId,
   trigger,
   personas,
-  sessions,
   readOnly,
   initialName,
   onPickEvents,
@@ -59,7 +58,6 @@ export const ScheduleEditor = ({
   tenantId: string;
   trigger: ScheduleTrigger | null;
   personas: Persona[];
-  sessions: Session[];
   readOnly: boolean;
   initialName: string;
   onPickEvents: (name: string) => void;
@@ -67,6 +65,8 @@ export const ScheduleEditor = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const sessionList = useSessions(tenantId);
+  const sessions = sessionList.data ?? [];
   const ids = {
     name: useId(),
     source: useId(),
@@ -345,6 +345,9 @@ export const ScheduleEditor = ({
         </fieldset>
 
         <div className="grid gap-3">
+          {sessionList.isLoadingError && (
+            <ProblemBlock error={sessionList.error} onRetry={() => void sessionList.refetch()} />
+          )}
           {save.isError && <ProblemBlock error={save.error} />}
           {missing.length > 0 && dirty && (
             <p className="text-sm text-muted-foreground">
