@@ -7,6 +7,9 @@ export interface Wording {
 }
 
 export const wordingOf = (failure: Failure): Wording => {
+  if (failure.kind === "Problem" && failure.problem.code === "MistralUnavailable") {
+    return { title: "Mistral did not start a sign-in", detail: failure.problem.detail, fix: "Try again later." };
+  }
   if (failure.kind === "Problem") return failure.problem;
   if (failure.kind === "Unreachable") {
     return {

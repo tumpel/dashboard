@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import type { MistralSignInStatus } from "../api/port";
 import { fakeApi, problem, StoryApp, tenantPath } from "./harness";
-import { AWAITING_SIGN_IN, COMPLETED, DENIED, EXCHANGING, mistralSignIn } from "./mistral-fixtures";
+import { AWAITING_SIGN_IN, COMPLETED, DENIED, EXCHANGING, mistralFakes } from "./mistral-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/SecretSets/MistralSignIn", component: StoryApp };
 export default meta;
@@ -15,8 +15,7 @@ const signIn = async () => {
   await userEvent.click(await within(document.body).findByRole("button", { name: "Sign in to Mistral Vibe" }));
 };
 
-const reading = (status: MistralSignInStatus) =>
-  fakeApi({ getMistralSignIn: async () => mistralSignIn("sst_placeholder03", status) });
+const reading = (status: MistralSignInStatus) => fakeApi(mistralFakes(status));
 
 export const NotConnected: Story = { args: { path: add("sst_placeholder03"), api: fakeApi({}) } };
 

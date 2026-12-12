@@ -1,5 +1,6 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
 import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
+import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
 import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 
@@ -34,7 +35,7 @@ export const followLiveQueries = (
     if (!listsNeedRefresh) void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
   };
   const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
-    notTranscript(query) && !isSessionList(query);
+    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query);
   const pendingSessions = new Set<string>();
   const readingSessions = new Set<string>();
   const readSession = (sessionId: string): void => {

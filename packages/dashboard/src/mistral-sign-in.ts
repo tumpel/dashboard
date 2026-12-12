@@ -1,8 +1,8 @@
-import { queryOptions, skipToken } from "@tanstack/react-query";
-import { failureOf, type MistralSignIn, type MistralSignInFailureReason, type TumpelApi } from "./api/port.ts";
+import { type QueryKey, queryOptions, skipToken } from "@tanstack/react-query";
+import type { MistralSignInFailureReason, TumpelApi } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 
-export const SIGN_IN_READ_MS = 3000;
+const SIGN_IN_READ_MS = 3000;
 
 export const MISTRAL_KEY_NAME = "MISTRAL_API_KEY";
 
@@ -14,14 +14,12 @@ export const SIGN_IN_FAILURE_TITLES: Record<MistralSignInFailureReason, string> 
   Failed: "Mistral Vibe sign-in failed",
 };
 
-export const mistralSignInKey = (tenantId: string, mistralSignInId: string) =>
-  [tenantId, "mistralSignIns", mistralSignInId] as const;
+const SIGN_INS = "mistralSignIns";
 
-export const nextSignInReadIn = (state: { status: string; data: MistralSignIn | undefined }): number | false => {
-  if (state.status === "error" || state.data === undefined) return false;
-  const live = state.data.status.state === "AwaitingSignIn" || state.data.status.state === "Exchanging";
-  return live ? SIGN_IN_READ_MS : false;
-};
+export const mistralSignInKey = (tenantId: string, mistralSignInId: string) =>
+  [tenantId, SIGN_INS, mistralSignInId] as const;
+
+export const notMistralSignIn = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[1] !== SIGN_INS;
 
 export const mistralSignInOptions = (
   api: Pick<TumpelApi, "getMistralSignIn">,
@@ -31,10 +29,9 @@ export const mistralSignInOptions = (
   queryOptions({
     queryKey: mistralSignInKey(tenantId, mistralSignInId ?? ""),
     queryFn: mistralSignInId === null ? skipToken : () => api.getMistralSignIn(mistralSignInId),
-    refetchInterval: ({ state }) => nextSignInReadIn(state),
+    refetchInterval: ({ state }) =>
+      state.status !== "error" &&
+      (state.data?.status.state === "AwaitingSignIn" || state.data?.status.state === "Exchanging")
+        ? SIGN_IN_READ_MS
+        : false,
   });
-
-export const mistralUnavailable = (error: unknown): boolean => {
-  const failure = failureOf(error);
-  return failure.kind === "Problem" && failure.problem.code === "MistralUnavailable";
-};

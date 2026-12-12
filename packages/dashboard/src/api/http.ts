@@ -17,6 +17,12 @@ import {
 type Sent = { data?: unknown; error?: unknown; response: Response };
 
 const REQUEST_LIMIT_MS = 15_000;
+const MISTRAL_SIGN_IN_LIMIT_MS = 45_000;
+
+const limitedFetch =
+  (limitMs: number) =>
+  (request: Request): Promise<Response> =>
+    fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(limitMs)]) });
 
 const timedOut = (error: unknown): boolean => error instanceof DOMException && error.name === "TimeoutError";
 
@@ -31,13 +37,14 @@ const answered = async (
   operation: string,
   sent: Promise<Sent>,
   problemSchema: z.ZodType<Problem> = ProblemSchema,
+  limitMs: number = REQUEST_LIMIT_MS,
 ): Promise<unknown> => {
   const answer = await sent.catch((error: unknown) => {
     if (error instanceof ApiFailure) throw error;
     if (timedOut(error)) {
       throw new ApiFailure({
         kind: "Unreachable",
-        detail: `${operation} got no answer within ${REQUEST_LIMIT_MS / 1000} seconds.`,
+        detail: `${operation} got no answer within ${limitMs / 1000} seconds.`,
       });
     }
     throw new ApiFailure({ kind: "Unreachable", detail: `${operation} got no response from the control plane.` });
@@ -61,8 +68,9 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       key: K,
       sent: Promise<Sent>,
       problemSchema?: z.ZodType<Problem>,
+      limitMs?: number,
     ): Promise<Decoded<K>> => {
-      const data = await answered(operation, sent, problemSchema);
+      const data = await answered(operation, sent, problemSchema, limitMs);
       const result = decode(key, data);
       if (!result.success)
         throw outOfStep(
@@ -126,8 +134,7 @@ export const createHttpApi = (
   const { settle, settleList, settleEmpty } = settling(notify);
   const client = createClient<paths>({
     baseUrl: apiOrigin,
-    fetch: (request) =>
-      fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(REQUEST_LIMIT_MS)]) }),
+    fetch: limitedFetch(REQUEST_LIMIT_MS),
   });
   client.use({
     async onRequest({ request }) {
@@ -426,13 +433,20 @@ export const createHttpApi = (
       settle(
         "MistralConnections_signIn",
         "MistralSignInSchema",
-        client.POST("/v1/mistral-connection/sign-in", { body }),
+        client.POST("/v1/mistral-connection/sign-in", { body, fetch: limitedFetch(MISTRAL_SIGN_IN_LIMIT_MS) }),
+        undefined,
+        MISTRAL_SIGN_IN_LIMIT_MS,
       ),
     getMistralSignIn: (mistralSignInId) =>
       settle(
         "MistralConnections_getSignIn",
         "MistralSignInSchema",
-        client.GET("/v1/mistral-connection/sign-ins/{mistralSignInId}", { params: { path: { mistralSignInId } } }),
+        client.GET("/v1/mistral-connection/sign-ins/{mistralSignInId}", {
+          params: { path: { mistralSignInId } },
+          fetch: limitedFetch(MISTRAL_SIGN_IN_LIMIT_MS),
+        }),
+        undefined,
+        MISTRAL_SIGN_IN_LIMIT_MS,
       ),
     metricCatalog: (window) =>
       settle("Metrics_catalog", "MetricCatalogSchema", client.GET("/v1/metrics", { params: { query: window } })),

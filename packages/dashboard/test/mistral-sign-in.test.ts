@@ -77,13 +77,14 @@ const awaiting = {
   expiresAt: "2099-12-07T23:30:44.715877+00:00",
 };
 
-type Reply = { status: number; body: unknown };
+type Reply = { status: number; body: unknown; delayMs?: number };
 
 let controlPlane: Server;
 let root: Root | undefined;
 let starts: Reply[] = [];
 let reads: Reply[] = [];
 const requests: string[] = [];
+const readTimes: number[] = [];
 
 before(async () => {
   window.localStorage.setItem(
@@ -94,14 +95,19 @@ before(async () => {
   );
   controlPlane = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const reply = ({ status, body }: Reply) => {
-      response.writeHead(status, { "content-type": "application/json" });
-      response.end(JSON.stringify(body));
+    const reply = ({ status, body, delayMs = 0 }: Reply) => {
+      setTimeout(() => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(JSON.stringify(body));
+      }, delayMs);
     };
     const next = (queue: Reply[]): Reply => queue.shift() ?? assert.fail(`no reply left for ${url.pathname}`);
     if (url.pathname.startsWith("/v1/mistral-connection/")) requests.push(`${request.method} ${url.pathname}`);
     if (request.method === "POST" && url.pathname === "/v1/mistral-connection/sign-in") return reply(next(starts));
-    if (url.pathname === "/v1/mistral-connection/sign-ins/msi_a") return reply(next(reads));
+    if (url.pathname === "/v1/mistral-connection/sign-ins/msi_a") {
+      readTimes.push(Date.now());
+      return reply(next(reads));
+    }
     if (url.pathname === "/v1/whoami") return reply({ status: 200, body: whoami });
     if (url.pathname === "/v1/secret-sets/sst_a") return reply({ status: 200, body: secretSet });
     if (url.pathname === "/v1/secret-sets") return reply({ status: 200, body: [secretSet] });
@@ -127,6 +133,7 @@ beforeEach(() => {
   root?.unmount();
   document.body.innerHTML = "";
   requests.length = 0;
+  readTimes.length = 0;
 });
 
 after(async () => {
@@ -173,13 +180,9 @@ const openMistralCard = async (): Promise<HTMLElement> => {
   return section;
 };
 
-test("a sign-in shows the link while it waits, then saves the key", async () => {
+test("a read that waits on a slow exchange saves the key in one response", async () => {
   starts = [{ status: 200, body: signIn(awaiting) }];
-  reads = [
-    { status: 200, body: signIn(awaiting) },
-    { status: 200, body: signIn({ state: "Exchanging", exchangeDueAt: "2099-12-07T23:22:00Z" }) },
-    { status: 200, body: signIn({ state: "Completed", completedAt: "2026-12-07T23:22:00Z" }) },
-  ];
+  reads = [{ status: 200, body: signIn({ state: "Completed", completedAt: "2026-12-07T23:22:00Z" }), delayMs: 16_000 }];
   const section = await openMistralCard();
   fireEvent.click(within(section).getByRole("button", { name: "Sign in to Mistral Vibe" }));
 
@@ -190,20 +193,31 @@ test("a sign-in shows the link while it waits, then saves the key", async () => 
   within(section).getByText("Setting up");
   within(section).getByRole("button", { name: "Close" });
 
-  await within(section).findByText("Saving your Mistral Vibe key.", undefined, { timeout: 10_000 });
-  within(section).getByText("Setting up");
-  within(section).getByRole("button", { name: "Close" });
-
-  await within(section).findByRole("heading", { name: "Mistral Vibe key saved." }, { timeout: 10_000 });
+  await within(section).findByRole("heading", { name: "Mistral Vibe key saved." }, { timeout: 20_000 });
   within(section).getByText("The secret set holds MISTRAL_API_KEY.");
   within(section).getByText("Connected");
   within(section).getByRole("button", { name: "Done" });
-  assert.deepEqual(requests, [
-    "POST /v1/mistral-connection/sign-in",
-    "GET /v1/mistral-connection/sign-ins/msi_a",
-    "GET /v1/mistral-connection/sign-ins/msi_a",
-    "GET /v1/mistral-connection/sign-ins/msi_a",
-  ]);
+  assert.deepEqual(requests, ["POST /v1/mistral-connection/sign-in", "GET /v1/mistral-connection/sign-ins/msi_a"]);
+});
+
+test("a sign-in another reader is exchanging is read every 3 seconds until it completes", async () => {
+  starts = [{ status: 200, body: signIn(awaiting) }];
+  reads = [
+    { status: 200, body: signIn(awaiting) },
+    { status: 200, body: signIn({ state: "Exchanging", exchangeDueAt: "2099-12-07T23:22:00Z" }) },
+    { status: 200, body: signIn({ state: "Completed", completedAt: "2026-12-07T23:22:00Z" }) },
+  ];
+  const section = await openMistralCard();
+  fireEvent.click(within(section).getByRole("button", { name: "Sign in to Mistral Vibe" }));
+
+  await within(section).findByText("Saving your Mistral Vibe key.", undefined, { timeout: 10_000 });
+  within(section).getByText("Setting up");
+  within(section).getByRole("button", { name: "Close" });
+  await within(section).findByRole("heading", { name: "Mistral Vibe key saved." }, { timeout: 10_000 });
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  assert.equal(readTimes.length, 3);
+  const [first = 0, second = 0, third = 0] = readTimes;
+  for (const gap of [second - first, third - second]) assert.ok(gap >= 2900 && gap < 4500, `read gap ${gap} ms`);
 });
 
 test("each failure reason shows its title and detail and offers a new sign-in", async () => {
@@ -269,7 +283,10 @@ test("a sign-in Mistral does not start shows a message and keeps the button", as
   const section = await openMistralCard();
   fireEvent.click(within(section).getByRole("button", { name: "Sign in to Mistral Vibe" }));
   const alert = await within(section).findByRole("alert", undefined, { timeout: 10_000 });
-  assert.equal(alert.textContent, "Mistral did not start a sign-in. Try again later.");
+  within(alert).getByText("Mistral did not start a sign-in");
+  within(alert).getByText("Mistral did not answer within 15 seconds. Nothing was stored.");
+  within(alert).getByText("Try again later.");
+  assert.equal(within(section).getAllByRole("alert").length, 1);
   within(section).getByRole("button", { name: "Sign in to Mistral Vibe" });
   within(section).getByText("Not connected");
   assert.deepEqual(requests, ["POST /v1/mistral-connection/sign-in"]);
@@ -294,6 +311,8 @@ test("a failed read keeps the set unchanged and offers to check again", async ()
   const section = await openMistralCard();
   fireEvent.click(within(section).getByRole("button", { name: "Sign in to Mistral Vibe" }));
   await within(section).findByText("Unchanged", undefined, { timeout: 10_000 });
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  assert.equal(readTimes.length, 1);
   fireEvent.click(within(section).getByRole("button", { name: "Check again" }));
   await within(section).findByText("Open this link and approve the sign-in. This page updates by itself.", undefined, {
     timeout: 10_000,

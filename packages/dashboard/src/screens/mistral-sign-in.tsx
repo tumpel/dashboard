@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { KnownSecretSet } from "../api/port";
@@ -8,15 +7,9 @@ import { ConnectSection, type ConnectState } from "../components/connect-section
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
-import {
-  MISTRAL_KEY_NAME,
-  mistralSignInKey,
-  mistralSignInOptions,
-  mistralUnavailable,
-  SIGN_IN_FAILURE_TITLES,
-} from "../mistral-sign-in";
-import { keys } from "../queries";
+import { MISTRAL_KEY_NAME, mistralSignInKey, mistralSignInOptions, SIGN_IN_FAILURE_TITLES } from "../mistral-sign-in";
 import { timeLeft, useNow } from "./claude-setup";
+import { SecretSetDone } from "./secret-set-done";
 import { Status } from "./setup/parts";
 
 const button = "justify-self-start max-sm:h-12 max-sm:w-full";
@@ -29,7 +22,6 @@ const FinishWithin = ({ expiresAt }: { expiresAt: string }) => {
 export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: KnownSecretSet }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [mistralSignInId, setMistralSignInId] = useState<string | null>(null);
   const start = useMutation({
     onMutate: () => setMistralSignInId(null),
@@ -68,12 +60,7 @@ export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; s
         <>
           <p className="text-sm">Sign in with your Mistral account. Your key is stored here as {MISTRAL_KEY_NAME}.</p>
           {holdsKey && <p className="text-sm">Replaces the {MISTRAL_KEY_NAME} this set holds.</p>}
-          {start.isError && mistralUnavailable(start.error) && (
-            <p role="alert" className="text-sm font-semibold">
-              Mistral did not start a sign-in. Try again later.
-            </p>
-          )}
-          {start.isError && !mistralUnavailable(start.error) && <ProblemBlock error={start.error} />}
+          {start.isError && <ProblemBlock error={start.error} />}
           <Button className={button} disabled={start.isPending} aria-busy={start.isPending} onClick={begin}>
             {start.isPending ? "Starting the sign-in..." : "Sign in to Mistral Vibe"}
           </Button>
@@ -112,19 +99,7 @@ export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; s
           <Status kind="Done" title="Mistral Vibe key saved.">
             The secret set holds {MISTRAL_KEY_NAME}.
           </Status>
-          <Button
-            className={button}
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: keys.secretSet(tenantId, secretSet.secretSetId) });
-              void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
-              void navigate({
-                to: "/t/$tenantId/secrets/$secretSetId",
-                params: { tenantId, secretSetId: secretSet.secretSetId },
-              });
-            }}
-          >
-            Done
-          </Button>
+          <SecretSetDone tenantId={tenantId} secretSetId={secretSet.secretSetId} />
         </>
       );
     }

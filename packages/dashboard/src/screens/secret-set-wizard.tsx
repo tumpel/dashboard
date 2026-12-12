@@ -29,6 +29,7 @@ import { ClaudeSetupButton, ClaudeSetupPanel } from "./claude-setup";
 import { CodexSignIn } from "./codex-sign-in";
 import { MistralSignInStep } from "./mistral-sign-in";
 import { OpenRouterSection } from "./openrouter-connect";
+import { SecretSetDone } from "./secret-set-done";
 import { toOffsetIso } from "./secret-set-form";
 
 export const SECRET_CHOICES = ["Plain", "Anthropic", "OpenRouter", "Codex", "Antigravity", "Mistral"] as const;
@@ -336,8 +337,6 @@ const CodeSignInStep = ({
   secretSet: KnownSecretSet;
   harness: "ClaudeCode" | "Antigravity";
 }) => {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const flow = useClaudeSetup(tenantId, secretSet.secretSetId, harness);
   const ended = flow.read.data?.status.state;
   const antigravity = harness === "Antigravity";
@@ -362,21 +361,7 @@ const CodeSignInStep = ({
         <ClaudeSetupPanel
           flow={flow}
           closeLabel="Cancel"
-          next={
-            <Button
-              className={button}
-              onClick={() => {
-                void queryClient.invalidateQueries({ queryKey: keys.secretSet(tenantId, secretSet.secretSetId) });
-                void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
-                void navigate({
-                  to: "/t/$tenantId/secrets/$secretSetId",
-                  params: { tenantId, secretSetId: secretSet.secretSetId },
-                });
-              }}
-            >
-              Done
-            </Button>
-          }
+          next={<SecretSetDone tenantId={tenantId} secretSetId={secretSet.secretSetId} />}
         />
       ) : (
         <>
@@ -393,8 +378,6 @@ const CodeSignInStep = ({
 };
 
 const CodexStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: KnownSecretSet }) => {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const flow = useClaudeSetup(tenantId, secretSet.secretSetId, "Codex");
   const ended = flow.read.data?.status.state;
   const connected = holds(secretSet, (key) => key.kind === "CredentialFile" && key.provider === "OpenAi");
@@ -410,24 +393,7 @@ const CodexStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: Known
             : "NotConnected";
   return (
     <ConnectSection label="Codex subscription" state={state}>
-      <CodexSignIn
-        flow={flow}
-        next={
-          <Button
-            className={button}
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: keys.secretSet(tenantId, secretSet.secretSetId) });
-              void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
-              void navigate({
-                to: "/t/$tenantId/secrets/$secretSetId",
-                params: { tenantId, secretSetId: secretSet.secretSetId },
-              });
-            }}
-          >
-            Done
-          </Button>
-        }
-      />
+      <CodexSignIn flow={flow} next={<SecretSetDone tenantId={tenantId} secretSetId={secretSet.secretSetId} />} />
     </ConnectSection>
   );
 };
