@@ -422,6 +422,18 @@ export const createHttpApi = (
           params: { path: { openRouterAuthorizationId } },
         }),
       ),
+    signInToMistral: (body) =>
+      settle(
+        "MistralConnections_signIn",
+        "MistralSignInSchema",
+        client.POST("/v1/mistral-connection/sign-in", { body }),
+      ),
+    getMistralSignIn: (mistralSignInId) =>
+      settle(
+        "MistralConnections_getSignIn",
+        "MistralSignInSchema",
+        client.GET("/v1/mistral-connection/sign-ins/{mistralSignInId}", { params: { path: { mistralSignInId } } }),
+      ),
     metricCatalog: (window) =>
       settle("Metrics_catalog", "MetricCatalogSchema", client.GET("/v1/metrics", { params: { query: window } })),
     queryMetric: (metric, query) =>

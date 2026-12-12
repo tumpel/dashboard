@@ -23,6 +23,7 @@ import { connectorFakes } from "./connector-fixtures";
 import { firstRunFakes } from "./first-run-fixtures";
 import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
+import { mistralFakes } from "./mistral-fixtures";
 import { openRouterFakes } from "./openrouter-fixtures";
 import { templateFakes } from "./prebuild-template-fixtures";
 import { type PlacedSession, sessionFakes } from "./session-fixtures";
@@ -774,6 +775,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     ...firstRunFakes(),
     ...claudeSetupFakes(),
     ...openRouterFakes(),
+    ...mistralFakes(),
     ...metricFakes(),
     ...templateFakes(),
     ...triggerFakes(),

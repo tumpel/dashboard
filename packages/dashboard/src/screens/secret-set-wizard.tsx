@@ -5,10 +5,10 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import type { HarnessCatalogEntry, KnownSecretKey, KnownSecretSet, ModelProvider, SecretValue } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
+import { ConnectSection } from "../components/connect-section";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
-import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
@@ -27,10 +27,11 @@ import {
 } from "../secret-wizard";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "./claude-setup";
 import { CodexSignIn } from "./codex-sign-in";
+import { MistralSignInStep } from "./mistral-sign-in";
 import { OpenRouterSection } from "./openrouter-connect";
 import { toOffsetIso } from "./secret-set-form";
 
-export const SECRET_CHOICES = ["Plain", "Anthropic", "OpenRouter", "Codex", "Antigravity"] as const;
+export const SECRET_CHOICES = ["Plain", "Anthropic", "OpenRouter", "Codex", "Antigravity", "Mistral"] as const;
 export type SecretChoice = (typeof SECRET_CHOICES)[number];
 
 const NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
@@ -42,6 +43,7 @@ const CHOICES: { secret: SecretChoice; title: string; detail: string }[] = [
   { secret: "OpenRouter", title: "OpenRouter", detail: "Approve on OpenRouter to make an API key." },
   { secret: "Codex", title: "Codex subscription", detail: "Sign in with ChatGPT to connect Codex." },
   { secret: "Antigravity", title: "Antigravity", detail: "Sign in with your Google account to connect Antigravity." },
+  { secret: "Mistral", title: "Mistral Vibe sign-in", detail: "Sign in with your Mistral account to make an API key." },
 ];
 
 const KIND_LABELS: Record<CredentialKind, string> = { ApiKey: "API key", SubscriptionToken: "Subscription token" };
@@ -322,26 +324,6 @@ const PlainStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: Known
   return <PlainForm tenantId={tenantId} secretSet={secretSet} catalog={catalog.data} />;
 };
 
-const ConnectSection = ({
-  label,
-  state,
-  children,
-}: {
-  label: string;
-  state: "Connected" | "NotConnected" | "SettingUp" | "Failed";
-  children: ReactNode;
-}) => (
-  <section className="grid gap-2 rounded-lg border bg-card p-4" aria-label={label}>
-    <div className="flex flex-wrap items-center gap-2">
-      <h2 className="font-semibold">{label}</h2>
-      <Badge variant={state === "Connected" ? "success" : state === "Failed" ? "destructive" : "outline"}>
-        {state === "NotConnected" ? "Not connected" : state === "SettingUp" ? "Setting up" : state}
-      </Badge>
-    </div>
-    {children}
-  </section>
-);
-
 const holds = (secretSet: KnownSecretSet, match: (key: KnownSecretKey) => boolean): boolean =>
   secretSet.keys.some(match);
 
@@ -487,6 +469,7 @@ const SecretStep = ({
     );
   }
   if (secret === "Codex") return <CodexStep tenantId={tenantId} secretSet={secretSet} />;
+  if (secret === "Mistral") return <MistralSignInStep tenantId={tenantId} secretSet={secretSet} />;
   return <OpenRouterSection tenantId={tenantId} secretSet={secretSet} openRouterAuthorizationId={null} />;
 };
 
