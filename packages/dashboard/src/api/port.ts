@@ -14,6 +14,7 @@ import type {
   MetricSeriesQuerySchema,
   MetricTurnQuerySchema,
   MetricWindowSchema,
+  MistralSignInStartSchema,
   ModelProviderSchema,
   OpenRouterAuthorizationStartSchema,
   PersonaCreateSchema,
@@ -156,6 +157,11 @@ export type OpenRouterAuthorizationFailureReason = Extract<
   { state: "Failed" }
 >["reason"];
 
+export type MistralSignIn = Decoded<"MistralSignInSchema">;
+export type MistralSignInStart = z.infer<typeof MistralSignInStartSchema>;
+export type MistralSignInStatus = MistralSignIn["status"];
+export type MistralSignInFailureReason = Extract<MistralSignInStatus, { state: "Failed" }>["reason"];
+
 export type CostBasis = z.infer<typeof CostBasisSchema>;
 export type MetricBucket = z.infer<typeof MetricBucketSchema>;
 export type MetricKind = z.infer<typeof MetricKindSchema>;
@@ -287,6 +293,8 @@ export interface TumpelApi {
   submitClaudeSetupCode(claudeSetupId: string, code: string): Promise<ClaudeSetup>;
   authorizeOpenRouter(body: OpenRouterAuthorizationStart): Promise<OpenRouterAuthorization>;
   getOpenRouterAuthorization(openRouterAuthorizationId: string): Promise<OpenRouterAuthorization>;
+  signInToMistral(body: MistralSignInStart): Promise<MistralSignIn>;
+  getMistralSignIn(mistralSignInId: string): Promise<MistralSignIn>;
   metricCatalog(window: MetricWindow): Promise<MetricCatalog>;
   queryMetric(metric: string, query: MetricSeriesQuery): Promise<MetricSeriesSet>;
   metricTurns(metric: string, query: MetricTurnQuery): Promise<MetricTurnPage>;

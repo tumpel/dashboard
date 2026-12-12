@@ -98,12 +98,12 @@ const LABELS: Record<ClaudeSetup["harness"], { section: string; saved: string; r
 
 const button = "justify-self-start max-sm:h-12 max-sm:w-full";
 
-const timeLeft = (dueAt: string, now: number): string => {
+export const timeLeft = (dueAt: string, now: number): string => {
   const seconds = Math.max(0, Math.floor((Date.parse(dueAt) - now) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
 
-const useNow = (): number => {
+export const useNow = (): number => {
   const clock = useClock();
   const [now, setNow] = useState(clock);
   useEffect(() => {

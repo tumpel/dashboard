@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { EventListener } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
+import { mistralSignInKey } from "../src/mistral-sign-in.ts";
 
 test("a hidden tab marks event queries and reads them only when it becomes visible", async (t) => {
   const client = new QueryClient();
@@ -87,4 +88,63 @@ test("a failed tab refetches an active query on focus without an event", async (
 
   focusManager.setFocused(true);
   assert.equal(await updated.promise, "after");
+});
+
+test("event recovery never reads a closed Mistral sign-in or retries a failed sign-in read", async (t) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const reads: string[] = [];
+  const hosts = { queryKey: ["tenant-a", "hosts"], queryFn: async () => reads.push("hosts"), staleTime: Infinity };
+  const closed = {
+    queryKey: mistralSignInKey("tenant-a", "msi_closed"),
+    queryFn: async () => reads.push("msi_closed"),
+    staleTime: Infinity,
+  };
+  const failing = {
+    queryKey: mistralSignInKey("tenant-a", "msi_failed"),
+    queryFn: async (): Promise<number> => {
+      reads.push("msi_failed");
+      throw new Error("The read failed.");
+    },
+    staleTime: Infinity,
+  };
+  await client.fetchQuery(hosts);
+  await client.fetchQuery(closed);
+  await client.fetchQuery(failing).catch(() => undefined);
+  const hostsObserver = new QueryObserver(client, hosts);
+  const failingObserver = new QueryObserver(client, failing);
+  const unsubscribe = [hostsObserver.subscribe(() => undefined), failingObserver.subscribe(() => undefined)];
+  reads.length = 0;
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    { queryKey: ["tenant-a"] },
+    () => undefined,
+  );
+  t.after(() => {
+    stop();
+    for (const off of unsubscribe) off();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  events.onReset();
+  events.onReady();
+  events.onGap();
+  events.onFailed(() => undefined);
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await setImmediate();
+  await setImmediate();
+  assert.ok(reads.includes("hosts"));
+  assert.deepEqual(
+    reads.filter((read) => read !== "hosts"),
+    [],
+  );
 });
