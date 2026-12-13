@@ -32,7 +32,6 @@ import {
   runsOf,
   type ScheduleTrigger,
   scheduleWhenText,
-  sentRuns,
   shortDelivery,
   sourceLabel,
 } from "../triggers";
@@ -128,10 +127,7 @@ export const TriggerScreen = () => {
   const schedule = isSchedule(data) ? data : null;
   const runs = () => {
     if (sessions.isPending || refused.isPending) return <TableSkeleton rows={3} />;
-    const rows = [
-      ...(schedule === null ? [] : sentRuns(schedule)),
-      ...runsOf(triggerId, sessions.data ?? [], refused.data ?? []),
-    ].sort((left, right) => right.at - left.at);
+    const rows = runsOf(triggerId, sessions.data ?? [], refused.data ?? []);
     if (rows.length === 0 && !sessions.isLoadingError && !refused.isError) {
       return (
         <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
@@ -139,7 +135,7 @@ export const TriggerScreen = () => {
             ? `No run yet. A run appears here when a matching ${eventLabel(data.source)} event arrives.`
             : schedule.sessionId === undefined
               ? "No session started and no refused run yet."
-              : "No turn sent and no refused run yet."}
+              : "No refused run yet."}
         </p>
       );
     }
@@ -165,15 +161,7 @@ export const TriggerScreen = () => {
                 <TableCell label="Due">{formatTime(Date.parse(run.deliveryId))}</TableCell>
               )}
               <TableCell mobile="primary">
-                {run.kind === "Sent" ? (
-                  <Link
-                    to="/t/$tenantId/sessions/$sessionId"
-                    params={{ tenantId, sessionId: run.sessionId }}
-                    className="font-mono text-xs hover:underline"
-                  >
-                    {run.sessionId}
-                  </Link>
-                ) : run.kind === "Session" ? (
+                {run.kind === "Session" ? (
                   <Link
                     to="/t/$tenantId/sessions/$sessionId"
                     params={{ tenantId, sessionId: run.session.sessionId }}
@@ -275,7 +263,7 @@ export const TriggerScreen = () => {
         <SessionListPagination sessions={sessions} />
         <p className="text-xs text-muted-foreground">
           Newest first. Refused starts show for 7 days.
-          {schedule?.sessionId !== undefined && " Only the latest sent turn shows."}
+          {schedule?.sessionId !== undefined && " The turns this schedule sends show in its session."}
         </p>
       </div>
       {schedule !== null && owner && <DeleteTriggerDialog tenantId={tenantId} trigger={schedule} />}
