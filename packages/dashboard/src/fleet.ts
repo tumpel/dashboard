@@ -108,6 +108,7 @@ const offsetIsoAt = (epochMs: number): string => {
 
 export const offsetIsosOf = (local: string): string[] => {
   const asUtc = Date.parse(`${local}:00Z`);
+  if (Number.isNaN(asUtc)) return [];
   const offsets = new Set(
     [asUtc - 86_400_000, asUtc, asUtc + 86_400_000].map((at) => new Date(at).getTimezoneOffset()),
   );
