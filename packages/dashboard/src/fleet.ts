@@ -93,6 +93,28 @@ export const formatTime = (epochMs: number): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
 };
 
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+export const toLocalInput = (iso: string): string => {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const offsetIsoAt = (epochMs: number): string => {
+  const offset = -new Date(epochMs).getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  return `${toLocalInput(new Date(epochMs).toISOString())}:00${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+};
+
+export const toOffsetIso = (local: string): string => offsetIsoAt(new Date(local).getTime());
+
+export const offsetIsosOf = (local: string): string[] => {
+  const nearest = new Date(local).getTime();
+  return [nearest - 3_600_000, nearest, nearest + 3_600_000]
+    .filter((epochMs) => toLocalInput(new Date(epochMs).toISOString()) === local)
+    .map(offsetIsoAt);
+};
+
 export const formatKib = (bytes: number): string => `${Math.ceil(bytes / 1024)} KiB`;
 
 export const expiryDate = (expiresAt: string): string => expiresAt.slice(0, 10);

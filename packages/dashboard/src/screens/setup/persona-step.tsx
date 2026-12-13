@@ -11,11 +11,10 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
-import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
+import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona, toOffsetIso } from "../../fleet";
 import { keys, useClaudeSetup, useHarnessPins } from "../../queries";
 import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
-import { toOffsetIso } from "../secret-set-form";
 import { Rows, Status } from "./parts";
 import { StepCard, StepSkeleton } from "./wizard";
 

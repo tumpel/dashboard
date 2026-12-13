@@ -9,6 +9,7 @@ import {
   type Persona,
   type TriggerCreate,
   type TriggerEvent,
+  type TriggerPatch,
   type TriggerSource,
   type TriggerTestResult,
 } from "../api/port";
@@ -39,18 +40,20 @@ import { triggerKeys, useConnectors, useOwner, usePersonas, useRepositories, use
 import { htmlUrlOf, typedPathOf } from "../repository-picker";
 import {
   conditionLabel,
+  isKnownSchedule,
   isSchedule,
+  type KnownSchedule,
   type KnownTrigger,
+  knownSchedule,
   knownTrigger,
   parsePayload,
   presetOf,
   presetsOf,
   promptFields,
-  type ScheduleTrigger,
   type SourceEvent,
   TRIGGER_EVENTS,
 } from "../triggers";
-import { ScheduleEditor } from "./schedule-form";
+import { type ScheduleDraft, ScheduleFields, sameWhen, scheduleDraftOf, whenOf } from "./schedule-form";
 
 export const OWNER_ONLY =
   "Only an Owner creates, changes or deletes a trigger. Anyone can test it on a sample payload.";
@@ -77,20 +80,25 @@ const freshValue = (text: string): Value => ({ key: freshKey(), text });
 
 type Picked = { kind: "GitHub"; event: TriggerEvent } | { kind: "Connector"; connectorId: string; event: string };
 
-const pickedOf = (trigger: KnownTrigger | null): Picked => {
-  if (trigger === null) return { kind: "GitHub", event: "pull_request" };
+type EditedTrigger = KnownTrigger | KnownSchedule;
+
+const pickedOf = (trigger: EditedTrigger | null): Picked => {
+  if (trigger === null || trigger.source.kind === "Schedule") return { kind: "GitHub", event: "pull_request" };
   const { source } = trigger;
   if (source.kind === "GitHub") return { kind: "GitHub", event: source.event };
   return { kind: "Connector", connectorId: source.connectorId, event: source.event };
 };
 
-const rowsOf = (trigger: KnownTrigger | null): Row[] =>
-  (trigger?.source.conditions ?? []).map((condition) => ({
+const rowsOf = (trigger: EditedTrigger | null): Row[] => {
+  if (trigger === null || trigger.source.kind === "Schedule") return [];
+  const { source } = trigger;
+  return source.conditions.map((condition) => ({
     key: freshKey(),
-    custom: presetOf(trigger?.source ?? pickedOf(null), condition.field) === undefined,
+    custom: presetOf(source, condition.field) === undefined,
     field: condition.field,
     values: condition.values.map(freshValue),
   }));
+};
 
 type RefusedField = "name" | "persona" | "model";
 
@@ -326,17 +334,13 @@ const TriggerEditor = ({
   connectors,
   repositories,
   readOnly,
-  initialName,
-  onPickSchedule,
 }: {
   tenantId: string;
-  trigger: KnownTrigger | null;
+  trigger: EditedTrigger | null;
   personas: Persona[];
   connectors: Connector[];
   repositories: string[];
   readOnly: boolean;
-  initialName: string;
-  onPickSchedule: (name: string) => void;
 }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
@@ -352,10 +356,16 @@ const TriggerEditor = ({
     prompt: useId(),
   };
   const prompt = useRef<HTMLTextAreaElement>(null);
-  const [name, setName] = useState(trigger?.name ?? initialName);
+  const stored = trigger !== null && isKnownSchedule(trigger) ? trigger : null;
+  const [name, setName] = useState(trigger?.name ?? "");
   const [picked, setPicked] = useState<Picked>(() => pickedOf(trigger));
+  const [scheduling, setScheduling] = useState(stored !== null);
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => scheduleDraftOf(stored));
+  const [now] = useState(() => new Date());
   const [repository, setRepository] = useState(
-    trigger?.source.kind === "Connector" ? (trigger.source.repository ?? "") : "",
+    trigger?.source.kind === "Connector" || trigger?.source.kind === "Schedule"
+      ? (trigger.source.repository ?? "")
+      : "",
   );
   const [rows, setRows] = useState<Row[]>(() => rowsOf(trigger));
   const personasFor = (source: Picked): Persona[] =>
@@ -367,12 +377,14 @@ const TriggerEditor = ({
   const [dirty, setDirty] = useState(false);
   const guard = useUnsavedGuard(dirty);
 
-  const choices = personasFor(picked);
+  const choices = scheduling ? personas : personasFor(picked);
+  const wakeUp = scheduling && schedule.target === "Session";
+  const when = scheduling ? whenOf(schedule, stored?.source.when) : null;
   const conditions = rows.map((row) => ({
     field: row.field.trim(),
     values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
   }));
-  const draft: TriggerDraft = {
+  const eventDraft: TriggerDraft = {
     name: name.trim(),
     source:
       picked.kind === "GitHub"
@@ -382,19 +394,48 @@ const TriggerEditor = ({
     model: model.trim(),
     prompt: promptText,
   };
+  const sessionId = schedule.session?.sessionId ?? "";
+  const draft: TriggerCreate =
+    !scheduling || when === null
+      ? eventDraft
+      : {
+          name: eventDraft.name,
+          source: { kind: "Schedule", when, ...(wakeUp ? {} : { repository }) },
+          ...(schedule.target === "Session" ? { sessionId } : {}),
+          ...(schedule.target === "Handover" ? { handover: { sessionId } } : {}),
+          personaId: wakeUp ? (schedule.session?.personaId ?? "") : personaId,
+          model: wakeUp ? (schedule.session?.model ?? "") : eventDraft.model,
+          prompt: promptText,
+        };
   const missing = [
     draft.name === "" ? "a name" : null,
-    draft.source.conditions.some((condition) => condition.field === "" || condition.values.length === 0)
+    !scheduling &&
+    eventDraft.source.conditions.some((condition) => condition.field === "" || condition.values.length === 0)
       ? "a field and a value in every condition"
       : null,
-    picked.kind === "Connector" && untargeted && repository === "" ? "a repository" : null,
-    personaId === "" ? "a persona" : null,
+    scheduling && schedule.repeating && schedule.expression.trim() === "" ? "a cron expression" : null,
+    scheduling && when === null ? "a date and time" : null,
+    (scheduling ? !wakeUp : picked.kind === "Connector" && untargeted) && repository === "" ? "a repository" : null,
+    scheduling && schedule.target !== "New" && sessionId === "" ? "a session" : null,
+    draft.personaId === "" ? "a persona" : null,
     draft.model === "" ? "a model" : null,
     promptText.trim() === "" ? "a prompt" : null,
   ].filter((item) => item !== null);
+  const sourceChanged =
+    stored === null ||
+    draft.source.kind !== "Schedule" ||
+    !sameWhen(stored.source.when, draft.source.when) ||
+    (stored.source.repository ?? "") !== repository;
+  const patch: TriggerPatch = {
+    name: draft.name,
+    ...(sourceChanged ? { source: draft.source } : {}),
+    personaId: draft.personaId,
+    model: draft.model,
+    prompt: draft.prompt,
+  };
 
   const save = useMutation({
-    mutationFn: () => (trigger === null ? api.createTrigger(draft) : api.updateTrigger(trigger.triggerId, draft)),
+    mutationFn: () => (trigger === null ? api.createTrigger(draft) : api.updateTrigger(trigger.triggerId, patch)),
     onSuccess: (saved) => {
       guard.release();
       queryClient.setQueryData(triggerKeys.trigger(tenantId, saved.triggerId), saved);
@@ -419,7 +460,7 @@ const TriggerEditor = ({
   };
   const placed = refusedField(save.error);
   const refusal = (field: RefusedField): string | null => (placed === field ? refusalText(save.error) : null);
-  const fields = [...new Set(promptFields(picked))];
+  const fields = scheduling ? [] : [...new Set(promptFields(picked))];
   const connector =
     picked.kind === "Connector" ? connectors.find((item) => item.connectorId === picked.connectorId) : undefined;
   const sources = connectors.filter(
@@ -433,11 +474,16 @@ const TriggerEditor = ({
         );
   const pickSource = (value: string) => {
     if (value === "Schedule") {
-      onPickSchedule(name);
+      edit(() => setScheduling(true));
+      return;
+    }
+    if (scheduling && value === (picked.kind === "GitHub" ? "GitHub" : picked.connectorId)) {
+      edit(() => setScheduling(false));
       return;
     }
     const next = connectors.find((item) => item.connectorId === value);
     edit(() => {
+      setScheduling(false);
       const source: Picked =
         next === undefined
           ? { kind: "GitHub", event: "pull_request" }
@@ -473,8 +519,8 @@ const TriggerEditor = ({
           <Field id={ids.source} label="Source" error={null} hint={null}>
             <NativeSelect
               id={ids.source}
-              value={picked.kind === "GitHub" ? "GitHub" : picked.connectorId}
-              disabled={readOnly}
+              value={scheduling ? "Schedule" : picked.kind === "GitHub" ? "GitHub" : picked.connectorId}
+              disabled={readOnly || trigger?.source.kind === "Schedule"}
               onChange={(change) => pickSource(change.target.value)}
             >
               <option value="GitHub">GitHub</option>
@@ -483,91 +529,107 @@ const TriggerEditor = ({
                   {item.name}
                 </option>
               ))}
-              {trigger === null && <option value="Schedule">Schedule</option>}
+              {(trigger === null || trigger.source.kind === "Schedule") && <option value="Schedule">Schedule</option>}
               {picked.kind === "Connector" && connector === undefined && (
                 <option value={picked.connectorId}>{picked.connectorId}</option>
               )}
             </NativeSelect>
           </Field>
-          <Field
-            id={ids.event}
-            label="Event"
-            error={null}
-            hint={
-              picked.kind === "GitHub"
-                ? "The GitHub webhook event to listen to."
-                : "An event from the connector's catalog, shown under Connectors."
-            }
-          >
-            <NativeSelect
+          {!scheduling && (
+            <Field
               id={ids.event}
-              value={picked.event}
-              disabled={readOnly}
-              onChange={(change) => pickEvent(change.target.value)}
+              label="Event"
+              error={null}
+              hint={
+                picked.kind === "GitHub"
+                  ? "The GitHub webhook event to listen to."
+                  : "An event from the connector's catalog, shown under Connectors."
+              }
             >
-              {events.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
+              <NativeSelect
+                id={ids.event}
+                value={picked.event}
+                disabled={readOnly}
+                onChange={(change) => pickEvent(change.target.value)}
+              >
+                {events.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
         </div>
 
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-medium">When all of these hold</legend>
-          {rows.length === 0 && (
-            <p className="text-sm text-muted-foreground">No condition: every {picked.event} event starts a session.</p>
-          )}
-          <ul className="grid gap-2">
-            {rows.map((row) => (
-              <ConditionRow
-                key={row.key}
-                source={picked}
-                row={row}
-                readOnly={readOnly}
-                suggestions={
-                  row.field === "repository.full_name" ? repositories : (presetOf(picked, row.field)?.suggestions ?? [])
-                }
-                onChange={(next) =>
-                  edit(() => setRows((current) => current.map((item) => (item.key === row.key ? next : item))))
-                }
-                onRemove={() => edit(() => setRows((current) => current.filter((item) => item.key !== row.key)))}
-              />
-            ))}
-          </ul>
-          {!readOnly && (
-            <div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    <PlusIcon aria-hidden />
-                    Add condition
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {unused.map((item) => (
-                    <DropdownMenuItem key={item.field} title={item.field} onSelect={() => addRow(item.field, false)}>
-                      {item.label}
-                      <span className="ml-auto font-mono text-xs text-muted-foreground">{item.field}</span>
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => addRow("", true)}>Any field…</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            A condition holds when the payload's value at its field equals one of its values. A field that crosses a
-            list, such as pull_request.labels.name, holds when any element matches.
-          </p>
-        </fieldset>
+        {scheduling ? (
+          <ScheduleFields
+            tenantId={tenantId}
+            draft={schedule}
+            now={now}
+            readOnly={readOnly}
+            targetLocked={trigger !== null}
+            onChange={(next) => edit(() => setSchedule(next))}
+          />
+        ) : (
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-sm font-medium">When all of these hold</legend>
+            {rows.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No condition: every {picked.event} event starts a session.
+              </p>
+            )}
+            <ul className="grid gap-2">
+              {rows.map((row) => (
+                <ConditionRow
+                  key={row.key}
+                  source={picked}
+                  row={row}
+                  readOnly={readOnly}
+                  suggestions={
+                    row.field === "repository.full_name"
+                      ? repositories
+                      : (presetOf(picked, row.field)?.suggestions ?? [])
+                  }
+                  onChange={(next) =>
+                    edit(() => setRows((current) => current.map((item) => (item.key === row.key ? next : item))))
+                  }
+                  onRemove={() => edit(() => setRows((current) => current.filter((item) => item.key !== row.key)))}
+                />
+              ))}
+            </ul>
+            {!readOnly && (
+              <div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <PlusIcon aria-hidden />
+                      Add condition
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {unused.map((item) => (
+                      <DropdownMenuItem key={item.field} title={item.field} onSelect={() => addRow(item.field, false)}>
+                        {item.label}
+                        <span className="ml-auto font-mono text-xs text-muted-foreground">{item.field}</span>
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => addRow("", true)}>Any field…</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              A condition holds when the payload's value at its field equals one of its values. A field that crosses a
+              list, such as pull_request.labels.name, holds when any element matches.
+            </p>
+          </fieldset>
+        )}
 
         <fieldset className="grid gap-4">
-          <legend className="mb-1 text-sm font-medium">Start a session</legend>
-          {picked.kind === "Connector" &&
-            untargeted &&
+          <legend className="mb-1 text-sm font-medium">{scheduling ? "What to run" : "Start a session"}</legend>
+          {(scheduling ? !wakeUp : picked.kind === "Connector" && untargeted) &&
             (readOnly ? (
               <Field id={ids.repository} label="Repository" error={null} hint={null}>
                 <Input id={ids.repository} value={repositoryLabel(repository)} disabled />
@@ -582,51 +644,57 @@ const TriggerEditor = ({
                 onPick={(choice) => edit(() => setRepository(htmlUrlOf(choice)))}
               />
             ))}
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field
-              id={ids.persona}
-              label="Persona"
-              error={refusal("persona")}
-              hint={
-                choices.length > 0
-                  ? null
-                  : picked.kind === "GitHub"
-                    ? "No persona yet. Create one under Personas first."
-                    : "No persona has this connector. Add it to one under Personas first."
-              }
-            >
-              <NativeSelect
+          {!wakeUp && (
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <Field
                 id={ids.persona}
-                value={personaId}
-                disabled={readOnly}
-                onChange={(change) => edit(() => setPersonaId(change.target.value))}
+                label="Persona"
+                error={refusal("persona")}
+                hint={
+                  choices.length > 0
+                    ? null
+                    : picked.kind === "GitHub"
+                      ? "No persona yet. Create one under Personas first."
+                      : "No persona has this connector. Add it to one under Personas first."
+                }
               >
-                {choices.map((persona) => (
-                  <option key={persona.personaId} value={persona.personaId}>
-                    {persona.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field
-              id={ids.model}
-              label="Model"
-              error={refusal("model")}
-              hint="A model id the persona's harness runs, such as claude-opus-5-5."
-            >
-              <Input
+                <NativeSelect
+                  id={ids.persona}
+                  value={personaId}
+                  disabled={readOnly}
+                  onChange={(change) => edit(() => setPersonaId(change.target.value))}
+                >
+                  {choices.map((persona) => (
+                    <option key={persona.personaId} value={persona.personaId}>
+                      {persona.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field
                 id={ids.model}
-                value={model}
-                disabled={readOnly}
-                onChange={(change) => edit(() => setModel(change.target.value))}
-              />
-            </Field>
-          </div>
+                label="Model"
+                error={refusal("model")}
+                hint="A model id the persona's harness runs, such as claude-opus-5-5."
+              >
+                <Input
+                  id={ids.model}
+                  value={model}
+                  disabled={readOnly}
+                  onChange={(change) => edit(() => setModel(change.target.value))}
+                />
+              </Field>
+            </div>
+          )}
           <Field
             id={ids.prompt}
             label="Prompt"
             error={null}
-            hint="Each {{field}} is filled from the event. A start whose event lacks one is refused."
+            hint={
+              scheduling
+                ? "Sent as written on every run. Event placeholders are not available."
+                : "Each {{field}} is filled from the event. A start whose event lacks one is refused."
+            }
           >
             <Textarea
               ref={prompt}
@@ -681,11 +749,13 @@ const TriggerEditor = ({
                 Cancel
               </Link>
             </Button>
-            <Button variant="outline" asChild>
-              <Link to="." hash="test">
-                Test
-              </Link>
-            </Button>
+            {!scheduling && (
+              <Button variant="outline" asChild>
+                <Link to="." hash="test">
+                  Test
+                </Link>
+              </Button>
+            )}
             {!readOnly && (
               <Button disabled={save.isPending || missing.length > 0} onClick={() => save.mutate()}>
                 {save.isPending ? "Saving..." : trigger === null ? "Create" : "Save"}
@@ -693,7 +763,7 @@ const TriggerEditor = ({
             )}
           </div>
         </div>
-        {dialog.isOpen("test") && <TestPanel tenantId={tenantId} draft={draft} />}
+        {!scheduling && dialog.isOpen("test") && <TestPanel tenantId={tenantId} draft={eventDraft} />}
       </div>
       {trigger !== null && !readOnly && <DeleteTriggerDialog tenantId={tenantId} trigger={trigger} />}
       {guard.dialog}
@@ -719,34 +789,18 @@ const TriggerPage = ({
   tenantId,
   title,
   trigger,
-  schedule,
 }: {
   tenantId: string;
   title: string;
-  trigger: KnownTrigger | null;
-  schedule: ScheduleTrigger | null;
+  trigger: EditedTrigger | null;
 }) => {
   const owner = useOwner(tenantId);
   const personas = usePersonas(tenantId);
   const connectors = useConnectors(tenantId);
   const repositories = useRepositories(tenantId);
-  const [mode, setMode] = useState({ scheduling: schedule !== null, name: "" });
   const body = (): ReactNode => {
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
     if (personas.isPending || connectors.isPending) return <Skeleton className="h-96 w-full" />;
-    if (mode.scheduling) {
-      return (
-        <ScheduleEditor
-          key={`${schedule?.triggerId ?? "new"}-${schedule?.updatedAt ?? 0}`}
-          tenantId={tenantId}
-          trigger={schedule}
-          personas={personas.data}
-          readOnly={!owner}
-          initialName={mode.name}
-          onPickEvents={(name) => setMode({ scheduling: false, name })}
-        />
-      );
-    }
     return (
       <>
         {connectors.isError && (
@@ -779,14 +833,12 @@ const TriggerPage = ({
           connectors={connectors.data ?? []}
           repositories={(repositories.data ?? []).map((repository) => `${repository.owner}/${repository.name}`)}
           readOnly={!owner}
-          initialName={mode.name}
-          onPickSchedule={(name) => setMode({ scheduling: true, name })}
         />
       </>
     );
   };
   return (
-    <TriggerFrame tenantId={tenantId} title={trigger?.name ?? schedule?.name ?? title}>
+    <TriggerFrame tenantId={tenantId} title={trigger?.name ?? title}>
       {body()}
     </TriggerFrame>
   );
@@ -794,7 +846,7 @@ const TriggerPage = ({
 
 export const NewTriggerScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/triggers/new" });
-  return <TriggerPage tenantId={tenantId} title="New trigger" trigger={null} schedule={null} />;
+  return <TriggerPage tenantId={tenantId} title="New trigger" trigger={null} />;
 };
 
 export const EditTriggerScreen = () => {
@@ -814,10 +866,7 @@ export const EditTriggerScreen = () => {
       </TriggerFrame>
     );
   }
-  if (isSchedule(trigger.data)) {
-    return <TriggerPage tenantId={tenantId} title="Trigger" trigger={null} schedule={trigger.data} />;
-  }
-  const known = knownTrigger(trigger.data);
+  const known = isSchedule(trigger.data) ? knownSchedule(trigger.data) : knownTrigger(trigger.data);
   if (known === null) {
     return (
       <TriggerFrame tenantId={tenantId} title={trigger.data.name}>
@@ -825,5 +874,5 @@ export const EditTriggerScreen = () => {
       </TriggerFrame>
     );
   }
-  return <TriggerPage tenantId={tenantId} title="Trigger" trigger={known} schedule={null} />;
+  return <TriggerPage tenantId={tenantId} title="Trigger" trigger={known} />;
 };

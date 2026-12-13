@@ -10,7 +10,7 @@ type Story = StoryObj<typeof StoryApp>;
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
 const pickSchedule = async (): Promise<void> => {
-  fireEvent.change(await screen.findByLabelText("Source", undefined, { timeout: 5000 }), {
+  fireEvent.change(await screen.findByLabelText("Source"), {
     target: { value: "Schedule" },
   });
 };

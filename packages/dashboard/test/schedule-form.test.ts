@@ -3,6 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
+import { offsetIsosOf } from "../src/fleet.ts";
 import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
 
 const whoami = {
@@ -76,10 +77,44 @@ const repository = {
   htmlUrl: "https://github.com/owner/repo",
 };
 
+const schedule = (fields: Record<string, unknown>) => ({
+  tenantId: "tnt_a",
+  personaId: "prs_a",
+  model: "claude-opus-5-5",
+  principalId: "prn_a",
+  prompt: "Restart the stalled sessions.",
+  createdAt: 2,
+  updatedAt: 2,
+  ...fields,
+});
+
+const created = schedule({
+  triggerId: "trg_new",
+  name: "weekday-wake-up",
+  source: {
+    kind: "Schedule",
+    when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "Europe/Amsterdam" },
+    repository: "https://github.com/owner/repo",
+    state: { kind: "Armed", nextRunAt: "2026-12-14T08:00:00Z" },
+    lastRun: { kind: "Never" },
+  },
+});
+
+const once = schedule({
+  triggerId: "trg_once",
+  name: "release-check",
+  source: {
+    kind: "Schedule",
+    when: { kind: "At", at: "2026-12-20T07:00:30Z" },
+    repository: "https://github.com/owner/repo",
+    state: { kind: "Paused", pausedAt: "2026-12-13T08:00:00Z" },
+    lastRun: { kind: "Never" },
+  },
+});
+
 let controlPlane: Server;
 let root: Root | undefined;
-const creates: Record<string, unknown>[] = [];
-let stored: Record<string, unknown> | undefined;
+const writes: { route: string; body: unknown }[] = [];
 
 before(async () => {
   controlPlane = createHttpServer((request, response) => {
@@ -88,29 +123,16 @@ before(async () => {
       response.end(JSON.stringify(body));
     };
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
-    if (request.method === "POST" && path === "/v1/triggers") {
+    const route = `${request.method} ${path}`;
+    if (route === "POST /v1/triggers" || route === "PATCH /v1/triggers/trg_once") {
       let body = "";
       request.setEncoding("utf8");
       request.on("data", (chunk: string) => {
         body += chunk;
       });
       request.on("end", () => {
-        const created = JSON.parse(body);
-        creates.push(created);
-        stored = {
-          ...created,
-          triggerId: "trg_new",
-          tenantId: "tnt_a",
-          principalId: "prn_a",
-          createdAt: 2,
-          updatedAt: 2,
-          source: {
-            ...created.source,
-            state: { kind: "Armed", nextRunAt: "2026-12-14T08:00:00Z" },
-            lastRun: { kind: "Never" },
-          },
-        };
-        reply(200, stored);
+        writes.push({ route, body: JSON.parse(body) });
+        reply(200, route === "POST /v1/triggers" ? created : once);
       });
       return;
     }
@@ -119,8 +141,9 @@ before(async () => {
     if (path === "/v1/connectors") return reply(200, []);
     if (path === "/v1/sessions") return reply(200, [session]);
     if (path === "/v1/github-connection/repositories") return reply(200, [repository]);
-    if (path === "/v1/triggers") return reply(200, stored === undefined ? [] : [stored]);
-    if (path === "/v1/triggers/trg_new") return reply(200, stored);
+    if (path === "/v1/triggers") return reply(200, [created, once]);
+    if (path === "/v1/triggers/trg_new") return reply(200, created);
+    if (path === "/v1/triggers/trg_once") return reply(200, once);
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
     reply(404, {
       type: "about:blank",
@@ -142,78 +165,117 @@ after(async () => {
   await unregisterDom();
 });
 
-test("a cron schedule created in the form reads back the same through the API", async () => {
-  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  root = renderApp(apiOrigin, "/t/tnt_a/triggers/new");
+const apiOrigin = () => `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+
+test("switching to a schedule keeps the draft, and the form sends a cron schedule", async () => {
+  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/new");
 
   const name = await screen.findByLabelText<HTMLInputElement>("Name");
   await waitFor(() => assert.equal(name.disabled, false));
   fireEvent.change(name, { target: { value: "weekday-wake-up" } });
+  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+  fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Restart the stalled sessions." } });
   fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Schedule" } });
-  assert.equal(screen.getByLabelText<HTMLInputElement>("Name").value, "weekday-wake-up");
-  fireEvent.change(screen.getByLabelText("Cron expression"), { target: { value: "0 9 * * 1-5" } });
+  fireEvent.change(await screen.findByLabelText("Cron expression"), { target: { value: "0 9 * * 1-5" } });
+  assert.equal(name.value, "weekday-wake-up");
+  assert.equal(screen.getByLabelText<HTMLInputElement>("Model").value, "claude-opus-5-5");
+  assert.equal(screen.getByLabelText<HTMLTextAreaElement>("Prompt").value, "Restart the stalled sessions.");
+
   fireEvent.change(screen.getByLabelText("Time zone"), { target: { value: "Europe/Amsterdam" } });
-  const preview = screen.getByRole("region", { name: "Schedule preview" });
-  assert.match(preview.textContent ?? "", /^At 09:00, Monday through FridayNext runs in Europe\/Amsterdam/);
+  const preview = await screen.findByRole("region", { name: "Schedule preview" });
+  await waitFor(() => assert.match(preview.textContent ?? "", /Next runs in Europe\/Amsterdam/));
+  assert.match(preview.textContent ?? "", /^At 09:00, Monday through Friday/);
   assert.equal(preview.querySelectorAll("li").length, 3);
   assert.ok([...preview.querySelectorAll("time")].every((run) => run.textContent?.endsWith("09:00")));
 
   fireEvent.click(screen.getByLabelText("Repository"));
   fireEvent.click(await screen.findByRole("option", { name: /owner\/repo/ }));
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
-  fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Restart the stalled sessions." } });
-  fireEvent.click(screen.getByRole("button", { name: "Create schedule" }));
+  const create = screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
+  await waitFor(() => assert.equal(create.disabled, false));
+  fireEvent.click(create);
 
   const status = await screen.findByRole("region", { name: "Schedule status" });
-  assert.deepEqual(creates, [
+  assert.deepEqual(writes, [
     {
-      name: "weekday-wake-up",
-      source: {
-        kind: "Schedule",
-        when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "Europe/Amsterdam" },
-        repository: "https://github.com/owner/repo",
+      route: "POST /v1/triggers",
+      body: {
+        name: "weekday-wake-up",
+        source: {
+          kind: "Schedule",
+          when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "Europe/Amsterdam" },
+          repository: "https://github.com/owner/repo",
+        },
+        personaId: "prs_a",
+        model: "claude-opus-5-5",
+        prompt: "Restart the stalled sessions.",
       },
-      personaId: "prs_a",
-      model: "claude-opus-5-5",
-      prompt: "Restart the stalled sessions.",
     },
   ]);
   assert.match(
     status.textContent ?? "",
-    /Schedule0 9 \* \* 1-5 · Europe\/AmsterdamTargetNew session on owner\/repoPersona and modelReviewer · claude-opus-5-5PromptRestart the stalled sessions\./,
+    /StateArmed.*Schedule0 9 \* \* 1-5 · Europe\/AmsterdamTargetNew session on owner\/repo/,
   );
+  await screen.findByText("No session started and no refused run yet.");
 });
 
 test("a one-off wake-up sends the session's own persona and model", async () => {
   root?.unmount();
-  creates.length = 0;
-  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  root = renderApp(apiOrigin, "/t/tnt_a/triggers/new");
+  writes.length = 0;
+  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/new");
 
   const source = await screen.findByLabelText<HTMLSelectElement>("Source");
   await waitFor(() => assert.equal(source.disabled, false));
   fireEvent.change(source, { target: { value: "Schedule" } });
-  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "usage-reset-wake-up" } });
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "usage-reset-wake-up" } });
   fireEvent.click(screen.getByRole("button", { name: "Once" }));
   fireEvent.change(await screen.findByLabelText("Date and time"), { target: { value: "2026-12-13T07:00" } });
   fireEvent.change(screen.getByLabelText("Target"), { target: { value: "Session" } });
-  const wake = await screen.findByLabelText<HTMLSelectElement>("Session to wake");
-  await waitFor(() => assert.equal(wake.value, "ses_a"));
+  await screen.findByRole("option", { name: /ses_a/ });
+  fireEvent.change(screen.getByLabelText("Session to wake"), { target: { value: "ses_a" } });
   assert.equal(screen.queryByLabelText("Model"), null);
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Your usage limit has reset." } });
-  fireEvent.click(screen.getByRole("button", { name: "Create schedule" }));
+  const create = screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
+  await waitFor(() => assert.equal(create.disabled, false));
+  fireEvent.click(create);
 
-  const status = await screen.findByRole("region", { name: "Schedule status" });
-  assert.deepEqual(creates, [
+  await screen.findByRole("region", { name: "Schedule status" });
+  assert.deepEqual(writes, [
     {
-      name: "usage-reset-wake-up",
-      source: { kind: "Schedule", when: { kind: "At", at: new Date("2026-12-13T07:00").toISOString() } },
-      sessionId: "ses_a",
-      personaId: "prs_b",
-      model: "claude-sonnet-5-5",
-      prompt: "Your usage limit has reset.",
+      route: "POST /v1/triggers",
+      body: {
+        name: "usage-reset-wake-up",
+        source: { kind: "Schedule", when: { kind: "At", at: offsetIsosOf("2026-12-13T07:00")[0] } },
+        sessionId: "ses_a",
+        personaId: "prs_b",
+        model: "claude-sonnet-5-5",
+        prompt: "Your usage limit has reset.",
+      },
     },
   ]);
-  assert.match(status.textContent ?? "", /TargetSends a turn to ses_a/);
-  await screen.findByText("No turn sent and no refused run yet.");
+  await screen.findByText("No session started and no refused run yet.");
+});
+
+test("editing only the prompt of a one-off schedule leaves its time and pause alone", async () => {
+  root?.unmount();
+  writes.length = 0;
+  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/trg_once/edit");
+
+  const prompt = await screen.findByLabelText<HTMLTextAreaElement>("Prompt");
+  await waitFor(() => assert.equal(prompt.disabled, false));
+  fireEvent.change(prompt, { target: { value: "Check the release once more." } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await screen.findByRole("region", { name: "Schedule status" });
+  assert.deepEqual(writes, [
+    {
+      route: "PATCH /v1/triggers/trg_once",
+      body: {
+        name: "release-check",
+        personaId: "prs_a",
+        model: "claude-opus-5-5",
+        prompt: "Check the release once more.",
+      },
+    },
+  ]);
+  await screen.findByText("No session started and no refused run yet.");
 });

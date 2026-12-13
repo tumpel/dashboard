@@ -266,8 +266,16 @@ export const cronPreview = (expression: string, timeZone: string, now: Date): Cr
   return { ok: true, description, runs: runs.map((run) => ({ at: run.toISOString(), text: format.format(run) })) };
 };
 
-export const localInputOf = (at: string): string => {
-  const date = new Date(at);
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+export type KnownSchedule = Omit<ScheduleTrigger, "source"> & {
+  source: Omit<ScheduleTriggerSource, "when"> & {
+    when: Exclude<ScheduleTriggerSource["when"], { kind: "Unrecognised" }>;
+  };
 };
+
+export const knownSchedule = (trigger: ScheduleTrigger): KnownSchedule | null => {
+  const { when } = trigger.source;
+  return when.kind === "Unrecognised" ? null : { ...trigger, source: { ...trigger.source, when } };
+};
+
+export const isKnownSchedule = (trigger: KnownTrigger | KnownSchedule): trigger is KnownSchedule =>
+  trigger.source.kind === "Schedule";
