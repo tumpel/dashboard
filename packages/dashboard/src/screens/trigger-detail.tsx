@@ -191,6 +191,13 @@ export const TriggerScreen = () => {
           schedule !== null ? (
             owner && (
               <>
+                {schedule.sessionId === undefined && schedule.handover === undefined && (
+                  <Button variant="outline" asChild>
+                    <Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }}>
+                      Edit
+                    </Link>
+                  </Button>
+                )}
                 {schedule.source.state.kind !== "Unrecognised" && (
                   <Button
                     variant="outline"

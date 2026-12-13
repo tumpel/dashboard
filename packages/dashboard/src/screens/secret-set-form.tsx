@@ -23,7 +23,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { knownSecretSet, SECRET_KIND_NAMES } from "../fleet";
+import { knownSecretSet, SECRET_KIND_NAMES, toLocalInput } from "../fleet";
 import { cn } from "../lib";
 import { keys, useSecretSet } from "../queries";
 
@@ -39,11 +39,6 @@ const KINDS = SecretKindSchema.options;
 const PROVIDERS = ModelProviderSchema.options;
 
 const pad = (value: number): string => String(value).padStart(2, "0");
-
-const toLocalInput = (iso: string): string => {
-  const date = new Date(iso);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
 
 export const toOffsetIso = (local: string): string => {
   const offset = -new Date(local).getTimezoneOffset();

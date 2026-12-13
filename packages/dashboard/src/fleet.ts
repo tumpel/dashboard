@@ -93,6 +93,32 @@ export const formatTime = (epochMs: number): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
 };
 
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+export const toLocalInput = (iso: string): string => {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const offsetIsoAt = (epochMs: number): string => {
+  const offset = -new Date(epochMs).getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  return `${toLocalInput(new Date(epochMs).toISOString())}:00${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+};
+
+export const offsetIsosOf = (local: string): string[] => {
+  const asUtc = Date.parse(`${local}:00Z`);
+  if (Number.isNaN(asUtc)) return [];
+  const offsets = new Set(
+    [asUtc - 86_400_000, asUtc, asUtc + 86_400_000].map((at) => new Date(at).getTimezoneOffset()),
+  );
+  return [...offsets]
+    .map((offset) => asUtc + offset * 60_000)
+    .filter((epochMs) => toLocalInput(new Date(epochMs).toISOString()) === local)
+    .sort((left, right) => left - right)
+    .map(offsetIsoAt);
+};
+
 export const formatKib = (bytes: number): string => `${Math.ceil(bytes / 1024)} KiB`;
 
 export const expiryDate = (expiresAt: string): string => expiresAt.slice(0, 10);

@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host } from "../src/api/port.ts";
-import { activeHost, admissionBudgets, boxesThatFit, matchesSessionSearch, mcpUrl } from "../src/fleet.ts";
+import {
+  activeHost,
+  admissionBudgets,
+  boxesThatFit,
+  matchesSessionSearch,
+  mcpUrl,
+  offsetIsosOf,
+} from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
   hostId,
@@ -134,4 +141,15 @@ test("a session search matches a name part in any case or a piece of the ID, and
       [false, true],
     ],
   );
+});
+
+test("a local time maps to each instant it names, so the fall-back hour offers both offsets", () => {
+  process.env.TZ = "Europe/Amsterdam";
+  assert.deepEqual(offsetIsosOf("2026-12-13T07:00"), ["2026-12-13T07:00:00+01:00"]);
+  assert.deepEqual(offsetIsosOf("2026-10-25T02:30"), ["2026-10-25T02:30:00+02:00", "2026-10-25T02:30:00+01:00"]);
+  assert.deepEqual(offsetIsosOf("2026-03-29T02:30"), []);
+  assert.deepEqual(offsetIsosOf("2026-10-25T02:30:30"), []);
+  process.env.TZ = "Australia/Lord_Howe";
+  assert.deepEqual(offsetIsosOf("2026-04-05T01:45"), ["2026-04-05T01:45:00+11:00", "2026-04-05T01:45:00+10:30"]);
+  assert.deepEqual(offsetIsosOf("2026-04-05T02:15"), ["2026-04-05T02:15:00+10:30"]);
 });
