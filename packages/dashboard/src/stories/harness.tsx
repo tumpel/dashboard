@@ -623,8 +623,14 @@ export const PERSONAS: Persona[] = [
     ]),
     connectorIds: ["con_placeholder01", "con_placeholder02"],
   },
-  persona("prs_placeholder02", "Reviewer", "ClaudeCode", "sst_placeholder02", [file(".claude/CLAUDE.md", 4, "c")]),
-  persona("prs_placeholder03", "Writer", "Codex", "sst_placeholder01", [file(".codex/AGENTS.md", 71, "d")]),
+  {
+    ...persona("prs_placeholder02", "Reviewer", "ClaudeCode", "sst_placeholder02", [file(".claude/CLAUDE.md", 4, "c")]),
+    maxIdleSeconds: 1800,
+  },
+  {
+    ...persona("prs_placeholder03", "Writer", "Codex", "sst_placeholder01", [file(".codex/AGENTS.md", 71, "d")]),
+    maxIdleSeconds: 0,
+  },
   persona("prs_placeholder04", "Vibe worker", "MistralAgent", "sst_placeholder04", [
     file(".vibe/config.toml", 2, "e"),
     file(".vibe/AGENTS.md", 9, "f"),

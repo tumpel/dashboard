@@ -37,3 +37,9 @@ export const TooLarge: Story = {
 export const CreateVibe: Story = { args: { path: tenantPath("/personas/new?harness=MistralAgent") } };
 
 export const EditVibe: Story = { args: { path: tenantPath("/personas/prs_placeholder04?file=.vibe%2Fconfig.toml") } };
+
+export const MaxIdle: Story = { args: { path: tenantPath("/personas/prs_placeholder02") } };
+
+export const MaxIdleZero: Story = { args: { path: tenantPath("/personas/prs_placeholder03") } };
+
+export const NoMaxIdle: Story = { args: { path: tenantPath("/personas/prs_placeholder01") } };

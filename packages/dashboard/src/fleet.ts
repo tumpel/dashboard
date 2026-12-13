@@ -17,6 +17,12 @@ import type {
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
 
+export const wholeNumberOf = (text: string, schema: z.ZodType<number>): number | null => {
+  if (!/^\d+$/.test(text)) return null;
+  const parsed = schema.safeParse(Number(text));
+  return parsed.success ? parsed.data : null;
+};
+
 export const HOST_STATES = ["Online", "Offline", "Enrolled", "Revoked"] as const;
 export const SESSION_STATES = [
   "Queued",

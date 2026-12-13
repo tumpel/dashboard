@@ -13,19 +13,13 @@ import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { hostPatchOf } from "../fleet";
+import { hostPatchOf, wholeNumberOf } from "../fleet";
 import { keys, useHost } from "../queries";
 import { AdmissionPanel } from "./host-detail";
 
 const NAME = HostPatchSchema.shape.name.unwrap();
 const MEMORY_PERCENT = HostPatchSchema.shape.memoryOversubscriptionPercent.unwrap();
 const DISK_PERCENT = HostPatchSchema.shape.diskOversubscriptionPercent.unwrap();
-
-const percentOf = (text: string, schema: typeof MEMORY_PERCENT): number | null => {
-  if (!/^\d+$/.test(text)) return null;
-  const parsed = schema.safeParse(Number(text));
-  return parsed.success ? parsed.data : null;
-};
 
 const PercentField = ({
   label,
@@ -77,8 +71,8 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
   const name = edits.name ?? host.name;
   const memoryText = edits.memory ?? String(host.memoryOversubscriptionPercent);
   const diskText = edits.disk ?? String(host.diskOversubscriptionPercent);
-  const memoryPercent = percentOf(memoryText, MEMORY_PERCENT);
-  const diskPercent = percentOf(diskText, DISK_PERCENT);
+  const memoryPercent = wholeNumberOf(memoryText, MEMORY_PERCENT);
+  const diskPercent = wholeNumberOf(diskText, DISK_PERCENT);
   const nameValid = NAME.safeParse(name).success;
   const draft = {
     ...host,
@@ -129,7 +123,7 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
               invalid={memoryPercent === null}
               disabled={save.isPending}
               onChange={(text) =>
-                edit("memory", text, percentOf(text, MEMORY_PERCENT) === host.memoryOversubscriptionPercent)
+                edit("memory", text, wholeNumberOf(text, MEMORY_PERCENT) === host.memoryOversubscriptionPercent)
               }
             />
             <PercentField
@@ -139,7 +133,7 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
               invalid={diskPercent === null}
               disabled={save.isPending}
               onChange={(text) =>
-                edit("disk", text, percentOf(text, DISK_PERCENT) === host.diskOversubscriptionPercent)
+                edit("disk", text, wholeNumberOf(text, DISK_PERCENT) === host.diskOversubscriptionPercent)
               }
             />
             <p className="text-sm text-muted-foreground">A change applies to boxes placed after you save.</p>
