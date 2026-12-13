@@ -238,13 +238,32 @@ export const triggerFakes = (): Pick<TumpelApi, TriggerOperation> => {
     listTriggers: async () => triggers,
     getTrigger: async (triggerId) => find(triggerId),
     createTrigger: async ({ source, ...created }) => {
-      if (source.kind === "Schedule") throw new Error("the form only creates webhook triggers");
-      return { ...find("trg_placeholder01"), ...created, source, triggerId: "trg_placeholder09" };
+      if (source.kind !== "Schedule") {
+        return { ...find("trg_placeholder01"), ...created, source, triggerId: "trg_placeholder09" };
+      }
+      const saved: Trigger = {
+        ...find("trg_placeholder07"),
+        ...created,
+        source: { ...source, state: { kind: "Armed", nextRunAt: ARMED_AT }, lastRun: { kind: "Never" } },
+        triggerId: "trg_placeholder11",
+      };
+      triggers = [saved, ...triggers];
+      return saved;
     },
     updateTrigger: async (triggerId, { source, ...patch }) => {
-      if (source?.kind === "Schedule") throw new Error("the form only edits webhook triggers");
       const trigger = find(triggerId);
-      return { ...trigger, ...patch, source: source ?? trigger.source, updatedAt: Date.now() };
+      if (source?.kind !== "Schedule") {
+        return { ...trigger, ...patch, source: source ?? trigger.source, updatedAt: Date.now() };
+      }
+      if (trigger.source.kind !== "Schedule") throw new Error(`trigger fixture ${triggerId} is not a schedule`);
+      const saved: Trigger = {
+        ...trigger,
+        ...patch,
+        source: { ...source, state: trigger.source.state, lastRun: trigger.source.lastRun },
+        updatedAt: Date.now(),
+      };
+      triggers = triggers.map((item) => (item.triggerId === triggerId ? saved : item));
+      return saved;
     },
     deleteTrigger: async () => undefined,
     pauseTrigger: async (triggerId) => setState(triggerId, { kind: "Paused", pausedAt: new Date().toISOString() }),

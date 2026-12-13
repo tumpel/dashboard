@@ -146,7 +146,7 @@ test("a cron schedule created in the form reads back the same through the API", 
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/triggers/new");
 
-  const name = await screen.findByLabelText<HTMLInputElement>("Name", undefined, { timeout: 60_000 });
+  const name = await screen.findByLabelText<HTMLInputElement>("Name");
   await waitFor(() => assert.equal(name.disabled, false));
   fireEvent.change(name, { target: { value: "weekday-wake-up" } });
   fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Schedule" } });
@@ -159,12 +159,12 @@ test("a cron schedule created in the form reads back the same through the API", 
   assert.ok([...preview.querySelectorAll("time")].every((run) => run.textContent?.endsWith("09:00")));
 
   fireEvent.click(screen.getByLabelText("Repository"));
-  fireEvent.click(await screen.findByRole("option", { name: /owner\/repo/ }, { timeout: 10_000 }));
+  fireEvent.click(await screen.findByRole("option", { name: /owner\/repo/ }));
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Restart the stalled sessions." } });
   fireEvent.click(screen.getByRole("button", { name: "Create schedule" }));
 
-  const status = await screen.findByRole("region", { name: "Schedule status" }, { timeout: 10_000 });
+  const status = await screen.findByRole("region", { name: "Schedule status" });
   assert.deepEqual(creates, [
     {
       name: "weekday-wake-up",
@@ -190,7 +190,7 @@ test("a one-off wake-up sends the session's own persona and model", async () => 
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/triggers/new");
 
-  const source = await screen.findByLabelText<HTMLSelectElement>("Source", undefined, { timeout: 10_000 });
+  const source = await screen.findByLabelText<HTMLSelectElement>("Source");
   await waitFor(() => assert.equal(source.disabled, false));
   fireEvent.change(source, { target: { value: "Schedule" } });
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "usage-reset-wake-up" } });
@@ -203,7 +203,7 @@ test("a one-off wake-up sends the session's own persona and model", async () => 
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Your usage limit has reset." } });
   fireEvent.click(screen.getByRole("button", { name: "Create schedule" }));
 
-  const status = await screen.findByRole("region", { name: "Schedule status" }, { timeout: 10_000 });
+  const status = await screen.findByRole("region", { name: "Schedule status" });
   assert.deepEqual(creates, [
     {
       name: "usage-reset-wake-up",
@@ -215,5 +215,5 @@ test("a one-off wake-up sends the session's own persona and model", async () => 
     },
   ]);
   assert.match(status.textContent ?? "", /TargetSends a turn to ses_a/);
-  await screen.findByText("No run yet. A run appears here at the next run time.", undefined, { timeout: 10_000 });
+  await screen.findByText("No turn sent and no refused run yet.");
 });

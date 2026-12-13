@@ -1,30 +1,41 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ScheduleTriggerFormDesign } from "./schedule-design";
+import { fireEvent, screen } from "storybook/test";
+import { StoryApp, tenantPath } from "./harness";
 
-const meta: Meta<typeof ScheduleTriggerFormDesign> = {
-  title: "Dashboard/Triggers/Schedule form",
-  component: ScheduleTriggerFormDesign,
-};
+const meta: Meta<typeof StoryApp> = { title: "Dashboard/Triggers/Schedule form", component: StoryApp };
 export default meta;
 
-type Story = StoryObj<typeof ScheduleTriggerFormDesign>;
+type Story = StoryObj<typeof StoryApp>;
 
-export const CronWithPreview: Story = {};
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
-export const At: Story = { args: { initialWhen: "At", initialTarget: "Session" } };
-
-export const HandoverTarget: Story = { args: { initialTarget: "Handover" } };
-
-export const CronWithPreview390Px: Story = {
-  globals: { viewport: { value: "390-844", isRotated: false } },
+const pickSchedule = async (): Promise<void> => {
+  fireEvent.change(await screen.findByLabelText("Source", undefined, { timeout: 5000 }), {
+    target: { value: "Schedule" },
+  });
 };
 
-export const At390Px: Story = {
-  args: { initialWhen: "At", initialTarget: "Session" },
-  globals: { viewport: { value: "390-844", isRotated: false } },
+const pickOnceForSession = async (): Promise<void> => {
+  await pickSchedule();
+  fireEvent.click(await screen.findByRole("button", { name: "Once" }));
+  fireEvent.change(screen.getByLabelText("Target"), { target: { value: "Session" } });
 };
 
-export const HandoverTarget390Px: Story = {
-  args: { initialTarget: "Handover" },
-  globals: { viewport: { value: "390-844", isRotated: false } },
+const pickHandover = async (): Promise<void> => {
+  await pickSchedule();
+  fireEvent.change(await screen.findByLabelText("Target"), { target: { value: "Handover" } });
 };
+
+export const CronWithPreview: Story = { args: { path: tenantPath("/triggers/new") }, play: pickSchedule };
+
+export const At: Story = { args: { path: tenantPath("/triggers/new") }, play: pickOnceForSession };
+
+export const HandoverTarget: Story = { args: { path: tenantPath("/triggers/new") }, play: pickHandover };
+
+export const Edit: Story = { args: { path: tenantPath("/triggers/trg_placeholder07/edit") } };
+
+export const CronWithPreview390Px: Story = { ...CronWithPreview, globals: MOBILE };
+
+export const At390Px: Story = { ...At, globals: MOBILE };
+
+export const HandoverTarget390Px: Story = { ...HandoverTarget, globals: MOBILE };
