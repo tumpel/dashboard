@@ -28,7 +28,7 @@ export const wordingOf = (failure: Failure): Wording => {
   return {
     title: "The control plane answered something unexpected",
     detail: failure.detail,
-    fix: "Retry. If it keeps failing, report it with the time shown.",
+    fix: "Reload to see whether your change was saved before you send it again. If it keeps failing, report it with the time shown.",
   };
 };
 
