@@ -22,6 +22,9 @@ const persona = {
   updatedAt: 1,
 };
 
+const limited = { ...persona, personaId: "prs_b", name: "Foreman", maxIdleSeconds: 1800 };
+const personas: Record<string, typeof persona> = { "/v1/personas/prs_a": persona, "/v1/personas/prs_b": limited };
+
 const claudeCode = {
   harness: "ClaudeCode",
   harnessVersion: "2.1.0",
@@ -45,7 +48,7 @@ const claudeCode = {
 
 let controlPlane: Server;
 let root: Root;
-const puts: unknown[] = [];
+let puts: unknown[] = [];
 let reads = 0;
 
 before(async () => {
@@ -54,7 +57,8 @@ before(async () => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (request.method === "PUT" && request.url === "/v1/personas/prs_a") {
+    const stored = personas[request.url ?? ""];
+    if (request.method === "PUT" && stored !== undefined) {
       let body = "";
       request.setEncoding("utf8");
       request.on("data", (chunk: string) => {
@@ -62,13 +66,13 @@ before(async () => {
       });
       request.on("end", () => {
         puts.push(JSON.parse(body));
-        reply(200, persona);
+        reply(200, stored);
       });
       return;
     }
-    if (request.url === "/v1/personas/prs_a") {
+    if (stored !== undefined) {
       reads += 1;
-      return reply(200, persona);
+      return reply(200, stored);
     }
     if (request.url === "/v1/harnesses") return reply(200, [claudeCode]);
     if (["/v1/harnesses/pins", "/v1/secret-sets", "/v1/connectors"].includes(request.url ?? "")) {
@@ -94,7 +98,7 @@ after(async () => {
   await unregisterDom();
 });
 
-test("saving a persona with a 1024 MiB box disk keeps that disk on the PUT", async () => {
+test("saving a persona with a 1024 MiB box disk and no idle limit keeps that disk and sends no idle limit", async () => {
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
 
@@ -103,5 +107,57 @@ test("saving a persona with a 1024 MiB box disk keeps that disk on the PUT", asy
   await waitFor(() => assert.equal(reads, 2));
   assert.deepEqual(puts, [
     { name: "Reviewer", secretSetId: "sst_a", connectorIds: [], files: [], tumpelMcp: false, boxDiskMib: 1024 },
+  ]);
+  root.unmount();
+});
+
+test("entering 1800 maximum idle seconds sends 1800", async () => {
+  puts = [];
+  reads = 0;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
+
+  const field = await screen.findByLabelText("Maximum idle seconds");
+  assert.equal((field as HTMLInputElement).value, "");
+  fireEvent.change(field, { target: { value: "1800" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Reviewer saved.");
+  await waitFor(() => assert.equal(reads, 2));
+  assert.deepEqual(puts, [
+    {
+      name: "Reviewer",
+      secretSetId: "sst_a",
+      connectorIds: [],
+      files: [],
+      maxIdleSeconds: 1800,
+      tumpelMcp: false,
+      boxDiskMib: 1024,
+    },
+  ]);
+  root.unmount();
+});
+
+test("clearing a stored 1800 maximum idle seconds sends 0", async () => {
+  puts = [];
+  reads = 0;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_b");
+
+  const field = await screen.findByLabelText("Maximum idle seconds");
+  assert.equal((field as HTMLInputElement).value, "1800");
+  fireEvent.change(field, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Foreman saved.");
+  await waitFor(() => assert.equal(reads, 2));
+  assert.deepEqual(puts, [
+    {
+      name: "Foreman",
+      secretSetId: "sst_a",
+      connectorIds: [],
+      files: [],
+      maxIdleSeconds: 0,
+      tumpelMcp: false,
+      boxDiskMib: 1024,
+    },
   ]);
 });

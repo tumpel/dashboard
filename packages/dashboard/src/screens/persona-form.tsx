@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { PersonaFileLimit } from "@tumpel/schemas";
+import { PersonaFileLimit, PersonaUpdateSchema } from "@tumpel/schemas";
 import { LoaderCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -45,6 +45,14 @@ interface Upload {
 }
 
 const INLINE_FILE_BYTES = PersonaFileLimit.InlineFileBytes;
+const MAX_IDLE_SECONDS = PersonaUpdateSchema.shape.maxIdleSeconds.unwrap();
+
+const maxIdleOf = (text: string): number | null => {
+  if (text === "") return 0;
+  if (!/^\d+$/.test(text)) return null;
+  const parsed = MAX_IDLE_SECONDS.safeParse(Number(text));
+  return parsed.success ? parsed.data : null;
+};
 const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 
 const encoder = new TextEncoder();
@@ -262,12 +270,15 @@ const PersonaEditor = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const ids = { name: useId(), harness: useId(), secretSet: useId() };
+  const ids = { name: useId(), harness: useId(), secretSet: useId(), maxIdle: useId() };
   const [name, setName] = useState(persona?.name ?? "");
   const [chosenHarness, setHarness] = useState<Harness>(initialHarness);
   const harness = persona?.harness ?? chosenHarness;
   const [secretSetId, setSecretSetId] = useState(persona?.secretSetId ?? secretSets[0]?.secretSetId ?? "");
   const [connectorIds, setConnectorIds] = useState<string[]>(persona?.connectorIds ?? []);
+  const storedMaxIdle = persona?.maxIdleSeconds ?? 0;
+  const [maxIdleText, setMaxIdleText] = useState<string | null>(null);
+  const maxIdle = maxIdleText === null ? storedMaxIdle : maxIdleOf(maxIdleText);
   const [drafts, setDrafts] = useState<Drafts>(() => storedDrafts(persona));
   const [dirty, setDirty] = useState(false);
   const [upload, setUpload] = useState<Upload | null>(null);
@@ -283,9 +294,11 @@ const PersonaEditor = ({
   const tooBig = total > PERSONA_BYTES;
   const largest = Object.entries(drafts).sort(([, left], [, right]) => sizeOf(right) - sizeOf(left))[0]?.[0];
   const outsideCatalog = Object.keys(drafts).filter((path) => !catalogPaths.includes(path));
-  const missing = [name.trim() === "" ? "a name" : null, secretSetId === "" ? "a secret set" : null].filter(
-    (item) => item !== null,
-  );
+  const missing = [
+    name.trim() === "" ? "a name" : null,
+    secretSetId === "" ? "a secret set" : null,
+    maxIdle === null ? "a valid maximum idle time" : null,
+  ].filter((item) => item !== null);
 
   const edit = (apply: () => void) => {
     apply();
@@ -321,7 +334,13 @@ const PersonaEditor = ({
       const files: PersonaFileWrite[] = [];
       for (const [path, draft] of Object.entries(drafts)) files.push(await writeFile(api, path, draft, setUpload));
       setUpload(null);
-      const fields = { name: name.trim(), secretSetId, connectorIds, files };
+      const fields = {
+        name: name.trim(),
+        secretSetId,
+        connectorIds,
+        files,
+        ...(maxIdleText === null || maxIdle === null ? {} : { maxIdleSeconds: maxIdle }),
+      };
       if (persona === null) return api.createPersona({ ...fields, harness: chosenHarness });
       return api.updatePersona(persona.personaId, {
         ...fields,
@@ -392,6 +411,27 @@ const PersonaEditor = ({
                 </option>
               ))}
             </NativeSelect>
+          </Field>
+          <Field
+            id={ids.maxIdle}
+            label="Maximum idle seconds"
+            error={maxIdle === null ? "Whole seconds, or empty for no maximum." : null}
+            hint={
+              maxIdle === null || maxIdle === 0
+                ? "No maximum. Boxes idle as long as their retention allows."
+                : `A box idle for ${maxIdle} seconds stops and keeps its disk. Its next turn resumes it.`
+            }
+          >
+            <Input
+              id={ids.maxIdle}
+              inputMode="numeric"
+              value={maxIdleText ?? (storedMaxIdle === 0 ? "" : String(storedMaxIdle))}
+              aria-invalid={maxIdle === null}
+              onChange={(event) => {
+                const { value } = event.target;
+                edit(() => setMaxIdleText(value));
+              }}
+            />
           </Field>
           <fieldset className="grid gap-1 text-sm">
             <legend className="mb-1 font-medium">Connectors</legend>
