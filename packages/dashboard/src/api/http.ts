@@ -1,5 +1,5 @@
 import type { paths } from "@tumpel/openapi/paths";
-import { decode, EventProblemSchema, ProblemSchema } from "@tumpel/schemas";
+import { decode } from "@tumpel/schemas";
 import createClient from "openapi-fetch";
 import type { z } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -33,10 +33,13 @@ const outOfStep = (operation: string, paths: readonly string[]): ApiFailure =>
     detail: `The ${operation} answer does not match what this dashboard expects at ${[...new Set(paths)].join(", ")}.`,
   });
 
+type ProblemKey = "ProblemSchema" | "EventProblemSchema";
+
 const answered = async (
   operation: string,
   sent: Promise<Sent>,
-  problemSchema: z.ZodType<Problem> = ProblemSchema,
+  notify: (unrecognised: unknown[]) => void,
+  problemKey: ProblemKey = "ProblemSchema",
   limitMs: number = REQUEST_LIMIT_MS,
 ): Promise<unknown> => {
   const answer = await sent.catch((error: unknown) => {
@@ -50,8 +53,9 @@ const answered = async (
     throw new ApiFailure({ kind: "Unreachable", detail: `${operation} got no response from the control plane.` });
   });
   if (answer.response.ok) return answer.data;
-  const problem = problemSchema.safeParse(answer.error);
+  const problem = decode(problemKey, answer.error);
   if (problem.success) {
+    if (problem.unrecognised.length > 0) notify(problem.unrecognised);
     throw new ApiFailure({ kind: "Problem", status: answer.response.status, problem: problem.data });
   }
   throw new ApiFailure({
@@ -67,10 +71,10 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       operation: string,
       key: K,
       sent: Promise<Sent>,
-      problemSchema?: z.ZodType<Problem>,
+      problemKey?: ProblemKey,
       limitMs?: number,
     ): Promise<Decoded<K>> => {
-      const data = await answered(operation, sent, problemSchema, limitMs);
+      const data = await answered(operation, sent, notify, problemKey, limitMs);
       const result = decode(key, data);
       if (!result.success)
         throw outOfStep(
@@ -81,7 +85,7 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       return result.data;
     },
     settleList: async <K extends DecodeKey>(operation: string, key: K, sent: Promise<Sent>): Promise<Decoded<K>[]> => {
-      const data = await answered(operation, sent);
+      const data = await answered(operation, sent, notify);
       if (!Array.isArray(data)) throw outOfStep(operation, ["the body"]);
       const results = data.map((item) => decode(key, item));
       const paths = results.flatMap((result, index) =>
@@ -93,7 +97,7 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       return results.flatMap((result) => (result.success ? [result.data] : []));
     },
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
-      answered(operation, sent).then(() => undefined),
+      answered(operation, sent, notify).then(() => undefined),
   };
 };
 
@@ -514,7 +518,7 @@ export const createHttpApi = (
         }),
       ),
     listEvents: (query) =>
-      settle("Events_list", "EventPageSchema", client.GET("/v1/events", { params: { query } }), EventProblemSchema),
+      settle("Events_list", "EventPageSchema", client.GET("/v1/events", { params: { query } }), "EventProblemSchema"),
     followEvents: (listener) => followEvents(apiOrigin, tenantId, accessToken, notify, listener),
     listTriggers: () => settleList("Triggers_list", "TriggerSchema", client.GET("/v1/triggers")),
     getTrigger: (triggerId) =>

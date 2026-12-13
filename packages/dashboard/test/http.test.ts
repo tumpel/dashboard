@@ -166,6 +166,18 @@ before(async () => {
       );
       return;
     }
+    if (request.method === "POST" && request.url === "/v1/personas") {
+      response.writeHead(500, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          code: "UnexpectedFault",
+          title: "Unexpected fault",
+          detail: "the control plane met an unexpected Error while it served this request",
+          fix: "Read the resource before you send a write again",
+        }),
+      );
+      return;
+    }
     if (request.url?.startsWith("/v1/events")) {
       response.writeHead(410, { "content-type": "application/json" });
       response.end(
@@ -267,6 +279,21 @@ test("an answer missing a field becomes a named out-of-step problem", async () =
     detail: "The GitHubConnections_get answer does not match what this dashboard expects at tenantId.",
     fix: "Reload; if it stays, the deploy is still rolling.",
   });
+});
+
+test("a problem with a code from a newer control plane keeps its detail and fix and raises the notice", async () => {
+  const api = apiWithNotices();
+  const error = await api
+    .createPersona({ name: "rejected", harness: "ClaudeCode", secretSetId: "sst_a", connectorIds: [] })
+    .then(
+      () => assert.fail("the faulted create succeeded"),
+      (rejection: unknown) => rejection,
+    );
+  const wording = wordingOf(failureOf(error));
+  assert.equal(wording.title, "Unexpected fault");
+  assert.equal(wording.detail, "the control plane met an unexpected Error while it served this request");
+  assert.equal(wording.fix, "Read the resource before you send a write again");
+  assert.deepEqual(notices, [`${NOTICE} "UnexpectedFault".`]);
 });
 
 test("an expired event cursor keeps its oldest event id", async () => {

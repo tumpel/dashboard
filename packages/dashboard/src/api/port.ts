@@ -3,7 +3,6 @@ import type {
   ConnectorUpdateSchema,
   CostBasisSchema,
   decode,
-  EventProblemSchema,
   EventQuerySchema,
   GitHubRepositoryPathSchema,
   HarnessPinCreateSchema,
@@ -88,7 +87,7 @@ export const SESSION_PAGE_SIZE = 50;
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
 export type Whoami = Decoded<"WhoamiSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
-export type Problem = z.infer<typeof EventProblemSchema>;
+export type Problem = Decoded<"EventProblemSchema">;
 export type Persona = Decoded<"PersonaSchema">;
 export type KnownPersona = Omit<Persona, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
 export type SessionStart = z.infer<typeof SessionStartSchema>;
