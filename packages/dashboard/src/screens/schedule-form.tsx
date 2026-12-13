@@ -25,10 +25,19 @@ export interface ScheduleDraft {
   expression: string;
   timeZone: string;
   at: string;
-  offset: number;
+  offset: number | null;
   target: Target;
   session: Pick<Session, "sessionId" | "personaId" | "model"> | null;
 }
+
+const MINUTE = 60_000;
+
+const storedOffset = (at: string): number | null => {
+  const index = offsetIsosOf(toLocalInput(at)).findIndex(
+    (candidate) => Math.floor(Date.parse(candidate) / MINUTE) === Math.floor(Date.parse(at) / MINUTE),
+  );
+  return index === -1 ? null : index;
+};
 
 export const scheduleDraftOf = (trigger: KnownSchedule | null): ScheduleDraft => {
   const when = trigger?.source.when;
@@ -37,7 +46,7 @@ export const scheduleDraftOf = (trigger: KnownSchedule | null): ScheduleDraft =>
     expression: when?.kind === "Cron" ? when.expression : "0 9 * * 1-5",
     timeZone: when?.kind === "Cron" ? when.timeZone : Intl.DateTimeFormat().resolvedOptions().timeZone,
     at: when?.kind === "At" ? toLocalInput(when.at) : "",
-    offset: 0,
+    offset: when?.kind === "At" ? storedOffset(when.at) : null,
     target: trigger?.sessionId !== undefined ? "Session" : trigger?.handover !== undefined ? "Handover" : "New",
     session:
       trigger === null
@@ -54,15 +63,19 @@ export type When = KnownSchedule["source"]["when"];
 
 export const whenOf = (draft: ScheduleDraft, stored: When | undefined): When | null => {
   if (draft.repeating) return { kind: "Cron", expression: draft.expression.trim(), timeZone: draft.timeZone };
-  if (stored?.kind === "At" && draft.at === toLocalInput(stored.at)) return stored;
   if (draft.at === "") return null;
-  const at = offsetIsosOf(draft.at)[draft.offset];
+  const offsets = offsetIsosOf(draft.at);
+  const offset = offsets.length === 1 ? 0 : draft.offset;
+  if (offset === null) return null;
+  if (stored?.kind === "At" && draft.at === toLocalInput(stored.at) && offset === storedOffset(stored.at))
+    return stored;
+  const at = offsets[offset];
   return at === undefined ? null : { kind: "At", at };
 };
 
 export const sameWhen = (left: When, right: When): boolean => {
   if (left.kind === "Cron" && right.kind === "Cron") {
-    return left.expression === right.expression && left.timeZone === right.timeZone;
+    return left.expression.trim() === right.expression.trim() && left.timeZone === right.timeZone;
   }
   return left.kind === "At" && right.kind === "At" && Date.parse(left.at) === Date.parse(right.at);
 };
@@ -88,6 +101,50 @@ const CronPreview = ({ expression, timeZone, now }: { expression: string; timeZo
   );
 };
 
+const SessionPicker = ({
+  tenantId,
+  target,
+  session,
+  disabled,
+  onPick,
+}: {
+  tenantId: string;
+  target: Exclude<Target, "New">;
+  session: ScheduleDraft["session"];
+  disabled: boolean;
+  onPick: (session: ScheduleDraft["session"]) => void;
+}) => {
+  const id = useId();
+  const sessions = useSessions(tenantId);
+  const listed: Session[] = sessions.data ?? [];
+  return (
+    <div className="grid gap-2">
+      <Field
+        id={id}
+        label={target === "Session" ? "Session to wake" : "Session to hand over from"}
+        error={null}
+        hint={listed.length === 0 ? "No session yet. Start one under Sessions first." : null}
+      >
+        <NativeSelect
+          id={id}
+          value={session?.sessionId ?? ""}
+          disabled={disabled}
+          onChange={(event) => onPick(listed.find((item) => item.sessionId === event.target.value) ?? null)}
+        >
+          {session === null && <option value="">Pick a session</option>}
+          {listed.map((item) => (
+            <option key={item.sessionId} value={item.sessionId}>
+              {item.name === undefined ? item.sessionId : `${item.name} · ${item.sessionId}`}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
+      <SessionListPagination sessions={sessions} />
+    </div>
+  );
+};
+
 export const ScheduleFields = ({
   tenantId,
   draft,
@@ -109,10 +166,7 @@ export const ScheduleFields = ({
     at: useId(),
     offset: useId(),
     target: useId(),
-    session: useId(),
   };
-  const sessions = useSessions(tenantId);
-  const listed: Session[] = sessions.data ?? [];
   const offsets = draft.repeating || draft.at === "" ? [] : offsetIsosOf(draft.at);
   const change = (fields: Partial<ScheduleDraft>) => onChange({ ...draft, ...fields });
   return (
@@ -190,7 +244,7 @@ export const ScheduleFields = ({
                 type="datetime-local"
                 value={draft.at}
                 disabled={readOnly}
-                onChange={(event) => change({ at: event.target.value, offset: 0 })}
+                onChange={(event) => change({ at: event.target.value, offset: null })}
               />
             </Field>
             {offsets.length > 1 && (
@@ -202,10 +256,11 @@ export const ScheduleFields = ({
               >
                 <NativeSelect
                   id={ids.offset}
-                  value={String(draft.offset)}
+                  value={draft.offset === null ? "" : String(draft.offset)}
                   disabled={readOnly}
                   onChange={(event) => change({ offset: Number(event.target.value) })}
                 >
+                  {draft.offset === null && <option value="">Pick one</option>}
                   {offsets.map((at, index) => (
                     <option key={at} value={String(index)}>
                       {formatTime(Date.parse(at))}
@@ -233,32 +288,13 @@ export const ScheduleFields = ({
         </NativeSelect>
       </Field>
       {draft.target !== "New" && (
-        <div className="grid gap-2">
-          <Field
-            id={ids.session}
-            label={draft.target === "Session" ? "Session to wake" : "Session to hand over from"}
-            error={null}
-            hint={listed.length === 0 ? "No session yet. Start one under Sessions first." : null}
-          >
-            <NativeSelect
-              id={ids.session}
-              value={draft.session?.sessionId ?? ""}
-              disabled={readOnly || targetLocked}
-              onChange={(event) =>
-                change({ session: listed.find((item) => item.sessionId === event.target.value) ?? null })
-              }
-            >
-              {draft.session === null && <option value="">Pick a session</option>}
-              {listed.map((item) => (
-                <option key={item.sessionId} value={item.sessionId}>
-                  {item.name === undefined ? item.sessionId : `${item.name} · ${item.sessionId}`}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
-          <SessionListPagination sessions={sessions} />
-        </div>
+        <SessionPicker
+          tenantId={tenantId}
+          target={draft.target}
+          session={draft.session}
+          disabled={readOnly || targetLocked}
+          onPick={(session) => change({ session })}
+        />
       )}
     </>
   );

@@ -14,7 +14,7 @@ import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import { knownSecretSet, toOffsetIso } from "../fleet";
+import { knownSecretSet } from "../fleet";
 import { keys, useClaudeSetup, useHarnessCatalog, useSecretSet } from "../queries";
 import {
   type CredentialKind,
@@ -30,6 +30,7 @@ import { CodexSignIn } from "./codex-sign-in";
 import { MistralSignInStep } from "./mistral-sign-in";
 import { OpenRouterSection } from "./openrouter-connect";
 import { SecretSetDone } from "./secret-set-done";
+import { toOffsetIso } from "./secret-set-form";
 
 export const SECRET_CHOICES = ["Plain", "Anthropic", "OpenRouter", "Codex", "Antigravity", "Mistral"] as const;
 export type SecretChoice = (typeof SECRET_CHOICES)[number];

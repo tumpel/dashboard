@@ -23,7 +23,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { knownSecretSet, SECRET_KIND_NAMES, toLocalInput, toOffsetIso } from "../fleet";
+import { knownSecretSet, SECRET_KIND_NAMES, toLocalInput } from "../fleet";
 import { cn } from "../lib";
 import { keys, useSecretSet } from "../queries";
 
@@ -37,6 +37,14 @@ type MemberDraft = { rowId: number; storedName: string } & (
 const NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
 const KINDS = SecretKindSchema.options;
 const PROVIDERS = ModelProviderSchema.options;
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+export const toOffsetIso = (local: string): string => {
+  const offset = -new Date(local).getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  return `${local}:00${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+};
 
 const draftOf = (key: KnownSecretKey, rowId: number): MemberDraft => {
   const storedName = key.name;

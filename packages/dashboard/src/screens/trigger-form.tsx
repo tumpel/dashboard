@@ -384,31 +384,33 @@ const TriggerEditor = ({
     field: row.field.trim(),
     values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
   }));
-  const eventDraft: TriggerDraft = {
+  const common = {
     name: name.trim(),
+    personaId: wakeUp ? (schedule.session?.personaId ?? "") : personaId,
+    model: wakeUp ? (schedule.session?.model ?? "") : model.trim(),
+    prompt: promptText,
+  };
+  const eventDraft: TriggerDraft = {
+    ...common,
     source:
       picked.kind === "GitHub"
         ? { ...picked, conditions }
         : { ...picked, conditions, ...(repository === "" ? {} : { repository }) },
-    personaId,
-    model: model.trim(),
-    prompt: promptText,
   };
   const sessionId = schedule.session?.sessionId ?? "";
-  const draft: TriggerCreate =
-    !scheduling || when === null
-      ? eventDraft
+  const scheduleSource = when === null ? null : { kind: "Schedule" as const, when, ...(wakeUp ? {} : { repository }) };
+  const draft: TriggerCreate | null = !scheduling
+    ? eventDraft
+    : scheduleSource === null
+      ? null
       : {
-          name: eventDraft.name,
-          source: { kind: "Schedule", when, ...(wakeUp ? {} : { repository }) },
+          ...common,
+          source: scheduleSource,
           ...(schedule.target === "Session" ? { sessionId } : {}),
           ...(schedule.target === "Handover" ? { handover: { sessionId } } : {}),
-          personaId: wakeUp ? (schedule.session?.personaId ?? "") : personaId,
-          model: wakeUp ? (schedule.session?.model ?? "") : eventDraft.model,
-          prompt: promptText,
         };
   const missing = [
-    draft.name === "" ? "a name" : null,
+    common.name === "" ? "a name" : null,
     !scheduling &&
     eventDraft.source.conditions.some((condition) => condition.field === "" || condition.values.length === 0)
       ? "a field and a value in every condition"
@@ -417,25 +419,22 @@ const TriggerEditor = ({
     scheduling && when === null ? "a date and time" : null,
     (scheduling ? !wakeUp : picked.kind === "Connector" && untargeted) && repository === "" ? "a repository" : null,
     scheduling && schedule.target !== "New" && sessionId === "" ? "a session" : null,
-    draft.personaId === "" ? "a persona" : null,
-    draft.model === "" ? "a model" : null,
+    common.personaId === "" ? "a persona" : null,
+    common.model === "" ? "a model" : null,
     promptText.trim() === "" ? "a prompt" : null,
   ].filter((item) => item !== null);
   const sourceChanged =
     stored === null ||
-    draft.source.kind !== "Schedule" ||
-    !sameWhen(stored.source.when, draft.source.when) ||
+    scheduleSource === null ||
+    !sameWhen(stored.source.when, scheduleSource.when) ||
     (stored.source.repository ?? "") !== repository;
-  const patch: TriggerPatch = {
-    name: draft.name,
-    ...(sourceChanged ? { source: draft.source } : {}),
-    personaId: draft.personaId,
-    model: draft.model,
-    prompt: draft.prompt,
-  };
 
   const save = useMutation({
-    mutationFn: () => (trigger === null ? api.createTrigger(draft) : api.updateTrigger(trigger.triggerId, patch)),
+    mutationFn: ({ source, ...fields }: TriggerCreate) => {
+      if (trigger === null) return api.createTrigger({ source, ...fields });
+      const patch: TriggerPatch = { ...common, ...(sourceChanged ? { source } : {}) };
+      return api.updateTrigger(trigger.triggerId, patch);
+    },
     onSuccess: (saved) => {
       guard.release();
       queryClient.setQueryData(triggerKeys.trigger(tenantId, saved.triggerId), saved);
@@ -458,7 +457,8 @@ const TriggerEditor = ({
     edit(() => setPromptText(`${promptText.slice(0, at)}{{${field}}}${promptText.slice(end)}`));
     area?.focus();
   };
-  const placed = refusedField(save.error);
+  const refused = refusedField(save.error);
+  const placed = wakeUp && refused !== "name" ? null : refused;
   const refusal = (field: RefusedField): string | null => (placed === field ? refusalText(save.error) : null);
   const fields = scheduling ? [] : [...new Set(promptFields(picked))];
   const connector =
@@ -757,7 +757,10 @@ const TriggerEditor = ({
               </Button>
             )}
             {!readOnly && (
-              <Button disabled={save.isPending || missing.length > 0} onClick={() => save.mutate()}>
+              <Button
+                disabled={save.isPending || draft === null || missing.length > 0}
+                onClick={() => draft !== null && save.mutate(draft)}
+              >
                 {save.isPending ? "Saving..." : trigger === null ? "Create" : "Save"}
               </Button>
             )}

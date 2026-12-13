@@ -106,12 +106,15 @@ const offsetIsoAt = (epochMs: number): string => {
   return `${toLocalInput(new Date(epochMs).toISOString())}:00${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
 };
 
-export const toOffsetIso = (local: string): string => offsetIsoAt(new Date(local).getTime());
-
 export const offsetIsosOf = (local: string): string[] => {
-  const nearest = new Date(local).getTime();
-  return [nearest - 3_600_000, nearest, nearest + 3_600_000]
+  const asUtc = Date.parse(`${local}:00Z`);
+  const offsets = new Set(
+    [asUtc - 86_400_000, asUtc, asUtc + 86_400_000].map((at) => new Date(at).getTimezoneOffset()),
+  );
+  return [...offsets]
+    .map((offset) => asUtc + offset * 60_000)
     .filter((epochMs) => toLocalInput(new Date(epochMs).toISOString()) === local)
+    .sort((left, right) => left - right)
     .map(offsetIsoAt);
 };
 

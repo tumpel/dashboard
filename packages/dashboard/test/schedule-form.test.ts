@@ -3,8 +3,9 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
-import { offsetIsosOf } from "../src/fleet.ts";
 import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+
+process.env.TZ = "Europe/Amsterdam";
 
 const whoami = {
   tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
@@ -88,33 +89,15 @@ const schedule = (fields: Record<string, unknown>) => ({
   ...fields,
 });
 
-const created = schedule({
-  triggerId: "trg_new",
-  name: "weekday-wake-up",
-  source: {
-    kind: "Schedule",
-    when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "Europe/Amsterdam" },
-    repository: "https://github.com/owner/repo",
-    state: { kind: "Armed", nextRunAt: "2026-12-14T08:00:00Z" },
-    lastRun: { kind: "Never" },
-  },
-});
-
-const once = schedule({
-  triggerId: "trg_once",
-  name: "release-check",
-  source: {
-    kind: "Schedule",
-    when: { kind: "At", at: "2026-12-20T07:00:30Z" },
-    repository: "https://github.com/owner/repo",
-    state: { kind: "Paused", pausedAt: "2026-12-13T08:00:00Z" },
-    lastRun: { kind: "Never" },
-  },
-});
+const ARMED = { kind: "Armed", nextRunAt: "2026-12-14T08:00:00Z" };
+const PAUSED = { kind: "Paused", pausedAt: "2026-12-13T08:00:00Z" };
+const NEVER = { kind: "Never" };
+const REPOSITORY = "https://github.com/owner/repo";
 
 let controlPlane: Server;
 let root: Root | undefined;
 const writes: { route: string; body: unknown }[] = [];
+let fixtures: Record<string, unknown> = {};
 
 before(async () => {
   controlPlane = createHttpServer((request, response) => {
@@ -124,7 +107,7 @@ before(async () => {
     };
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     const route = `${request.method} ${path}`;
-    if (route === "POST /v1/triggers" || route === "PATCH /v1/triggers/trg_once") {
+    if (request.method === "POST" || request.method === "PATCH") {
       let body = "";
       request.setEncoding("utf8");
       request.on("data", (chunk: string) => {
@@ -132,7 +115,7 @@ before(async () => {
       });
       request.on("end", () => {
         writes.push({ route, body: JSON.parse(body) });
-        reply(200, route === "POST /v1/triggers" ? created : once);
+        reply(200, fixtures[route]);
       });
       return;
     }
@@ -141,16 +124,14 @@ before(async () => {
     if (path === "/v1/connectors") return reply(200, []);
     if (path === "/v1/sessions") return reply(200, [session]);
     if (path === "/v1/github-connection/repositories") return reply(200, [repository]);
-    if (path === "/v1/triggers") return reply(200, [created, once]);
-    if (path === "/v1/triggers/trg_new") return reply(200, created);
-    if (path === "/v1/triggers/trg_once") return reply(200, once);
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
+    if (fixtures[route] !== undefined) return reply(200, fixtures[route]);
     reply(404, {
       type: "about:blank",
       title: "Not found",
       status: 404,
       code: "NotFound",
-      detail: "No stub.",
+      detail: `No fixture for ${route}.`,
       fix: "None.",
     });
   });
@@ -167,11 +148,33 @@ after(async () => {
 
 const apiOrigin = () => `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
 
+const start = (path: string, scenario: Record<string, unknown>) => {
+  root?.unmount();
+  writes.length = 0;
+  fixtures = scenario;
+  root = renderApp(apiOrigin(), path);
+};
+
+const enabled = async (element: HTMLButtonElement | HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) =>
+  waitFor(() => assert.equal(element.disabled, false));
+
+const weekday = schedule({
+  triggerId: "trg_weekday",
+  name: "weekday-wake-up",
+  source: {
+    kind: "Schedule",
+    when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "Europe/Amsterdam" },
+    repository: REPOSITORY,
+    state: ARMED,
+    lastRun: NEVER,
+  },
+});
+
 test("switching to a schedule keeps the draft, and the form sends a cron schedule", async () => {
-  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/new");
+  start("/t/tnt_a/triggers/new", { "POST /v1/triggers": weekday, "GET /v1/triggers/trg_weekday": weekday });
 
   const name = await screen.findByLabelText<HTMLInputElement>("Name");
-  await waitFor(() => assert.equal(name.disabled, false));
+  await enabled(name);
   fireEvent.change(name, { target: { value: "weekday-wake-up" } });
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Restart the stalled sessions." } });
@@ -191,7 +194,7 @@ test("switching to a schedule keeps the draft, and the form sends a cron schedul
   fireEvent.click(screen.getByLabelText("Repository"));
   fireEvent.click(await screen.findByRole("option", { name: /owner\/repo/ }));
   const create = screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
-  await waitFor(() => assert.equal(create.disabled, false));
+  await enabled(create);
   fireEvent.click(create);
 
   const status = await screen.findByRole("region", { name: "Schedule status" });
@@ -218,33 +221,52 @@ test("switching to a schedule keeps the draft, and the form sends a cron schedul
   await screen.findByText("No session started and no refused run yet.");
 });
 
-test("a one-off wake-up sends the session's own persona and model", async () => {
-  root?.unmount();
-  writes.length = 0;
-  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/new");
+const wakeUp = schedule({
+  triggerId: "trg_wake",
+  name: "usage-reset-wake-up",
+  sessionId: "ses_a",
+  personaId: "prs_b",
+  model: "claude-sonnet-5-5",
+  prompt: "Your usage limit has reset.",
+  source: {
+    kind: "Schedule",
+    when: { kind: "At", at: "2026-10-25T02:30:00+01:00" },
+    state: { kind: "Armed", nextRunAt: "2026-10-25T01:30:00Z" },
+    lastRun: NEVER,
+  },
+});
+
+test("a one-off wake-up at a repeated local time asks for the offset and sends the session's persona and model", async () => {
+  start("/t/tnt_a/triggers/new", { "POST /v1/triggers": wakeUp, "GET /v1/triggers/trg_wake": wakeUp });
 
   const source = await screen.findByLabelText<HTMLSelectElement>("Source");
-  await waitFor(() => assert.equal(source.disabled, false));
+  await enabled(source);
   fireEvent.change(source, { target: { value: "Schedule" } });
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "usage-reset-wake-up" } });
   fireEvent.click(screen.getByRole("button", { name: "Once" }));
-  fireEvent.change(await screen.findByLabelText("Date and time"), { target: { value: "2026-12-13T07:00" } });
+  fireEvent.change(await screen.findByLabelText("Date and time"), { target: { value: "2026-10-25T02:30" } });
   fireEvent.change(screen.getByLabelText("Target"), { target: { value: "Session" } });
   await screen.findByRole("option", { name: /ses_a/ });
   fireEvent.change(screen.getByLabelText("Session to wake"), { target: { value: "ses_a" } });
-  assert.equal(screen.queryByLabelText("Model"), null);
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Your usage limit has reset." } });
+  const offset = await screen.findByLabelText<HTMLSelectElement>("Offset");
+  assert.deepEqual(
+    [...offset.options].map((option) => option.textContent),
+    ["Pick one", "2026-10-25 02:30:00 +02:00", "2026-10-25 02:30:00 +01:00"],
+  );
   const create = screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
-  await waitFor(() => assert.equal(create.disabled, false));
+  assert.equal(create.disabled, true);
+  fireEvent.change(offset, { target: { value: "1" } });
+  await enabled(create);
   fireEvent.click(create);
 
-  await screen.findByRole("region", { name: "Schedule status" });
+  const status = await screen.findByRole("region", { name: "Schedule status" });
   assert.deepEqual(writes, [
     {
       route: "POST /v1/triggers",
       body: {
         name: "usage-reset-wake-up",
-        source: { kind: "Schedule", when: { kind: "At", at: offsetIsosOf("2026-12-13T07:00")[0] } },
+        source: { kind: "Schedule", when: { kind: "At", at: "2026-10-25T02:30:00+01:00" } },
         sessionId: "ses_a",
         personaId: "prs_b",
         model: "claude-sonnet-5-5",
@@ -252,20 +274,34 @@ test("a one-off wake-up sends the session's own persona and model", async () => 
       },
     },
   ]);
-  await screen.findByText("No session started and no refused run yet.");
+  assert.match(status.textContent ?? "", /TargetSends a turn to ses_a/);
+  await screen.findByText("No refused run yet.");
 });
 
-test("editing only the prompt of a one-off schedule leaves its time and pause alone", async () => {
-  root?.unmount();
-  writes.length = 0;
-  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/trg_once/edit");
+const repeated = (prompt: string, at: string) =>
+  schedule({
+    triggerId: "trg_once",
+    name: "release-check",
+    prompt,
+    source: { kind: "Schedule", when: { kind: "At", at }, repository: REPOSITORY, state: PAUSED, lastRun: NEVER },
+  });
 
-  const prompt = await screen.findByLabelText<HTMLTextAreaElement>("Prompt");
-  await waitFor(() => assert.equal(prompt.disabled, false));
+test("a prompt-only edit of a paused one-off schedule sends no source, and an offset-only edit does", async () => {
+  const stored = repeated("Check the release.", "2026-10-25T01:30:30Z");
+  const edited = repeated("Check the release once more.", "2026-10-25T01:30:30Z");
+  start("/t/tnt_a/triggers/trg_once/edit", {
+    "GET /v1/triggers/trg_once": stored,
+    "PATCH /v1/triggers/trg_once": edited,
+  });
+
+  const offset = await screen.findByLabelText<HTMLSelectElement>("Offset");
+  assert.equal(offset.selectedOptions[0]?.textContent, "2026-10-25 02:30:00 +01:00");
+  const prompt = screen.getByLabelText<HTMLTextAreaElement>("Prompt");
+  await enabled(prompt);
   fireEvent.change(prompt, { target: { value: "Check the release once more." } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-  await screen.findByRole("region", { name: "Schedule status" });
+  const status = await screen.findByRole("region", { name: "Schedule status" });
   assert.deepEqual(writes, [
     {
       route: "PATCH /v1/triggers/trg_once",
@@ -277,5 +313,71 @@ test("editing only the prompt of a one-off schedule leaves its time and pause al
       },
     },
   ]);
+  assert.match(status.textContent ?? "", /StatePaused.*PromptCheck the release once more\./);
+  await screen.findByText("No session started and no refused run yet.");
+
+  const moved = repeated("Check the release.", "2026-10-25T00:30:00Z");
+  start("/t/tnt_a/triggers/trg_once/edit", {
+    "GET /v1/triggers/trg_once": stored,
+    "PATCH /v1/triggers/trg_once": moved,
+  });
+  const earlier = await screen.findByLabelText<HTMLSelectElement>("Offset");
+  await enabled(earlier);
+  fireEvent.change(earlier, { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await screen.findByRole("region", { name: "Schedule status" });
+  assert.deepEqual(writes, [
+    {
+      route: "PATCH /v1/triggers/trg_once",
+      body: {
+        name: "release-check",
+        source: { kind: "Schedule", when: { kind: "At", at: "2026-10-25T02:30:00+02:00" }, repository: REPOSITORY },
+        personaId: "prs_a",
+        model: "claude-opus-5-5",
+        prompt: "Check the release.",
+      },
+    },
+  ]);
+  await screen.findByText("No session started and no refused run yet.");
+});
+
+test("a prompt-only edit of a paused cron stored with surrounding spaces sends no source", async () => {
+  const cron = (prompt: string) =>
+    schedule({
+      triggerId: "trg_cron",
+      name: "nightly-check",
+      prompt,
+      source: {
+        kind: "Schedule",
+        when: { kind: "Cron", expression: " 0 2 * * * ", timeZone: "Europe/Amsterdam" },
+        repository: REPOSITORY,
+        state: PAUSED,
+        lastRun: NEVER,
+      },
+    });
+  start("/t/tnt_a/triggers/trg_cron/edit", {
+    "GET /v1/triggers/trg_cron": cron("Check the nightly build."),
+    "PATCH /v1/triggers/trg_cron": cron("Check the nightly build twice."),
+  });
+
+  const prompt = await screen.findByLabelText<HTMLTextAreaElement>("Prompt");
+  await enabled(prompt);
+  fireEvent.change(prompt, { target: { value: "Check the nightly build twice." } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  const status = await screen.findByRole("region", { name: "Schedule status" });
+  assert.deepEqual(writes, [
+    {
+      route: "PATCH /v1/triggers/trg_cron",
+      body: {
+        name: "nightly-check",
+        personaId: "prs_a",
+        model: "claude-opus-5-5",
+        prompt: "Check the nightly build twice.",
+      },
+    },
+  ]);
+  assert.match(status.textContent ?? "", /StatePaused.*PromptCheck the nightly build twice\./);
   await screen.findByText("No session started and no refused run yet.");
 });
