@@ -1,5 +1,6 @@
 import type {
   ConnectorTriggerSource,
+  ScheduleTriggerSource,
   Trigger,
   TriggerCondition,
   TriggerEvent,
@@ -130,6 +131,57 @@ export const TRIGGERS: Trigger[] = [
   },
 ];
 
+const schedule = (triggerId: string, name: string, source: ScheduleTriggerSource, prompt: string): Trigger => ({
+  ...trigger(triggerId, name, "push", [], "prs_placeholder01", prompt),
+  source,
+});
+
+const ARMED_AT = "2026-11-16T09:00:00+01:00";
+
+export const SCHEDULES: Trigger[] = [
+  schedule(
+    "trg_placeholder07",
+    "weekday-wake-up",
+    {
+      kind: "Schedule",
+      when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "Europe/Amsterdam" },
+      repository: "https://github.com/owner/repo-name",
+      state: { kind: "Armed", nextRunAt: ARMED_AT },
+      lastRun: { kind: "Ran", dueAt: "2026-11-13T09:00:00+01:00", firedAt: "2026-11-13T09:00:02+01:00" },
+    },
+    "Check which sessions ran out of usage credits and restart the ones whose limit has reset.",
+  ),
+  {
+    ...schedule(
+      "trg_placeholder08",
+      "release-follow-up",
+      {
+        kind: "Schedule",
+        when: { kind: "Cron", expression: "*/30 * * * *", timeZone: "UTC" },
+        state: { kind: "Paused", pausedAt: "2026-11-15T13:20:00+01:00" },
+        lastRun: { kind: "Ran", dueAt: "2026-11-15T12:00:00Z", firedAt: "2026-11-15T12:00:01Z" },
+      },
+      "Check the release pipeline and report anything stuck.",
+    ),
+    sessionId: "ses_placeholder01",
+  },
+  {
+    ...schedule(
+      "trg_placeholder10",
+      "usage-reset-handover",
+      {
+        kind: "Schedule",
+        when: { kind: "At", at: "2026-11-16T07:00:00+01:00" },
+        repository: "https://github.com/owner/repo-name",
+        state: { kind: "Armed", nextRunAt: "2026-11-16T07:00:00+01:00" },
+        lastRun: { kind: "Never" },
+      },
+      "Take over the release follow-up. Read the linked transcript, then continue the open work.",
+    ),
+    handover: { sessionId: "ses_placeholder01" },
+  },
+];
+
 export const REFUSALS: TriggerStartRefused[] = [
   {
     event: "TriggerStartRefused",
@@ -168,37 +220,42 @@ export const TEST_RESULT: TriggerTestResult = {
   missingFields: ["pull_request.merged_by.login", "pull_request.merge_commit_sha"],
 };
 
-const find = (triggerId: string): Trigger => {
-  const found = TRIGGERS.find((item) => item.triggerId === triggerId);
-  if (found === undefined) throw new Error(`no trigger fixture ${triggerId}`);
-  return found;
+export const triggerFakes = (): Pick<TumpelApi, TriggerOperation> => {
+  let triggers = [...SCHEDULES, ...TRIGGERS];
+  const find = (triggerId: string): Trigger => {
+    const found = triggers.find((item) => item.triggerId === triggerId);
+    if (found === undefined) throw new Error(`no trigger fixture ${triggerId}`);
+    return found;
+  };
+  const setState = (triggerId: string, state: ScheduleTriggerSource["state"]): Trigger => {
+    const found = find(triggerId);
+    if (found.source.kind !== "Schedule") throw new Error(`trigger fixture ${triggerId} is not a schedule`);
+    const saved = { ...found, source: { ...found.source, state } };
+    triggers = triggers.map((item) => (item.triggerId === triggerId ? saved : item));
+    return saved;
+  };
+  return {
+    listTriggers: async () => triggers,
+    getTrigger: async (triggerId) => find(triggerId),
+    createTrigger: async ({ source, ...created }) => {
+      if (source.kind === "Schedule") throw new Error("the form only creates webhook triggers");
+      return { ...find("trg_placeholder01"), ...created, source, triggerId: "trg_placeholder09" };
+    },
+    updateTrigger: async (triggerId, { source, ...patch }) => {
+      if (source?.kind === "Schedule") throw new Error("the form only edits webhook triggers");
+      const trigger = find(triggerId);
+      return { ...trigger, ...patch, source: source ?? trigger.source, updatedAt: Date.now() };
+    },
+    deleteTrigger: async () => undefined,
+    pauseTrigger: async (triggerId) => setState(triggerId, { kind: "Paused", pausedAt: new Date().toISOString() }),
+    resumeTrigger: async (triggerId) => setState(triggerId, { kind: "Armed", nextRunAt: ARMED_AT }),
+    testTrigger: async () => TEST_RESULT,
+    listEvents: async (query) => ({
+      events:
+        (query.afterEventId ?? 0) < 41
+          ? REFUSALS.filter((event) => query.triggerId === undefined || event.triggerId === query.triggerId)
+          : [],
+      lastEventId: 41,
+    }),
+  };
 };
-
-export const triggerFakes = (): Pick<TumpelApi, TriggerOperation> => ({
-  listTriggers: async () => TRIGGERS,
-  getTrigger: async (triggerId) => find(triggerId),
-  createTrigger: async ({ source, ...created }) => {
-    if (source.kind === "Schedule") throw new Error("the form only creates webhook triggers");
-    return { ...find("trg_placeholder01"), ...created, source, triggerId: "trg_placeholder09" };
-  },
-  updateTrigger: async (triggerId, { source, ...patch }) => {
-    if (source?.kind === "Schedule") throw new Error("the form only edits webhook triggers");
-    const trigger = find(triggerId);
-    return { ...trigger, ...patch, source: source ?? trigger.source, updatedAt: Date.now() };
-  },
-  deleteTrigger: async () => undefined,
-  pauseTrigger: async (triggerId) => {
-    throw new Error(`no schedule fixture ${triggerId}`);
-  },
-  resumeTrigger: async (triggerId) => {
-    throw new Error(`no schedule fixture ${triggerId}`);
-  },
-  testTrigger: async () => TEST_RESULT,
-  listEvents: async (query) => ({
-    events:
-      (query.afterEventId ?? 0) < 41
-        ? REFUSALS.filter((event) => query.triggerId === undefined || event.triggerId === query.triggerId)
-        : [],
-    lastEventId: 41,
-  }),
-});
