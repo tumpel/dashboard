@@ -28,7 +28,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { formatKib, knownPersona } from "../fleet";
+import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, useSecretSets } from "../queries";
@@ -47,12 +47,7 @@ interface Upload {
 const INLINE_FILE_BYTES = PersonaFileLimit.InlineFileBytes;
 const MAX_IDLE_SECONDS = PersonaUpdateSchema.shape.maxIdleSeconds.unwrap();
 
-const maxIdleOf = (text: string): number | null => {
-  if (text === "") return 0;
-  if (!/^\d+$/.test(text)) return null;
-  const parsed = MAX_IDLE_SECONDS.safeParse(Number(text));
-  return parsed.success ? parsed.data : null;
-};
+const maxIdleOf = (text: string): number | null => (text === "" ? 0 : wholeNumberOf(text, MAX_IDLE_SECONDS));
 const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 
 const encoder = new TextEncoder();
