@@ -1,6 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { CalendarClockIcon } from "lucide-react";
-import type { Session, TriggerStartRefused } from "../api/port";
+import type { Session, Trigger, TriggerStartRefused } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -95,15 +95,88 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
   </Table>
 );
 
-export const TriggersListScreen = () => {
-  const { tenantId } = useParams({ from: "/t/$tenantId/triggers" });
-  const owner = useOwner(tenantId);
-  const triggers = useTriggers(tenantId);
+const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] }) => {
   const personas = usePersonas(tenantId);
   const connectors = useConnectors(tenantId);
   const sessions = useSessions(tenantId);
   const refused = useRefusedStarts(tenantId, null);
   const refusalsOf = Map.groupBy(refused.data ?? [], (event) => event.triggerId);
+  return (
+    <>
+      {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
+      {connectors.isError && <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />}
+      {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
+      {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
+      <Table mobile>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Source</TableHead>
+            <TableHead>Event</TableHead>
+            <TableHead>Filter</TableHead>
+            <TableHead>Persona</TableHead>
+            <TableHead>Target</TableHead>
+            <TableHead>Last run</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {events.map((trigger) => (
+            <TableRow key={trigger.triggerId}>
+              <TableCell mobile="primary">
+                <Link
+                  to="/t/$tenantId/triggers/$triggerId"
+                  params={{ tenantId, triggerId: trigger.triggerId }}
+                  className="font-medium hover:underline"
+                >
+                  {trigger.name}
+                </Link>
+              </TableCell>
+              <TableCell label="Source">{sourceLabel(trigger.source, connectors.data ?? [])}</TableCell>
+              <TableCell label="Event" className="font-mono text-xs break-all">
+                {eventLabel(trigger.source)}
+              </TableCell>
+              <TableCell label="Filter" className="max-w-80 whitespace-normal break-words">
+                {filterSummary(trigger.source)}
+              </TableCell>
+              <TableCell label="Persona">{personaName(personas.data ?? [], trigger.personaId)}</TableCell>
+              <TableCell label="Target">
+                {trigger.sessionId === undefined ? (
+                  trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
+                    `New session on ${repositoryLabel(trigger.source.repository)}`
+                  ) : (
+                    "New session"
+                  )
+                ) : (
+                  <Link
+                    to="/t/$tenantId/sessions/$sessionId"
+                    params={{ tenantId, sessionId: trigger.sessionId }}
+                    className="font-mono text-xs hover:underline"
+                  >
+                    {trigger.sessionId}
+                  </Link>
+                )}
+              </TableCell>
+              <TableCell mobile="summary">
+                <LastRun
+                  triggerId={trigger.triggerId}
+                  sessions={sessions.data ?? []}
+                  hasMore={sessions.hasNextPage}
+                  refusals={refusalsOf.get(trigger.triggerId) ?? []}
+                />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <SessionListPagination sessions={sessions} />
+    </>
+  );
+};
+
+export const TriggersListScreen = () => {
+  const { tenantId } = useParams({ from: "/t/$tenantId/triggers" });
+  const owner = useOwner(tenantId);
+  const triggers = useTriggers(tenantId);
   const create = owner ? (
     <Button asChild>
       <Link to="/t/$tenantId/triggers/new" params={{ tenantId }}>
@@ -132,74 +205,7 @@ export const TriggersListScreen = () => {
     return (
       <div className="grid gap-3">
         {schedules.length > 0 && <ScheduleTable tenantId={tenantId} schedules={schedules} />}
-        {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
-        {connectors.isError && <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />}
-        {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
-        {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
-        {events.length > 0 && (
-          <Table mobile>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead>Event</TableHead>
-                <TableHead>Filter</TableHead>
-                <TableHead>Persona</TableHead>
-                <TableHead>Target</TableHead>
-                <TableHead>Last run</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {events.map((trigger) => (
-                <TableRow key={trigger.triggerId}>
-                  <TableCell mobile="primary">
-                    <Link
-                      to="/t/$tenantId/triggers/$triggerId"
-                      params={{ tenantId, triggerId: trigger.triggerId }}
-                      className="font-medium hover:underline"
-                    >
-                      {trigger.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell label="Source">{sourceLabel(trigger.source, connectors.data ?? [])}</TableCell>
-                  <TableCell label="Event" className="font-mono text-xs break-all">
-                    {eventLabel(trigger.source)}
-                  </TableCell>
-                  <TableCell label="Filter" className="max-w-80 whitespace-normal break-words">
-                    {filterSummary(trigger.source)}
-                  </TableCell>
-                  <TableCell label="Persona">{personaName(personas.data ?? [], trigger.personaId)}</TableCell>
-                  <TableCell label="Target">
-                    {trigger.sessionId === undefined ? (
-                      trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
-                        `New session on ${repositoryLabel(trigger.source.repository)}`
-                      ) : (
-                        "New session"
-                      )
-                    ) : (
-                      <Link
-                        to="/t/$tenantId/sessions/$sessionId"
-                        params={{ tenantId, sessionId: trigger.sessionId }}
-                        className="font-mono text-xs hover:underline"
-                      >
-                        {trigger.sessionId}
-                      </Link>
-                    )}
-                  </TableCell>
-                  <TableCell mobile="summary">
-                    <LastRun
-                      triggerId={trigger.triggerId}
-                      sessions={sessions.data ?? []}
-                      hasMore={sessions.hasNextPage}
-                      refusals={refusalsOf.get(trigger.triggerId) ?? []}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-        <SessionListPagination sessions={sessions} />
+        {events.length > 0 && <EventTable tenantId={tenantId} events={events} />}
       </div>
     );
   };

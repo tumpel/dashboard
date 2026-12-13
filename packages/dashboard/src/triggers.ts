@@ -177,7 +177,8 @@ export const readRefusedStarts = async (
 
 export type Run<S = Session> =
   | { kind: "Session"; at: number; deliveryId: string; session: S }
-  | { kind: "Refused"; at: number; deliveryId: string; refused: TriggerStartRefused };
+  | { kind: "Refused"; at: number; deliveryId: string; refused: TriggerStartRefused }
+  | { kind: "Sent"; at: number; deliveryId: string; sessionId: string };
 
 export const runsOf = <S extends Pick<Session, "createdAt" | "startedBy">>(
   triggerId: string,
@@ -228,6 +229,12 @@ export const nextRunText = (state: ScheduleTriggerSource["state"]): string => {
   if (state.kind === "Armed") return timeOf(state.nextRunAt);
   if (state.kind === "Paused") return "Not scheduled";
   return UNRECOGNISED_LABEL;
+};
+
+export const sentRuns = (trigger: ScheduleTrigger): Run<never>[] => {
+  const { lastRun } = trigger.source;
+  if (trigger.sessionId === undefined || lastRun.kind !== "Ran") return [];
+  return [{ kind: "Sent", at: Date.parse(lastRun.firedAt), deliveryId: lastRun.dueAt, sessionId: trigger.sessionId }];
 };
 
 export const lastRunText = (lastRun: ScheduleTriggerSource["lastRun"]): string => {

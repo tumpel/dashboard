@@ -30,38 +30,33 @@ const trigger = (fields: Record<string, unknown>) => ({
   ...fields,
 });
 
-const ARMED = { kind: "Armed", nextRunAt: "2026-12-14T09:00:00Z" };
-const PAUSED = { kind: "Paused", pausedAt: "2026-12-12T14:20:00Z" };
-
-let weekdayState: Record<string, string> = ARMED;
-const weekday = () =>
-  trigger({
-    triggerId: "trg_weekday",
-    name: "weekday-wake-up",
-    source: {
-      kind: "Schedule",
-      when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "UTC" },
-      repository: "https://github.com/owner/repo",
-      state: weekdayState,
-      lastRun: { kind: "Ran", dueAt: "2026-12-11T09:00:00Z", firedAt: "2026-12-11T09:00:02Z" },
-    },
-  });
+const weekday = trigger({
+  triggerId: "trg_weekday",
+  name: "weekday-wake-up",
+  source: {
+    kind: "Schedule",
+    when: { kind: "Cron", expression: "0 9 * * 1-5", timeZone: "UTC" },
+    repository: "https://github.com/owner/repo",
+    state: { kind: "Armed", nextRunAt: "2026-12-14T09:00:00Z" },
+    lastRun: { kind: "Ran", dueAt: "2026-12-11T09:00:00Z", firedAt: "2026-12-11T09:00:02Z" },
+  },
+});
 
 const wakeUp = trigger({
-  triggerId: "trg_once",
+  triggerId: "trg_wake",
   name: "usage-reset-wake-up",
   sessionId: "ses_a",
   source: {
     kind: "Schedule",
-    when: { kind: "At", at: "2026-12-13T07:00:00Z" },
-    state: PAUSED,
-    lastRun: { kind: "Never" },
+    when: { kind: "Cron", expression: "0 7 * * *", timeZone: "UTC" },
+    state: { kind: "Paused", pausedAt: "2026-12-12T14:20:00Z" },
+    lastRun: { kind: "Ran", dueAt: "2026-12-12T07:00:00Z", firedAt: "2026-12-12T07:00:01Z" },
   },
 });
 
 let controlPlane: Server;
 let root: Root;
-const toggles: string[] = [];
+const requests: string[] = [];
 
 before(async () => {
   controlPlane = createHttpServer((request, response) => {
@@ -70,21 +65,13 @@ before(async () => {
       response.end(JSON.stringify(body));
     };
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
-    if (request.method === "POST" && path === "/v1/triggers/trg_weekday/pause") {
-      toggles.push("pause");
-      weekdayState = PAUSED;
-      return reply(200, weekday());
-    }
-    if (request.method === "POST" && path === "/v1/triggers/trg_weekday/resume") {
-      toggles.push("resume");
-      weekdayState = ARMED;
-      return reply(200, weekday());
-    }
+    requests.push(`${request.method} ${path}`);
     if (path === "/v1/whoami") return reply(200, whoami);
     if (path === "/v1/personas" || path === "/v1/connectors" || path === "/v1/sessions") return reply(200, []);
-    if (path === "/v1/triggers") return reply(200, [weekday(), wakeUp]);
-    if (path === "/v1/triggers/trg_weekday") return reply(200, weekday());
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
+    if (path === "/v1/triggers") return reply(200, [weekday, wakeUp]);
+    if (path.startsWith("/v1/triggers/trg_weekday")) return reply(200, weekday);
+    if (path.startsWith("/v1/triggers/trg_wake")) return reply(200, wakeUp);
     reply(404, {
       type: "about:blank",
       title: "Not found",
@@ -105,11 +92,15 @@ after(async () => {
   await unregisterDom();
 });
 
-test("the trigger list shows each schedule's state, next run and last run, and the detail pauses and resumes", async () => {
-  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  root = renderApp(apiOrigin, "/t/tnt_a/triggers");
+const writesAndReads = (triggerId: string): string[] =>
+  requests.filter((request) => request.includes(`/v1/triggers/${triggerId}`)).slice(-2);
 
-  const weekdayLink = await screen.findByRole("link", { name: "weekday-wake-up" }, { timeout: 60_000 });
+const apiOrigin = () => `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+
+test("a schedules-only list shows state, next run and last run without loading the event table's data", async () => {
+  root = renderApp(apiOrigin(), "/t/tnt_a/triggers");
+
+  await screen.findByRole("link", { name: "weekday-wake-up" });
   const rowText = (name: string): string | null | undefined =>
     screen.getByRole("link", { name }).closest("tr")?.textContent;
   assert.match(
@@ -118,19 +109,34 @@ test("the trigger list shows each schedule's state, next run and last run, and t
   );
   assert.match(
     rowText("usage-reset-wake-up") ?? "",
-    /Once at 2026-12-13 07:00:00 \+00:00PausedNot scheduledNeverSends a turn to ses_a/,
+    /0 7 \* \* \*UTCPausedNot scheduled2026-12-12 07:00:01 \+00:00Sends a turn to ses_a/,
   );
+  assert.deepEqual(
+    requests.filter((request) => /personas|connectors|sessions|events/.test(request)),
+    [],
+  );
+  root.unmount();
+});
 
-  fireEvent.click(weekdayLink);
-  const status = await screen.findByRole("region", { name: "Schedule status" }, { timeout: 10_000 });
+test("pause and resume each read the trigger back after the write", async () => {
+  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/trg_weekday");
+  const status = await screen.findByRole("region", { name: "Schedule status" });
   assert.match(status.textContent ?? "", /StateArmedNext run2026-12-14 09:00:00 \+00:00Last run2026-12-11 09:00:02/);
-
   fireEvent.click(screen.getByRole("button", { name: "Pause schedule" }));
-  await screen.findByRole("button", { name: "Resume schedule" }, { timeout: 10_000 });
-  assert.match(status.textContent ?? "", /StatePausedNext runNot scheduled/);
+  await waitFor(() =>
+    assert.deepEqual(writesAndReads("trg_weekday"), [
+      "POST /v1/triggers/trg_weekday/pause",
+      "GET /v1/triggers/trg_weekday",
+    ]),
+  );
+  await screen.findByText("No session started and no refused run yet.");
+  root.unmount();
 
-  fireEvent.click(screen.getByRole("button", { name: "Resume schedule" }));
-  await screen.findByRole("button", { name: "Pause schedule" }, { timeout: 10_000 });
-  await waitFor(() => assert.match(status.textContent ?? "", /StateArmedNext run2026-12-14 09:00:00/));
-  assert.deepEqual(toggles, ["pause", "resume"]);
+  root = renderApp(apiOrigin(), "/t/tnt_a/triggers/trg_wake");
+  fireEvent.click(await screen.findByRole("button", { name: "Resume schedule" }));
+  await waitFor(() =>
+    assert.deepEqual(writesAndReads("trg_wake"), ["POST /v1/triggers/trg_wake/resume", "GET /v1/triggers/trg_wake"]),
+  );
+  const sent = await screen.findByText("Turn sent");
+  assert.match(sent.closest("tr")?.textContent ?? "", /2026-12-12 07:00:01 \+00:002026-12-12 07:00:00 \+00:00ses_a/);
 });
