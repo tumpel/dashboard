@@ -190,6 +190,7 @@ test("a burst of session events reads the changed session once per cooldown, not
             eventId,
             tenantId: "tenant-a",
             sessionId: "ses_001",
+            turnId: "trn_1",
             createdAt: eventId,
           }
         : {
