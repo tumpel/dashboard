@@ -8,6 +8,7 @@ import { updateNotice, wordingOf } from "../src/api/wording.ts";
 import { knownPersona, knownSecretSet } from "../src/fleet.ts";
 import { EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
 import { eventLabel, filterSummary, knownTrigger } from "../src/triggers.ts";
+import { renderApp, screen, unregisterDom } from "./app.ts";
 
 let server: Server;
 let origin: string;
@@ -124,13 +125,35 @@ before(async () => {
       );
       return;
     }
+    if (request.url === "/v1/whoami") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
+          principal: {
+            principalId: "prn_a",
+            tenantId: "tnt_a",
+            email: "user@example.com",
+            role: "Owner",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        }),
+      );
+      return;
+    }
+    if (request.method === "GET" && request.url === "/v1/personas") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify([]));
+      return;
+    }
     if (request.url === "/v1/prebuilds/latest") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify([
           {
             prebuildId: "pbd_control_plane",
-            tenantId: "tenant-a",
+            tenantId: "tnt_a",
             personaId: "per_1",
             repository: "https://github.com/owner/control-plane-prebuild",
             inputDigest: "3f".repeat(32),
@@ -256,7 +279,10 @@ before(async () => {
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+after(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await unregisterDom();
+});
 
 test("a prebuild without a provider parses, and its extra field raises no notice", async () => {
   const api = apiWithNotices();
@@ -266,6 +292,15 @@ test("a prebuild without a provider parses, and its extra field raises no notice
     [["pbd_control_plane", "https://github.com/owner/control-plane-prebuild", "Building"]],
   );
   assert.deepEqual(notices, []);
+});
+
+test("the prebuild route renders a provider-free row without an out-of-step message", async (t) => {
+  const root = renderApp(origin, "/t/tnt_a/prebuilds");
+  t.after(() => root.unmount());
+
+  const repository = await screen.findByRole("button", { name: "owner/control-plane-prebuild" }, { timeout: 10_000 });
+  assert.match(repository.closest("tr")?.textContent ?? "", /Building/);
+  assert.equal(screen.queryByText(/out of step/), null);
 });
 
 test("an answer missing a field becomes a named out-of-step problem", async () => {
