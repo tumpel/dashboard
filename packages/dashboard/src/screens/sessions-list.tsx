@@ -456,7 +456,11 @@ export const SessionsListScreen = () => {
       {picked.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-soft">
           <span className="px-2 text-sm font-medium">{picked.length} selected</span>
-          <Button variant="ghost" size="sm" onClick={() => select(selectable.map((session) => session.sessionId), true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => select(selectable.map((session) => session.sessionId), true)}
+          >
             Select all
           </Button>
           <Button variant="ghost" size="sm" onClick={() => select([...selected], false)}>
