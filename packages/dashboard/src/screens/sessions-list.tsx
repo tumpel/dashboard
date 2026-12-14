@@ -145,18 +145,16 @@ const SessionTable = ({
     () => [
       column.display({
         id: "select",
-        header: () => (
-          <span className="sr-only">Select</span>
-        ),
+        header: () => <span className="sr-only">Select</span>,
         cell: ({ row }) =>
           ARCHIVABLE.has(row.original.state) ? (
-            <label className="inline-flex size-11 items-center justify-center sm:size-auto">
+            <span className="inline-flex size-11 items-center justify-center sm:size-auto">
               <Checkbox
                 aria-label={`Select ${sessionLabel(row.original)}`}
                 checked={selected.has(row.original.sessionId)}
                 onCheckedChange={(checked) => select([row.original.sessionId], checked === true)}
               />
-            </label>
+            </span>
           ) : null,
       }),
       column.display({
