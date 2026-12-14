@@ -49,10 +49,11 @@ const SessionActionDialog = ({
   const action = useMutation({
     mutationFn: run,
     onSuccess: (session) => {
-      patchSessionLists(queryClient, tenantId, session.sessionId, queued ? null : session);
-      notify(queued ? QUEUED_TOAST : toast);
+      const deleted = session.state === "Queued";
+      patchSessionLists(queryClient, tenantId, session.sessionId, deleted ? null : session);
+      notify(deleted ? QUEUED_TOAST : toast);
       action.reset();
-      if (queued) {
+      if (deleted) {
         onDeleted();
         return;
       }
@@ -155,6 +156,7 @@ export const ArchiveSessionsDialog = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const [sessions] = useState(chosen);
+  const includesQueued = sessions.some((session) => session.state === "Queued");
   const run = useMutation({
     mutationFn: async (): Promise<{ session: Session; failure: ApiFailure }[]> => {
       const settled = await Promise.allSettled(sessions.map((session) => api.archiveSession(session.sessionId)));
@@ -179,7 +181,9 @@ export const ArchiveSessionsDialog = ({
     onSuccess: (refused) => {
       onArchived();
       if (refused.length > 0) return;
-      notify(`Archived ${sessions.length} sessions. The transcripts stay readable.`);
+      notify(`Archived ${sessions.length} sessions. The transcripts stay readable.`, {
+        description: includesQueued ? "Tumpel deleted the queued starts. Their prompts never ran." : undefined,
+      });
       onClose();
     },
   });
@@ -193,7 +197,7 @@ export const ArchiveSessionsDialog = ({
           <div className="grid gap-1">
             <p>Archiving removes each box and deletes the snapshots.</p>
             <p>The transcripts stay readable. Archived sessions cannot be resumed.</p>
-            {sessions.some((session) => session.state === "Queued") && (
+            {includesQueued && (
               <p>Tumpel deletes each queued start. Its prompt never runs, and the session cannot be opened again.</p>
             )}
           </div>
