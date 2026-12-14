@@ -49,6 +49,7 @@ const saves = [
   host({ name: "host-b", memoryOversubscriptionPercent: 50, diskOversubscriptionPercent: 200, updatedAt: 5 }),
 ];
 const patches: unknown[] = [];
+let revocations = 0;
 
 before(async () => {
   controlPlane = createHttpServer((request, response) => {
@@ -56,6 +57,12 @@ before(async () => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if (request.method === "POST" && request.url === "/v1/hosts/hst_a/revoke") {
+      revocations += 1;
+      stored = host({ ...stored, state: "Revoked", presence: "Offline", updatedAt: 6 });
+      reply(200, stored);
+      return;
+    }
     if (request.method === "PATCH" && request.url === "/v1/hosts/hst_a") {
       let body = "";
       request.setEncoding("utf8");
@@ -129,4 +136,28 @@ test("a host edit previews one percentage at a time, patches only it and shows t
     { diskOversubscriptionPercent: 200 },
   ]);
   assert.deepEqual([factOf("Memory oversubscription"), factOf("Disk oversubscription")], ["50%", "200%"]);
+});
+
+test("a saved host name with CRLF and LF line breaks can be confirmed and revoked", async () => {
+  root.unmount();
+  document.body.innerHTML = "";
+  const savedName = "build runner\r\nrack 12\nrow 4";
+  stored = host({ name: savedName });
+  revocations = 0;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/hosts/hst_a#revoke");
+
+  const field = await screen.findByRole("textbox", undefined, { timeout: 60_000 });
+  const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "Revoke host" });
+  assert.equal(confirm.disabled, true);
+  fireEvent.change(field, { target: { value: "build runner\nrack 12\nrow 5" } });
+  assert.equal(confirm.disabled, true);
+  fireEvent.change(field, { target: { value: "build runner\nrack 12\nrow 4" } });
+  assert.equal(confirm.disabled, false);
+  fireEvent.click(confirm);
+
+  await waitFor(() => {
+    assert.equal(revocations, 1);
+    assert.equal(screen.queryByRole("dialog"), null);
+  });
 });
