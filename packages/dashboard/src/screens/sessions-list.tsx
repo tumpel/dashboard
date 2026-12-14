@@ -9,7 +9,7 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, SearchIcon, XIcon } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
+import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
@@ -117,8 +117,8 @@ const SessionTable = ({
 }: SessionTableProps) => {
   const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const allPicked =
-    selectable.length > 0 && selectable.every((session) => selectedRef.current.has(session.sessionId));
+  const isSelected = useCallback((sessionId: string): boolean => selectedRef.current.has(sessionId), [selectedRef]);
+  const allPicked = selectable.length > 0 && selectable.every((session) => isSelected(session.sessionId));
   const columns = useMemo(
     () => [
       column.display({
@@ -131,7 +131,7 @@ const SessionTable = ({
                 type="checkbox"
                 className="size-4 accent-primary"
                 aria-label={`Select ${sessionLabel(row.original)}`}
-                checked={selectedRef.current.has(row.original.sessionId)}
+                checked={isSelected(row.original.sessionId)}
                 onChange={(event) => select([row.original.sessionId], event.target.checked)}
               />
             </span>
@@ -197,7 +197,7 @@ const SessionTable = ({
         cell: ({ row }) => <RowActions session={row.original} onPick={onPick} />,
       }),
     ],
-    [tenantId, personas, members, triggers, select, onPick, hosts],
+    [tenantId, personas, members, triggers, select, onPick, hosts, isSelected],
   );
   const table = useReactTable({
     data: rows,
@@ -219,8 +219,7 @@ const SessionTable = ({
           checked={allPicked}
           ref={(element) => {
             if (element !== null)
-              element.indeterminate =
-                !allPicked && selectable.some((session) => selectedRef.current.has(session.sessionId));
+              element.indeterminate = !allPicked && selectable.some((session) => isSelected(session.sessionId));
           }}
           disabled={selectable.length === 0}
           onChange={(event) =>
@@ -375,10 +374,7 @@ export const SessionsListScreen = () => {
       .filter((session) => matchesSessionSearch(session, query));
   }, [sessions.data, chosen, hostId, query]);
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
-  const picked = useMemo(
-    () => selectable.filter((session) => selected.has(session.sessionId)),
-    [selectable, selected],
-  );
+  const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const body = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
@@ -430,7 +426,12 @@ export const SessionsListScreen = () => {
             tenantId={tenantId}
             sessions={picked}
             onClose={() => setArchiving(false)}
-            onArchived={() => select(picked.map((session) => session.sessionId), false)}
+            onArchived={() =>
+              select(
+                picked.map((session) => session.sessionId),
+                false,
+              )
+            }
           />
         )}
         {pending !== null && (
