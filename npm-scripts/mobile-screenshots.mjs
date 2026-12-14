@@ -8,6 +8,9 @@ const storybookDirectory = join(import.meta.dirname, "../packages/dashboard/dist
 const outputDirectory = join(import.meta.dirname, "../.tmp/mobile-screenshots");
 const check = process.argv.includes("--check");
 const metricsPhoneStory = "dashboard-metrics-metrics--overview-on-a-phone";
+const revokePhoneStory = "dashboard-hosts-revokehost--fifty-lines";
+const checkedStories = new Set([metricsPhoneStory, revokePhoneStory]);
+const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
   { name: "390x844", width: 390, height: 844 },
   { name: "360x800", width: 360, height: 800 },
@@ -25,7 +28,7 @@ const contentTypes = new Map([
 
 const index = JSON.parse(await readFile(join(storybookDirectory, "index.json"), "utf8"));
 const stories = Object.values(index.entries).filter(
-  (entry) => entry.type === "story" && (!check || entry.id === metricsPhoneStory),
+  (entry) => entry.type === "story" && (!check || checkedStories.has(entry.id)),
 );
 
 await rm(outputDirectory, { recursive: true, force: true });
@@ -68,13 +71,37 @@ for (const viewport of viewports) {
     );
     if (story.id === metricsPhoneStory) {
       await page.getByText("Turns ended by outcome", { exact: true }).waitFor();
-      const widths = await page.evaluate(() => ({
-        viewport: document.documentElement.clientWidth,
-        document: document.documentElement.scrollWidth,
-      }));
-      if (widths.document > widths.viewport) {
-        throw new Error(`${story.name} renders at ${widths.document}px in a ${widths.viewport}px viewport.`);
+    }
+    if (story.id === revokePhoneStory) {
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      const box = await dialog.boundingBox();
+      if (box === null || box.y < 0 || box.y + box.height > viewport.height) {
+        throw new Error(`${story.name} does not fit in a ${viewport.width}x${viewport.height} viewport.`);
       }
+      const scrolling = await dialog.evaluate((element) => ({
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        overflowY: getComputedStyle(element).overflowY,
+      }));
+      if (scrolling.scrollHeight <= scrolling.clientHeight || !["auto", "scroll"].includes(scrolling.overflowY)) {
+        throw new Error(`${story.name} does not scroll its overflowing confirmation.`);
+      }
+      if (check) {
+        await page.getByRole("textbox").fill(fiftyLineName);
+        const revoke = page.getByRole("button", { name: "Revoke host", exact: true });
+        if (!(await revoke.isEnabled())) throw new Error("The 50-line saved name did not enable Revoke host.");
+        await revoke.click();
+        await dialog.waitFor({ state: "hidden" });
+        await page.getByText("Host revoked. Its connection is closed.", { exact: true }).waitFor();
+      }
+    }
+    const widths = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    if (widths.document > widths.viewport) {
+      throw new Error(`${story.name} renders at ${widths.document}px in a ${widths.viewport}px viewport.`);
     }
     if (!check) {
       await page.screenshot({ path: join(viewportDirectory, `${story.id}.png`), animations: "disabled" });
@@ -95,6 +122,6 @@ if (!check) {
 
 console.log(
   check
-    ? `Checked ${stories.length * viewports.length} mobile metrics views`
+    ? `Checked ${stories.length * viewports.length} mobile Storybook views`
     : `Captured ${stories.length * viewports.length} screenshots in ${outputDirectory}`,
 );
