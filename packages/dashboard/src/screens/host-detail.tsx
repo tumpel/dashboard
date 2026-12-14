@@ -260,7 +260,7 @@ const RevokeHostDialog = ({ tenantId, host }: { tenantId: string; host: Host }) 
     <ConfirmDialog
       open={dialog.isOpen("revoke")}
       onClose={close}
-      title={<span className="wrap-anywhere">{`Revoke ${host.name}?`}</span>}
+      title={<span className="block wrap-anywhere pr-6">{`Revoke ${host.name}?`}</span>}
       description={
         <>
           <p>Its connection closes at once and its running turns fail.</p>
