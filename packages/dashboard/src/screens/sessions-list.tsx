@@ -19,7 +19,6 @@ import { SessionListPagination } from "../components/session-list-pagination";
 import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { Button } from "../components/ui/button";
-import { Checkbox } from "../components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -149,10 +148,12 @@ const SessionTable = ({
         cell: ({ row }) =>
           ARCHIVABLE.has(row.original.state) ? (
             <span className="inline-flex size-11 items-center justify-center sm:size-auto">
-              <Checkbox
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
                 aria-label={`Select ${sessionLabel(row.original)}`}
                 checked={selected.has(row.original.sessionId)}
-                onCheckedChange={(checked) => select([row.original.sessionId], checked === true)}
+                onChange={(event) => select([row.original.sessionId], event.target.checked)}
               />
             </span>
           ) : null,
@@ -231,18 +232,17 @@ const SessionTable = ({
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-2">
-        <Checkbox
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
           aria-label="Select every session shown that can be archived"
-          checked={
-            allPicked ? true : selectable.some((session) => selected.has(session.sessionId)) ? "indeterminate" : false
-          }
+          checked={allPicked}
+          ref={(element) => {
+            if (element !== null)
+              element.indeterminate = !allPicked && selectable.some((session) => selected.has(session.sessionId));
+          }}
           disabled={selectable.length === 0}
-          onCheckedChange={(checked) =>
-            select(
-              selectable.map((session) => session.sessionId),
-              checked === true,
-            )
-          }
+          onChange={(event) => select(selectable.map((session) => session.sessionId), event.target.checked)}
         />
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
