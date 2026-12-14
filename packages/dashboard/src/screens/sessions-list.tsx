@@ -459,7 +459,12 @@ export const SessionsListScreen = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => select(selectable.map((session) => session.sessionId), true)}
+            onClick={() =>
+              select(
+                selectable.map((session) => session.sessionId),
+                true,
+              )
+            }
           >
             Select all
           </Button>
