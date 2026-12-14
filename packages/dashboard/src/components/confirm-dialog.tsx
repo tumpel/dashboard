@@ -25,7 +25,7 @@ export const ConfirmDialog = ({
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: ReactNode;
   description: ReactNode;
   cancelLabel: string;
   confirmLabel: string;
