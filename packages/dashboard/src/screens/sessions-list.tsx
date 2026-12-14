@@ -1,12 +1,12 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
-  type ColumnVisibilityState,
   createColumnHelper,
   flexRender,
   getCoreRowModel,
   getSortedRowModel,
   type SortingState,
   useReactTable,
+  type VisibilityState,
 } from "@tanstack/react-table";
 import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, SearchIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -138,7 +138,7 @@ const SessionTable = ({
   onPick,
 }: SessionTableProps) => {
   const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
-  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const allPicked = selectable.length > 0 && selectable.every((session) => selected.has(session.sessionId));
   const columns = useMemo(
