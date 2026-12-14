@@ -242,7 +242,12 @@ const SessionTable = ({
               element.indeterminate = !allPicked && selectable.some((session) => selected.has(session.sessionId));
           }}
           disabled={selectable.length === 0}
-          onChange={(event) => select(selectable.map((session) => session.sessionId), event.target.checked)}
+          onChange={(event) =>
+            select(
+              selectable.map((session) => session.sessionId),
+              event.target.checked,
+            )
+          }
         />
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
