@@ -25,7 +25,7 @@ export const ConfirmDialog = ({
 }: {
   open: boolean;
   onClose: () => void;
-  title: ReactNode;
+  title: string;
   description: ReactNode;
   cancelLabel: string;
   confirmLabel: string;
@@ -44,7 +44,7 @@ export const ConfirmDialog = ({
   };
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription asChild>
           <div className="grid gap-1">{description}</div>
