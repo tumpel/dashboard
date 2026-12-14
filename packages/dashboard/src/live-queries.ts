@@ -8,7 +8,8 @@ export interface LiveEventsFailure {
   reconnect?: () => void;
 }
 
-const SESSION_READ_COOLDOWN_MS = 2_000;
+const READ_WINDOW_MS = 1_000;
+const READ_BUDGET_PER_WINDOW = 2;
 
 export const followLiveQueries = (
   client: QueryClient,
@@ -20,7 +21,6 @@ export const followLiveQueries = (
   getSession?: TumpelApi["getSession"],
 ): (() => void) => {
   let failed = false;
-  let listsNeedRefresh = false;
   let stopped = false;
   const transcripts = transcriptEvents(client, tenantId);
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
@@ -33,32 +33,39 @@ export const followLiveQueries = (
     onFailure(null);
   };
   const refreshLists = (): void => {
-    listsNeedRefresh = !focusManager.isFocused();
-    if (!listsNeedRefresh) void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
+    if (focusManager.isFocused()) void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
   };
   const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
-    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query);
+    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
   const pendingSessions = new Set<string>();
   const readingSessions = new Set<string>();
-  const lastReadAt = new Map<string, number>();
-  let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
-  const scheduleCooledRead = (): void => {
-    if (cooldownTimer !== undefined) return;
-    cooldownTimer = setTimeout(() => {
-      cooldownTimer = undefined;
-      for (const sessionId of [...pendingSessions]) readSession(sessionId);
-    }, SESSION_READ_COOLDOWN_MS);
+  const readTimes: number[] = [];
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  const budgetLeft = (now: number): boolean => {
+    while (readTimes.length > 0 && now - (readTimes[0] ?? now) >= READ_WINDOW_MS) readTimes.shift();
+    return readTimes.length < READ_BUDGET_PER_WINDOW;
+  };
+  const scheduleDrain = (now: number): void => {
+    if (drainTimer !== undefined) return;
+    drainTimer = setTimeout(
+      () => {
+        drainTimer = undefined;
+        for (const sessionId of [...pendingSessions]) readSession(sessionId);
+      },
+      Math.max(0, (readTimes[0] ?? now) + READ_WINDOW_MS - now),
+    );
   };
   const readSession = (sessionId: string): void => {
     if (stopped || getSession === undefined || !focusManager.isFocused() || readingSessions.has(sessionId)) return;
     if (!pendingSessions.delete(sessionId)) return;
-    if (Date.now() - (lastReadAt.get(sessionId) ?? 0) < SESSION_READ_COOLDOWN_MS) {
+    const now = Date.now();
+    if (!budgetLeft(now)) {
       pendingSessions.add(sessionId);
-      scheduleCooledRead();
+      scheduleDrain(now);
       return;
     }
     readingSessions.add(sessionId);
-    lastReadAt.set(sessionId, Date.now());
+    readTimes.push(now);
     void client
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(
@@ -87,15 +94,12 @@ export const followLiveQueries = (
       });
   };
   const stopFocus = focusManager.subscribe((focused) => {
-    if (focused) {
-      void client.refetchQueries({
-        type: "active",
-        predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
-      });
-      if (failed || listsNeedRefresh) refreshLists();
-      for (const sessionId of [...pendingSessions]) readSession(sessionId);
-      if (failed) transcripts.drainOpen();
-    }
+    if (!focused) return;
+    void client.refetchQueries({
+      type: "active",
+      predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
+    });
+    if (failed) transcripts.drainOpen();
   });
   const subscription = followEvents({
     onEvent: (event) => {
@@ -125,12 +129,13 @@ export const followLiveQueries = (
       });
     },
     onReady: () => {
-      if (failed) refreshLists();
       clearFailure();
+      if (!focusManager.isFocused()) return;
       void client.refetchQueries({ type: "active", predicate: recoverQuery });
     },
     onReset: () => {
       clearFailure();
+      if (!focusManager.isFocused()) return;
       refreshLists();
       void client.refetchQueries({ predicate: recoverQuery });
       transcripts.drainOpen();
@@ -146,7 +151,7 @@ export const followLiveQueries = (
   return () => {
     stopped = true;
     pendingSessions.clear();
-    if (cooldownTimer !== undefined) clearTimeout(cooldownTimer);
+    if (drainTimer !== undefined) clearTimeout(drainTimer);
     stopFocus();
     stopFollows();
     subscription.stop();

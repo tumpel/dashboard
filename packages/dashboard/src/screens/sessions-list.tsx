@@ -9,15 +9,15 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, SearchIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import type { Host, Session } from "../api/port";
-import { UNRECOGNISED_LABEL } from "../api/wording";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { SessionListPagination } from "../components/session-list-pagination";
 import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
+import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import {
   DropdownMenu,
@@ -54,29 +54,6 @@ const ROUTE = "/t/$tenantId/sessions";
 
 const column = createColumnHelper<Session>();
 
-const STATE_TINT: Partial<Record<Session["state"], string>> = {
-  Queued: "[--c:var(--fabric-accent)]",
-  Starting: "[--c:var(--fabric-live)]",
-  Idle: "[--c:var(--fabric-good)]",
-  Running: "[--c:var(--fabric-live)]",
-  Stopping: "[--c:var(--fabric-warn)]",
-  Suspended: "[--c:var(--fabric-warn)]",
-  Stopped: "[--c:var(--fabric-faint)]",
-  Failed: "[--c:var(--fabric-bad)]",
-  Archived: "[--c:var(--fabric-faint)]",
-};
-
-const StateChip = ({ state }: { state: Session["state"] }) => (
-  <span
-    className={cn(
-      "tint inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
-      STATE_TINT[state] ?? "[--c:var(--fabric-accent)]",
-    )}
-  >
-    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
-  </span>
-);
-
 const TableSkeleton = () => (
   <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
     {[0, 1, 2, 3, 4].map((row) => (
@@ -110,11 +87,12 @@ const pendingAction = (hash: string): { action: SessionAction; sessionId: string
 interface SessionTableProps {
   tenantId: string;
   rows: Session[];
+  selectable: Session[];
   hosts: readonly Host[];
   personas: ReturnType<typeof usePersonas>["data"];
   members: ReturnType<typeof useMembers>["data"];
   triggers: ReturnType<typeof useTriggers>["data"];
-  selected: ReadonlySet<string>;
+  selectedRef: RefObject<ReadonlySet<string>>;
   select: (sessionIds: string[], on: boolean) => void;
   onPick: (hash: string) => void;
 }
@@ -128,18 +106,19 @@ const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> 
 const SessionTable = ({
   tenantId,
   rows,
+  selectable,
   hosts,
   personas,
   members,
   triggers,
-  selected,
+  selectedRef,
   select,
   onPick,
 }: SessionTableProps) => {
   const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
-  const allPicked = selectable.length > 0 && selectable.every((session) => selected.has(session.sessionId));
+  const allPicked =
+    selectable.length > 0 && selectable.every((session) => selectedRef.current.has(session.sessionId));
   const columns = useMemo(
     () => [
       column.display({
@@ -152,7 +131,7 @@ const SessionTable = ({
                 type="checkbox"
                 className="size-4 accent-primary"
                 aria-label={`Select ${sessionLabel(row.original)}`}
-                checked={selected.has(row.original.sessionId)}
+                checked={selectedRef.current.has(row.original.sessionId)}
                 onChange={(event) => select([row.original.sessionId], event.target.checked)}
               />
             </span>
@@ -199,7 +178,7 @@ const SessionTable = ({
       column.display({
         id: "state",
         header: "State",
-        cell: ({ row }) => <StateChip state={row.original.state} />,
+        cell: ({ row }) => <SessionStateBadge state={row.original.state} />,
       }),
       column.display({
         id: "host",
@@ -218,7 +197,7 @@ const SessionTable = ({
         cell: ({ row }) => <RowActions session={row.original} onPick={onPick} />,
       }),
     ],
-    [tenantId, personas, members, triggers, selected, select, onPick, hosts],
+    [tenantId, personas, members, triggers, select, onPick, hosts],
   );
   const table = useReactTable({
     data: rows,
@@ -229,9 +208,10 @@ const SessionTable = ({
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
+  const sortLabel = sorting[0]?.id === "updated" && !sorting[0].desc ? "Oldest first" : "Newest first";
   return (
     <div className="grid gap-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           type="checkbox"
           className="size-4 accent-primary"
@@ -239,7 +219,8 @@ const SessionTable = ({
           checked={allPicked}
           ref={(element) => {
             if (element !== null)
-              element.indeterminate = !allPicked && selectable.some((session) => selected.has(session.sessionId));
+              element.indeterminate =
+                !allPicked && selectable.some((session) => selectedRef.current.has(session.sessionId));
           }}
           disabled={selectable.length === 0}
           onChange={(event) =>
@@ -252,6 +233,15 @@ const SessionTable = ({
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
         </span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="sm:hidden"
+          aria-label={`Sort sessions, currently ${sortLabel.toLowerCase()}`}
+          onClick={() => table.getColumn("updated")?.toggleSorting()}
+        >
+          {sortLabel}
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="ml-auto">
@@ -283,7 +273,7 @@ const SessionTable = ({
                   {header.id === "updated" ? (
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1"
+                      className="inline-flex items-center gap-1 max-sm:hidden"
                       onClick={header.column.getToggleSortingHandler()}
                     >
                       {flexRender(header.column.columnDef.header, header.getContext())}
@@ -315,7 +305,6 @@ const SessionTable = ({
           ))}
         </TableBody>
       </Table>
-      <p className="text-xs text-muted-foreground">Sorted by last change, newest first.</p>
     </div>
   );
 };
@@ -335,8 +324,10 @@ export const SessionsListScreen = () => {
   const query = q[0] ?? "";
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [archiving, setArchiving] = useState(false);
-  const select = (sessionIds: string[], on: boolean) =>
+  const select = useCallback((sessionIds: string[], on: boolean) => {
     setSelected((current) => {
       const next = new Set(current);
       for (const sessionId of sessionIds) {
@@ -345,6 +336,7 @@ export const SessionsListScreen = () => {
       }
       return next;
     });
+  }, []);
   const setSearch = (state: typeof chosen, host: string, trigger: string, text: string) =>
     void navigate({
       search: {
@@ -363,7 +355,7 @@ export const SessionsListScreen = () => {
       query,
     );
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
-  const pick = (next: string) => void navigate({ search: (search) => search, hash: next });
+  const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
   const start = (
     <Button asChild>
       <Link
@@ -382,6 +374,11 @@ export const SessionsListScreen = () => {
       .filter((session) => hostId === "" || sessionHostId(session) === hostId)
       .filter((session) => matchesSessionSearch(session, query));
   }, [sessions.data, chosen, hostId, query]);
+  const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
+  const picked = useMemo(
+    () => selectable.filter((session) => selected.has(session.sessionId)),
+    [selectable, selected],
+  );
   const body = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
@@ -414,17 +411,17 @@ export const SessionsListScreen = () => {
         </div>
       );
     }
-    const picked = rows.filter((session) => ARCHIVABLE.has(session.state) && selected.has(session.sessionId));
     return (
       <>
         <SessionTable
           tenantId={tenantId}
           rows={rows}
+          selectable={selectable}
           hosts={hosts.data ?? []}
           personas={personas.data}
           members={members.data}
           triggers={triggers.data}
-          selected={selected}
+          selectedRef={selectedRef}
           select={select}
           onPick={pick}
         />
@@ -433,12 +430,7 @@ export const SessionsListScreen = () => {
             tenantId={tenantId}
             sessions={picked}
             onClose={() => setArchiving(false)}
-            onArchived={() =>
-              select(
-                picked.map((session) => session.sessionId),
-                false,
-              )
-            }
+            onArchived={() => select(picked.map((session) => session.sessionId), false)}
           />
         )}
         {pending !== null && (
@@ -457,23 +449,13 @@ export const SessionsListScreen = () => {
       </>
     );
   };
-  const pickedCount = rows.filter((session) => ARCHIVABLE.has(session.state) && selected.has(session.sessionId)).length;
   return (
     <>
       <PageHeader title="Sessions" actions={start} />
-      {pickedCount > 0 ? (
+      {picked.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-soft">
-          <span className="px-2 text-sm font-medium">{pickedCount} selected</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              select(
-                rows.filter((s) => ARCHIVABLE.has(s.state)).map((s) => s.sessionId),
-                true,
-              )
-            }
-          >
+          <span className="px-2 text-sm font-medium">{picked.length} selected</span>
+          <Button variant="ghost" size="sm" onClick={() => select(selectable.map((session) => session.sessionId), true)}>
             Select all
           </Button>
           <Button variant="ghost" size="sm" onClick={() => select([...selected], false)}>
@@ -484,8 +466,8 @@ export const SessionsListScreen = () => {
           </Button>
         </div>
       ) : (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <fieldset className="flex flex-wrap gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <fieldset className="flex flex-wrap items-center gap-2">
             <legend className="sr-only">Filter by state</legend>
             {SESSION_STATES.map((state) => {
               const on = chosen.includes(state);
@@ -506,48 +488,46 @@ export const SessionsListScreen = () => {
               );
             })}
           </fieldset>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full max-w-xs sm:w-44">
-              <SearchIcon
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                aria-label="Find a session by name or ID"
-                placeholder="Name or ID"
-                className="pl-9"
-                value={query}
-                onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
-              />
-            </div>
-            <NativeSelect
-              aria-label="Filter by host"
-              className="w-full sm:w-44"
-              value={hostId}
-              onChange={(event) => setSearch(chosen, event.target.value, triggerId, query)}
-            >
-              <option value="">Any host</option>
-              {(hosts.data ?? []).map((host) => (
-                <option key={host.hostId} value={host.hostId}>
-                  {host.name}
-                </option>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              aria-label="Filter by trigger"
-              className="w-full sm:w-44"
-              value={triggerId}
-              onChange={(event) => setSearch(chosen, hostId, event.target.value, query)}
-            >
-              <option value="">Any trigger or none</option>
-              {(triggers.data ?? []).map((trigger) => (
-                <option key={trigger.triggerId} value={trigger.triggerId}>
-                  {trigger.name}
-                </option>
-              ))}
-            </NativeSelect>
+          <div className="relative w-full max-w-xs sm:w-44">
+            <SearchIcon
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              aria-label="Find a session by name or ID"
+              placeholder="Name or ID"
+              className="pl-9"
+              value={query}
+              onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
+            />
           </div>
+          <NativeSelect
+            aria-label="Filter by host"
+            className="w-full sm:w-44"
+            value={hostId}
+            onChange={(event) => setSearch(chosen, event.target.value, triggerId, query)}
+          >
+            <option value="">Any host</option>
+            {(hosts.data ?? []).map((host) => (
+              <option key={host.hostId} value={host.hostId}>
+                {host.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="Filter by trigger"
+            className="w-full sm:w-44"
+            value={triggerId}
+            onChange={(event) => setSearch(chosen, hostId, event.target.value, query)}
+          >
+            <option value="">Any trigger or none</option>
+            {(triggers.data ?? []).map((trigger) => (
+              <option key={trigger.triggerId} value={trigger.triggerId}>
+                {trigger.name}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
       )}
       <div className="grid gap-3">

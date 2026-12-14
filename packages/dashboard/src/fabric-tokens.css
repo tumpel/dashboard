@@ -27,7 +27,6 @@
   --fabric-primary: color-mix(in srgb, var(--fabric-accent) 78%, var(--fabric-ink));
   --fabric-scrim: rgb(0 0 0 / 8%);
   --fabric-tint: 15%;
-  --fabric-tint-soft: 6%;
   --fabric-deep: 78%;
 }
 
@@ -66,7 +65,6 @@
     --fabric-primary: color-mix(in srgb, var(--fabric-accent) 62%, var(--fabric-ink));
     --fabric-scrim: rgb(0 0 0 / 30%);
     --fabric-tint: 24%;
-    --fabric-tint-soft: 9%;
     --fabric-deep: 70%;
   }
 }
