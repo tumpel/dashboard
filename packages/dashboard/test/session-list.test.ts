@@ -137,7 +137,7 @@ test("the session list loads one page per read and live events stay inside the p
   await patched.promise;
   assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
 
-  let now = realNow();
+  let now = realNow() + READ_WINDOW_MS;
   Date.now = () => now;
   requests.length = 0;
   const burst = (firstEventId: number, count: number): void => {
