@@ -145,7 +145,7 @@ const Stepper = ({ tenantId, reads, step }: { tenantId: string; reads: SetupRead
                 aria-label={`${STEP_LABELS[each]}${isDone(stateOf(reads, each)) ? ", done" : ""}`}
                 aria-current={each === step ? "step" : undefined}
                 className={cn(
-                  "block h-2 rounded-sm",
+                  "block h-2 rounded-md",
                   isDone(stateOf(reads, each)) ? "bg-primary" : each === step ? "border border-foreground" : "bg-muted",
                 )}
               />

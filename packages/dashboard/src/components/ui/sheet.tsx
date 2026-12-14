@@ -17,7 +17,7 @@ export const SheetContent = ({ className, children, ...props }: ComponentProps<t
     >
       {children}
       <DialogPrimitive.Close
-        className="absolute top-4 right-4 rounded-sm p-1 opacity-70 hover:opacity-100"
+        className="absolute top-4 right-4 rounded-md p-1 opacity-70 hover:opacity-100"
         aria-label="Close"
       >
         <XIcon className="size-4" />

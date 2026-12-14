@@ -10,6 +10,15 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#9CC9D9" />
     <title>Tumpel</title>
+    <script>
+      const scheme = matchMedia("(prefers-color-scheme: dark)");
+      const syncTheme = () => {
+        if (scheme.matches) document.documentElement.dataset.theme = "dark";
+        else delete document.documentElement.dataset.theme;
+      };
+      syncTheme();
+      scheme.addEventListener("change", syncTheme);
+    </script>
   </head>
   <body>
     <div id="root"></div>

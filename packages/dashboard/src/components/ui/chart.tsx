@@ -11,7 +11,7 @@ export const ChartContainer = ({
 }: { height: number; children: ReactElementChild } & Omit<ComponentProps<"div">, "children">) => (
   <div
     className={cn(
-      "w-full touch-pan-y text-xs select-none [&_.recharts-surface]:overflow-visible [&_.recharts-wrapper]:outline-none [&_svg:focus-visible]:rounded-sm [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring",
+      "w-full touch-pan-y text-xs select-none [&_.recharts-surface]:overflow-visible [&_.recharts-wrapper]:outline-none [&_svg:focus-visible]:rounded-md [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring",
       className,
     )}
     style={{ height }}
@@ -103,7 +103,7 @@ export const ChartLegend = ({
           aria-pressed={selected === entry.key}
           onClick={() => onPick(entry.key)}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-sm px-1 py-0.5 hover:bg-accent",
+            "inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-accent",
             selected === entry.key && "bg-accent font-semibold",
           )}
         >

@@ -37,7 +37,7 @@ export const ResumeSetup = ({ tenantId }: { tenantId: string }) => {
           )}
           <ol className="mt-1 grid max-w-xs grid-cols-5 gap-1" aria-hidden>
             {CHECKED_STEPS.map((step) => (
-              <li key={step} className={cn("h-2 rounded-sm", isDone(states[step]) ? "bg-primary" : "bg-muted")} />
+              <li key={step} className={cn("h-2 rounded-md", isDone(states[step]) ? "bg-primary" : "bg-muted")} />
             ))}
           </ol>
         </div>
