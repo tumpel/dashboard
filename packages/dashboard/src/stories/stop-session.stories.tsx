@@ -62,7 +62,12 @@ export const StartedBeforeConfirm: Story = {
     api: fakeApi({
       getSession: async () => QUEUED,
       listTurns: async () => [QUEUED.lastTurn],
-      stopSession: async () => ({ ...QUEUED, state: "Stopping" }),
+      stopSession: async () => ({
+        ...QUEUED,
+        hostId: "hst_placeholder01",
+        boxId: "box_ses_queued",
+        state: "Stopping",
+      }),
     }),
   },
   play: async () => {

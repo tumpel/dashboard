@@ -23,7 +23,12 @@ export const StartedBeforeConfirm: StoryObj<typeof StoryApp> = {
     api: fakeApi({
       getSession: async () => QUEUED_FAILED,
       listTurns: async () => [QUEUED_FAILED.lastTurn],
-      archiveSession: async () => ({ ...QUEUED_FAILED, state: "Archived" }),
+      archiveSession: async () => ({
+        ...QUEUED_FAILED,
+        hostId: "hst_placeholder01",
+        boxId: "box_ses_queued_failed",
+        state: "Archived",
+      }),
     }),
   },
   play: async () => {
