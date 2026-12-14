@@ -237,7 +237,12 @@ const SessionTable = ({
             allPicked ? true : selectable.some((session) => selected.has(session.sessionId)) ? "indeterminate" : false
           }
           disabled={selectable.length === 0}
-          onCheckedChange={(checked) => select(selectable.map((session) => session.sessionId), checked === true)}
+          onCheckedChange={(checked) =>
+            select(
+              selectable.map((session) => session.sessionId),
+              checked === true,
+            )
+          }
         />
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
@@ -447,9 +452,7 @@ export const SessionsListScreen = () => {
       </>
     );
   };
-  const pickedCount = rows.filter(
-    (session) => ARCHIVABLE.has(session.state) && selected.has(session.sessionId),
-  ).length;
+  const pickedCount = rows.filter((session) => ARCHIVABLE.has(session.state) && selected.has(session.sessionId)).length;
   return (
     <>
       <PageHeader title="Sessions" actions={start} />
