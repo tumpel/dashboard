@@ -131,11 +131,19 @@ const session = (sessionId: string, name: string, state: string, updatedAt: numb
 });
 
 const suspendedSession = session("ses_suspended", "wise owl", "Suspended", 10);
+const queued = session("ses_queued", "queued start", "Queued", 9);
+const queuedSession = {
+  ...queued,
+  lastTurnState: "Offered",
+  lastTurn: { ...queued.lastTurn, state: "Offered" },
+};
+const stoppedSession = session("ses_stopped", "still heron", "Stopped", 8);
 const unknownStateSession = session("ses_future", "quiet heron", "StateFromANewerControlPlane", 5);
 
 let controlPlane: Server;
 let root: Root | undefined;
 let listedSessions = [suspendedSession];
+let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
 
 before(async () => {
@@ -185,6 +193,15 @@ before(async () => {
       return;
     }
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
+    if (request.method === "POST" && url.pathname === "/v1/sessions/ses_queued/stop") {
+      return reply(200, { ...queuedSession, state: "Stopping", updatedAt: 11 });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/sessions/ses_queued/archive") {
+      return reply(200, { ...queuedSession, state: queuedArchiveState, updatedAt: 11 });
+    }
+    if (request.method === "POST" && url.pathname === "/v1/sessions/ses_stopped/archive") {
+      return reply(200, { ...stoppedSession, state: "Archived", updatedAt: 11 });
+    }
     if (url.pathname === "/v1/hosts") return reply(200, [host]);
     if (url.pathname === "/v1/personas") return reply(200, [persona]);
     if (url.pathname === "/v1/members") return reply(200, [whoami.principal]);
@@ -193,8 +210,10 @@ before(async () => {
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
     if (url.pathname === "/v1/sessions") return reply(200, listedSessions);
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
+    if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
     if (url.pathname === "/v1/sessions/ses_suspended/turns") return reply(200, [suspendedSession.lastTurn]);
+    if (url.pathname === "/v1/sessions/ses_queued/turns") return reply(200, [queuedSession.lastTurn]);
     if (url.pathname === "/v1/sessions/ses_future/turns") return reply(200, [unknownStateSession.lastTurn]);
     if (url.pathname === "/v1/sessions/ses_suspended/transcript") {
       return reply(200, {
@@ -211,6 +230,15 @@ before(async () => {
           },
         ],
         cursor: 1,
+        finished: true,
+      });
+    }
+    if (url.pathname === "/v1/sessions/ses_queued/transcript") {
+      return reply(200, {
+        form: "Raw",
+        sessionState: "Queued",
+        lines: [],
+        cursor: 0,
         finished: true,
       });
     }
@@ -366,4 +394,99 @@ test("an unknown session state renders without throwing and shows the update mes
   assert.equal(screen.queryByRole("textbox", { name: "Next prompt" }), null);
   assert.equal(screen.queryByRole("button", { name: "Archive" }), null);
   assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);
+});
+
+test("stop and archive follow the response when a queued start began before confirmation", async () => {
+  listedSessions = [queuedSession, stoppedSession];
+  queuedArchiveState = "Archived";
+  for (const { action, confirm, toast } of [
+    {
+      action: "stop",
+      confirm: "Stop session",
+      toast: "Stopping. Tumpel takes the last snapshot, then removes the box.",
+    },
+    { action: "archive", confirm: "Archive", toast: "Archived. The transcript stays readable." },
+  ] as const) {
+    root?.unmount();
+    document.body.innerHTML = "";
+    const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+    const api = createHttpApi(
+      apiOrigin,
+      "tnt_a",
+      async () => ({ kind: "Token", token: "token" }),
+      (unrecognised) => assert.deepEqual(unrecognised, []),
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    root.render(
+      createElement(App, {
+        ports: {
+          apiFor: () => api,
+          apiOrigin,
+          auth: {
+            signIn: () => assert.fail("signIn"),
+            finishSignIn: () => assert.fail("finishSignIn"),
+            signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+            signOut: async () => null,
+          },
+          reportIssueUrl: "https://example.com/issues",
+          now: Date.now,
+        },
+        history: createMemoryHistory({
+          initialEntries: [`/t/tnt_a/sessions/ses_queued/turns/trn_ses_queued#${action}`],
+        }),
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog", undefined, { timeout: 60_000 });
+    fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
+    await screen.findByText(toast, undefined, { timeout: 10_000 });
+    await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+    screen.getByRole("heading", { name: "queued start" });
+    assert.equal(screen.queryByText("Deleted the queued start."), null);
+  }
+});
+
+test("bulk archive says that a mixed selection deleted its queued starts", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = [queuedSession, stoppedSession];
+  queuedArchiveState = "Queued";
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    apiOrigin,
+    "tnt_a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    createElement(App, {
+      ports: {
+        apiFor: () => api,
+        apiOrigin,
+        auth: {
+          signIn: () => assert.fail("signIn"),
+          finishSignIn: () => assert.fail("finishSignIn"),
+          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+          signOut: async () => null,
+        },
+        reportIssueUrl: "https://example.com/issues",
+        now: Date.now,
+      },
+      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/sessions"] }),
+    }),
+  );
+
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Select queued start" }, { timeout: 60_000 }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select still heron" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archive selected" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Archive 2" }));
+  await screen.findByText("Archived 2 sessions. The transcripts stay readable.");
+  await screen.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
+  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
 });
