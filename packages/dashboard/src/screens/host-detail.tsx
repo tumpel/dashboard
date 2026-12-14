@@ -11,7 +11,7 @@ import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { type AdmissionBudget, admissionBudgets, boxesThatFit, formatMib, formatTime, freeSlots } from "../fleet";
@@ -242,6 +242,7 @@ const RevokeHostDialog = ({ tenantId, host }: { tenantId: string; host: Host }) 
   const dialog = useHashDialog();
   const [typed, setTyped] = useState("");
   const confirmId = useId();
+  const normalizedName = host.name.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
   const close = () => {
     setTyped("");
     dialog.close();
@@ -259,23 +260,30 @@ const RevokeHostDialog = ({ tenantId, host }: { tenantId: string; host: Host }) 
     <ConfirmDialog
       open={dialog.isOpen("revoke")}
       onClose={close}
-      title={`Revoke ${host.name}?`}
+      title={<span className="wrap-anywhere">{`Revoke ${host.name}?`}</span>}
       description={
         <>
           <p>Its connection closes at once and its running turns fail.</p>
           <p>Its sessions take their next turn on another Online host.</p>
           <p>The machine must enrol again with a new token.</p>
-          <label htmlFor={confirmId} className="mt-2 text-foreground">
-            Type <span className="font-mono">{host.name}</span> to confirm
+          <label htmlFor={confirmId} className="mt-2 text-foreground wrap-anywhere">
+            Type <span className="font-mono whitespace-pre-wrap">{host.name}</span> to confirm
           </label>
-          <Input id={confirmId} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
+          <Textarea
+            id={confirmId}
+            rows={1}
+            className="min-h-11 sm:min-h-9"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            autoComplete="off"
+          />
         </>
       }
       cancelLabel="Cancel"
       confirmLabel="Revoke host"
       pendingLabel="Revoking..."
       destructive
-      confirmDisabled={typed !== host.name}
+      confirmDisabled={typed !== normalizedName}
       mutation={revoke}
       refusalActions={null}
       onConfirm={() => revoke.mutate()}
