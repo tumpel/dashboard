@@ -128,3 +128,97 @@ test("mounting the session list loads one page and a live event reads only its c
   await patched.promise;
   assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
 });
+
+test("a burst of session events reads the changed session once per cooldown, not once per event", {
+  timeout: 15000,
+}, async (t) => {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    response.writeHead(200, { "content-type": "application/json" });
+    if (url.pathname.startsWith("/v1/sessions/")) {
+      response.end(JSON.stringify(session(url.pathname.slice("/v1/sessions/".length))));
+      return;
+    }
+    response.end(JSON.stringify([session("ses_001")]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const observer = new InfiniteQueryObserver(client, sessionListOptions(api, "tenant-a", null));
+  const unsubscribe = observer.subscribe(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+    focusManager.setFocused(undefined);
+  });
+
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    {},
+    () => assert.fail("live session read failed"),
+    api.getSession,
+  );
+  t.after(() => stop());
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  events.onReady();
+  requests.length = 0;
+
+  const burstEvent = (eventId: number) =>
+    events.onEvent(
+      eventId % 2 === 0
+        ? {
+            event: "SessionIdle",
+            eventId,
+            tenantId: "tenant-a",
+            sessionId: "ses_001",
+            createdAt: eventId,
+          }
+        : {
+            event: "TurnStarted",
+            eventId,
+            tenantId: "tenant-a",
+            sessionId: "ses_001",
+            turnId: "trn_1",
+            createdAt: eventId,
+          },
+    );
+  for (let eventId = 1; eventId <= 8; eventId++) {
+    burstEvent(eventId);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const readsDuringBurst = requests.filter((request) => request === "/v1/sessions/ses_001").length;
+  assert.equal(readsDuringBurst, 1);
+
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  const readsAfterCooldown = requests.filter((request) => request === "/v1/sessions/ses_001").length;
+  assert.equal(readsAfterCooldown, 2);
+
+  focusManager.setFocused(false);
+  for (let eventId = 20; eventId <= 24; eventId++) {
+    burstEvent(eventId);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  const readsWhileHidden = requests.filter((request) => request === "/v1/sessions/ses_001").length;
+  assert.equal(readsWhileHidden, 2);
+});

@@ -8,6 +8,8 @@ export interface LiveEventsFailure {
   reconnect?: () => void;
 }
 
+const SESSION_READ_COOLDOWN_MS = 2_000;
+
 export const followLiveQueries = (
   client: QueryClient,
   tenantId: string,
@@ -38,10 +40,25 @@ export const followLiveQueries = (
     notTranscript(query) && notMistralSignIn(query) && !isSessionList(query);
   const pendingSessions = new Set<string>();
   const readingSessions = new Set<string>();
+  const lastReadAt = new Map<string, number>();
+  let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleCooledRead = (): void => {
+    if (cooldownTimer !== undefined) return;
+    cooldownTimer = setTimeout(() => {
+      cooldownTimer = undefined;
+      for (const sessionId of [...pendingSessions]) readSession(sessionId);
+    }, SESSION_READ_COOLDOWN_MS);
+  };
   const readSession = (sessionId: string): void => {
     if (stopped || getSession === undefined || !focusManager.isFocused() || readingSessions.has(sessionId)) return;
     if (!pendingSessions.delete(sessionId)) return;
+    if (Date.now() - (lastReadAt.get(sessionId) ?? 0) < SESSION_READ_COOLDOWN_MS) {
+      pendingSessions.add(sessionId);
+      scheduleCooledRead();
+      return;
+    }
     readingSessions.add(sessionId);
+    lastReadAt.set(sessionId, Date.now());
     void client
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(
@@ -76,7 +93,7 @@ export const followLiveQueries = (
         predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
       });
       if (failed || listsNeedRefresh) refreshLists();
-      for (const sessionId of pendingSessions) readSession(sessionId);
+      for (const sessionId of [...pendingSessions]) readSession(sessionId);
       if (failed) transcripts.drainOpen();
     }
   });
@@ -129,6 +146,7 @@ export const followLiveQueries = (
   return () => {
     stopped = true;
     pendingSessions.clear();
+    if (cooldownTimer !== undefined) clearTimeout(cooldownTimer);
     stopFocus();
     stopFollows();
     subscription.stop();

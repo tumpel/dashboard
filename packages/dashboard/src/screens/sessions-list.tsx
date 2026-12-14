@@ -1,15 +1,31 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { XIcon } from "lucide-react";
-import { useState } from "react";
-import type { Session } from "../api/port";
+import {
+  type ColumnVisibilityState,
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  type SortingState,
+  useReactTable,
+} from "@tanstack/react-table";
+import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, SearchIcon, XIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { Host, Session } from "../api/port";
+import { UNRECOGNISED_LABEL } from "../api/wording";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { SessionListPagination } from "../components/session-list-pagination";
 import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
-import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { Input, NativeSelect } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -36,6 +52,31 @@ import {
 } from "./session-actions";
 
 const ROUTE = "/t/$tenantId/sessions";
+
+const column = createColumnHelper<Session>();
+
+const STATE_TINT: Partial<Record<Session["state"], string>> = {
+  Queued: "[--c:var(--fabric-accent)]",
+  Starting: "[--c:var(--fabric-live)]",
+  Idle: "[--c:var(--fabric-good)]",
+  Running: "[--c:var(--fabric-live)]",
+  Stopping: "[--c:var(--fabric-warn)]",
+  Suspended: "[--c:var(--fabric-warn)]",
+  Stopped: "[--c:var(--fabric-faint)]",
+  Failed: "[--c:var(--fabric-bad)]",
+  Archived: "[--c:var(--fabric-faint)]",
+};
+
+const StateChip = ({ state }: { state: Session["state"] }) => (
+  <span
+    className={cn(
+      "tint inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
+      STATE_TINT[state] ?? "[--c:var(--fabric-accent)]",
+    )}
+  >
+    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
+  </span>
+);
 
 const TableSkeleton = () => (
   <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
@@ -65,6 +106,210 @@ const pendingAction = (hash: string): { action: SessionAction; sessionId: string
     if (hash.startsWith(`${action}-`)) return { action, sessionId: hash.slice(action.length + 1) };
   }
   return null;
+};
+
+interface SessionTableProps {
+  tenantId: string;
+  rows: Session[];
+  hosts: readonly Host[];
+  personas: ReturnType<typeof usePersonas>["data"];
+  members: ReturnType<typeof useMembers>["data"];
+  triggers: ReturnType<typeof useTriggers>["data"];
+  selected: ReadonlySet<string>;
+  select: (sessionIds: string[], on: boolean) => void;
+  onPick: (hash: string) => void;
+}
+
+const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
+  session: "primary",
+  state: "summary",
+  actions: "action",
+};
+
+const SessionTable = ({
+  tenantId,
+  rows,
+  hosts,
+  personas,
+  members,
+  triggers,
+  selected,
+  select,
+  onPick,
+}: SessionTableProps) => {
+  const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
+  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
+  const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
+  const allPicked = selectable.length > 0 && selectable.every((session) => selected.has(session.sessionId));
+  const columns = useMemo(
+    () => [
+      column.display({
+        id: "select",
+        header: () => (
+          <span className="sr-only">Select</span>
+        ),
+        cell: ({ row }) =>
+          ARCHIVABLE.has(row.original.state) ? (
+            <label className="inline-flex size-11 items-center justify-center sm:size-auto">
+              <Checkbox
+                aria-label={`Select ${sessionLabel(row.original)}`}
+                checked={selected.has(row.original.sessionId)}
+                onCheckedChange={(checked) => select([row.original.sessionId], checked === true)}
+              />
+            </label>
+          ) : null,
+      }),
+      column.display({
+        id: "session",
+        header: "Session",
+        cell: ({ row }) => (
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <Link
+              to="/t/$tenantId/sessions/$sessionId"
+              params={{ tenantId, sessionId: row.original.sessionId }}
+              className="font-medium wrap-anywhere hover:underline"
+            >
+              {sessionLabel(row.original)}
+            </Link>
+            <SessionId session={row.original} />
+          </span>
+        ),
+      }),
+      column.accessor((session) => repositoryLabel(session.repository), {
+        id: "repository",
+        header: "Repository",
+        enableSorting: false,
+      }),
+      column.display({
+        id: "persona",
+        header: "Persona",
+        cell: ({ row }) => personaName(personas ?? [], row.original.personaId),
+      }),
+      column.display({
+        id: "startedBy",
+        header: "Started by",
+        cell: ({ row }) => (
+          <StartedBy
+            tenantId={tenantId}
+            startedBy={row.original.startedBy}
+            members={members ?? []}
+            triggers={triggers ?? []}
+          />
+        ),
+      }),
+      column.display({
+        id: "state",
+        header: "State",
+        cell: ({ row }) => <StateChip state={row.original.state} />,
+      }),
+      column.display({
+        id: "host",
+        header: "Host",
+        cell: ({ row }) => sessionHostName(hosts, row.original),
+      }),
+      column.accessor((session) => session.updatedAt, {
+        id: "updated",
+        header: "Updated",
+        cell: ({ row }) => formatTime(row.original.updatedAt),
+        sortingFn: "basic",
+      }),
+      column.display({
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => <RowActions session={row.original} onPick={onPick} />,
+      }),
+    ],
+    [tenantId, personas, members, triggers, selected, select, onPick, hosts],
+  );
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { sorting, columnVisibility },
+    onSortingChange: setSorting,
+    onColumnVisibilityChange: setColumnVisibility,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center gap-2">
+        <Checkbox
+          aria-label="Select every session shown that can be archived"
+          checked={
+            allPicked ? true : selectable.some((session) => selected.has(session.sessionId)) ? "indeterminate" : false
+          }
+          disabled={selectable.length === 0}
+          onCheckedChange={(checked) => select(selectable.map((session) => session.sessionId), checked === true)}
+        />
+        <span className="text-sm text-muted-foreground">
+          {rows.length} {rows.length === 1 ? "session" : "sessions"}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="ml-auto">
+              <Columns3Icon aria-hidden /> Columns
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {table
+              .getAllLeafColumns()
+              .filter((leaf) => typeof leaf.columnDef.header === "string")
+              .map((leaf) => (
+                <DropdownMenuCheckboxItem
+                  key={leaf.id}
+                  checked={leaf.getIsVisible()}
+                  onCheckedChange={(checked) => leaf.toggleVisibility(checked === true)}
+                >
+                  {String(leaf.columnDef.header)}
+                </DropdownMenuCheckboxItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead key={header.id}>
+                  {header.id === "updated" ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1"
+                      onClick={header.column.getToggleSortingHandler()}
+                    >
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      {header.column.getIsSorted() === "asc" && <ArrowUpIcon className="size-3.5" aria-hidden />}
+                      {header.column.getIsSorted() === "desc" && <ArrowDownIcon className="size-3.5" aria-hidden />}
+                    </button>
+                  ) : (
+                    flexRender(header.column.columnDef.header, header.getContext())
+                  )}
+                </TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.original.sessionId}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : "Select"}
+                  mobile={MOBILE_CELL[cell.column.id]}
+                  className={cell.column.id === "actions" ? "text-right" : undefined}
+                >
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="text-xs text-muted-foreground">Sorted by last change, newest first.</p>
+    </div>
+  );
 };
 
 export const SessionsListScreen = () => {
@@ -122,6 +367,13 @@ export const SessionsListScreen = () => {
       </Link>
     </Button>
   );
+  const rows = useMemo(() => {
+    if (sessions.data === undefined) return [];
+    return sessions.data
+      .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
+      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
+      .filter((session) => matchesSessionSearch(session, query));
+  }, [sessions.data, chosen, hostId, query]);
   const body = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
@@ -135,19 +387,16 @@ export const SessionsListScreen = () => {
         />
       );
     }
-    const rows = sessions.data
-      .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
-      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
-      .filter((session) => matchesSessionSearch(session, query))
-      .sort((a, b) => b.updatedAt - a.updatedAt);
     if (rows.length === 0) {
+      const detail = [
+        chosen.length === 0 ? "No sessions" : `No ${chosen.join(" or ")} sessions`,
+        hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`,
+        triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`,
+      ].join("");
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
           {query === "" ? (
-            <p className="font-medium">
-              No {chosen.join(" or ")} sessions{hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`}
-              {triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`}
-            </p>
+            <p className="font-medium">{detail}</p>
           ) : (
             <p className="font-medium">No matching sessions.</p>
           )}
@@ -157,104 +406,20 @@ export const SessionsListScreen = () => {
         </div>
       );
     }
-    const selectable = rows.filter((session) => ARCHIVABLE.has(session.state)).map((session) => session.sessionId);
     const picked = rows.filter((session) => ARCHIVABLE.has(session.state) && selected.has(session.sessionId));
-    const allPicked = selectable.length > 0 && selectable.every((sessionId) => selected.has(sessionId));
     return (
-      <div className="grid gap-3">
-        <label className="flex min-h-11 items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm sm:hidden">
-          <input
-            type="checkbox"
-            checked={allPicked}
-            disabled={selectable.length === 0}
-            onChange={(event) => select(selectable, event.target.checked)}
-          />
-          Select all archivable sessions
-        </label>
-        {picked.length > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border bg-card p-2 pl-3">
-            <p className="text-sm font-medium">{picked.length} selected</p>
-            <Button size="sm" variant="destructive" onClick={() => setArchiving(true)}>
-              Archive selected
-            </Button>
-          </div>
-        )}
-        <Table mobile>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-8">
-                <span className="sr-only">Select</span>
-                <input
-                  type="checkbox"
-                  className="max-sm:hidden"
-                  aria-label="Select every session shown that can be archived"
-                  checked={allPicked}
-                  disabled={selectable.length === 0}
-                  onChange={(event) => select(selectable, event.target.checked)}
-                />
-              </TableHead>
-              <TableHead>Session</TableHead>
-              <TableHead>Repository</TableHead>
-              <TableHead>Persona</TableHead>
-              <TableHead>Started by</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead>Host</TableHead>
-              <TableHead>Updated</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((session) => (
-              <TableRow key={session.sessionId}>
-                <TableCell label="Select">
-                  {ARCHIVABLE.has(session.state) && (
-                    <label className="inline-flex size-11 items-center justify-center sm:size-auto">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${sessionLabel(session)}`}
-                        checked={selected.has(session.sessionId)}
-                        onChange={(event) => select([session.sessionId], event.target.checked)}
-                      />
-                    </label>
-                  )}
-                </TableCell>
-                <TableCell mobile="primary">
-                  <span className="flex flex-wrap items-baseline gap-x-2">
-                    <Link
-                      to="/t/$tenantId/sessions/$sessionId"
-                      params={{ tenantId, sessionId: session.sessionId }}
-                      className="font-medium wrap-anywhere hover:underline"
-                    >
-                      {sessionLabel(session)}
-                    </Link>
-                    <SessionId session={session} />
-                  </span>
-                </TableCell>
-                <TableCell label="Repository">{repositoryLabel(session.repository)}</TableCell>
-                <TableCell label="Persona">{personaName(personas.data ?? [], session.personaId)}</TableCell>
-                <TableCell label="Started by">
-                  <StartedBy
-                    tenantId={tenantId}
-                    startedBy={session.startedBy}
-                    members={members.data ?? []}
-                    triggers={triggers.data ?? []}
-                  />
-                </TableCell>
-                <TableCell mobile="summary">
-                  <SessionStateBadge state={session.state} />
-                </TableCell>
-                <TableCell label="Host">{sessionHostName(hosts.data ?? [], session)}</TableCell>
-                <TableCell label="Updated">{formatTime(session.updatedAt)}</TableCell>
-                <TableCell mobile="action" className="text-right">
-                  <RowActions session={session} onPick={pick} />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <p className="text-xs text-muted-foreground">Sorted by last change, newest first.</p>
+      <>
+        <SessionTable
+          tenantId={tenantId}
+          rows={rows}
+          hosts={hosts.data ?? []}
+          personas={personas.data}
+          members={members.data}
+          triggers={triggers.data}
+          selected={selected}
+          select={select}
+          onPick={pick}
+        />
         {archiving && (
           <ArchiveSessionsDialog
             tenantId={tenantId}
@@ -281,71 +446,104 @@ export const SessionsListScreen = () => {
             onDeleted={dialog.close}
           />
         )}
-      </div>
+      </>
     );
   };
+  const pickedCount = rows.filter(
+    (session) => ARCHIVABLE.has(session.state) && selected.has(session.sessionId),
+  ).length;
   return (
     <>
       <PageHeader title="Sessions" actions={start} />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <fieldset className="flex flex-wrap gap-2">
-          <legend className="sr-only">Filter by state</legend>
-          {SESSION_STATES.map((state) => {
-            const on = chosen.includes(state);
-            return (
-              <button
-                key={state}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggle(state)}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
-                  on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
-                )}
-              >
-                {state}
-                {on && <XIcon className="size-3" aria-hidden />}
-              </button>
-            );
-          })}
-        </fieldset>
-        <div className="flex flex-wrap gap-2">
-          <Input
-            type="search"
-            aria-label="Find a session by name or ID"
-            placeholder="Name or ID"
-            className="w-44"
-            value={query}
-            onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
-          />
-          <NativeSelect
-            aria-label="Filter by host"
-            className="w-44"
-            value={hostId}
-            onChange={(event) => setSearch(chosen, event.target.value, triggerId, query)}
+      {pickedCount > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-soft">
+          <span className="px-2 text-sm font-medium">{pickedCount} selected</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              select(
+                rows.filter((s) => ARCHIVABLE.has(s.state)).map((s) => s.sessionId),
+                true,
+              )
+            }
           >
-            <option value="">Any host</option>
-            {(hosts.data ?? []).map((host) => (
-              <option key={host.hostId} value={host.hostId}>
-                {host.name}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            aria-label="Filter by trigger"
-            className="w-44"
-            value={triggerId}
-            onChange={(event) => setSearch(chosen, hostId, event.target.value, query)}
-          >
-            <option value="">Any trigger or none</option>
-            {(triggers.data ?? []).map((trigger) => (
-              <option key={trigger.triggerId} value={trigger.triggerId}>
-                {trigger.name}
-              </option>
-            ))}
-          </NativeSelect>
+            Select all
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => select([...selected], false)}>
+            <XIcon aria-hidden /> Select none
+          </Button>
+          <Button variant="destructive" size="sm" className="ml-auto" onClick={() => setArchiving(true)}>
+            Archive selected
+          </Button>
         </div>
-      </div>
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="sr-only">Filter by state</legend>
+            {SESSION_STATES.map((state) => {
+              const on = chosen.includes(state);
+              return (
+                <button
+                  key={state}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(state)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
+                    on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
+                  )}
+                >
+                  {state}
+                  {on && <XIcon className="size-3" aria-hidden />}
+                </button>
+              );
+            })}
+          </fieldset>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full max-w-xs sm:w-44">
+              <SearchIcon
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                aria-label="Find a session by name or ID"
+                placeholder="Name or ID"
+                className="pl-9"
+                value={query}
+                onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
+              />
+            </div>
+            <NativeSelect
+              aria-label="Filter by host"
+              className="w-full sm:w-44"
+              value={hostId}
+              onChange={(event) => setSearch(chosen, event.target.value, triggerId, query)}
+            >
+              <option value="">Any host</option>
+              {(hosts.data ?? []).map((host) => (
+                <option key={host.hostId} value={host.hostId}>
+                  {host.name}
+                </option>
+              ))}
+            </NativeSelect>
+            <NativeSelect
+              aria-label="Filter by trigger"
+              className="w-full sm:w-44"
+              value={triggerId}
+              onChange={(event) => setSearch(chosen, hostId, event.target.value, query)}
+            >
+              <option value="">Any trigger or none</option>
+              {(triggers.data ?? []).map((trigger) => (
+                <option key={trigger.triggerId} value={trigger.triggerId}>
+                  {trigger.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        </div>
+      )}
       <div className="grid gap-3">
         {hosts.isError && <ProblemBlock error={hosts.error} onRetry={() => void hosts.refetch()} />}
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
