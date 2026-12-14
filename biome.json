@@ -48,5 +48,17 @@
     "parser": {
       "tailwindDirectives": true
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/dashboard/src/fabric-tokens.css"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noMissingVarFunction": "off"
+          }
+        }
+      }
+    }
+  ]
 }

@@ -8,7 +8,7 @@ export const PhaseBars = ({ bars, totalSeconds, thin }: { bars: PhaseBar[]; tota
   <div
     role="img"
     aria-label={bars.map((bar) => `${bar.phase} ${seconds(bar.seconds)}`).join(", ")}
-    className={`relative w-full overflow-hidden rounded-sm bg-muted ${thin === true ? "h-2" : "h-5"}`}
+    className={`relative w-full overflow-hidden rounded-md bg-muted ${thin === true ? "h-2" : "h-5"}`}
   >
     {bars.map((bar) => (
       <div
@@ -29,7 +29,7 @@ export const PhaseLegend = () => (
   <ul aria-label="Phases" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
     {PHASES.map((phase) => (
       <li key={phase} className="inline-flex items-center gap-1.5">
-        <span className="size-2.5 rounded-sm" style={{ background: entityColor("phase", phase, []) }} aria-hidden />
+        <span className="size-2.5 rounded-md" style={{ background: entityColor("phase", phase, []) }} aria-hidden />
         {phase}
       </li>
     ))}

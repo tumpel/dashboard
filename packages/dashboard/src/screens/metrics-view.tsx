@@ -199,7 +199,7 @@ const RangeControl = ({ view }: { view: MetricsView }) => {
               <button
                 type="button"
                 aria-pressed={!view.custom && view.range === option}
-                className="flex w-full items-center justify-between rounded-sm px-3 py-2 text-left text-sm hover:bg-accent"
+                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-accent"
                 onClick={() => {
                   set({ range: [option], from: [], to: [], bucket: [], back: [] });
                   setOpen(false);
@@ -216,7 +216,7 @@ const RangeControl = ({ view }: { view: MetricsView }) => {
         ) : (
           <button
             type="button"
-            className="mt-1 flex w-full items-center justify-between rounded-sm border-t px-3 py-2 text-left text-sm hover:bg-accent"
+            className="mt-1 flex w-full items-center justify-between rounded-md border-t px-3 py-2 text-left text-sm hover:bg-accent"
             onClick={() => setCustom(true)}
           >
             Custom range

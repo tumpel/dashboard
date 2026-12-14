@@ -317,7 +317,7 @@ export const Combobox = <O,>({
             onCloseAutoFocus={onCloseAutoFocus}
           >
             <div className="flex items-center gap-2">
-              <DialogPrimitive.Close className="rounded-sm p-1" aria-label="Close">
+              <DialogPrimitive.Close className="rounded-md p-1" aria-label="Close">
                 <XIcon className="size-5" />
               </DialogPrimitive.Close>
               <DialogPrimitive.Title className="text-[17px] font-semibold">{title}</DialogPrimitive.Title>

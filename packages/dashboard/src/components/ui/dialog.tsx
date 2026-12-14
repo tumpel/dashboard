@@ -17,7 +17,7 @@ export const DialogContent = ({ className, children, ...props }: ComponentProps<
     >
       {children}
       <DialogPrimitive.Close
-        className="absolute top-4 right-4 rounded-sm opacity-70 hover:opacity-100"
+        className="absolute top-4 right-4 rounded-md opacity-70 hover:opacity-100"
         aria-label="Close"
       >
         <XIcon className="size-4" />
