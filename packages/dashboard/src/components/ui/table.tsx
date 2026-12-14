@@ -10,7 +10,7 @@ type TableCellProps = ComponentProps<"td"> & {
 
 export const Table = ({ className, mobile, ...props }: TableProps) => (
   <div className="w-full overflow-x-auto rounded-lg border bg-card" data-mobile-table={mobile || undefined}>
-    <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
+    <table className={cn("w-full caption-bottom text-dense", className)} {...props} />
   </div>
 );
 

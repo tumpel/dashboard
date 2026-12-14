@@ -56,9 +56,6 @@
         "rules": {
           "correctness": {
             "noMissingVarFunction": "off"
-          },
-          "complexity": {
-            "noImportantStyles": "off"
           }
         }
       }
