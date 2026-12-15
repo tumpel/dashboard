@@ -17,7 +17,7 @@ import type { MetricBucket } from "../api/port";
 import { cn } from "../lib";
 import { bucketMs, bucketTitle, type GridValues, NEUTRAL_COLOR, tickLabel } from "../metrics";
 import { Button } from "./ui/button";
-import { ChartContainer, type ChartConfig } from "./ui/chart";
+import { type ChartConfig, ChartContainer } from "./ui/chart";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 export interface TimeSeries {
@@ -110,7 +110,6 @@ const SeriesTable = ({ grid, bucket, offsetMinutes, series, format }: TimeChartP
   </div>
 );
 
-
 interface ChartEntry {
   key: string;
   label: string;
@@ -176,7 +175,11 @@ const ChartLegend = ({
 }) => (
   <ul
     aria-label="Legend"
-    className={cn("flex flex-wrap gap-x-3 gap-y-1 text-xs", entries.length > 8 && "max-h-24 overflow-y-auto pr-1", className)}
+    className={cn(
+      "flex flex-wrap gap-x-3 gap-y-1 text-xs",
+      entries.length > 8 && "max-h-24 overflow-y-auto pr-1",
+      className,
+    )}
   >
     {entries.map((entry) => (
       <li key={entry.key}>
@@ -197,7 +200,9 @@ const ChartLegend = ({
   </ul>
 );
 
-const ChartCaption = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted-foreground">{children}</p>;
+const ChartCaption = ({ children }: { children: ReactNode }) => (
+  <p className="text-xs text-muted-foreground">{children}</p>
+);
 
 const entryOf = (series: TimeSeries, color: string): ChartEntry => ({
   key: series.key,
@@ -219,7 +224,9 @@ export const TimeChart = (props: TimeChartProps) => {
   const colorOf = (item: TimeSeries): string =>
     many && item.key !== active ? NEUTRAL_COLOR : many ? "var(--chart-1)" : item.color;
   const entries = series.map((item) => entryOf(item, colorOf(item)));
-  const config = Object.fromEntries(entries.map((entry) => [entry.key, { label: entry.label, color: entry.color }])) satisfies ChartConfig;
+  const config = Object.fromEntries(
+    entries.map((entry) => [entry.key, { label: entry.label, color: entry.color }]),
+  ) satisfies ChartConfig;
   const rows = rowsOf(grid, series);
   const span = (grid.at(-1) ?? 0) - (grid[0] ?? 0);
   const stacked = series.some((item) => item.mark === "column");

@@ -1,6 +1,6 @@
 import { Area, AreaChart, YAxis } from "recharts";
 import type { GridValues } from "../metrics";
-import { ChartContainer, type ChartConfig } from "./ui/chart";
+import { type ChartConfig, ChartContainer } from "./ui/chart";
 
 export const Sparkline = ({
   values,
