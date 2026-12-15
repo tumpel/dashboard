@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
-import { type EventListener, SESSION_PAGE_SIZE } from "../src/api/port.ts";
+import { type EventListener, SESSION_PAGE_SIZE, type Session } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
 import { sessionListOptions } from "../src/session-list-queries.ts";
 
-const session = (sessionId: string) => ({
+const session = (sessionId: string): Session => ({
   sessionId,
   tenantId: "tenant-a",
   principalId: "prn_1",
