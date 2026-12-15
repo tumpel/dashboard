@@ -1,10 +1,32 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { EventListener } from "../src/api/port.ts";
+import { createHttpApi } from "../src/api/http.ts";
+import type { EventListener, Prebuild, TenantEvent } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
 import { mistralSignInKey } from "../src/mistral-sign-in.ts";
+
+const READ_WINDOW_MS = 1_000;
+
+const digest = (seed: string): string => seed.repeat(64).slice(0, 64);
+
+const prebuild = (prebuildId: string, repository: string): Prebuild => ({
+  prebuildId,
+  tenantId: "tenant-a",
+  personaId: "prs_placeholder01",
+  repository,
+  inputDigest: digest("3f9a1c"),
+  guestImageDigest: digest("7c"),
+  configSource: "RepositoryFile",
+  status: { state: "Building" },
+  startedAt: "2026-11-15T14:01:00+01:00",
+  logUrl: `https://github.com/owner/${prebuildId}/actions/runs/1`,
+  createdAt: Date.parse("2026-11-15T14:01:00+01:00"),
+  updatedAt: Date.parse("2026-11-15T14:01:00+01:00"),
+});
 
 test("a hidden tab marks event queries and reads them only when it becomes visible", async (t) => {
   const client = new QueryClient();
@@ -88,6 +110,189 @@ test("a failed tab refetches an active query on focus without an event", async (
 
   focusManager.setFocused(true);
   assert.equal(await updated.promise, "after");
+});
+
+test("two prebuild events keep an admitted read running and refresh it once it settles", {
+  timeout: 15000,
+}, async (t) => {
+  const repository = "https://github.com/owner/repo";
+  const repositoryRequest = `/v1/prebuilds?repository=${encodeURIComponent(repository)}`;
+  const requests: string[] = [];
+  const arrivals: { count: number; resolve: () => void }[] = [];
+  const waitForRequests = (count: number): Promise<void> => {
+    if (requests.length >= count) return Promise.resolve();
+    return new Promise((resolve) => arrivals.push({ count, resolve }));
+  };
+  let releaseHeld: (() => void) | undefined;
+  let latestServed = 0;
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    for (const arrival of arrivals.splice(0)) {
+      if (requests.length >= arrival.count) arrival.resolve();
+      else arrivals.push(arrival);
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    if (url.pathname === "/v1/prebuilds/latest") {
+      latestServed += 1;
+      const body = JSON.stringify([prebuild(`pbd_latest_${latestServed}`, repository)]);
+      if (latestServed === 2) {
+        const held = new Promise<void>((resolve) => {
+          releaseHeld = resolve;
+        });
+        void held.then(() => response.end(body));
+        return;
+      }
+      response.end(body);
+      return;
+    }
+    response.end(JSON.stringify([prebuild("pbd_repo_1", url.searchParams.get("repository") ?? repository)]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    releaseHeld?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const client = new QueryClient();
+  const prebuilds = ["tenant-a", "prebuilds"] as const;
+  const latest = {
+    queryKey: [...prebuilds, "latest"],
+    queryFn: () => api.listLatestPrebuilds(),
+    staleTime: Number.POSITIVE_INFINITY,
+  };
+  const repositoryQuery = {
+    queryKey: [...prebuilds, "repository", repository],
+    queryFn: () => api.listPrebuilds(repository),
+    staleTime: Number.POSITIVE_INFINITY,
+  };
+  await client.fetchQuery(latest);
+  await client.fetchQuery(repositoryQuery);
+  const latestObserver = new QueryObserver(client, latest);
+  const latestUpdated = Promise.withResolvers<void>();
+  const unsubscribe = [
+    latestObserver.subscribe(({ data }) => {
+      if (data?.[0]?.prebuildId === "pbd_latest_2") latestUpdated.resolve();
+    }),
+    new QueryObserver(client, repositoryQuery).subscribe(() => undefined),
+  ];
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [{ queryKey: prebuilds }],
+    {},
+    () => assert.fail("a tenant event reported a failure"),
+  );
+  t.after(() => {
+    stop();
+    for (const off of unsubscribe) off();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(true);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_800_000_000_000 });
+  const events = await listener.promise;
+  const prebuildDone = (eventId: number): TenantEvent => ({
+    event: "PrebuildDone",
+    eventId,
+    tenantId: "tenant-a",
+    createdAt: eventId,
+    prebuildId: `pbd_event_${eventId}`,
+    repository,
+  });
+  events.onEvent(prebuildDone(1));
+  await waitForRequests(4);
+  assert.deepEqual(requests.slice(2), ["/v1/prebuilds/latest", repositoryRequest]);
+  events.onEvent(prebuildDone(2));
+  releaseHeld?.();
+  await latestUpdated.promise;
+  assert.equal(latestObserver.getCurrentResult().data?.[0]?.prebuildId, "pbd_latest_2");
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(6);
+  assert.deepEqual(requests.slice(4), ["/v1/prebuilds/latest", repositoryRequest]);
+});
+
+test("a stream reconnect reads active queries through the budget instead of all at once", {
+  timeout: 15000,
+}, async (t) => {
+  const repositories = [
+    "https://github.com/owner/alpha",
+    "https://github.com/owner/beta",
+    "https://github.com/owner/gamma",
+  ];
+  const repositoryRequests = repositories.map((repo) => `/v1/prebuilds?repository=${encodeURIComponent(repo)}`);
+  const requests: string[] = [];
+  const arrivals: { count: number; resolve: () => void }[] = [];
+  const waitForRequests = (count: number): Promise<void> => {
+    if (requests.length >= count) return Promise.resolve();
+    return new Promise((resolve) => arrivals.push({ count, resolve }));
+  };
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    for (const arrival of arrivals.splice(0)) {
+      if (requests.length >= arrival.count) arrival.resolve();
+      else arrivals.push(arrival);
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify([prebuild("pbd_repo_1", url.searchParams.get("repository") ?? "")]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const client = new QueryClient();
+  const prebuilds = ["tenant-a", "prebuilds"] as const;
+  const options = repositories.map((repository) => ({
+    queryKey: [...prebuilds, "repository", repository],
+    queryFn: () => api.listPrebuilds(repository),
+    staleTime: Number.POSITIVE_INFINITY,
+  }));
+  for (const option of options) await client.fetchQuery(option);
+  const unsubscribe = options.map((option) => new QueryObserver(client, option).subscribe(() => undefined));
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    { queryKey: prebuilds },
+    () => undefined,
+  );
+  t.after(() => {
+    stop();
+    for (const off of unsubscribe) off();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(true);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_800_000_000_000 });
+  const events = await listener.promise;
+  events.onReady();
+  await waitForRequests(5);
+  assert.deepEqual(requests.slice(3), repositoryRequests.slice(0, 2));
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(6);
+  assert.deepEqual(requests.slice(3), repositoryRequests);
 });
 
 test("event recovery never reads a closed Mistral sign-in or retries a failed sign-in read", async (t) => {

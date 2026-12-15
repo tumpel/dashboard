@@ -24,9 +24,16 @@ export const followLiveQueries = (
   let stopped = false;
   let resetWhileHidden = false;
   const transcripts = transcriptEvents(client, tenantId);
+  const enqueueResets = (filters: InvalidateQueryFilters): void => {
+    if (!focusManager.isFocused()) return;
+    for (const query of client.getQueryCache().findAll({ ...filters, type: "active" })) {
+      if (!pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
+    }
+    drainPendingResets();
+  };
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
-    if (focusManager.isFocused()) await client.cancelQueries(filters);
-    await client.invalidateQueries({ ...filters, refetchType: focusManager.isFocused() ? "active" : "none" });
+    await client.invalidateQueries({ ...filters, refetchType: "none" });
+    enqueueResets(filters);
   };
   const clearFailure = (): void => {
     if (!failed) return;
@@ -35,6 +42,22 @@ export const followLiveQueries = (
   };
   const pendingSessions = new Set<string>();
   const pendingResets: QueryKey[] = [];
+  const watchedResets = new Set<QueryKey>();
+  let watchResets: (() => void) | undefined;
+  const ensureResetWatch = (): void => {
+    if (watchResets !== undefined) return;
+    watchResets = client.getQueryCache().subscribe((event) => {
+      if (!watchedResets.has(event.query.queryKey)) return;
+      if (event.type === "removed") {
+        watchedResets.delete(event.query.queryKey);
+        return;
+      }
+      if (event.type === "updated" && event.query.state.fetchStatus !== "fetching") {
+        watchedResets.delete(event.query.queryKey);
+        drainPendingResets();
+      }
+    });
+  };
   const readingSessions = new Set<string>();
   const readTimes: number[] = [];
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
@@ -60,16 +83,29 @@ export const followLiveQueries = (
   };
   const drainPendingResets = (): void => {
     if (!focusManager.isFocused()) return;
-    for (;;) {
-      const queryKey = pendingResets[0];
+    for (let index = 0; index < pendingResets.length; ) {
+      const queryKey = pendingResets[index];
       if (queryKey === undefined) return;
+      const query = client.getQueryCache().find({ queryKey, exact: true });
+      if (query === undefined) {
+        pendingResets.splice(index, 1);
+        continue;
+      }
+      if (query.state.fetchStatus === "fetching") {
+        if (!watchedResets.has(queryKey)) {
+          watchedResets.add(queryKey);
+          ensureResetWatch();
+        }
+        index += 1;
+        continue;
+      }
       const now = Date.now();
       if (!budgetLeft(now)) {
         scheduleDrain(now);
         return;
       }
       spendBudget(now);
-      pendingResets.shift();
+      pendingResets.splice(index, 1);
       void client.refetchQueries({ queryKey, exact: true, type: "active" });
     }
   };
@@ -137,13 +173,13 @@ export const followLiveQueries = (
     notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
   const runReset = (): void => {
     refreshLists();
-    void client.refetchQueries({ predicate: recoverQuery });
+    enqueueResets({ type: "active", predicate: recoverQuery });
     resetSessionQueries();
     transcripts.drainOpen();
   };
   const stopFocus = focusManager.subscribe((focused) => {
     if (!focused) return;
-    void client.refetchQueries({
+    enqueueResets({
       type: "active",
       predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
     });
@@ -184,7 +220,7 @@ export const followLiveQueries = (
     onReady: () => {
       clearFailure();
       if (!focusManager.isFocused()) return;
-      void client.refetchQueries({ type: "active", predicate: recoverQuery });
+      enqueueResets({ type: "active", predicate: recoverQuery });
     },
     onReset: () => {
       clearFailure();
@@ -206,6 +242,11 @@ export const followLiveQueries = (
     stopped = true;
     pendingSessions.clear();
     pendingResets.length = 0;
+    watchedResets.clear();
+    if (watchResets !== undefined) {
+      watchResets();
+      watchResets = undefined;
+    }
     if (drainTimer !== undefined) clearTimeout(drainTimer);
     stopFocus();
     stopFollows();
