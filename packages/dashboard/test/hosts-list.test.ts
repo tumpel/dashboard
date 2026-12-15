@@ -5,6 +5,8 @@ import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { notifyUpdate, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
 
+const { act } = await import("react");
+
 test("a host in a state this dashboard does not recognise shows Unknown, not Enrolled, and raises the update notice", async (t) => {
   const unknownState = "StateFromANewerControlPlane";
   const futureHost = {
@@ -52,7 +54,8 @@ test("a host in a state this dashboard does not recognise shows Unknown, not Enr
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   let root: Root | undefined;
   t.after(async () => {
-    root?.unmount();
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    await act(async () => root?.unmount());
     controlPlane.closeAllConnections();
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
     await unregisterDom();
