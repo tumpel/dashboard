@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
+import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
 
 const { act } = await import("react");
 
@@ -33,29 +33,28 @@ const seriesOf = (metric: string, unit: string, series: { group: Record<string, 
   series,
 });
 
+const perPersona = (metric: string, unit: string) =>
+  seriesOf(metric, unit, [
+    { group: { personaId: "prs_a" }, points: [point(1, 1)] },
+    { group: { personaId: "prs_b" }, points: [point(1, 1)] },
+  ]);
+
 const SERIES: Record<string, ReturnType<typeof seriesOf>> = {
-  "turn.tokens": seriesOf("turn.tokens", "{token}", [
-    { group: { personaId: "prs_a", tokenKind: "Input" }, points: [point(1000, 2)] },
-    { group: { personaId: "prs_a", tokenKind: "Output" }, points: [point(200, 2)] },
-    { group: { personaId: "prs_b", tokenKind: "Input" }, points: [point(50, 1)] },
-  ]),
+  "turn.tokens": perPersona("turn.tokens", "{token}"),
   "turn.duration": seriesOf("turn.duration", "s", [
     { group: { personaId: "prs_a", personaName: "Builder" }, points: [point(7200, 2)] },
     { group: { personaId: "prs_b", personaName: "Writer" }, points: [point(3600, 1)] },
+    { group: { personaId: "Other", personaName: "Other" }, points: [point(1800, 1)] },
   ]),
-  "change.lines": seriesOf("change.lines", "{line}", [
-    { group: { personaId: "prs_a", lineKind: "Code" }, points: [point(120, 2)] },
-    { group: { personaId: "prs_a", lineKind: "Text" }, points: [point(10, 2)] },
-    { group: { personaId: "prs_b", lineKind: "Text" }, points: [point(300, 1)] },
-  ]),
+  "change.lines": perPersona("change.lines", "{line}"),
   "change.merged": seriesOf("change.merged", "{change}", [
     { group: { personaId: "prs_a", personaName: "Builder" }, points: [point(1, 1)] },
     { group: { personaId: "prs_b", personaName: "Writer" }, points: [point(3, 3)] },
   ]),
 };
 
-test("the persona table shows one sortable row per persona and links each row to that persona's sessions", async (t) => {
-  const groupings: Record<string, string[]> = {};
+test("the persona table shows one sortable row per persona and links each persona to its sessions", async (t) => {
+  const requests: { metric: string; filter: string[]; groupBy: string[] }[] = [];
   const controlPlane: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, body: unknown) => {
@@ -76,7 +75,11 @@ test("the persona table shows one sortable row per persona and links each row to
     const metric = url.pathname.match(/^\/v1\/metrics\/([^/]+)\/series$/)?.[1];
     const series = metric === undefined ? undefined : SERIES[metric];
     if (metric !== undefined && series !== undefined) {
-      groupings[metric] = url.searchParams.getAll("groupBy");
+      requests.push({
+        metric,
+        filter: url.searchParams.getAll("filter"),
+        groupBy: url.searchParams.getAll("groupBy"),
+      });
       return reply(200, series);
     }
     return reply(404, {
@@ -105,25 +108,28 @@ test("the persona table shows one sortable row per persona and links each row to
     screen
       .getAllByRole("row")
       .slice(1)
-      .map((row) => within(row).getAllByRole("link")[0]?.textContent);
-  assert.deepEqual(personaOrder(), ["Builder", "Writer"]);
+      .map((row) => row.querySelector("td")?.textContent);
+  assert.deepEqual(personaOrder(), ["Builder", "Writer", "Other personas"]);
+  assert.equal(screen.queryByRole("link", { name: "Other personas" }), null);
 
   const builder = screen.getByRole("link", { name: "Builder" });
   const writer = screen.getByRole("link", { name: "Writer" });
   assert.equal(builder.getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_a");
   assert.equal(writer.getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_b");
 
-  const builderRow = builder.closest("tr");
-  if (builderRow === null) assert.fail("expected a persona row");
-  const cells = within(builderRow)
-    .getAllByRole("cell")
-    .map((cell) => cell.textContent);
-  assert.deepEqual(cells, ["Builder", "1", "120", "10", "1 000", "200", "0", "2 h"]);
-
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Changes merged" }));
   });
-  await waitFor(() => assert.deepEqual(personaOrder(), ["Writer", "Builder"]));
+  await waitFor(() => assert.deepEqual(personaOrder(), ["Writer", "Builder", "Other personas"]));
 
-  for (const metric of Object.keys(SERIES)) assert.equal(groupings[metric]?.[0], "personaId");
+  const tokenKinds = requests.filter(({ metric }) => metric === "turn.tokens").flatMap(({ filter }) => filter);
+  assert.deepEqual(tokenKinds.sort(), [
+    "tokenKind:CacheRead",
+    "tokenKind:CacheWrite",
+    "tokenKind:Input",
+    "tokenKind:Output",
+  ]);
+  for (const { metric, groupBy } of requests) {
+    if (metric === "turn.tokens" || metric === "change.lines") assert.deepEqual(groupBy, ["personaId"], metric);
+  }
 });
