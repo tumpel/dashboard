@@ -26,7 +26,7 @@ const ConnectionCard = ({
   action: ReactNode;
   children: ReactNode;
 }) => (
-  <Card aria-label={name}>
+  <Card role="region" aria-label={name}>
     <CardHeader className="flex-wrap">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span
@@ -76,11 +76,14 @@ const GitHubCard = ({
   const action = () => {
     if (!owner || summary.state !== "NotConfigured" || github.data?.app.state !== "AppMissing") return null;
     return (
-      <Button asChild variant="outline" size="sm" className="max-sm:w-full">
-        <a href={github.data.app.setupUrl} target="_blank" rel="noreferrer">
-          Open setup page
-          <ExternalLinkIcon aria-hidden />
-        </a>
+      <Button
+        variant="outline"
+        size="sm"
+        className="max-sm:w-full"
+        render={<a href={github.data.app.setupUrl} target="_blank" rel="noreferrer" />}
+      >
+        Open setup page
+        <ExternalLinkIcon aria-hidden />
       </Button>
     );
   };
@@ -143,14 +146,12 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
     if (!known) return null;
     return (
       <Button
-        asChild
         variant={summary.state === "Connected" ? "outline" : "default"}
         size="sm"
         className="max-sm:w-full"
+        render={<Link to="/t/$tenantId/secrets" params={{ tenantId }} />}
       >
-        <Link to="/t/$tenantId/secrets" params={{ tenantId }}>
-          {summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
-        </Link>
+        {summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
       </Button>
     );
   };

@@ -16,7 +16,7 @@ import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { RepositoryPicker } from "../components/repository-picker";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { NativeSelect } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { formatTime } from "../fleet";
@@ -112,14 +112,18 @@ const CancelLink = ({
   repo: string | null;
   label?: string;
 }) => (
-  <Button variant="outline" className={button} asChild>
-    <Link
-      to="/t/$tenantId/prebuilds"
-      params={{ tenantId }}
-      search={{ state: [], repo: repo === null ? null : repositoryUrlOf(repo) }}
-    >
-      {label}
-    </Link>
+  <Button
+    variant="outline"
+    className={button}
+    render={
+      <Link
+        to="/t/$tenantId/prebuilds"
+        params={{ tenantId }}
+        search={{ state: [], repo: repo === null ? null : repositoryUrlOf(repo) }}
+      />
+    }
+  >
+    {label}
   </Button>
 );
 
@@ -138,10 +142,8 @@ const StepLink = ({
   variant?: "outline" | "default";
   id?: string;
 }) => (
-  <Button variant={variant} className={button} asChild>
-    <Link id={id} to={to} params={{ tenantId }} search={search}>
-      {children}
-    </Link>
+  <Button variant={variant} className={button} render={<Link id={id} to={to} params={{ tenantId }} search={search} />}>
+    {children}
   </Button>
 );
 
@@ -162,10 +164,12 @@ const PersonaGate = ({
     return (
       <div role="note" className="grid justify-items-start gap-2 rounded-md border bg-muted/40 p-3 text-sm">
         <p>This tenant has no persona yet. A prebuild runs as a persona, so create one first.</p>
-        <Button asChild size="sm" variant="outline">
-          <Link to="/t/$tenantId/personas/new" params={{ tenantId }} search={{ harness: [], file: [] }}>
-            Create a persona
-          </Link>
+        <Button
+          size="sm"
+          variant="outline"
+          render={<Link to="/t/$tenantId/personas/new" params={{ tenantId }} search={{ harness: [], file: [] }} />}
+        >
+          Create a persona
         </Button>
       </div>
     );
@@ -477,10 +481,8 @@ const PreviewBody = ({
           onRetry={() => open.mutate()}
           actions={
             hasCode(open.error, ["GitHubNotConnected", "GitHubAppMissing", "GitHubRefused"]) ? (
-              <Button asChild size="sm" variant="outline">
-                <Link to="/t/$tenantId/connections" params={{ tenantId }}>
-                  Open Connections
-                </Link>
+              <Button size="sm" variant="outline" render={<Link to="/t/$tenantId/connections" params={{ tenantId }} />}>
+                Open Connections
               </Button>
             ) : undefined
           }
@@ -589,17 +591,29 @@ const MergeBody = ({
           <h2 className="font-semibold">
             Pull request #{pullRequest.data?.pullRequestNumber ?? pr} on {repo}
           </h2>
-          {state !== undefined && <Badge variant={state === "Merged" ? "success" : "outline"}>{state}</Badge>}
+          {state !== undefined && (
+            <Badge variant="outline" className={state === "Merged" ? "tint [--c:var(--fabric-good)]" : undefined}>
+              {state}
+            </Badge>
+          )}
         </div>
         <p className="text-sm text-muted-foreground">
           It adds .devcontainer/devcontainer.json. Merge it on GitHub, then come back here.
         </p>
         <div>
-          <Button asChild variant="outline" size="sm">
-            <a href={pullRequest.data?.url ?? `https://github.com/${repo}/pull/${pr}`} target="_blank" rel="noreferrer">
-              Open on GitHub
-              <ExternalLinkIcon aria-hidden />
-            </a>
+          <Button
+            variant="outline"
+            size="sm"
+            render={
+              <a
+                href={pullRequest.data?.url ?? `https://github.com/${repo}/pull/${pr}`}
+                target="_blank"
+                rel="noreferrer"
+              />
+            }
+          >
+            Open on GitHub
+            <ExternalLinkIcon aria-hidden />
           </Button>
         </div>
         <p role="status" aria-live="polite" className="text-sm">
@@ -722,14 +736,17 @@ const BuildStatus = ({
       {status.state !== "Failed" && (
         <div className="flex flex-wrap gap-2">
           {status.state === "Done" ? (
-            <Button asChild size="sm">
-              <Link
-                to="/t/$tenantId/sessions/new"
-                params={{ tenantId }}
-                search={{ source: [], persona: [prebuild.personaId], repo: [repo], issue: [], model: [], prompt: [] }}
-              >
-                Start a session
-              </Link>
+            <Button
+              size="sm"
+              render={
+                <Link
+                  to="/t/$tenantId/sessions/new"
+                  params={{ tenantId }}
+                  search={{ source: [], persona: [prebuild.personaId], repo: [repo], issue: [], model: [], prompt: [] }}
+                />
+              }
+            >
+              Start a session
             </Button>
           ) : (
             <Button size="sm" variant="outline" onClick={onRefresh}>
@@ -772,14 +789,18 @@ const BuildFailure = ({
           <Button size="sm" variant="outline" disabled={building} onClick={onBuildAgain}>
             {building ? "Starting..." : "Build again"}
           </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link
-              to={search.template === null ? STEP_ROUTES.template : STEP_ROUTES.preview}
-              params={{ tenantId }}
-              search={changeConfigSearch(search)}
-            >
-              Change the config
-            </Link>
+          <Button
+            size="sm"
+            variant="outline"
+            render={
+              <Link
+                to={search.template === null ? STEP_ROUTES.template : STEP_ROUTES.preview}
+                params={{ tenantId }}
+                search={changeConfigSearch(search)}
+              />
+            }
+          >
+            Change the config
           </Button>
         </>
       }
@@ -862,10 +883,12 @@ const BuildBody = ({
           error={start.error}
           actions={
             hasCode(start.error, ["DevcontainerMissing"]) && (
-              <Button asChild size="sm" variant="outline">
-                <Link to={STEP_ROUTES.template} params={{ tenantId }} search={changeConfigSearch(search)}>
-                  Pick a template
-                </Link>
+              <Button
+                size="sm"
+                variant="outline"
+                render={<Link to={STEP_ROUTES.template} params={{ tenantId }} search={changeConfigSearch(search)} />}
+              >
+                Pick a template
               </Button>
             )
           }

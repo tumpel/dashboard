@@ -1,5 +1,3 @@
-import "@fontsource-variable/inter";
-import "@fontsource-variable/jetbrains-mono";
 import { SHARED_LINKS } from "@tumpel/pages";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

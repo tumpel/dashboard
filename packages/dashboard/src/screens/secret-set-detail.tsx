@@ -58,10 +58,8 @@ const DeleteSecretSetDialog = ({ tenantId, secretSet }: { tenantId: string; secr
       confirmDisabled={false}
       mutation={remove}
       refusalActions={
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/t/$tenantId/personas" params={{ tenantId }}>
-            Open Personas
-          </Link>
+        <Button size="sm" variant="outline" render={<Link to="/t/$tenantId/personas" params={{ tenantId }} />}>
+          Open Personas
         </Button>
       }
       onConfirm={() => remove.mutate()}
@@ -107,24 +105,27 @@ export const SecretSetDetailScreen = () => {
         crumb={crumb}
         actions={
           <>
-            <Button asChild>
-              <Link to="/t/$tenantId/secrets/$secretSetId/add" params={{ tenantId, secretSetId }} search={{}}>
-                Add a secret
-              </Link>
+            <Button
+              render={
+                <Link to="/t/$tenantId/secrets/$secretSetId/add" params={{ tenantId, secretSetId }} search={{}} />
+              }
+            >
+              Add a secret
             </Button>
-            <Button variant="outline" asChild>
-              <Link
-                to="/t/$tenantId/secrets/$secretSetId/edit"
-                params={{ tenantId, secretSetId }}
-                search={{ replace: [] }}
-              >
-                Edit
-              </Link>
+            <Button
+              variant="outline"
+              render={
+                <Link
+                  to="/t/$tenantId/secrets/$secretSetId/edit"
+                  params={{ tenantId, secretSetId }}
+                  search={{ replace: [] }}
+                />
+              }
+            >
+              Edit
             </Button>
-            <Button variant="destructive" asChild>
-              <Link to="." hash="delete">
-                Delete
-              </Link>
+            <Button variant="destructive" render={<Link to="." hash="delete" />}>
+              Delete
             </Button>
           </>
         }
@@ -142,14 +143,18 @@ export const SecretSetDetailScreen = () => {
               fix: "Make a new subscription token with the harness, then Replace value with it and its expiry.",
             }}
             actions={
-              <Button size="sm" variant="outline" asChild>
-                <Link
-                  to="/t/$tenantId/secrets/$secretSetId/edit"
-                  params={{ tenantId, secretSetId }}
-                  search={{ replace: [key.name] }}
-                >
-                  Replace value
-                </Link>
+              <Button
+                size="sm"
+                variant="outline"
+                render={
+                  <Link
+                    to="/t/$tenantId/secrets/$secretSetId/edit"
+                    params={{ tenantId, secretSetId }}
+                    search={{ replace: [key.name] }}
+                  />
+                }
+              >
+                Replace value
               </Button>
             }
           />
@@ -161,30 +166,32 @@ export const SecretSetDetailScreen = () => {
             openRouterAuthorizationId={openRouterAuthorizationId}
           />
         )}
-        <Table mobile>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Kind</TableHead>
-              <TableHead>Provider</TableHead>
-              <TableHead>Expires</TableHead>
-              <TableHead>Updated</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((key) => (
-              <TableRow key={key.name}>
-                <TableCell mobile="primary" className="font-mono text-[13px]">
-                  {key.name}
-                </TableCell>
-                <TableCell label="Kind">{SECRET_KIND_NAMES[key.kind]}</TableCell>
-                <TableCell label="Provider">{key.kind === "Variable" ? "" : key.provider}</TableCell>
-                <TableCell mobile="summary">{expiryCell(key, now)}</TableCell>
-                <TableCell label="Updated">{formatTime(key.updatedAt)}</TableCell>
+        <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Kind</TableHead>
+                <TableHead>Provider</TableHead>
+                <TableHead>Expires</TableHead>
+                <TableHead>Updated</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {shown.map((key) => (
+                <TableRow key={key.name}>
+                  <TableCell data-mobile="primary" className="font-mono text-[13px]">
+                    {key.name}
+                  </TableCell>
+                  <TableCell data-label="Kind">{SECRET_KIND_NAMES[key.kind]}</TableCell>
+                  <TableCell data-label="Provider">{key.kind === "Variable" ? "" : key.provider}</TableCell>
+                  <TableCell data-mobile="summary">{expiryCell(key, now)}</TableCell>
+                  <TableCell data-label="Updated">{formatTime(key.updatedAt)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
         {set.keys.length === 0 && <p className="text-sm text-muted-foreground">This set holds no secrets yet.</p>}
         {shown.length < set.keys.length && (
           <p className="text-sm">

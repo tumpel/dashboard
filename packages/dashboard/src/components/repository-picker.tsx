@@ -54,10 +54,8 @@ const RefusedCard = ({ tenantId, wording, onRetry }: { tenantId: string; wording
         <Button size="sm" variant="outline" autoFocus onClick={onRetry}>
           Retry
         </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/t/$tenantId/connections" params={{ tenantId }}>
-            Open Connections
-          </Link>
+        <Button size="sm" variant="outline" render={<Link to="/t/$tenantId/connections" params={{ tenantId }} />}>
+          Open Connections
         </Button>
       </>
     }
@@ -159,10 +157,8 @@ const ConnectCard = ({ tenantId, id, listing }: { tenantId: string; id: string; 
         title="This stage has no GitHub App yet"
         detail="An Owner sets it up once on the Connections screen."
         action={
-          <Button size="sm" asChild>
-            <Link to="/t/$tenantId/connections" params={{ tenantId }}>
-              Open Connections
-            </Link>
+          <Button size="sm" render={<Link to="/t/$tenantId/connections" params={{ tenantId }} />}>
+            Open Connections
           </Button>
         }
       />
@@ -175,16 +171,17 @@ const ConnectCard = ({ tenantId, id, listing }: { tenantId: string; id: string; 
         title="Connect GitHub to pick a repository"
         detail="Install the GitHub App on an account or org, then come back here."
         action={
-          <Button size="sm" asChild>
-            {owner ? (
-              <Link to="/t/$tenantId/connections" params={{ tenantId }}>
-                Connect GitHub
-              </Link>
-            ) : (
-              <Link to="/t/$tenantId/members" params={{ tenantId }}>
-                Ask an Owner to connect GitHub
-              </Link>
-            )}
+          <Button
+            size="sm"
+            render={
+              owner ? (
+                <Link to="/t/$tenantId/connections" params={{ tenantId }} />
+              ) : (
+                <Link to="/t/$tenantId/members" params={{ tenantId }} />
+              )
+            }
+          >
+            {owner ? "Connect GitHub" : "Ask an Owner to connect GitHub"}
           </Button>
         }
       />

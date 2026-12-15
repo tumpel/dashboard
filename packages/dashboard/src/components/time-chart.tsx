@@ -64,45 +64,47 @@ const MANY = 8;
 
 const SeriesTable = ({ grid, bucket, offsetMinutes, series, format }: TimeChartProps) => (
   <div className="max-h-80 overflow-auto">
-    <Table mobile>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Time</TableHead>
-          {series.map((item) => (
-            <TableHead key={item.key} className="text-right">
-              {item.label}
-            </TableHead>
-          ))}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {[...grid.keys()].reverse().map((index) => {
-          const at = grid[index] ?? 0;
-          return (
-            <TableRow key={at}>
-              <TableCell mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
-                {bucketTitle(at, bucket, offsetMinutes)}
-              </TableCell>
-              {series.map((item) => {
-                const value = item.values[index];
-                const upper = item.upper?.[index];
-                const text =
-                  value === undefined
-                    ? "-"
-                    : item.mark === "band" && upper !== undefined
-                      ? `${format(value)} to ${format(upper)}`
-                      : format(value);
-                return (
-                  <TableCell key={item.key} label={item.label} className="text-right tabular-nums">
-                    {text}
-                  </TableCell>
-                );
-              })}
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Time</TableHead>
+            {series.map((item) => (
+              <TableHead key={item.key} className="text-right">
+                {item.label}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {[...grid.keys()].reverse().map((index) => {
+            const at = grid[index] ?? 0;
+            return (
+              <TableRow key={at}>
+                <TableCell data-mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
+                  {bucketTitle(at, bucket, offsetMinutes)}
+                </TableCell>
+                {series.map((item) => {
+                  const value = item.values[index];
+                  const upper = item.upper?.[index];
+                  const text =
+                    value === undefined
+                      ? "-"
+                      : item.mark === "band" && upper !== undefined
+                        ? `${format(value)} to ${format(upper)}`
+                        : format(value);
+                  return (
+                    <TableCell key={item.key} data-label={item.label} className="text-right tabular-nums">
+                      {text}
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
   </div>
 );
 

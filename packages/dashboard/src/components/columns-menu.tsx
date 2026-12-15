@@ -5,10 +5,8 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 
 export const ColumnsMenu = <T,>({ table }: { table: Table<T> }) => (
   <DropdownMenu>
-    <DropdownMenuTrigger asChild>
-      <Button variant="outline" size="sm" className="ml-auto">
-        <Columns3Icon aria-hidden /> Columns
-      </Button>
+    <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="ml-auto" />}>
+      <Columns3Icon aria-hidden /> Columns
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
       {table

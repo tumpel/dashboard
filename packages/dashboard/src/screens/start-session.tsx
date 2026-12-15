@@ -23,8 +23,10 @@ import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker, useRepositoryListing } from "../components/repository-picker";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Input, NativeSelect, Textarea } from "../components/ui/input";
+import { Input } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
+import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { cn } from "../lib";
 import { keys, useIssues, usePersonas } from "../queries";
@@ -144,14 +146,18 @@ const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSessio
 };
 
 const SessionsLink = ({ tenantId, label }: { tenantId: string; label: string }) => (
-  <Button size="sm" variant="outline" asChild>
-    <Link
-      to="/t/$tenantId/sessions"
-      params={{ tenantId }}
-      search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
-    >
-      {label}
-    </Link>
+  <Button
+    size="sm"
+    variant="outline"
+    render={
+      <Link
+        to="/t/$tenantId/sessions"
+        params={{ tenantId }}
+        search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+      />
+    }
+  >
+    {label}
   </Button>
 );
 
@@ -168,10 +174,12 @@ const StartRefusal = ({ tenantId, error }: { tenantId: string; error: unknown })
             <>
               <SessionsLink tenantId={tenantId} label="Open Sessions" />
               {pool && (
-                <Button size="sm" variant="outline" asChild>
-                  <Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }}>
-                    Open Hosts
-                  </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={<Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }} />}
+                >
+                  Open Hosts
                 </Button>
               )}
             </>
@@ -200,14 +208,17 @@ const SubmitRow = ({ tenantId, pending, ready }: { tenantId: string; pending: bo
       )}
     </div>
     {!pending && (
-      <Button variant="outline" asChild>
-        <Link
-          to="/t/$tenantId/sessions"
-          params={{ tenantId }}
-          search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
-        >
-          Cancel
-        </Link>
+      <Button
+        variant="outline"
+        render={
+          <Link
+            to="/t/$tenantId/sessions"
+            params={{ tenantId }}
+            search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+          />
+        }
+      >
+        Cancel
       </Button>
     )}
   </div>

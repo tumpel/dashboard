@@ -32,15 +32,18 @@ const oneYearFromToday = (): string => {
 const DoneNext = ({ tenantId }: { tenantId: string }) => {
   const queryClient = useQueryClient();
   return (
-    <Button className="justify-self-start max-sm:h-12 max-sm:w-full" asChild>
-      <Link
-        to="/t/$tenantId/setup/$step"
-        params={{ tenantId, step: "done" }}
-        search={{ from: [] }}
-        onClick={() => void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) })}
-      >
-        Next
-      </Link>
+    <Button
+      className="justify-self-start max-sm:h-12 max-sm:w-full"
+      render={
+        <Link
+          to="/t/$tenantId/setup/$step"
+          params={{ tenantId, step: "done" }}
+          search={{ from: [] }}
+          onClick={() => void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) })}
+        />
+      }
+    >
+      Next
     </Button>
   );
 };

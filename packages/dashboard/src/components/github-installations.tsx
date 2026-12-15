@@ -100,10 +100,15 @@ export const GitHubInstallations = ({
               <ExternalLinkIcon aria-hidden className="size-3.5" />
             </a>
             {disconnect && owner && (
-              <Button asChild variant="outline" size="sm" className="ml-auto">
-                <Link to="." hash={`disconnect-github-${installation.installationId}`} search={(search) => search}>
-                  Disconnect
-                </Link>
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                render={
+                  <Link to="." hash={`disconnect-github-${installation.installationId}`} search={(search) => search} />
+                }
+              >
+                Disconnect
               </Button>
             )}
           </li>

@@ -58,7 +58,7 @@ const ScheduleSummary = ({
 }) => {
   const { when, state, lastRun } = trigger.source;
   return (
-    <Card className="mb-4" aria-label="Schedule status">
+    <Card role="region" className="mb-4" aria-label="Schedule status">
       <CardHeader>
         <CardTitle>Schedule</CardTitle>
       </CardHeader>
@@ -163,46 +163,48 @@ export const TriggerScreen = () => {
       );
     }
     return (
-      <Table mobile>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Started</TableHead>
-            <TableHead>{schedule === null ? "Delivery" : "Due"}</TableHead>
-            <TableHead>Session</TableHead>
-            <TableHead>State</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((run) => (
-            <TableRow key={`${run.kind}-${run.deliveryId}`}>
-              <TableCell label="Started">{formatTime(run.at)}</TableCell>
-              {schedule === null ? (
-                <TableCell label="Delivery" className="font-mono text-xs break-all" title={run.deliveryId}>
-                  {shortDelivery(run.deliveryId)}
-                </TableCell>
-              ) : (
-                <TableCell label="Due">{formatTime(Date.parse(run.deliveryId))}</TableCell>
-              )}
-              <TableCell mobile="primary">
-                {run.kind === "Session" ? (
-                  <Link
-                    to="/t/$tenantId/sessions/$sessionId"
-                    params={{ tenantId, sessionId: run.session.sessionId }}
-                    className="font-medium wrap-anywhere hover:underline"
-                  >
-                    {repositoryLabel(run.session.repository)}
-                  </Link>
-                ) : (
-                  <span className="text-muted-foreground">None</span>
-                )}
-              </TableCell>
-              <TableCell mobile="summary">
-                <RunState run={run} />
-              </TableCell>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Started</TableHead>
+              <TableHead>{schedule === null ? "Delivery" : "Due"}</TableHead>
+              <TableHead>Session</TableHead>
+              <TableHead>State</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {rows.map((run) => (
+              <TableRow key={`${run.kind}-${run.deliveryId}`}>
+                <TableCell data-label="Started">{formatTime(run.at)}</TableCell>
+                {schedule === null ? (
+                  <TableCell data-label="Delivery" className="font-mono text-xs break-all" title={run.deliveryId}>
+                    {shortDelivery(run.deliveryId)}
+                  </TableCell>
+                ) : (
+                  <TableCell data-label="Due">{formatTime(Date.parse(run.deliveryId))}</TableCell>
+                )}
+                <TableCell data-mobile="primary">
+                  {run.kind === "Session" ? (
+                    <Link
+                      to="/t/$tenantId/sessions/$sessionId"
+                      params={{ tenantId, sessionId: run.session.sessionId }}
+                      className="font-medium wrap-anywhere hover:underline"
+                    >
+                      {repositoryLabel(run.session.repository)}
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">None</span>
+                  )}
+                </TableCell>
+                <TableCell data-mobile="summary">
+                  <RunState run={run} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     );
   };
   return (
@@ -215,10 +217,11 @@ export const TriggerScreen = () => {
             owner && (
               <>
                 {schedule.sessionId === undefined && schedule.handover === undefined && (
-                  <Button variant="outline" asChild>
-                    <Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }}>
-                      Edit
-                    </Link>
+                  <Button
+                    variant="outline"
+                    render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} />}
+                  >
+                    Edit
                   </Button>
                 )}
                 {schedule.source.state.kind !== "Unrecognised" && (
@@ -231,26 +234,28 @@ export const TriggerScreen = () => {
                     {schedule.source.state.kind === "Paused" ? "Resume schedule" : "Pause schedule"}
                   </Button>
                 )}
-                <Button variant="destructive" asChild>
-                  <Link to="." hash="delete">
-                    Delete
-                  </Link>
+                <Button variant="destructive" render={<Link to="." hash="delete" />}>
+                  Delete
                 </Button>
               </>
             )
           ) : (
             <>
               {owner && data.sessionId === undefined && (
-                <Button variant="outline" asChild>
-                  <Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }}>
-                    Edit
-                  </Link>
+                <Button
+                  variant="outline"
+                  render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} />}
+                >
+                  Edit
                 </Button>
               )}
-              <Button variant="outline" asChild>
-                <Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} hash="test">
-                  Test
-                </Link>
+              <Button
+                variant="outline"
+                render={
+                  <Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} hash="test" />
+                }
+              >
+                Test
               </Button>
             </>
           )

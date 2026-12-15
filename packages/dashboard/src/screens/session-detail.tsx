@@ -12,9 +12,9 @@ import { SessionId } from "../components/session-name";
 import { TriggerOriginNote } from "../components/started-by";
 import { SessionStateBadge, SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
-import { Textarea } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { Textarea } from "../components/ui/textarea";
 import { useSignedOut, useTenantApi } from "../context";
 import {
   formatMib,
@@ -82,14 +82,18 @@ const crumbFor = (tenantId: string) => (
 );
 
 const SessionsLink = ({ tenantId }: { tenantId: string }) => (
-  <Button size="sm" variant="outline" asChild>
-    <Link
-      to="/t/$tenantId/sessions"
-      params={{ tenantId }}
-      search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
-    >
-      Open Sessions
-    </Link>
+  <Button
+    size="sm"
+    variant="outline"
+    render={
+      <Link
+        to="/t/$tenantId/sessions"
+        params={{ tenantId }}
+        search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+      />
+    }
+  >
+    Open Sessions
   </Button>
 );
 
@@ -488,41 +492,43 @@ const SnapshotsTab = ({ tenantId, sessionId, turns }: { tenantId: string; sessio
           No snapshots yet. A turn's box is snapshotted when the turn ends.
         </p>
       ) : (
-        <Table mobile>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Seq</TableHead>
-              <TableHead>Turn</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>Uploaded</TableHead>
-              <TableHead>When</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((snapshot) => (
-              <TableRow key={snapshot.snapshotId}>
-                <TableCell label="Seq">{snapshot.snapshotSeq}</TableCell>
-                <TableCell mobile="primary">{turnLabel(turns, snapshot.turnId)}</TableCell>
-                <TableCell mobile="summary">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <SnapshotOutcomeBadge state={snapshot.outcome.state} />
-                    {snapshot.outcome.state === "Failed" && (
-                      <span className="text-sm">
-                        {snapshot.outcome.reason}: {snapshot.outcome.detail}
-                      </span>
-                    )}
-                  </span>
-                </TableCell>
-                <TableCell label="Uploaded">
-                  {snapshot.outcome.state === "Stored"
-                    ? formatMib(Math.round((snapshot.outcome.uploadedBytes / 1024 ** 2) * 10) / 10)
-                    : ""}
-                </TableCell>
-                <TableCell label="When">{formatTime(snapshot.createdAt)}</TableCell>
+        <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Seq</TableHead>
+                <TableHead>Turn</TableHead>
+                <TableHead>Outcome</TableHead>
+                <TableHead>Uploaded</TableHead>
+                <TableHead>When</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rows.map((snapshot) => (
+                <TableRow key={snapshot.snapshotId}>
+                  <TableCell data-label="Seq">{snapshot.snapshotSeq}</TableCell>
+                  <TableCell data-mobile="primary">{turnLabel(turns, snapshot.turnId)}</TableCell>
+                  <TableCell data-mobile="summary">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <SnapshotOutcomeBadge state={snapshot.outcome.state} />
+                      {snapshot.outcome.state === "Failed" && (
+                        <span className="text-sm">
+                          {snapshot.outcome.reason}: {snapshot.outcome.detail}
+                        </span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell data-label="Uploaded">
+                    {snapshot.outcome.state === "Stored"
+                      ? formatMib(Math.round((snapshot.outcome.uploadedBytes / 1024 ** 2) * 10) / 10)
+                      : ""}
+                  </TableCell>
+                  <TableCell data-label="When">{formatTime(snapshot.createdAt)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </TabPanel>
   );
@@ -547,30 +553,32 @@ const HandoversTab = ({
         <p className="text-sm text-muted-foreground">No credential handovers yet.</p>
       ) : (
         <div className="grid gap-2">
-          <Table mobile>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Turn</TableHead>
-                <TableHead>Variables handed over</TableHead>
-                <TableHead>Repository token</TableHead>
-                <TableHead>Host</TableHead>
-                <TableHead>When</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((handover) => (
-                <TableRow key={handover.credentialHandoverId}>
-                  <TableCell mobile="primary">{turnLabel(turns, handover.turnId)}</TableCell>
-                  <TableCell label="Variables handed over" className="font-mono text-[13px]">
-                    {handover.variableNames.join(", ")}
-                  </TableCell>
-                  <TableCell mobile="summary">{handover.repositoryCredentialSource}</TableCell>
-                  <TableCell label="Host">{hostNameOf(handover.hostId)}</TableCell>
-                  <TableCell label="When">{formatTime(handover.createdAt)}</TableCell>
+          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Turn</TableHead>
+                  <TableHead>Variables handed over</TableHead>
+                  <TableHead>Repository token</TableHead>
+                  <TableHead>Host</TableHead>
+                  <TableHead>When</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {rows.map((handover) => (
+                  <TableRow key={handover.credentialHandoverId}>
+                    <TableCell data-mobile="primary">{turnLabel(turns, handover.turnId)}</TableCell>
+                    <TableCell data-label="Variables handed over" className="font-mono text-[13px]">
+                      {handover.variableNames.join(", ")}
+                    </TableCell>
+                    <TableCell data-mobile="summary">{handover.repositoryCredentialSource}</TableCell>
+                    <TableCell data-label="Host">{hostNameOf(handover.hostId)}</TableCell>
+                    <TableCell data-label="When">{formatTime(handover.createdAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <p className="text-xs text-muted-foreground">Names only. Values are never recorded or shown.</p>
         </div>
       )}
@@ -587,26 +595,28 @@ const StopFailuresTab = ({ tenantId, sessionId }: { tenantId: string; sessionId:
         <p className="text-sm text-muted-foreground">No stop failures.</p>
       ) : (
         <div className="grid gap-2">
-          <Table mobile>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Reason</TableHead>
-                <TableHead>Detail</TableHead>
-                <TableHead>When</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((failure) => (
-                <TableRow key={failure.stopFailureId}>
-                  <TableCell mobile="primary">{failure.reason}</TableCell>
-                  <TableCell label="Detail" className="whitespace-normal">
-                    {failure.detail}
-                  </TableCell>
-                  <TableCell label="When">{formatTime(Date.parse(failure.failedAt))}</TableCell>
+          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Reason</TableHead>
+                  <TableHead>Detail</TableHead>
+                  <TableHead>When</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {rows.map((failure) => (
+                  <TableRow key={failure.stopFailureId}>
+                    <TableCell data-mobile="primary">{failure.reason}</TableCell>
+                    <TableCell data-label="Detail" className="whitespace-normal">
+                      {failure.detail}
+                    </TableCell>
+                    <TableCell data-label="When">{formatTime(Date.parse(failure.failedAt))}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           <p className="text-sm">A failed stop returns the session to Idle. Stop again once the host is Online.</p>
         </div>
       )}
@@ -703,10 +713,8 @@ export const SessionDetailScreen = () => {
           title="No such turn in this session"
           detail={`Turn ${turnId} is not one of this session's turns.`}
           action={
-            <Button asChild>
-              <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }}>
-                Open the latest turn
-              </Link>
+            <Button render={<Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} />}>
+              Open the latest turn
             </Button>
           }
         />

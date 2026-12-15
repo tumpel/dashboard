@@ -296,14 +296,18 @@ const SecretSetEditor = ({
         ))}
       </div>
       <div>
-        <Button variant="outline" size="sm" asChild>
-          <Link
-            to="/t/$tenantId/secrets/$secretSetId/add"
-            params={{ tenantId, secretSetId: secretSet.secretSetId }}
-            search={{}}
-          >
-            Add a secret
-          </Link>
+        <Button
+          variant="outline"
+          size="sm"
+          render={
+            <Link
+              to="/t/$tenantId/secrets/$secretSetId/add"
+              params={{ tenantId, secretSetId: secretSet.secretSetId }}
+              search={{}}
+            />
+          }
+        >
+          Add a secret
         </Button>
       </div>
       {save.isError && <ProblemBlock error={save.error} />}
@@ -318,10 +322,13 @@ const SecretSetEditor = ({
         <Button disabled={save.isPending || blockers.length > 0} onClick={() => save.mutate()}>
           {save.isPending ? "Saving..." : "Save"}
         </Button>
-        <Button variant="outline" asChild>
-          <Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId: secretSet.secretSetId }}>
-            Cancel
-          </Link>
+        <Button
+          variant="outline"
+          render={
+            <Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId: secretSet.secretSetId }} />
+          }
+        >
+          Cancel
         </Button>
       </div>
       {guard.dialog}

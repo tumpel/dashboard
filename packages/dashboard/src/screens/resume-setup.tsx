@@ -41,10 +41,8 @@ export const ResumeSetup = ({ tenantId }: { tenantId: string }) => {
             ))}
           </ol>
         </div>
-        <Button className="max-sm:h-12" asChild>
-          <Link to="/t/$tenantId/setup" params={{ tenantId }}>
-            Resume setup
-          </Link>
+        <Button className="max-sm:h-12" render={<Link to="/t/$tenantId/setup" params={{ tenantId }} />}>
+          Resume setup
         </Button>
       </div>
     </Card>

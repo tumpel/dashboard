@@ -1,5 +1,11 @@
 @import "tailwindcss";
-@import "./fabric-tokens.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./styles/tokens.css";
 
 @theme inline {
   --color-destructive-foreground: var(--fabric-on-accent);
@@ -19,10 +25,10 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground font-sans text-body tracking-body antialiased;
+    @apply wash font-sans font-body text-body tracking-body text-foreground antialiased;
   }
   @media (width < 40rem) {
     button {

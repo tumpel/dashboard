@@ -46,9 +46,7 @@ export const ConfirmDialog = ({
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription asChild>
-          <div className="grid gap-1">{description}</div>
-        </DialogDescription>
+        <DialogDescription render={<div className="grid gap-1" />}>{description}</DialogDescription>
         {refusal !== null && <ProblemBlock error={refusal} actions={refusalActions} />}
         <DialogFooter>
           <Button variant="outline" onClick={close} autoFocus>

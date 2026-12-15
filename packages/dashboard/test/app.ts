@@ -19,6 +19,7 @@ const nodeNetwork = {
 };
 const nodeTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
 GlobalRegistrator.register({ url: "http://localhost/" });
+Object.assign(globalThis, { BASE_UI_ANIMATIONS_DISABLED: true });
 const domTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
 Object.assign(globalThis, nodeNetwork, nodeTimers);
 const vite = await createViteServer({

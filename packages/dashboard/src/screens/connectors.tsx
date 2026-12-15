@@ -21,7 +21,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { Input, NativeSelect } from "../components/ui/input";
+import { Input } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { authorizationSettled, type PendingAuthorization } from "../connectors";
 import { useTenantApi } from "../context";
@@ -77,9 +78,20 @@ const useRefreshConnectors = (tenantId: string) => {
 };
 
 const StatusBadge = ({ status, waiting }: { status: ConnectorStatus; waiting: boolean }) => {
-  if (waiting) return <Badge variant="warning">Waiting for approval</Badge>;
-  if (status.state === "Connected") return <Badge variant="success">Connected {day(status.connectedAt)}</Badge>;
-  if (status.state === "Disconnected") return <Badge variant="grey">Disconnected {day(status.disconnectedAt)}</Badge>;
+  if (waiting)
+    return (
+      <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">
+        Waiting for approval
+      </Badge>
+    );
+  if (status.state === "Connected")
+    return (
+      <Badge variant="outline" className="tint [--c:var(--fabric-good)]">
+        Connected {day(status.connectedAt)}
+      </Badge>
+    );
+  if (status.state === "Disconnected")
+    return <Badge variant="secondary">Disconnected {day(status.disconnectedAt)}</Badge>;
   if (status.state === "AuthorizationFailed") return <Badge variant="destructive">Authorization failed</Badge>;
   return <Badge variant="outline">Not connected</Badge>;
 };
@@ -92,7 +104,9 @@ const Webhook = ({ connector, owner }: { connector: Connector; owner: boolean })
   return (
     <div className="grid min-w-0 justify-items-start gap-1.5">
       {webhook.state === "Registered" ? (
-        <Badge variant="success">Receiving events</Badge>
+        <Badge variant="outline" className="tint [--c:var(--fabric-good)]">
+          Receiving events
+        </Badge>
       ) : (
         <>
           <Badge variant="destructive">Registration failed {formatDate(webhook.updatedAt)}</Badge>
@@ -528,15 +542,15 @@ const RowActions = ({
         </Button>
       )}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost" aria-label={`More actions for ${connector.name}`}>
-            <EllipsisIcon aria-hidden />
-          </Button>
+        <DropdownMenuTrigger
+          render={<Button size="sm" variant="ghost" aria-label={`More actions for ${connector.name}`} />}
+        >
+          <EllipsisIcon aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuItem onSelect={() => onAction("Rename")}>Rename</DropdownMenuItem>
-          {connected && <DropdownMenuItem onSelect={() => onAction("Clear")}>Disconnect</DropdownMenuItem>}
-          <DropdownMenuItem className="text-destructive" onSelect={() => onAction("Delete")}>
+          <DropdownMenuItem onClick={() => onAction("Rename")}>Rename</DropdownMenuItem>
+          {connected && <DropdownMenuItem onClick={() => onAction("Clear")}>Disconnect</DropdownMenuItem>}
+          <DropdownMenuItem className="text-destructive" onClick={() => onAction("Delete")}>
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -562,92 +576,99 @@ const ConnectorRows = ({
 }) => {
   const columns = owner ? 7 : 6;
   return (
-    <Table mobile>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Connector</TableHead>
-          <TableHead>Server address</TableHead>
-          <TableHead>Sign-in</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Used by</TableHead>
-          <TableHead>Webhook</TableHead>
-          {owner && <TableHead className="text-right">Actions</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {connectors.map((connector) => {
-          const waiting = pending?.connectorId === connector.connectorId;
-          const { status } = connector;
-          const usedBy = personas?.filter((persona) => persona.connectorIds.includes(connector.connectorId));
-          return (
-            <Fragment key={connector.connectorId}>
-              <TableRow>
-                <TableCell mobile="primary" className="font-medium">
-                  {connector.name}
-                </TableCell>
-                <TableCell
-                  label="Server address"
-                  className="font-mono text-[13px] sm:max-w-72 sm:truncate"
-                  title={connector.url}
-                >
-                  {connector.url}
-                </TableCell>
-                <TableCell label="Sign-in">{AUTH_LABELS[connector.auth]}</TableCell>
-                <TableCell mobile="summary">
-                  <StatusBadge status={status} waiting={waiting} />
-                </TableCell>
-                <TableCell label="Used by">
-                  {usedBy === undefined ? (
-                    <span className="text-muted-foreground">unavailable</span>
-                  ) : usedBy.length === 0 ? (
-                    <span className="text-muted-foreground">none</span>
-                  ) : (
-                    usedBy.map((persona) => persona.name).join(", ")
+    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Connector</TableHead>
+            <TableHead>Server address</TableHead>
+            <TableHead>Sign-in</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Used by</TableHead>
+            <TableHead>Webhook</TableHead>
+            {owner && <TableHead className="text-right">Actions</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {connectors.map((connector) => {
+            const waiting = pending?.connectorId === connector.connectorId;
+            const { status } = connector;
+            const usedBy = personas?.filter((persona) => persona.connectorIds.includes(connector.connectorId));
+            return (
+              <Fragment key={connector.connectorId}>
+                <TableRow>
+                  <TableCell data-mobile="primary" className="font-medium">
+                    {connector.name}
+                  </TableCell>
+                  <TableCell
+                    data-label="Server address"
+                    className="font-mono text-[13px] sm:max-w-72 sm:truncate"
+                    title={connector.url}
+                  >
+                    {connector.url}
+                  </TableCell>
+                  <TableCell data-label="Sign-in">{AUTH_LABELS[connector.auth]}</TableCell>
+                  <TableCell data-mobile="summary">
+                    <StatusBadge status={status} waiting={waiting} />
+                  </TableCell>
+                  <TableCell data-label="Used by">
+                    {usedBy === undefined ? (
+                      <span className="text-muted-foreground">unavailable</span>
+                    ) : usedBy.length === 0 ? (
+                      <span className="text-muted-foreground">none</span>
+                    ) : (
+                      usedBy.map((persona) => persona.name).join(", ")
+                    )}
+                  </TableCell>
+                  <TableCell data-label="Webhook">
+                    <Webhook connector={connector} owner={owner} />
+                  </TableCell>
+                  {owner && (
+                    <TableCell data-mobile="action">
+                      <RowActions
+                        connector={connector}
+                        onAction={(kind) => onAction({ kind, connectorId: connector.connectorId })}
+                        onAuthorize={() => onAuthorize(connector)}
+                      />
+                    </TableCell>
                   )}
-                </TableCell>
-                <TableCell label="Webhook">
-                  <Webhook connector={connector} owner={owner} />
-                </TableCell>
-                {owner && (
-                  <TableCell mobile="action">
-                    <RowActions
-                      connector={connector}
-                      onAction={(kind) => onAction({ kind, connectorId: connector.connectorId })}
-                      onAuthorize={() => onAuthorize(connector)}
-                    />
-                  </TableCell>
+                </TableRow>
+                {waiting && (
+                  <TableRow>
+                    <TableCell data-mobile="full" colSpan={columns} className="text-sm">
+                      Approve access on the provider's page in the other tab. This row updates once you do.{" "}
+                      <a
+                        className="text-primary underline"
+                        href={pending.authorizeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open the provider's page again
+                      </a>
+                    </TableCell>
+                  </TableRow>
                 )}
-              </TableRow>
-              {waiting && (
-                <TableRow>
-                  <TableCell mobile="full" colSpan={columns} className="text-sm">
-                    Approve access on the provider's page in the other tab. This row updates once you do.{" "}
-                    <a className="text-primary underline" href={pending.authorizeUrl} target="_blank" rel="noreferrer">
-                      Open the provider's page again
-                    </a>
-                  </TableCell>
-                </TableRow>
-              )}
-              {!waiting && status.state === "AuthorizationFailed" && (
-                <TableRow>
-                  <TableCell mobile="full" colSpan={columns}>
-                    <div role="alert" className="grid gap-0.5 text-sm">
-                      <span className="font-semibold text-destructive">
-                        {FAILURES[status.reason].title} {day(status.failedAt)}
-                      </span>
-                      <span>{status.detail}</span>
-                      <span className="text-muted-foreground">
-                        {owner ? FAILURES[status.reason].fix : "Ask an Owner to authorize it again."}
-                      </span>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )}
-            </Fragment>
-          );
-        })}
-      </TableBody>
-    </Table>
+                {!waiting && status.state === "AuthorizationFailed" && (
+                  <TableRow>
+                    <TableCell data-mobile="full" colSpan={columns}>
+                      <div role="alert" className="grid gap-0.5 text-sm">
+                        <span className="font-semibold text-destructive">
+                          {FAILURES[status.reason].title} {day(status.failedAt)}
+                        </span>
+                        <span>{status.detail}</span>
+                        <span className="text-muted-foreground">
+                          {owner ? FAILURES[status.reason].fix : "Ask an Owner to authorize it again."}
+                        </span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
   );
 };
 
@@ -677,13 +698,7 @@ export const ConnectorsScreen = () => {
   }, [pending, connectors.data, settle]);
 
   const add = (label: string) =>
-    owner ? (
-      <Button asChild>
-        <Link to="." hash={ADD_HASH} search={(search) => search}>
-          {label}
-        </Link>
-      </Button>
-    ) : undefined;
+    owner ? <Button render={<Link to="." hash={ADD_HASH} search={(search) => search} />}>{label}</Button> : undefined;
 
   const body = () => {
     if (connectors.isPending) return <TableSkeleton rows={3} />;

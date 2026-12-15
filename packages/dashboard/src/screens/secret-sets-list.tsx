@@ -113,32 +113,41 @@ const SecretSetTable = ({ tenantId, rows, now }: { tenantId: string; rows: Secre
         </span>
         <ColumnsMenu table={table} />
       </div>
-      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
-        <TableHeader className="sticky top-0 z-10">
-          {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
-              {group.headers.map((header) => (
-                <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
-              ))}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow key={row.original.secretSet.secretSetId}>
-              {row.getVisibleCells().map((cell) => (
-                <TableCell
-                  key={cell.id}
-                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
-                  mobile={MOBILE_CELL[cell.column.id]}
-                >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div
+        data-mobile-table="true"
+        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
+      >
+        <Table>
+          <TableHeader className="sticky top-0 z-10">
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.original.secretSet.secretSetId}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell
+                    key={cell.id}
+                    data-label={
+                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
+                    }
+                    data-mobile={MOBILE_CELL[cell.column.id]}
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 };
@@ -149,11 +158,7 @@ export const SecretSetsListScreen = () => {
   const personas = usePersonas(tenantId);
   const now = Date.now();
   const create = (label: string) => (
-    <Button asChild>
-      <Link to="/t/$tenantId/secrets/new" params={{ tenantId }}>
-        {label}
-      </Link>
-    </Button>
+    <Button render={<Link to="/t/$tenantId/secrets/new" params={{ tenantId }} />}>{label}</Button>
   );
   const rows = (secretSets.data ?? []).map((secretSet) => ({
     secretSet,

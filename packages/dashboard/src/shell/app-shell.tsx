@@ -29,6 +29,7 @@ import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -188,23 +189,23 @@ const TenantSwitcher = ({
   const failed = tenants.isError ? wordingOf(failureOf(tenants.error)) : null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="max-w-64 justify-between gap-2 font-semibold">
-          <span className="truncate">{tenantName}</span>
-          <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
-        </Button>
+      <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2 font-semibold" />}>
+        <span className="truncate">{tenantName}</span>
+        <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-64">
-        <DropdownMenuLabel>Your tenants</DropdownMenuLabel>
-        {listed.map((tenant) => (
-          <DropdownMenuItem key={tenant.tenantId} onSelect={() => switchTo(tenant)}>
-            <span className="grid flex-1">
-              <span className="font-medium">{tenant.name}</span>
-              <span className="text-xs text-muted-foreground">{tenant.status}</span>
-            </span>
-            {tenant.tenantId === tenantId && <CheckIcon aria-label="current" />}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Your tenants</DropdownMenuLabel>
+          {listed.map((tenant) => (
+            <DropdownMenuItem key={tenant.tenantId} onClick={() => switchTo(tenant)}>
+              <span className="grid flex-1">
+                <span className="font-medium">{tenant.name}</span>
+                <span className="text-xs text-muted-foreground">{tenant.status}</span>
+              </span>
+              {tenant.tenantId === tenantId && <CheckIcon aria-label="current" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         {tenants.isPending && <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading your tenants...</p>}
         {failed !== null && (
           <>
@@ -213,18 +214,13 @@ const TenantSwitcher = ({
               <span>{failed.detail}</span>
               <span className="text-muted-foreground">{failed.fix}</span>
             </div>
-            <DropdownMenuItem
-              onSelect={(event) => {
-                event.preventDefault();
-                void tenants.refetch();
-              }}
-            >
+            <DropdownMenuItem closeOnClick={false} onClick={() => void tenants.refetch()}>
               Retry
             </DropdownMenuItem>
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={signOut}>Sign out of all tenants</DropdownMenuItem>
+        <DropdownMenuItem onClick={signOut}>Sign out of all tenants</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -235,21 +231,23 @@ const AccountMenu = ({ tenantId, email, role }: { tenantId: string; email: strin
   const navigate = useNavigate();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="rounded-full" aria-label={`Account ${email}`}>
-          {email.slice(0, 1).toUpperCase() || "?"}
-        </Button>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" size="icon" className="rounded-full" aria-label={`Account ${email}`} />}
+      >
+        {email.slice(0, 1).toUpperCase() || "?"}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel className="normal-case tracking-normal">
-          <span className="block text-sm text-foreground">{email}</span>
-          <span className="block">{role}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void navigate({ to: "/t/$tenantId/account", params: { tenantId } })}>
-          Account
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={signOut}>Sign out</DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="normal-case tracking-normal">
+            <span className="block text-sm text-foreground">{email}</span>
+            <span className="block">{role}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => void navigate({ to: "/t/$tenantId/account", params: { tenantId } })}>
+            Account
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={signOut}>Sign out</DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -78,11 +78,7 @@ const NotFound = () => (
     <EmptyState
       title="No such page"
       detail="The dashboard has no page at this address."
-      action={
-        <Button asChild>
-          <a href="/">Open the dashboard</a>
-        </Button>
-      }
+      action={<Button render={<a href="/" />}>Open the dashboard</Button>}
     />
   </div>
 );
