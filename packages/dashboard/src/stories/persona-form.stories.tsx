@@ -48,10 +48,13 @@ export const LongFilePath390Px: Story = {
   args: {
     path: tenantPath(`/personas/prs_placeholder01?file=${encodeURIComponent(LONG_PATH)}`),
     api: fakeApi({
-      getPersona: async () => ({
-        ...PERSONAS[0],
-        files: [{ ...PERSONAS[0].files[0], path: LONG_PATH }],
-      }),
+      getPersona: async () => {
+        const found = PERSONAS.find((item) => item.personaId === "prs_placeholder01");
+        if (found === undefined) throw new Error("Story persona prs_placeholder01 is missing from the fixtures.");
+        const stored = found.files.find((entry) => entry.path === ".claude/CLAUDE.md");
+        if (stored === undefined) throw new Error("Story persona prs_placeholder01 has no .claude/CLAUDE.md file.");
+        return { ...found, files: [{ ...stored, path: LONG_PATH }] };
+      },
     }),
   },
   globals: MOBILE,
