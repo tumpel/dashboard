@@ -6,7 +6,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/personas") } };
+
+export const Default390Px: Story = { args: { path: tenantPath("/personas") }, globals: MOBILE };
 
 export const Loading: Story = {
   args: { path: tenantPath("/personas"), api: fakeApi({ listPersonas: never, listSecretSets: never }) },
@@ -14,6 +18,11 @@ export const Loading: Story = {
 
 export const Empty: Story = {
   args: { path: tenantPath("/personas"), api: fakeApi({ listPersonas: async () => [] }) },
+};
+
+export const Empty390Px: Story = {
+  args: { path: tenantPath("/personas"), api: fakeApi({ listPersonas: async () => [] }) },
+  globals: MOBILE,
 };
 
 const ListError: Story = {
