@@ -625,7 +625,8 @@ export const personaRows = (
       };
       if (!aggregate) {
         row.name = series.group.personaName ?? row.name;
-        row[query.column] = (row[query.column] ?? 0) + series.points.reduce((total, point) => total + query.read(point), 0);
+        row[query.column] =
+          (row[query.column] ?? 0) + series.points.reduce((total, point) => total + query.read(point), 0);
       }
       rows.set(personaId, row);
     }
@@ -636,5 +637,8 @@ export const personaRows = (
 export const sortPersonaRows = (rows: readonly PersonaRow[], sort: PersonaSort): PersonaRow[] =>
   [...rows].sort((left, right) => {
     if (sort === "name") return left.name.localeCompare(right.name);
-    return (right[sort] ?? Number.NEGATIVE_INFINITY) - (left[sort] ?? Number.NEGATIVE_INFINITY) || left.name.localeCompare(right.name);
+    return (
+      (right[sort] ?? Number.NEGATIVE_INFINITY) - (left[sort] ?? Number.NEGATIVE_INFINITY) ||
+      left.name.localeCompare(right.name)
+    );
   });
