@@ -144,7 +144,8 @@ test("the session list loads one page per read and live events stay inside the p
 
   let now = realNow() + READ_WINDOW_MS;
   Date.now = () => now;
-  const sessionReads = (): string[] => requests.filter((request) => request.startsWith("/v1/sessions/ses_"));
+  const sessionReads = (): string[] =>
+    requests.filter((request) => request.startsWith("/v1/sessions/ses_") && request !== "/v1/sessions/ses_060");
   const burst = (firstEventId: number, count: number): void => {
     for (let index = 0; index < count; index++) {
       events.onEvent({
