@@ -39,7 +39,14 @@ test("choosing Rename from a connector's more-actions menu opens the rename dial
     };
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
     if (url.pathname === "/v1/whoami/tenants")
-      return reply(200, [{ tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 }, role: "Owner", createdAt: 1, updatedAt: 1 }]);
+      return reply(200, [
+        {
+          tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
+          role: "Owner",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ]);
     if (url.pathname === "/v1/connections") return reply(200, connections);
     if (url.pathname === "/v1/connectors") return reply(200, [connector]);
     if (url.pathname === "/v1/personas") return reply(200, []);
