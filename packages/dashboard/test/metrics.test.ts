@@ -386,10 +386,47 @@ test("a persona row adds its points across buckets and across the queries of one
       merged: 3,
       codeLines: 12,
       textLines: 7,
-      inputTokens: 0,
-      outputTokens: 0,
+      inputTokens: undefined,
+      outputTokens: undefined,
       cacheTokens: 55,
       hours: 1.5,
+    },
+  ]);
+});
+
+test("a persona folded out of a query shows that column unavailable, and cache needs both reads and writes", () => {
+  const rows = personaRows([
+    {
+      query: queryFor("hours"),
+      set: setOf("turn.duration", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] }]),
+    },
+    {
+      query: queryFor("cacheTokens", "tokenKind:CacheRead"),
+      set: setOf("turn.tokens", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 30)] }]),
+    },
+    {
+      query: queryFor("cacheTokens", "tokenKind:CacheWrite"),
+      set: setOf("turn.tokens", []),
+    },
+    {
+      query: queryFor("merged"),
+      set: setOf("change.merged", [
+        { group: { personaId: "prs_a" }, points: [{ ...point("2026-11-15T00:00:00+00:00", 2), count: 2 }] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(rows, [
+    {
+      personaId: "prs_a",
+      name: "prs_a",
+      aggregate: false,
+      merged: 2,
+      codeLines: undefined,
+      textLines: undefined,
+      inputTokens: undefined,
+      outputTokens: undefined,
+      cacheTokens: undefined,
+      hours: 1,
     },
   ]);
 });
@@ -429,8 +466,8 @@ test("points without a persona id join no row", () => {
   );
 });
 
-test("persona rows sort by a column, highest first, and by name, A to Z", () => {
-  const row = (name: string, hours: number) => ({
+test("persona rows sort by a column, highest first with unavailable last, and by name, A to Z", () => {
+  const row = (name: string, hours: number | undefined) => ({
     personaId: name,
     name,
     aggregate: false,
@@ -442,10 +479,10 @@ test("persona rows sort by a column, highest first, and by name, A to Z", () => 
     cacheTokens: 0,
     hours,
   });
-  const rows = [row("Writer", 3), row("Builder", 2), row("Reviewer", 2)];
+  const rows = [row("Writer", 3), row("Builder", undefined), row("Reviewer", 2)];
   assert.deepEqual(
     sortPersonaRows(rows, "hours").map((item) => item.name),
-    ["Writer", "Builder", "Reviewer"],
+    ["Writer", "Reviewer", "Builder"],
   );
   assert.deepEqual(
     sortPersonaRows(rows, "name").map((item) => item.name),

@@ -23,10 +23,26 @@ test("the persona table sorts by the chosen column and links each persona to its
     unit: "s",
     bucket: "Hour",
     series: [
-      { group: { personaId: "prs_a", personaName: "Builder" }, points: [point(3600, 1)] },
-      { group: { personaId: "prs_b", personaName: "Writer" }, points: [point(7200, 2)] },
+      { group: { personaId: "prs_a" }, points: [point(3600, 1)] },
+      { group: { personaId: "prs_b" }, points: [point(7200, 2)] },
     ],
   };
+  const persona = (personaId: string, name: string) => ({
+    personaId,
+    tenantId: "tnt_a",
+    name,
+    harness: "ClaudeCode",
+    secretSetId: "sst_a",
+    secretSetIds: ["sst_a"],
+    connectorIds: [],
+    toolIds: [],
+    boxRetention: "Auto",
+    tumpelMcp: false,
+    files: [],
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const personas = [persona("prs_a", "Builder"), persona("prs_b", "Writer")];
   const controlPlane: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, body: unknown) => {
@@ -34,6 +50,7 @@ test("the persona table sorts by the chosen column and links each persona to its
       response.end(JSON.stringify(body));
     };
     if (url.pathname === "/v1/hosts") return reply(200, []);
+    if (url.pathname === "/v1/personas") return reply(200, personas);
     if (url.pathname === "/v1/metrics") {
       return reply(200, {
         metrics: [{ metric: "turn.duration", unit: "s", kind: "Turn", description: "Turn duration", facets: [] }],

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { personaName } from "../fleet";
 import {
   formatValue,
   metricMissing,
@@ -12,7 +13,7 @@ import {
   sortPersonaRows,
 } from "../metrics";
 import type { MetricsSearch } from "../metrics-search";
-import { useMetricSeriesList } from "../queries";
+import { useMetricSeriesList, usePersonas } from "../queries";
 import { type CardScope, ChartCard } from "./metrics-cards";
 import { MetricsPage } from "./metrics-page";
 
@@ -37,6 +38,7 @@ const ariaSort = (sort: PersonaSort, key: PersonaSort): "ascending" | "descendin
 const PersonasTable = ({ scope }: { scope: CardScope }) => {
   const { view, catalog } = scope;
   const [sort, setSort] = useState<PersonaSort>("hours");
+  const personas = usePersonas(view.tenantId);
   const present = PERSONA_QUERIES.filter(({ metric }) => !metricMissing(catalog.metrics, metric));
   const queries = useMetricSeriesList(
     view.tenantId,
@@ -54,7 +56,11 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
       emptyText="No persona has reported work in this period."
     >
       {(sets) => {
-        const rows = sortPersonaRows(personaRows(present.map((query, index) => ({ query, set: sets[index] }))), sort);
+        const built = personaRows(present.map((query, index) => ({ query, set: sets[index] })));
+        const named = built.map((row) =>
+          row.aggregate ? row : { ...row, name: personaName(personas.data ?? [], row.personaId) },
+        );
+        const rows = sortPersonaRows(named, sort);
         return (
           <Table mobile>
             <TableHeader>
