@@ -87,7 +87,7 @@ test("the session list loads one page per read and live events stay inside the p
   );
 
   const client = new QueryClient();
-  const options = sessionListOptions(api, "tenant-a", null);
+  const options = sessionListOptions(api, "tenant-a");
   const observer = new InfiniteQueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
   const patched = Promise.withResolvers<void>();
@@ -216,4 +216,58 @@ test("the session list loads one page per read and live events stay inside the p
   assert.deepEqual([...requests].sort(), [...expected].sort());
   stop();
   focusManager.setFocused(undefined);
+});
+
+test("the session list sends its filters to the API and pages by cursor through every item", async (t) => {
+  const ids = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    const limit = Number(url.searchParams.get("limit"));
+    const after = url.searchParams.get("after");
+    const start = after === null ? 0 : ids.indexOf(after) + 1;
+    const rows = ids.slice(start, start + limit).map((sessionId) => session(sessionId));
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(rows));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const options = sessionListOptions(api, "tenant-a", { states: ["Stopped"], hostId: "hst_1" });
+  const observer = new InfiniteQueryObserver(client, options);
+  const firstPage = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) firstPage.reject(error);
+    if (data !== undefined) firstPage.resolve();
+  });
+  t.after(() => unsubscribe());
+  await firstPage.promise;
+
+  const firstUrl = new URL(`http://127.0.0.1${requests[0] ?? ""}`);
+  assert.equal(firstUrl.pathname, "/v1/sessions");
+  assert.equal(firstUrl.searchParams.get("state"), "Stopped");
+  assert.equal(firstUrl.searchParams.get("hostId"), "hst_1");
+  assert.equal(firstUrl.searchParams.get("limit"), "50");
+  assert.equal(firstUrl.searchParams.get("order"), null);
+  assert.equal(firstUrl.searchParams.get("q"), null);
+
+  await observer.fetchNextPage();
+  await observer.fetchNextPage();
+  await observer.fetchNextPage();
+  const lastUrl = new URL(`http://127.0.0.1${requests.at(-1) ?? ""}`);
+  assert.equal(lastUrl.searchParams.get("after"), "ses_099");
+  assert.equal(lastUrl.searchParams.get("state"), "Stopped");
+  assert.equal(lastUrl.searchParams.get("hostId"), "hst_1");
+  assert.equal(observer.getCurrentResult().data?.length, 120);
+  assert.equal(observer.getCurrentResult().hasNextPage, false);
 });

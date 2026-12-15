@@ -31,7 +31,6 @@ import {
   personaName,
   repositoryLabel,
   SESSION_STATES,
-  sessionHostId,
   sessionHostName,
   sessionLabel,
 } from "../fleet";
@@ -304,7 +303,6 @@ export const SessionsListScreen = () => {
   const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, q } = useSearch({ from: ROUTE });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
-  const sessions = useSessions(tenantId, triggerIds[0] ?? null, personaIds[0] ?? null);
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
@@ -313,6 +311,12 @@ export const SessionsListScreen = () => {
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
   const query = q[0] ?? "";
+  const sessions = useSessions(tenantId, {
+    states: chosen,
+    hostId: hostId === "" ? null : hostId,
+    triggerId: triggerId === "" ? null : triggerId,
+    personaId: personaId === "" ? null : personaId,
+  });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const selectedRef = useRef(selected);
@@ -365,11 +369,8 @@ export const SessionsListScreen = () => {
   );
   const rows = useMemo(() => {
     if (sessions.data === undefined) return [];
-    return sessions.data
-      .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
-      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
-      .filter((session) => matchesSessionSearch(session, query));
-  }, [sessions.data, chosen, hostId, query]);
+    return sessions.data.filter((session) => matchesSessionSearch(session, query));
+  }, [sessions.data, query]);
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const selectAll = useCallback(
@@ -384,7 +385,7 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && triggerId === "" && personaId === "") {
+    if (sessions.data.length === 0 && chosen.length === 0 && hostId === "" && triggerId === "" && personaId === "") {
       return (
         <EmptyState
           title="No sessions yet"
