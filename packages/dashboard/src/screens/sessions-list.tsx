@@ -31,7 +31,6 @@ import {
   personaName,
   repositoryLabel,
   SESSION_STATES,
-  sessionHostId,
   sessionHostName,
   sessionLabel,
 } from "../fleet";
@@ -301,10 +300,11 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, q } = useSearch({ from: ROUTE });
+  const { state: chosen, hostId: hostIds, tag: tags, trigger: triggerIds, personaId: personaIds, q } = useSearch({
+    from: ROUTE,
+  });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
-  const sessions = useSessions(tenantId, triggerIds[0] ?? null, personaIds[0] ?? null);
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
@@ -313,6 +313,13 @@ export const SessionsListScreen = () => {
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
   const query = q[0] ?? "";
+  const sessions = useSessions(tenantId, {
+    states: chosen,
+    hostId: hostId === "" ? null : hostId,
+    tag: tags,
+    triggerId: triggerId === "" ? null : triggerId,
+    personaId: personaId === "" ? null : personaId,
+  });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const selectedRef = useRef(selected);
@@ -333,6 +340,7 @@ export const SessionsListScreen = () => {
       search: {
         state,
         hostId: host === "" ? [] : [host],
+        tag: tags,
         trigger: trigger === "" ? [] : [trigger],
         personaId: persona === "" ? [] : [persona],
         q: text === "" ? [] : [text],
@@ -365,11 +373,8 @@ export const SessionsListScreen = () => {
   );
   const rows = useMemo(() => {
     if (sessions.data === undefined) return [];
-    return sessions.data
-      .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
-      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
-      .filter((session) => matchesSessionSearch(session, query));
-  }, [sessions.data, chosen, hostId, query]);
+    return sessions.data.filter((session) => matchesSessionSearch(session, query));
+  }, [sessions.data, query]);
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const selectAll = useCallback(
@@ -384,7 +389,14 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && triggerId === "" && personaId === "") {
+    if (
+      sessions.data.length === 0 &&
+      chosen.length === 0 &&
+      hostId === "" &&
+      tags.length === 0 &&
+      triggerId === "" &&
+      personaId === ""
+    ) {
       return (
         <EmptyState
           title="No sessions yet"
@@ -397,6 +409,7 @@ export const SessionsListScreen = () => {
       const detail = [
         chosen.length === 0 ? "No sessions" : `No ${chosen.join(" or ")} sessions`,
         hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`,
+        tags.length === 0 ? "" : ` tagged ${tags.join(" and ")}`,
         triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`,
         personaId === "" ? "" : ` of persona ${personaNameOf(personaId)}`,
       ].join("");

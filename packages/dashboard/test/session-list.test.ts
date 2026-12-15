@@ -87,7 +87,7 @@ test("the session list loads one page per read and live events stay inside the p
   );
 
   const client = new QueryClient();
-  const options = sessionListOptions(api, "tenant-a", null);
+  const options = sessionListOptions(api, "tenant-a");
   const observer = new InfiniteQueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
   const patched = Promise.withResolvers<void>();

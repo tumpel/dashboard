@@ -74,7 +74,7 @@ const crumbFor = (tenantId: string) => (
   <Link
     to="/t/$tenantId/sessions"
     params={{ tenantId }}
-    search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+    search={{ state: [], hostId: [], tag: [], trigger: [], personaId: [], q: [] }}
     className="hover:underline"
   >
     Sessions /
@@ -89,7 +89,7 @@ const SessionsLink = ({ tenantId }: { tenantId: string }) => (
       <Link
         to="/t/$tenantId/sessions"
         params={{ tenantId }}
-        search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+        search={{ state: [], hostId: [], tag: [], trigger: [], personaId: [], q: [] }}
       />
     }
   >
@@ -807,7 +807,7 @@ export const SessionDetailScreen = () => {
           void navigate({
             to: "/t/$tenantId/sessions",
             params: { tenantId },
-            search: { state: [], hostId: [], trigger: [], personaId: [], q: [] },
+            search: { state: [], hostId: [], tag: [], trigger: [], personaId: [], q: [] },
           })
         }
       />

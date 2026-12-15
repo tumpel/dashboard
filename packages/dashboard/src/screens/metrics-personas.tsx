@@ -86,7 +86,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
                         <Link
                           to="/t/$tenantId/sessions"
                           params={{ tenantId: view.tenantId }}
-                          search={{ state: [], hostId: [], trigger: [], personaId: [row.personaId], q: [] }}
+                          search={{ state: [], hostId: [], tag: [], trigger: [], personaId: [row.personaId], q: [] }}
                           className="font-medium underline underline-offset-2 hover:no-underline"
                         >
                           {row.name}

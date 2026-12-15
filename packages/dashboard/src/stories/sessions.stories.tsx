@@ -24,6 +24,17 @@ export const SearchByName390Px: Story = {
   globals: MOBILE,
 };
 
+export const FilteredByState: Story = { args: { path: tenantPath("/sessions?state=Stopped") } };
+
+export const FilteredByState390Px: Story = {
+  args: { path: tenantPath("/sessions?state=Stopped") },
+  globals: MOBILE,
+};
+
+export const FilteredByHostAndTag: Story = {
+  args: { path: tenantPath("/sessions?hostId=hst_placeholder01&tag=release") },
+};
+
 export const Loading: Story = {
   args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: never, listHosts: never, listPersonas: never }) },
 };
