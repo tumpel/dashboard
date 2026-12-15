@@ -30,9 +30,9 @@ const vite = await createViteServer({
 });
 const { App } = (await vite.ssrLoadModule("/src/app.tsx")) as typeof import("../src/app.tsx");
 const { createHttpApi } = (await vite.ssrLoadModule("/src/api/http.ts")) as typeof import("../src/api/http.ts");
-const { notifyUpdate } = (await vite.ssrLoadModule("/src/shell/app-shell.tsx")) as typeof import(
-  "../src/shell/app-shell.tsx"
-);
+const { notifyUpdate } = (await vite.ssrLoadModule(
+  "/src/shell/app-shell.tsx",
+)) as typeof import("../src/shell/app-shell.tsx");
 await vite.close();
 Object.assign(globalThis, domTimers);
 const { createElement } = await import("react");
