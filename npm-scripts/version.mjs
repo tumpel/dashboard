@@ -12,23 +12,13 @@ const workspaces = readdirSync(packagesDir, { withFileTypes: true })
 
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 
-const compareVersions = (left, right) => {
-  const leftParts = left.split(".").map(Number);
-  const rightParts = right.split(".").map(Number);
-  for (let index = 0; index < 3; index += 1) {
-    if (leftParts[index] !== rightParts[index]) return leftParts[index] - rightParts[index];
-  }
-  return 0;
-};
-
 const currentVersion = JSON.parse(readFileSync(join(packagesDir, workspaces[0], "package.json"), "utf8")).version;
-const tags = git("tag", "--list", "v*", "--merged", "HEAD")
+const tags = git("tag", "--list", "v*", "--merged", "HEAD", "--sort=-version:refname")
   .split("\n")
   .filter(Boolean)
   .map((tag) => tag.slice(1))
-  .filter((version) => /^\d+\.\d+\.\d+$/.test(version))
-  .sort(compareVersions);
-const lastTag = tags.at(-1);
+  .filter((version) => /^\d+\.\d+\.\d+$/.test(version));
+const lastTag = tags.at(0);
 const base = lastTag ?? currentVersion;
 const range = lastTag ? `v${lastTag}..HEAD` : "HEAD";
 

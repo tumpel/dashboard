@@ -5,7 +5,7 @@ on:
     tags: ["v*"]
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
