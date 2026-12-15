@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import {
   Area,
   Bar,
@@ -13,9 +14,10 @@ import {
   YAxis,
 } from "recharts";
 import type { MetricBucket } from "../api/port";
+import { cn } from "../lib";
 import { bucketMs, bucketTitle, type GridValues, NEUTRAL_COLOR, tickLabel } from "../metrics";
 import { Button } from "./ui/button";
-import { ChartCaption, ChartContainer, type ChartEntry, ChartLegend, ChartTooltipBox } from "./ui/chart";
+import { ChartContainer, type ChartConfig } from "./ui/chart";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 
 export interface TimeSeries {
@@ -106,6 +108,95 @@ const SeriesTable = ({ grid, bucket, offsetMinutes, series, format }: TimeChartP
   </div>
 );
 
+
+interface ChartEntry {
+  key: string;
+  label: string;
+  color: string;
+  dash?: string | undefined;
+  warning?: boolean | undefined;
+  band?: boolean | undefined;
+}
+
+const Swatch = ({ entry }: { entry: ChartEntry }) => (
+  <svg width="18" height="10" viewBox="0 0 18 10" aria-hidden className="shrink-0">
+    {entry.band === true ? (
+      <rect x="0" y="1" width="18" height="8" rx="2" fill={entry.color} fillOpacity="0.3" />
+    ) : (
+      <line
+        x1="0"
+        y1="5"
+        x2="18"
+        y2="5"
+        stroke={entry.color}
+        strokeWidth="3"
+        strokeLinecap="round"
+        {...(entry.dash === undefined ? {} : { strokeDasharray: entry.dash })}
+      />
+    )}
+  </svg>
+);
+
+const EntryLabel = ({ entry }: { entry: ChartEntry }) => (
+  <span className="inline-flex items-center gap-1">
+    {entry.warning === true && <TriangleAlertIcon className="size-3.5 text-destructive" aria-label="Failure" />}
+    {entry.label}
+  </span>
+);
+
+const ChartTooltipBox = ({ title, rows }: { title: string; rows: { entry: ChartEntry; value: string }[] }) => (
+  <div className="grid max-w-72 gap-1 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+    <div className="font-medium">{title}</div>
+    <ul className="grid gap-0.5">
+      {rows.map(({ entry, value }) => (
+        <li key={entry.key} className="flex items-center gap-2">
+          <Swatch entry={entry} />
+          <span className="font-semibold tabular-nums">{value}</span>
+          <span className="min-w-0 text-muted-foreground">
+            <EntryLabel entry={entry} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
+const ChartLegend = ({
+  entries,
+  selected,
+  onPick,
+  className,
+}: {
+  entries: ChartEntry[];
+  selected: string | undefined;
+  onPick: (key: string) => void;
+  className?: string;
+}) => (
+  <ul
+    aria-label="Legend"
+    className={cn("flex flex-wrap gap-x-3 gap-y-1 text-xs", entries.length > 8 && "max-h-24 overflow-y-auto pr-1", className)}
+  >
+    {entries.map((entry) => (
+      <li key={entry.key}>
+        <button
+          type="button"
+          aria-pressed={selected === entry.key}
+          onClick={() => onPick(entry.key)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-accent",
+            selected === entry.key && "bg-accent font-semibold",
+          )}
+        >
+          <Swatch entry={entry} />
+          <EntryLabel entry={entry} />
+        </button>
+      </li>
+    ))}
+  </ul>
+);
+
+const ChartCaption = ({ children }: { children: ReactNode }) => <p className="text-xs text-muted-foreground">{children}</p>;
+
 const entryOf = (series: TimeSeries, color: string): ChartEntry => ({
   key: series.key,
   label: series.label,
@@ -126,6 +217,7 @@ export const TimeChart = (props: TimeChartProps) => {
   const colorOf = (item: TimeSeries): string =>
     many && item.key !== active ? NEUTRAL_COLOR : many ? "var(--chart-1)" : item.color;
   const entries = series.map((item) => entryOf(item, colorOf(item)));
+  const config = Object.fromEntries(entries.map((entry) => [entry.key, { label: entry.label, color: entry.color }])) satisfies ChartConfig;
   const rows = rowsOf(grid, series);
   const span = (grid.at(-1) ?? 0) - (grid[0] ?? 0);
   const stacked = series.some((item) => item.mark === "column");
@@ -176,7 +268,7 @@ export const TimeChart = (props: TimeChartProps) => {
         <SeriesTable {...props} />
       ) : (
         <>
-          <ChartContainer height={props.height ?? 240}>
+          <ChartContainer config={config} className="aspect-auto w-full" style={{ height: props.height ?? 240 }}>
             <ComposedChart
               data={rows}
               margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
