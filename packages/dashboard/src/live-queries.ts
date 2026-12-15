@@ -22,6 +22,7 @@ export const followLiveQueries = (
 ): (() => void) => {
   let failed = false;
   let stopped = false;
+  let resetWhileHidden = false;
   const transcripts = transcriptEvents(client, tenantId);
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
     if (focusManager.isFocused()) await client.cancelQueries(filters);
@@ -32,24 +33,36 @@ export const followLiveQueries = (
     failed = false;
     onFailure(null);
   };
-  const refreshLists = (): void => {
-    if (focusManager.isFocused()) void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
-  };
-  const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
-    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
   const pendingSessions = new Set<string>();
   const readingSessions = new Set<string>();
   const readTimes: number[] = [];
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  let listsPending = false;
   const budgetLeft = (now: number): boolean => {
     while (readTimes.length > 0 && now - (readTimes[0] ?? now) >= READ_WINDOW_MS) readTimes.shift();
     return readTimes.length < READ_BUDGET_PER_WINDOW;
+  };
+  const spendBudget = (now: number): void => {
+    readTimes.push(now);
+  };
+  const refreshLists = (): void => {
+    if (!focusManager.isFocused()) return;
+    const now = Date.now();
+    if (!budgetLeft(now)) {
+      listsPending = true;
+      scheduleDrain(now);
+      return;
+    }
+    listsPending = false;
+    spendBudget(now);
+    void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
   };
   const scheduleDrain = (now: number): void => {
     if (drainTimer !== undefined) return;
     drainTimer = setTimeout(
       () => {
         drainTimer = undefined;
+        if (listsPending) refreshLists();
         for (const sessionId of [...pendingSessions]) readSession(sessionId);
       },
       Math.max(0, (readTimes[0] ?? now) + READ_WINDOW_MS - now),
@@ -65,7 +78,7 @@ export const followLiveQueries = (
       return;
     }
     readingSessions.add(sessionId);
-    readTimes.push(now);
+    spendBudget(now);
     void client
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(
@@ -93,12 +106,34 @@ export const followLiveQueries = (
         readSession(sessionId);
       });
   };
+  const resetSessionQueries = (): void => {
+    for (const query of client.getQueryCache().findAll({ queryKey: [tenantId, "sessions"], type: "active" })) {
+      if (!notTranscript(query)) continue;
+      const now = Date.now();
+      if (!budgetLeft(now)) break;
+      spendBudget(now);
+      void client.refetchQueries({ queryKey: query.queryKey, exact: true, type: "active" });
+    }
+  };
+  const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
+    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
+  const runReset = (): void => {
+    refreshLists();
+    void client.refetchQueries({ predicate: recoverQuery });
+    resetSessionQueries();
+    transcripts.drainOpen();
+  };
   const stopFocus = focusManager.subscribe((focused) => {
     if (!focused) return;
     void client.refetchQueries({
       type: "active",
       predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
     });
+    if (resetWhileHidden) {
+      resetWhileHidden = false;
+      runReset();
+    }
+    for (const sessionId of [...pendingSessions]) readSession(sessionId);
     if (failed) transcripts.drainOpen();
   });
   const subscription = followEvents({
@@ -135,10 +170,11 @@ export const followLiveQueries = (
     },
     onReset: () => {
       clearFailure();
-      if (!focusManager.isFocused()) return;
-      refreshLists();
-      void client.refetchQueries({ predicate: recoverQuery });
-      transcripts.drainOpen();
+      if (!focusManager.isFocused()) {
+        resetWhileHidden = true;
+        return;
+      }
+      runReset();
     },
     onFailed: (reconnect) => {
       failed = true;

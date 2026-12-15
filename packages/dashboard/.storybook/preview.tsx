@@ -7,7 +7,7 @@ const preview: Preview = {
   parameters: {
     layout: "fullscreen",
     viewport: {
-      viewports: {
+      options: {
         "390-844": {
           name: "Phone 390x844",
           styles: { width: "390px", height: "844px" },

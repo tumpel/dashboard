@@ -88,14 +88,20 @@ interface SessionTableProps {
   tenantId: string;
   rows: Session[];
   selectable: Session[];
-  hosts: readonly Host[];
+  hosts: readonly Host[] | undefined;
   personas: ReturnType<typeof usePersonas>["data"];
   members: ReturnType<typeof useMembers>["data"];
   triggers: ReturnType<typeof useTriggers>["data"];
   selectedRef: RefObject<ReadonlySet<string>>;
   select: (sessionIds: string[], on: boolean) => void;
+  selectAll: (checked: boolean) => void;
   onPick: (hash: string) => void;
 }
+
+const NO_HOSTS: readonly Host[] = [];
+const NO_PERSONAS: NonNullable<SessionTableProps["personas"]> = [];
+const NO_MEMBERS: NonNullable<SessionTableProps["members"]> = [];
+const NO_TRIGGERS: NonNullable<SessionTableProps["triggers"]> = [];
 
 const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
   session: "primary",
@@ -113,12 +119,17 @@ const SessionTable = ({
   triggers,
   selectedRef,
   select,
+  selectAll,
   onPick,
 }: SessionTableProps) => {
   const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const isSelected = useCallback((sessionId: string): boolean => selectedRef.current.has(sessionId), [selectedRef]);
   const allPicked = selectable.length > 0 && selectable.every((session) => isSelected(session.sessionId));
+  const hostRows = hosts ?? NO_HOSTS;
+  const personaRows = personas ?? NO_PERSONAS;
+  const memberRows = members ?? NO_MEMBERS;
+  const triggerRows = triggers ?? NO_TRIGGERS;
   const columns = useMemo(
     () => [
       column.display({
@@ -161,7 +172,7 @@ const SessionTable = ({
       column.display({
         id: "persona",
         header: "Persona",
-        cell: ({ row }) => personaName(personas ?? [], row.original.personaId),
+        cell: ({ row }) => personaName(personaRows, row.original.personaId),
       }),
       column.display({
         id: "startedBy",
@@ -170,8 +181,8 @@ const SessionTable = ({
           <StartedBy
             tenantId={tenantId}
             startedBy={row.original.startedBy}
-            members={members ?? []}
-            triggers={triggers ?? []}
+            members={memberRows}
+            triggers={triggerRows}
           />
         ),
       }),
@@ -183,7 +194,7 @@ const SessionTable = ({
       column.display({
         id: "host",
         header: "Host",
-        cell: ({ row }) => sessionHostName(hosts, row.original),
+        cell: ({ row }) => sessionHostName(hostRows, row.original),
       }),
       column.accessor((session) => session.updatedAt, {
         id: "updated",
@@ -197,7 +208,7 @@ const SessionTable = ({
         cell: ({ row }) => <RowActions session={row.original} onPick={onPick} />,
       }),
     ],
-    [tenantId, personas, members, triggers, select, onPick, hosts, isSelected],
+    [tenantId, personaRows, memberRows, triggerRows, select, onPick, hostRows, isSelected],
   );
   const table = useReactTable({
     data: rows,
@@ -209,6 +220,8 @@ const SessionTable = ({
     getSortedRowModel: getSortedRowModel(),
   });
   const sortLabel = sorting[0]?.id === "updated" && !sorting[0].desc ? "Oldest first" : "Newest first";
+  const toggleUpdated = (): void =>
+    setSorting([{ id: "updated", desc: !(sorting[0]?.id === "updated" && sorting[0].desc) }]);
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -222,12 +235,7 @@ const SessionTable = ({
               element.indeterminate = !allPicked && selectable.some((session) => isSelected(session.sessionId));
           }}
           disabled={selectable.length === 0}
-          onChange={(event) =>
-            select(
-              selectable.map((session) => session.sessionId),
-              event.target.checked,
-            )
-          }
+          onChange={(event) => selectAll(event.target.checked)}
         />
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
@@ -237,7 +245,7 @@ const SessionTable = ({
           size="sm"
           className="sm:hidden"
           aria-label={`Sort sessions, currently ${sortLabel.toLowerCase()}`}
-          onClick={() => table.getColumn("updated")?.toggleSorting()}
+          onClick={toggleUpdated}
         >
           {sortLabel}
         </Button>
@@ -273,7 +281,7 @@ const SessionTable = ({
                     <button
                       type="button"
                       className="inline-flex items-center gap-1 max-sm:hidden"
-                      onClick={header.column.getToggleSortingHandler()}
+                      onClick={toggleUpdated}
                     >
                       {flexRender(header.column.columnDef.header, header.getContext())}
                       {header.column.getIsSorted() === "asc" && <ArrowUpIcon className="size-3.5" aria-hidden />}
@@ -375,6 +383,10 @@ export const SessionsListScreen = () => {
   }, [sessions.data, chosen, hostId, query]);
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
+  const selectAll = useCallback(
+    (checked: boolean) => select(selectable.map((session) => session.sessionId), checked),
+    [select, selectable],
+  );
   const body = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
@@ -413,12 +425,13 @@ export const SessionsListScreen = () => {
           tenantId={tenantId}
           rows={rows}
           selectable={selectable}
-          hosts={hosts.data ?? []}
+          hosts={hosts.data}
           personas={personas.data}
           members={members.data}
           triggers={triggers.data}
           selectedRef={selectedRef}
           select={select}
+          selectAll={selectAll}
           onPick={pick}
         />
         {archiving && (
@@ -456,16 +469,7 @@ export const SessionsListScreen = () => {
       {picked.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-soft">
           <span className="px-2 text-sm font-medium">{picked.length} selected</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              select(
-                selectable.map((session) => session.sessionId),
-                true,
-              )
-            }
-          >
+          <Button variant="ghost" size="sm" onClick={() => selectAll(true)}>
             Select all
           </Button>
           <Button variant="ghost" size="sm" onClick={() => select([...selected], false)}>

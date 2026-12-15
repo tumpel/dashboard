@@ -124,6 +124,11 @@ test("the session list loads one page per read and live events stay inside the p
     focusManager.setFocused(undefined);
     Date.now = realNow;
   });
+  const waitForReads = async (count: number): Promise<void> => {
+    for (let attempt = 0; attempt < 400 && sessionReads().length < count; attempt++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(sessionReads().length, count);
+  };
   focusManager.setFocused(true);
   const events = await listener.promise;
   events.onReady();
@@ -139,7 +144,7 @@ test("the session list loads one page per read and live events stay inside the p
 
   let now = realNow() + READ_WINDOW_MS;
   Date.now = () => now;
-  requests.length = 0;
+  const sessionReads = (): string[] => requests.filter((request) => request.startsWith("/v1/sessions/ses_"));
   const burst = (firstEventId: number, count: number): void => {
     for (let index = 0; index < count; index++) {
       events.onEvent({
@@ -152,14 +157,13 @@ test("the session list loads one page per read and live events stay inside the p
       });
     }
   };
-  const sessionReads = (): string[] => requests.filter((request) => request.startsWith("/v1/sessions/ses_"));
 
   burst(10, 5);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await waitForReads(2);
   assert.deepEqual(sessionReads(), ["/v1/sessions/ses_009", "/v1/sessions/ses_010"]);
 
   now += READ_WINDOW_MS;
-  await new Promise((resolve) => setTimeout(resolve, 1_200));
+  await waitForReads(4);
   assert.deepEqual(sessionReads(), [
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
@@ -168,11 +172,44 @@ test("the session list loads one page per read and live events stay inside the p
   ]);
 
   now += READ_WINDOW_MS;
-  await new Promise((resolve) => setTimeout(resolve, 1_200));
+  await waitForReads(5);
   assert.deepEqual(sessionReads().length, 5);
 
   focusManager.setFocused(false);
+  events.onReady();
+  events.onReset();
   burst(20, 3);
-  await new Promise((resolve) => setTimeout(resolve, 1_200));
-  assert.deepEqual(sessionReads().length, 5);
+  await new Promise((resolve) => setTimeout(resolve, 1_300));
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions/ses_060",
+    "/v1/sessions/ses_009",
+    "/v1/sessions/ses_010",
+    "/v1/sessions/ses_011",
+    "/v1/sessions/ses_012",
+    "/v1/sessions/ses_013",
+  ]);
+
+  now += READ_WINDOW_MS;
+  focusManager.setFocused(true);
+  await waitForReads(6);
+  now += READ_WINDOW_MS;
+  await waitForReads(8);
+  await new Promise((resolve) => setTimeout(resolve, 1_300));
+  assert.deepEqual([...requests].sort(), [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions/ses_009",
+    "/v1/sessions/ses_010",
+    "/v1/sessions/ses_011",
+    "/v1/sessions/ses_012",
+    "/v1/sessions/ses_013",
+    "/v1/sessions/ses_019",
+    "/v1/sessions/ses_020",
+    "/v1/sessions/ses_021",
+    "/v1/sessions/ses_060",
+  ]);
 });
