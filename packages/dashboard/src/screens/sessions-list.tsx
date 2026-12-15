@@ -273,13 +273,6 @@ export const SessionsListScreen = () => {
   const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, q } = useSearch({ from: ROUTE });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
-  const sessions = useSessions(tenantId, {
-    state: chosen,
-    hostId: hostId === "" ? null : hostId,
-    triggerId: triggerId === "" ? null : triggerId,
-    personaId: personaId === "" ? null : personaId,
-    q: query,
-  });
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
@@ -288,6 +281,13 @@ export const SessionsListScreen = () => {
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
   const query = q[0] ?? "";
+  const sessions = useSessions(tenantId, {
+    state: chosen,
+    hostId: hostId === "" ? null : hostId,
+    triggerId: triggerId === "" ? null : triggerId,
+    personaId: personaId === "" ? null : personaId,
+    q: query,
+  });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const selectedRef = useRef(selected);

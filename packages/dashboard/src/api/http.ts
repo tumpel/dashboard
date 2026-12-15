@@ -13,6 +13,7 @@ import {
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
+type SessionsListQuery = NonNullable<paths["/v1/sessions"]["get"]["parameters"]["query"]>;
 
 const REQUEST_LIMIT_MS = 15_000;
 const MISTRAL_SIGN_IN_LIMIT_MS = 45_000;
@@ -170,11 +171,7 @@ export const createHttpApi = (
         "Sessions_list",
         "SessionSchema",
         client.GET("/v1/sessions", {
-          params: {
-            query: { ...query, limit: SESSION_PAGE_SIZE, after } as NonNullable<
-              paths["/v1/sessions"]["get"]["parameters"]["query"]
-            >,
-          },
+          params: { query: { ...query, limit: SESSION_PAGE_SIZE, after } as SessionsListQuery },
         }),
       ),
     getSession: (sessionId) =>

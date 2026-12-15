@@ -14,7 +14,13 @@ export interface SessionListFilters {
   q: string;
 }
 
-export const NO_SESSION_FILTERS: SessionListFilters = { state: [], hostId: null, triggerId: null, personaId: null, q: "" };
+export const NO_SESSION_FILTERS: SessionListFilters = {
+  state: [],
+  hostId: null,
+  triggerId: null,
+  personaId: null,
+  q: "",
+};
 
 export const sessionListsKey = (tenantId: string) => [tenantId, "sessionList"] as const;
 

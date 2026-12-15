@@ -142,7 +142,11 @@ test("the session list loads one page per read and live events stay inside the p
     createdAt: 3,
   });
   await patched.promise;
-  assert.deepEqual(requests, ["/v1/sessions?order=newest&limit=50", "/v1/sessions?order=newest&limit=50&after=ses_049", "/v1/sessions/ses_060"]);
+  assert.deepEqual(requests, [
+    "/v1/sessions?order=newest&limit=50",
+    "/v1/sessions?order=newest&limit=50&after=ses_049",
+    "/v1/sessions/ses_060",
+  ]);
 
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
   const sessionReads = (): string[] =>
