@@ -34,6 +34,8 @@ export const HandoverTarget: Story = { args: { path: tenantPath("/triggers/new")
 
 export const Edit: Story = { args: { path: tenantPath("/triggers/trg_placeholder07/edit") } };
 
+export const Edit390Px: Story = { args: Edit.args, globals: MOBILE };
+
 export const CronWithPreview390Px: Story = { ...CronWithPreview, globals: MOBILE };
 
 export const At390Px: Story = { ...At, globals: MOBILE };

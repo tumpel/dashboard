@@ -20,6 +20,7 @@ import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { RepositoryPicker } from "../components/repository-picker";
 import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -139,18 +140,18 @@ const ConditionRow = ({
   return (
     <li className="grid gap-2 rounded-md border bg-card p-2 sm:grid-cols-[12rem_1fr_auto]">
       <div className="grid content-start gap-1" title={row.field}>
-        <span className="text-sm font-medium">{label}</span>
+        <span className="text-sm font-medium wrap-anywhere">{label}</span>
         {row.custom ? (
           <Input
             aria-label="Field path"
             placeholder="pull_request.base.ref"
-            className="font-mono text-xs"
+            className="font-mono text-base sm:text-xs"
             value={row.field}
             disabled={readOnly}
             onChange={(change) => onChange({ ...row, field: change.target.value })}
           />
         ) : (
-          <span className="font-mono text-xs text-muted-foreground">{row.field}</span>
+          <span className="font-mono text-xs break-all text-muted-foreground">{row.field}</span>
         )}
       </div>
       <div className="flex flex-wrap items-start gap-2">
@@ -158,7 +159,7 @@ const ConditionRow = ({
           <Input
             key={value.key}
             aria-label={`${label} value`}
-            className="w-48"
+            className="w-full text-base sm:w-48 sm:text-sm"
             list={listId}
             value={value.text}
             disabled={readOnly}
@@ -250,42 +251,46 @@ const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerDraft 
     mutationFn: (payload: Record<string, unknown>) => api.testTrigger({ kind: "Draft", trigger: draft, payload }),
   });
   return (
-    <section id="test" className="grid gap-3 rounded-lg border bg-card p-4">
-      <h2 className="font-semibold">Test against a sample event</h2>
-      <Field
-        id={payloadId}
-        label="Webhook payload"
-        error={parsed?.ok === false ? parsed.reason : null}
-        hint={
-          draft.source.kind === "GitHub"
-            ? "Paste a payload from your repository's recent deliveries on GitHub, under Settings, Webhooks or GitHub Apps. A test starts nothing."
-            : "Paste the body of a delivery the connector's service sends. A test starts nothing."
-        }
-      >
-        <Textarea
+    <Card id="test">
+      <CardHeader>
+        <CardTitle>Test against a sample event</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <Field
           id={payloadId}
-          className="min-h-40 font-mono text-xs"
-          spellCheck={false}
-          placeholder={'{ "action": "closed", "pull_request": { "merged": true } }'}
-          value={text}
-          onChange={(change) => {
-            setText(change.target.value);
-            test.reset();
-          }}
-        />
-      </Field>
-      <div>
-        <Button
-          variant="outline"
-          disabled={parsed?.ok !== true || test.isPending}
-          onClick={() => parsed?.ok === true && test.mutate(parsed.payload)}
+          label="Webhook payload"
+          error={parsed?.ok === false ? parsed.reason : null}
+          hint={
+            draft.source.kind === "GitHub"
+              ? "Paste a payload from your repository's recent deliveries on GitHub, under Settings, Webhooks or GitHub Apps. A test starts nothing."
+              : "Paste the body of a delivery the connector's service sends. A test starts nothing."
+          }
         >
-          {test.isPending ? "Testing..." : "Run test"}
-        </Button>
-      </div>
-      {test.isError && <ProblemBlock error={test.error} />}
-      {test.isSuccess && <TestResult source={draft.source} result={test.data} />}
-    </section>
+          <Textarea
+            id={payloadId}
+            className="min-h-40 font-mono text-xs"
+            spellCheck={false}
+            placeholder={'{ "action": "closed", "pull_request": { "merged": true } }'}
+            value={text}
+            onChange={(change) => {
+              setText(change.target.value);
+              test.reset();
+            }}
+          />
+        </Field>
+        <div>
+          <Button
+            variant="outline"
+            disabled={parsed?.ok !== true || test.isPending}
+            onClick={() => parsed?.ok === true && test.mutate(parsed.payload)}
+          >
+            {test.isPending ? "Testing..." : "Run test"}
+          </Button>
+        </div>
+        {test.isError && <ProblemBlock error={test.error} />}
+        {test.isSuccess && <TestResult source={draft.source} result={test.data} />}
+      </CardContent>
+    </Card>
   );
 };
 
@@ -507,60 +512,71 @@ const TriggerEditor = ({
     <>
       {readOnly && <p className="mb-4 text-sm text-muted-foreground">{OWNER_ONLY}</p>}
       <div className="grid max-w-4xl gap-6">
-        <div className="grid items-start gap-4 sm:grid-cols-3">
-          <Field id={ids.name} label="Name" error={refusal("name")} hint="Unique in the tenant, such as agent-review.">
-            <Input
-              id={ids.name}
-              value={name}
-              disabled={readOnly}
-              onChange={(change) => edit(() => setName(change.target.value))}
-            />
-          </Field>
-          <Field id={ids.source} label="Source" error={null} hint={null}>
-            <NativeSelect
-              id={ids.source}
-              value={scheduling ? "Schedule" : picked.kind === "GitHub" ? "GitHub" : picked.connectorId}
-              disabled={readOnly || trigger?.source.kind === "Schedule"}
-              onChange={(change) => pickSource(change.target.value)}
-            >
-              <option value="GitHub">GitHub</option>
-              {sources.map((item) => (
-                <option key={item.connectorId} value={item.connectorId}>
-                  {item.name}
-                </option>
-              ))}
-              {(trigger === null || trigger.source.kind === "Schedule") && <option value="Schedule">Schedule</option>}
-              {picked.kind === "Connector" && connector === undefined && (
-                <option value={picked.connectorId}>{picked.connectorId}</option>
-              )}
-            </NativeSelect>
-          </Field>
-          {!scheduling && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Trigger</CardTitle>
+          </CardHeader>
+          <CardContent className="grid items-start gap-4 sm:grid-cols-3">
             <Field
-              id={ids.event}
-              label="Event"
-              error={null}
-              hint={
-                picked.kind === "GitHub"
-                  ? "The GitHub webhook event to listen to."
-                  : "An event from the connector's catalog, shown under Connectors."
-              }
+              id={ids.name}
+              label="Name"
+              error={refusal("name")}
+              hint="Unique in the tenant, such as agent-review."
             >
-              <NativeSelect
-                id={ids.event}
-                value={picked.event}
+              <Input
+                id={ids.name}
+                className="text-base sm:text-sm"
+                value={name}
                 disabled={readOnly}
-                onChange={(change) => pickEvent(change.target.value)}
+                onChange={(change) => edit(() => setName(change.target.value))}
+              />
+            </Field>
+            <Field id={ids.source} label="Source" error={null} hint={null}>
+              <NativeSelect
+                id={ids.source}
+                value={scheduling ? "Schedule" : picked.kind === "GitHub" ? "GitHub" : picked.connectorId}
+                disabled={readOnly || trigger?.source.kind === "Schedule"}
+                onChange={(change) => pickSource(change.target.value)}
               >
-                {events.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
+                <option value="GitHub">GitHub</option>
+                {sources.map((item) => (
+                  <option key={item.connectorId} value={item.connectorId}>
+                    {item.name}
                   </option>
                 ))}
+                {(trigger === null || trigger.source.kind === "Schedule") && <option value="Schedule">Schedule</option>}
+                {picked.kind === "Connector" && connector === undefined && (
+                  <option value={picked.connectorId}>{picked.connectorId}</option>
+                )}
               </NativeSelect>
             </Field>
-          )}
-        </div>
+            {!scheduling && (
+              <Field
+                id={ids.event}
+                label="Event"
+                error={null}
+                hint={
+                  picked.kind === "GitHub"
+                    ? "The GitHub webhook event to listen to."
+                    : "An event from the connector's catalog, shown under Connectors."
+                }
+              >
+                <NativeSelect
+                  id={ids.event}
+                  value={picked.event}
+                  disabled={readOnly}
+                  onChange={(change) => pickEvent(change.target.value)}
+                >
+                  {events.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+          </CardContent>
+        </Card>
 
         {scheduling ? (
           <ScheduleFields
@@ -572,158 +588,176 @@ const TriggerEditor = ({
             onChange={(next) => edit(() => setSchedule(next))}
           />
         ) : (
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">When all of these hold</legend>
-            {rows.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No condition: every {picked.event} event starts a session.
+          <Card>
+            <CardHeader>
+              <CardTitle>When all of these hold</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-2">
+              {rows.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No condition: every {picked.event} event starts a session.
+                </p>
+              )}
+              <ul className="grid gap-2">
+                {rows.map((row) => (
+                  <ConditionRow
+                    key={row.key}
+                    source={picked}
+                    row={row}
+                    readOnly={readOnly}
+                    suggestions={
+                      row.field === "repository.full_name"
+                        ? repositories
+                        : (presetOf(picked, row.field)?.suggestions ?? [])
+                    }
+                    onChange={(next) =>
+                      edit(() => setRows((current) => current.map((item) => (item.key === row.key ? next : item))))
+                    }
+                    onRemove={() => edit(() => setRows((current) => current.filter((item) => item.key !== row.key)))}
+                  />
+                ))}
+              </ul>
+              {!readOnly && (
+                <div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm">
+                        <PlusIcon aria-hidden />
+                        Add condition
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      {unused.map((item) => (
+                        <DropdownMenuItem
+                          key={item.field}
+                          title={item.field}
+                          onSelect={() => addRow(item.field, false)}
+                        >
+                          {item.label}
+                          <span className="ml-auto font-mono text-xs text-muted-foreground">{item.field}</span>
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => addRow("", true)}>Any field…</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">
+                A condition holds when the payload's value at its field equals one of its values. A field that crosses a
+                list, such as pull_request.labels.name, holds when any element matches.
               </p>
-            )}
-            <ul className="grid gap-2">
-              {rows.map((row) => (
-                <ConditionRow
-                  key={row.key}
-                  source={picked}
-                  row={row}
-                  readOnly={readOnly}
-                  suggestions={
-                    row.field === "repository.full_name"
-                      ? repositories
-                      : (presetOf(picked, row.field)?.suggestions ?? [])
-                  }
-                  onChange={(next) =>
-                    edit(() => setRows((current) => current.map((item) => (item.key === row.key ? next : item))))
-                  }
-                  onRemove={() => edit(() => setRows((current) => current.filter((item) => item.key !== row.key)))}
+            </CardContent>
+          </Card>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{scheduling ? "What to run" : "Start a session"}</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            {(scheduling ? !wakeUp : picked.kind === "Connector" && untargeted) &&
+              (readOnly ? (
+                <Field id={ids.repository} label="Repository" error={null} hint={null}>
+                  <Input
+                    id={ids.repository}
+                    className="text-base sm:text-sm"
+                    value={repositoryLabel(repository)}
+                    disabled
+                  />
+                </Field>
+              ) : (
+                <RepositoryPicker
+                  tenantId={tenantId}
+                  id={ids.repository}
+                  selected={typedPathOf(repository)}
+                  acceptsTyped
+                  nextFocusId={ids.persona}
+                  onPick={(choice) => edit(() => setRepository(htmlUrlOf(choice)))}
                 />
               ))}
-            </ul>
-            {!readOnly && (
+            {!wakeUp && (
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <Field
+                  id={ids.persona}
+                  label="Persona"
+                  error={refusal("persona")}
+                  hint={
+                    choices.length > 0
+                      ? null
+                      : picked.kind === "GitHub"
+                        ? "No persona yet. Create one under Personas first."
+                        : "No persona has this connector. Add it to one under Personas first."
+                  }
+                >
+                  <NativeSelect
+                    id={ids.persona}
+                    value={personaId}
+                    disabled={readOnly}
+                    onChange={(change) => edit(() => setPersonaId(change.target.value))}
+                  >
+                    {choices.map((persona) => (
+                      <option key={persona.personaId} value={persona.personaId}>
+                        {persona.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+                <Field
+                  id={ids.model}
+                  label="Model"
+                  error={refusal("model")}
+                  hint="A model id the persona's harness runs, such as claude-opus-5-5."
+                >
+                  <Input
+                    id={ids.model}
+                    className="text-base sm:text-sm"
+                    value={model}
+                    disabled={readOnly}
+                    onChange={(change) => edit(() => setModel(change.target.value))}
+                  />
+                </Field>
+              </div>
+            )}
+            <Field
+              id={ids.prompt}
+              label="Prompt"
+              error={null}
+              hint={
+                scheduling
+                  ? "Sent as written on every run. Event placeholders are not available."
+                  : "Each {{field}} is filled from the event. A start whose event lacks one is refused."
+              }
+            >
+              <Textarea
+                ref={prompt}
+                id={ids.prompt}
+                className="min-h-32 font-mono text-[13px]"
+                value={promptText}
+                disabled={readOnly}
+                onChange={(change) => edit(() => setPromptText(change.target.value))}
+              />
+            </Field>
+            {!readOnly && fields.length > 0 && (
               <div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
-                      <PlusIcon aria-hidden />
-                      Add condition
+                      Insert field
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
-                    {unused.map((item) => (
-                      <DropdownMenuItem key={item.field} title={item.field} onSelect={() => addRow(item.field, false)}>
-                        {item.label}
-                        <span className="ml-auto font-mono text-xs text-muted-foreground">{item.field}</span>
+                    {fields.map((field) => (
+                      <DropdownMenuItem key={field} className="font-mono text-xs" onSelect={() => insertField(field)}>
+                        {field}
                       </DropdownMenuItem>
                     ))}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => addRow("", true)}>Any field…</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
             )}
-            <p className="text-xs text-muted-foreground">
-              A condition holds when the payload's value at its field equals one of its values. A field that crosses a
-              list, such as pull_request.labels.name, holds when any element matches.
-            </p>
-          </fieldset>
-        )}
-
-        <fieldset className="grid gap-4">
-          <legend className="mb-1 text-sm font-medium">{scheduling ? "What to run" : "Start a session"}</legend>
-          {(scheduling ? !wakeUp : picked.kind === "Connector" && untargeted) &&
-            (readOnly ? (
-              <Field id={ids.repository} label="Repository" error={null} hint={null}>
-                <Input id={ids.repository} value={repositoryLabel(repository)} disabled />
-              </Field>
-            ) : (
-              <RepositoryPicker
-                tenantId={tenantId}
-                id={ids.repository}
-                selected={typedPathOf(repository)}
-                acceptsTyped
-                nextFocusId={ids.persona}
-                onPick={(choice) => edit(() => setRepository(htmlUrlOf(choice)))}
-              />
-            ))}
-          {!wakeUp && (
-            <div className="grid items-start gap-4 sm:grid-cols-2">
-              <Field
-                id={ids.persona}
-                label="Persona"
-                error={refusal("persona")}
-                hint={
-                  choices.length > 0
-                    ? null
-                    : picked.kind === "GitHub"
-                      ? "No persona yet. Create one under Personas first."
-                      : "No persona has this connector. Add it to one under Personas first."
-                }
-              >
-                <NativeSelect
-                  id={ids.persona}
-                  value={personaId}
-                  disabled={readOnly}
-                  onChange={(change) => edit(() => setPersonaId(change.target.value))}
-                >
-                  {choices.map((persona) => (
-                    <option key={persona.personaId} value={persona.personaId}>
-                      {persona.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field
-                id={ids.model}
-                label="Model"
-                error={refusal("model")}
-                hint="A model id the persona's harness runs, such as claude-opus-5-5."
-              >
-                <Input
-                  id={ids.model}
-                  value={model}
-                  disabled={readOnly}
-                  onChange={(change) => edit(() => setModel(change.target.value))}
-                />
-              </Field>
-            </div>
-          )}
-          <Field
-            id={ids.prompt}
-            label="Prompt"
-            error={null}
-            hint={
-              scheduling
-                ? "Sent as written on every run. Event placeholders are not available."
-                : "Each {{field}} is filled from the event. A start whose event lacks one is refused."
-            }
-          >
-            <Textarea
-              ref={prompt}
-              id={ids.prompt}
-              className="min-h-32 font-mono text-[13px]"
-              value={promptText}
-              disabled={readOnly}
-              onChange={(change) => edit(() => setPromptText(change.target.value))}
-            />
-          </Field>
-          {!readOnly && fields.length > 0 && (
-            <div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm">
-                    Insert field
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  {fields.map((field) => (
-                    <DropdownMenuItem key={field} className="font-mono text-xs" onSelect={() => insertField(field)}>
-                      {field}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
-        </fieldset>
+          </CardContent>
+        </Card>
 
         <div className="grid gap-3">
           {save.isError && placed === null && <ProblemBlock error={save.error} />}
@@ -774,6 +808,31 @@ const TriggerEditor = ({
   );
 };
 
+const FormSkeleton = () => (
+  <div className="grid max-w-4xl gap-6" aria-busy>
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-20" />
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-3">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-40" />
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </CardContent>
+    </Card>
+  </div>
+);
+
 const TriggerFrame = ({ tenantId, title, children }: { tenantId: string; title: string; children: ReactNode }) => (
   <>
     <PageHeader
@@ -803,7 +862,7 @@ const TriggerPage = ({
   const repositories = useRepositories(tenantId);
   const body = (): ReactNode => {
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
-    if (personas.isPending || connectors.isPending) return <Skeleton className="h-96 w-full" />;
+    if (personas.isPending || connectors.isPending) return <FormSkeleton />;
     return (
       <>
         {connectors.isError && (
@@ -865,7 +924,7 @@ export const EditTriggerScreen = () => {
   if (trigger.isPending) {
     return (
       <TriggerFrame tenantId={tenantId} title="Trigger">
-        <Skeleton className="h-96 w-full" />
+        <FormSkeleton />
       </TriggerFrame>
     );
   }

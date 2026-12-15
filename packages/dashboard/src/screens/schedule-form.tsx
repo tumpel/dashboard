@@ -4,6 +4,7 @@ import { Field } from "../components/field";
 import { ProblemBlock } from "../components/problem-block";
 import { SessionListPagination } from "../components/session-list-pagination";
 import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { formatTime, offsetIsosOf, toLocalInput } from "../fleet";
@@ -171,107 +172,112 @@ export const ScheduleFields = ({
   const change = (fields: Partial<ScheduleDraft>) => onChange({ ...draft, ...fields });
   return (
     <>
-      <fieldset className="grid gap-4 rounded-lg border bg-card p-4">
-        <legend className="px-1 text-sm font-medium">When to run</legend>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant={draft.repeating ? "default" : "outline"}
-            aria-pressed={draft.repeating}
-            disabled={readOnly}
-            onClick={() => change({ repeating: true })}
-          >
-            Repeating
-          </Button>
-          <Button
-            type="button"
-            variant={draft.repeating ? "outline" : "default"}
-            aria-pressed={!draft.repeating}
-            disabled={readOnly}
-            onClick={() => change({ repeating: false })}
-          >
-            Once
-          </Button>
-        </div>
-        {draft.repeating ? (
-          <>
+      <Card>
+        <CardHeader>
+          <CardTitle>When to run</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant={draft.repeating ? "default" : "outline"}
+              aria-pressed={draft.repeating}
+              disabled={readOnly}
+              onClick={() => change({ repeating: true })}
+            >
+              Repeating
+            </Button>
+            <Button
+              type="button"
+              variant={draft.repeating ? "outline" : "default"}
+              aria-pressed={!draft.repeating}
+              disabled={readOnly}
+              onClick={() => change({ repeating: false })}
+            >
+              Once
+            </Button>
+          </div>
+          {draft.repeating ? (
+            <>
+              <div className="grid items-start gap-4 sm:grid-cols-2">
+                <Field
+                  id={ids.expression}
+                  label="Cron expression"
+                  error={null}
+                  hint="Five fields: minute, hour, day of month, month and day of week."
+                >
+                  <Input
+                    id={ids.expression}
+                    className="font-mono text-base sm:text-sm"
+                    value={draft.expression}
+                    disabled={readOnly}
+                    onChange={(event) => change({ expression: event.target.value })}
+                  />
+                </Field>
+                <Field id={ids.timeZone} label="Time zone" error={null} hint="Daylight saving changes are followed.">
+                  <NativeSelect
+                    id={ids.timeZone}
+                    value={draft.timeZone}
+                    disabled={readOnly}
+                    onChange={(event) => change({ timeZone: event.target.value })}
+                  >
+                    {TIME_ZONES.map((zone) => (
+                      <option key={zone} value={zone}>
+                        {zone}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </div>
+              <CronPreview expression={draft.expression.trim()} timeZone={draft.timeZone} now={now} />
+            </>
+          ) : (
             <div className="grid items-start gap-4 sm:grid-cols-2">
               <Field
-                id={ids.expression}
-                label="Cron expression"
-                error={null}
-                hint="Five fields: minute, hour, day of month, month and day of week."
+                id={ids.at}
+                label="Date and time"
+                error={
+                  draft.at !== "" && offsets.length === 0
+                    ? "This time does not exist in your time zone. Pick another."
+                    : null
+                }
+                hint={`Your time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Runs once, then deletes itself. A past time runs immediately.`}
               >
                 <Input
-                  id={ids.expression}
-                  className="font-mono"
-                  value={draft.expression}
+                  id={ids.at}
+                  type="datetime-local"
+                  className="text-base sm:text-sm"
+                  value={draft.at}
                   disabled={readOnly}
-                  onChange={(event) => change({ expression: event.target.value })}
+                  onChange={(event) => change({ at: event.target.value, offset: null })}
                 />
               </Field>
-              <Field id={ids.timeZone} label="Time zone" error={null} hint="Daylight saving changes are followed.">
-                <NativeSelect
-                  id={ids.timeZone}
-                  value={draft.timeZone}
-                  disabled={readOnly}
-                  onChange={(event) => change({ timeZone: event.target.value })}
-                >
-                  {TIME_ZONES.map((zone) => (
-                    <option key={zone} value={zone}>
-                      {zone}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-            </div>
-            <CronPreview expression={draft.expression.trim()} timeZone={draft.timeZone} now={now} />
-          </>
-        ) : (
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field
-              id={ids.at}
-              label="Date and time"
-              error={
-                draft.at !== "" && offsets.length === 0
-                  ? "This time does not exist in your time zone. Pick another."
-                  : null
-              }
-              hint={`Your time zone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Runs once, then deletes itself. A past time runs immediately.`}
-            >
-              <Input
-                id={ids.at}
-                type="datetime-local"
-                value={draft.at}
-                disabled={readOnly}
-                onChange={(event) => change({ at: event.target.value, offset: null })}
-              />
-            </Field>
-            {offsets.length > 1 && (
-              <Field
-                id={ids.offset}
-                label="Offset"
-                error={null}
-                hint="This time happens twice as the clocks go back. Pick which one."
-              >
-                <NativeSelect
+              {offsets.length > 1 && (
+                <Field
                   id={ids.offset}
-                  value={draft.offset === null ? "" : String(draft.offset)}
-                  disabled={readOnly}
-                  onChange={(event) => change({ offset: Number(event.target.value) })}
+                  label="Offset"
+                  error={null}
+                  hint="This time happens twice as the clocks go back. Pick which one."
                 >
-                  {draft.offset === null && <option value="">Pick one</option>}
-                  {offsets.map((at, index) => (
-                    <option key={at} value={String(index)}>
-                      {formatTime(Date.parse(at))}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
-          </div>
-        )}
-      </fieldset>
+                  <NativeSelect
+                    id={ids.offset}
+                    value={draft.offset === null ? "" : String(draft.offset)}
+                    disabled={readOnly}
+                    onChange={(event) => change({ offset: Number(event.target.value) })}
+                  >
+                    {draft.offset === null && <option value="">Pick one</option>}
+                    {offsets.map((at, index) => (
+                      <option key={at} value={String(index)}>
+                        {formatTime(Date.parse(at))}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
       <Field id={ids.target} label="Target" error={null} hint={TARGET_HINTS[draft.target]}>
         <NativeSelect
           id={ids.target}

@@ -1,20 +1,49 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fireEvent, screen } from "storybook/test";
-import { ApiFailure } from "../api/port";
-import { fakeApi, memberWhoami, never, problem, StoryApp, tenantPath } from "./harness";
+import { ApiFailure, type Trigger } from "../api/port";
+import { fakeApi, memberWhoami, never, problem, StoryApp, TENANT_ID, tenantPath } from "./harness";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Triggers", component: StoryApp };
 export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const List: Story = { args: { path: tenantPath("/triggers") } };
+
+export const List390Px: Story = { args: List.args, globals: MOBILE };
+
+const LONG_NAME = "wake-foreman-pr-12-check-suite-a-particularly-long-trigger-name-that-keeps-going";
+
+const longNameTrigger: Trigger = {
+  triggerId: "trg_placeholder01",
+  tenantId: TENANT_ID,
+  name: LONG_NAME,
+  source: { kind: "GitHub", event: "pull_request", conditions: [{ field: "action", values: ["closed"] }] },
+  personaId: "prs_placeholder01",
+  model: "claude-opus-5-5",
+  prompt: "Review the merged change.",
+  principalId: "prn_placeholder01",
+  createdAt: Date.parse("2026-11-10T09:30:00+01:00"),
+  updatedAt: Date.parse("2026-11-10T09:30:00+01:00"),
+};
+
+export const LongName390Px: Story = {
+  args: {
+    path: tenantPath("/triggers"),
+    api: fakeApi({ listTriggers: async () => [longNameTrigger] }),
+  },
+  globals: MOBILE,
+};
 
 export const ListAsMember: Story = { args: { path: tenantPath("/triggers"), api: fakeApi({ whoami: memberWhoami }) } };
 
 export const Empty: Story = {
   args: { path: tenantPath("/triggers"), api: fakeApi({ listTriggers: async () => [] }) },
 };
+
+export const Empty390Px: Story = { args: Empty.args, globals: MOBILE };
 
 export const Loading: Story = {
   args: { path: tenantPath("/triggers"), api: fakeApi({ listTriggers: never }) },
@@ -44,11 +73,19 @@ export const RefusalsExpired: Story = {
 
 export const Runs: Story = { args: { path: tenantPath("/triggers/trg_placeholder01") } };
 
+export const Runs390Px: Story = { args: Runs.args, globals: MOBILE };
+
 export const New: Story = { args: { path: tenantPath("/triggers/new") } };
+
+export const New390Px: Story = { args: New.args, globals: MOBILE };
 
 export const Edit: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit") } };
 
+export const Edit390Px: Story = { args: Edit.args, globals: MOBILE };
+
 export const EditConnectorTrigger: Story = { args: { path: tenantPath("/triggers/trg_placeholder05/edit") } };
+
+export const EditConnectorTrigger390Px: Story = { args: EditConnectorTrigger.args, globals: MOBILE };
 
 export const NewConnectorTrigger: Story = {
   args: { path: tenantPath("/triggers/new") },
@@ -61,7 +98,11 @@ export const NewConnectorTrigger: Story = {
 
 export const ConnectorTriggerRuns: Story = { args: { path: tenantPath("/triggers/trg_placeholder05") } };
 
+export const ConnectorTriggerRuns390Px: Story = { args: ConnectorTriggerRuns.args, globals: MOBILE };
+
 export const Test: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit#test") } };
+
+export const Test390Px: Story = { args: Test.args, globals: MOBILE };
 
 export const TestTargetedConnectorTrigger: Story = {
   args: { path: tenantPath("/triggers/trg_placeholder06/edit#test") },

@@ -10,6 +10,7 @@ import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state
 import { SessionListPagination } from "../components/session-list-pagination";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
@@ -42,7 +43,33 @@ const ROUTE = "/t/$tenantId/triggers/$triggerId";
 const Status = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid content-start gap-1">
     <span className="text-xs font-medium text-muted-foreground">{label}</span>
-    <div className="text-sm">{children}</div>
+    <div className="text-sm wrap-anywhere">{children}</div>
+  </div>
+);
+
+const DetailSkeleton = () => (
+  <div className="grid gap-6" aria-busy>
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-32" />
+      </CardHeader>
+      <CardContent className="grid gap-3 sm:grid-cols-3">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full sm:col-span-3" />
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-16" />
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        <Skeleton className="h-7 w-full" />
+        <Skeleton className="h-7 w-full" />
+        <Skeleton className="h-7 w-5/6" />
+      </CardContent>
+    </Card>
   </div>
 );
 
@@ -57,30 +84,32 @@ const ScheduleSummary = ({
 }) => {
   const { when, state, lastRun } = trigger.source;
   return (
-    <section className="mb-4 grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-3" aria-label="Schedule status">
-      <Status label="State">
-        <div aria-live="polite">
-          <ScheduleStateBadge state={state} />
-        </div>
-      </Status>
-      <Status label="Next run">{nextRunText(state)}</Status>
-      <Status label="Last run">{lastRunText(lastRun)}</Status>
-      <Status label="Schedule">
-        <span className="font-mono">{scheduleWhenText(when)}</span>
-        {when.kind === "Cron" && <> · {when.timeZone}</>}
-      </Status>
-      <Status label="Target">
-        <ScheduleTarget tenantId={tenantId} trigger={trigger} />
-      </Status>
-      <Status label="Persona and model">
-        {personaName(personas, trigger.personaId)} · {trigger.model}
-      </Status>
-      <div className="sm:col-span-3">
-        <Status label="Prompt">
-          <p className="max-w-2xl whitespace-pre-wrap break-words">{trigger.prompt}</p>
+    <Card className="mb-4" aria-label="Schedule status">
+      <CardContent className="grid gap-4 sm:grid-cols-3">
+        <Status label="State">
+          <div aria-live="polite">
+            <ScheduleStateBadge state={state} />
+          </div>
         </Status>
-      </div>
-    </section>
+        <Status label="Next run">{nextRunText(state)}</Status>
+        <Status label="Last run">{lastRunText(lastRun)}</Status>
+        <Status label="Schedule">
+          <span className="font-mono break-all">{scheduleWhenText(when)}</span>
+          {when.kind === "Cron" && <> · {when.timeZone}</>}
+        </Status>
+        <Status label="Target">
+          <ScheduleTarget tenantId={tenantId} trigger={trigger} />
+        </Status>
+        <Status label="Persona and model">
+          {personaName(personas, trigger.personaId)} · {trigger.model}
+        </Status>
+        <div className="sm:col-span-3">
+          <Status label="Prompt">
+            <p className="max-w-2xl whitespace-pre-wrap break-words">{trigger.prompt}</p>
+          </Status>
+        </div>
+      </CardContent>
+    </Card>
   );
 };
 
@@ -119,7 +148,7 @@ export const TriggerScreen = () => {
     return (
       <>
         <PageHeader title="Trigger" crumb={crumb} />
-        <Skeleton className="h-64 w-full" />
+        <DetailSkeleton />
       </>
     );
   }
@@ -140,8 +169,8 @@ export const TriggerScreen = () => {
       );
     }
     return (
-      <Table mobile>
-        <TableHeader>
+      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10">
           <TableRow>
             <TableHead>Started</TableHead>
             <TableHead>{schedule === null ? "Delivery" : "Due"}</TableHead>
@@ -154,18 +183,20 @@ export const TriggerScreen = () => {
             <TableRow key={`${run.kind}-${run.deliveryId}`}>
               <TableCell label="Started">{formatTime(run.at)}</TableCell>
               {schedule === null ? (
-                <TableCell label="Delivery" className="font-mono text-xs" title={run.deliveryId}>
+                <TableCell label="Delivery" className="font-mono text-xs break-all" title={run.deliveryId}>
                   {shortDelivery(run.deliveryId)}
                 </TableCell>
               ) : (
-                <TableCell label="Due">{formatTime(Date.parse(run.deliveryId))}</TableCell>
+                <TableCell label="Due" className="whitespace-nowrap">
+                  {formatTime(Date.parse(run.deliveryId))}
+                </TableCell>
               )}
               <TableCell mobile="primary">
                 {run.kind === "Session" ? (
                   <Link
                     to="/t/$tenantId/sessions/$sessionId"
                     params={{ tenantId, sessionId: run.session.sessionId }}
-                    className="font-medium hover:underline"
+                    className="font-medium wrap-anywhere hover:underline"
                   >
                     {repositoryLabel(run.session.repository)}
                   </Link>
@@ -237,27 +268,31 @@ export const TriggerScreen = () => {
       {schedule !== null ? (
         <ScheduleSummary tenantId={tenantId} trigger={schedule} personas={personas.data ?? []} />
       ) : (
-        <p className="mb-4 text-sm break-words text-muted-foreground">
-          {sourceLabel(data.source, connectors.data ?? [])} ·{" "}
-          <span className="font-mono">{eventLabel(data.source)}</span> · {filterSummary(data.source)} ·{" "}
-          {personaName(personas.data ?? [], data.personaId)} · {data.model}
-          {data.source.kind === "Connector" && data.source.repository !== undefined && (
-            <> · starts on {repositoryLabel(data.source.repository)}</>
-          )}
-          {data.sessionId !== undefined && (
-            <>
-              {" "}
-              · sends one turn to{" "}
-              <Link
-                to="/t/$tenantId/sessions/$sessionId"
-                params={{ tenantId, sessionId: data.sessionId }}
-                className="font-mono hover:underline"
-              >
-                {data.sessionId}
-              </Link>
-            </>
-          )}
-        </p>
+        <Card className="mb-4">
+          <CardContent>
+            <p className="text-sm break-words text-muted-foreground">
+              {sourceLabel(data.source, connectors.data ?? [])} ·{" "}
+              <span className="font-mono break-all">{eventLabel(data.source)}</span> · {filterSummary(data.source)} ·{" "}
+              {personaName(personas.data ?? [], data.personaId)} · {data.model}
+              {data.source.kind === "Connector" && data.source.repository !== undefined && (
+                <> · starts on {repositoryLabel(data.source.repository)}</>
+              )}
+              {data.sessionId !== undefined && (
+                <>
+                  {" "}
+                  · sends one turn to{" "}
+                  <Link
+                    to="/t/$tenantId/sessions/$sessionId"
+                    params={{ tenantId, sessionId: data.sessionId }}
+                    className="font-mono break-all hover:underline"
+                  >
+                    {data.sessionId}
+                  </Link>
+                </>
+              )}
+            </p>
+          </CardContent>
+        </Card>
       )}
       {personas.isError && (
         <ProblemBlock className="mb-4" error={personas.error} onRetry={() => void personas.refetch()} />
