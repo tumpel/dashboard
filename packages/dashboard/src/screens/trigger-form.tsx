@@ -544,9 +544,7 @@ const TriggerEditor = ({
                     {item.name}
                   </option>
                 ))}
-                {(trigger === null || trigger.source.kind === "Schedule") && (
-                  <option value="Schedule">Schedule</option>
-                )}
+                {(trigger === null || trigger.source.kind === "Schedule") && <option value="Schedule">Schedule</option>}
                 {picked.kind === "Connector" && connector === undefined && (
                   <option value={picked.connectorId}>{picked.connectorId}</option>
                 )}
@@ -646,8 +644,8 @@ const TriggerEditor = ({
                 </div>
               )}
               <p className="text-xs text-muted-foreground">
-                A condition holds when the payload's value at its field equals one of its values. A field that crosses
-                a list, such as pull_request.labels.name, holds when any element matches.
+                A condition holds when the payload's value at its field equals one of its values. A field that crosses a
+                list, such as pull_request.labels.name, holds when any element matches.
               </p>
             </CardContent>
           </Card>
@@ -745,11 +743,7 @@ const TriggerEditor = ({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     {fields.map((field) => (
-                      <DropdownMenuItem
-                        key={field}
-                        className="font-mono text-xs"
-                        onSelect={() => insertField(field)}
-                      >
+                      <DropdownMenuItem key={field} className="font-mono text-xs" onSelect={() => insertField(field)}>
                         {field}
                       </DropdownMenuItem>
                     ))}
