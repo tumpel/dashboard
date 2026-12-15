@@ -11,13 +11,23 @@ import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
-import { expiryDate, formatTime, SECRET_KIND_NAMES } from "../fleet";
+import { credentialExpiry, expiryDate, formatTime, SECRET_KIND_NAMES } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { keys, usePersonas, useSecretSet } from "../queries";
 import { OpenRouterSection } from "./openrouter-connect";
 
 const isExpired = (key: SecretKey, now: number): boolean =>
   key.kind === "SubscriptionToken" && Date.parse(key.expiresAt) <= now;
+
+const expiryCell = (key: SecretKey, now: number) => {
+  const expiry = credentialExpiry(key);
+  if (expiry === undefined) return null;
+  return Date.parse(expiry) <= now ? (
+    <Badge variant="destructive">Expired {expiryDate(expiry)}</Badge>
+  ) : (
+    expiryDate(expiry)
+  );
+};
 
 const namesOf = (personas: Persona[]): string => personas.map((persona) => persona.name).join(" and ");
 
@@ -169,13 +179,7 @@ export const SecretSetDetailScreen = () => {
                 </TableCell>
                 <TableCell label="Kind">{SECRET_KIND_NAMES[key.kind]}</TableCell>
                 <TableCell label="Provider">{key.kind === "Variable" ? "" : key.provider}</TableCell>
-                <TableCell mobile="summary">
-                  {key.kind !== "SubscriptionToken" ? null : isExpired(key, now) ? (
-                    <Badge variant="destructive">Expired {expiryDate(key.expiresAt)}</Badge>
-                  ) : (
-                    expiryDate(key.expiresAt)
-                  )}
-                </TableCell>
+                <TableCell mobile="summary">{expiryCell(key, now)}</TableCell>
                 <TableCell label="Updated">{formatTime(key.updatedAt)}</TableCell>
               </TableRow>
             ))}

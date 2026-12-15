@@ -13,6 +13,7 @@ import { UNRECOGNISED_LABEL } from "../api/wording";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -21,7 +22,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { expiryDate, soonestExpiry } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
@@ -81,7 +81,7 @@ const columnsFor = (tenantId: string, now: number) => [
     id: "expiry",
     header: "Soonest expiry",
     cell: ({ row }) => {
-      const soonest = soonestExpiry(row.original.secretSet);
+      const soonest = soonestExpiry(row.original.secretSet.keys);
       if (soonest === undefined) return null;
       return Date.parse(soonest) <= now ? (
         <Badge variant="destructive">Expired {expiryDate(soonest)}</Badge>
@@ -169,14 +169,6 @@ const SecretSetTable = ({ tenantId, rows, now }: { tenantId: string; rows: Secre
   );
 };
 
-const TableSkeleton = () => (
-  <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
-    {[0, 1, 2, 3, 4].map((row) => (
-      <Skeleton key={row} className="h-7 w-full" />
-    ))}
-  </div>
-);
-
 export const SecretSetsListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/secrets" });
   const secretSets = useSecretSets(tenantId);
@@ -194,7 +186,7 @@ export const SecretSetsListScreen = () => {
     usedBy: personas.data?.filter((persona) => persona.secretSetId === secretSet.secretSetId).length,
   }));
   const body = () => {
-    if (secretSets.isPending) return <TableSkeleton />;
+    if (secretSets.isPending) return <TableSkeleton rows={5} />;
     if (secretSets.isError) {
       return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
     }

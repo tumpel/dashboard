@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
-import type { Host, SecretSet } from "../src/api/port.ts";
+import type { Host } from "../src/api/port.ts";
 import {
   activeHost,
   admissionBudgets,
@@ -161,32 +161,30 @@ test("a local time maps to each instant it names, so the fall-back hour offers b
 });
 
 test("the soonest expiry reads subscription tokens and login files, not keys or variables", () => {
-  const set: SecretSet = {
-    secretSetId: "sst_a",
-    tenantId: "tnt_a",
-    name: "set",
-    keys: [
-      { kind: "Variable", name: "DEBUG", updatedAt: 0 },
-      { kind: "ApiKey", name: "MISTRAL_API_KEY", provider: "Mistral", updatedAt: 0 },
-      {
-        kind: "SubscriptionToken",
-        name: "CLAUDE_CODE_OAUTH_TOKEN",
-        provider: "Anthropic",
-        expiresAt: "2027-01-01T00:00:00+00:00",
-        updatedAt: 0,
-      },
-      {
-        kind: "CredentialFile",
-        name: "CODEX_AUTH_JSON",
-        provider: "OpenAi",
-        expiresAt: "2026-06-01T00:00:00+00:00",
-        updatedAt: 0,
-      },
-    ],
-    createdAt: 0,
+  const token = {
+    kind: "SubscriptionToken",
+    name: "CLAUDE_CODE_OAUTH_TOKEN",
+    provider: "Anthropic",
+    expiresAt: "2027-01-01T00:00:00+00:00",
     updatedAt: 0,
-  };
-  assert.equal(soonestExpiry(set), "2026-06-01T00:00:00+00:00");
-  const withoutExpiries = { ...set, keys: set.keys.filter((key) => key.kind === "Variable" || key.kind === "ApiKey") };
-  assert.equal(soonestExpiry(withoutExpiries), undefined);
+  } as const;
+  const loginFile = {
+    kind: "CredentialFile",
+    name: "CODEX_AUTH_JSON",
+    provider: "OpenAi",
+    expiresAt: "2026-06-01T00:00:00+00:00",
+    updatedAt: 0,
+  } as const;
+  const keys = [
+    { kind: "Variable", name: "DEBUG", updatedAt: 0 },
+    { kind: "ApiKey", name: "MISTRAL_API_KEY", provider: "Mistral", updatedAt: 0 },
+    token,
+    loginFile,
+  ] as const;
+  assert.equal(soonestExpiry(keys), "2026-06-01T00:00:00+00:00");
+  assert.equal(
+    soonestExpiry([loginFile, { ...token, expiresAt: "2026-01-01T00:00:00+00:00" }]),
+    "2026-01-01T00:00:00+00:00",
+  );
+  assert.equal(soonestExpiry(keys.filter((key) => key.kind === "Variable" || key.kind === "ApiKey")), undefined);
 });
