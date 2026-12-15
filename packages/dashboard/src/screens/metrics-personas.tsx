@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { personaName } from "../fleet";
+import { recordedPersonaName } from "../fleet";
 import {
   formatValue,
   metricMissing,
@@ -58,7 +58,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
       {(sets) => {
         const built = personaRows(present.map((query, index) => ({ query, set: sets[index] })));
         const named = built.map((row) =>
-          row.aggregate ? row : { ...row, name: personaName(personas.data ?? [], row.personaId) },
+          row.aggregate ? row : { ...row, name: recordedPersonaName(personas.data ?? [], row.personaId) },
         );
         const rows = sortPersonaRows(named, sort);
         return (

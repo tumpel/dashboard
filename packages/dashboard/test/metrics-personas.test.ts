@@ -25,6 +25,7 @@ test("the persona table sorts by the chosen column and links each persona to its
     series: [
       { group: { personaId: "prs_a" }, points: [point(3600, 1)] },
       { group: { personaId: "prs_b" }, points: [point(7200, 2)] },
+      { group: { personaId: "prs_c" }, points: [point(1800, 1)] },
     ],
   };
   const persona = (personaId: string, name: string) => ({
@@ -85,12 +86,16 @@ test("the persona table sorts by the chosen column and links each persona to its
       .map((row) => row.querySelector("td")?.textContent);
 
   await screen.findByRole("link", { name: "Builder" }, { timeout: 60_000 });
-  assert.deepEqual(personaOrder(), ["Writer", "Builder"]);
+  assert.deepEqual(personaOrder(), ["Writer", "Builder", "Deleted persona"]);
   assert.equal(screen.getByRole("link", { name: "Builder" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_a");
   assert.equal(screen.getByRole("link", { name: "Writer" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_b");
+  assert.equal(
+    screen.getByRole("link", { name: "Deleted persona" }).getAttribute("href"),
+    "/t/tnt_a/sessions?personaId=prs_c",
+  );
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Persona" }));
   });
-  await waitFor(() => assert.deepEqual(personaOrder(), ["Builder", "Writer"]));
+  await waitFor(() => assert.deepEqual(personaOrder(), ["Builder", "Deleted persona", "Writer"]));
 });

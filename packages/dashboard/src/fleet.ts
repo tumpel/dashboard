@@ -148,6 +148,11 @@ export const repositoryLabel = (repository: string): string =>
 export const personaName = (personas: readonly Persona[], personaId: string): string =>
   personas.find((persona) => persona.personaId === personaId)?.name ?? personaId;
 
+export const DELETED_PERSONA = "Deleted persona";
+
+export const recordedPersonaName = (personas: readonly Persona[], personaId: string): string =>
+  personas.find((persona) => persona.personaId === personaId)?.name ?? DELETED_PERSONA;
+
 export const knownPersona = (persona: Persona): KnownPersona | null => {
   const files = z.array(PersonaFileSchema).safeParse(persona.files);
   return files.success ? { ...persona, files: files.data } : null;

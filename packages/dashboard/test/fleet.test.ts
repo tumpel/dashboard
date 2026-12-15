@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
-import type { Host } from "../src/api/port.ts";
+import type { Host, Persona } from "../src/api/port.ts";
 import {
   activeHost,
   admissionBudgets,
@@ -9,6 +9,7 @@ import {
   matchesSessionSearch,
   mcpUrl,
   offsetIsosOf,
+  recordedPersonaName,
   soonestExpiry,
 } from "../src/fleet.ts";
 
@@ -187,4 +188,26 @@ test("the soonest expiry reads subscription tokens and login files, not keys or 
     "2026-01-01T00:00:00+00:00",
   );
   assert.equal(soonestExpiry(keys.filter((key) => key.kind === "Variable" || key.kind === "ApiKey")), undefined);
+});
+
+test("a recorded persona reads its name, and one missing from the list reads Deleted persona", () => {
+  const persona = (personaId: string, name: string): Persona => ({
+    personaId,
+    tenantId: "tnt_a",
+    name,
+    harness: "ClaudeCode",
+    secretSetId: "sst_a",
+    secretSetIds: ["sst_a"],
+    connectorIds: [],
+    toolIds: [],
+    boxRetention: "Auto",
+    tumpelMcp: false,
+    files: [],
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const personas = [persona("prs_a", "Builder")];
+  assert.equal(recordedPersonaName(personas, "prs_a"), "Builder");
+  assert.equal(recordedPersonaName(personas, "prs_gone"), "Deleted persona");
+  assert.equal(recordedPersonaName([], "prs_gone"), "Deleted persona");
 });
