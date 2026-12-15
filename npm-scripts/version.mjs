@@ -13,7 +13,7 @@ const workspaces = readdirSync(packagesDir, { withFileTypes: true })
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 
 const currentVersion = JSON.parse(readFileSync(join(packagesDir, workspaces[0], "package.json"), "utf8")).version;
-const tags = git("tag", "--list", "v*", "--merged", "HEAD", "--sort=-version:refname")
+const tags = git("tag", "--list", "v*", "--sort=-version:refname")
   .split("\n")
   .filter(Boolean)
   .map((tag) => tag.slice(1))

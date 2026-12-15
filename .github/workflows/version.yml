@@ -32,7 +32,7 @@ jobs:
           version=$(npm run --silent version:bump)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Commit the version bump, tag it and push both atomically as the release identity
+      - name: Commit the version bump, tag it and push the release branch and tag atomically as the release identity
         if: steps.bump.outputs.version != ''
         env:
           RELEASE_TOKEN: ${{ secrets.TUMPEL_DEV_TOKEN }}
@@ -41,4 +41,4 @@ jobs:
           git config user.email "357018341+tumpel-dev[bot]@users.noreply.github.com"
           git commit -am "chore(release): ${{ steps.bump.outputs.version }}"
           git tag "v${{ steps.bump.outputs.version }}"
-          git push --atomic "https://x-access-token:${RELEASE_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/main" "v${{ steps.bump.outputs.version }}:refs/tags/v${{ steps.bump.outputs.version }}"
+          git push --atomic "https://x-access-token:${RELEASE_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/release/v${{ steps.bump.outputs.version }}" "v${{ steps.bump.outputs.version }}:refs/tags/v${{ steps.bump.outputs.version }}"
