@@ -1,4 +1,5 @@
 import { DASHBOARD_PATHS, FONT_FILES, type Links, reportUrl } from "./links.ts";
+import { markSvg } from "./mark.ts";
 
 export interface Html {
   readonly html: string;
@@ -30,6 +31,8 @@ export const html = (strings: TemplateStringsArray, ...values: Value[]): Html =>
 });
 
 export const NO_HTML: Html = { html: "" };
+
+const BRAND_MARK: Html = { html: markSvg("tp-mark", "currentColor", 28) };
 
 export type Mark = "Done" | "Waiting" | "Error";
 
@@ -128,7 +131,7 @@ export const mainHtml = (page: Page, context: PageContext): Html => {
 export const shellBody = (page: Page, context: PageContext): string => {
   const { links } = context;
   return html`<div class="tp-page" ${{ html: SHELL_MARKER }}>
-<header class="tp-header"><div class="tp-bar"><a class="tp-brand" href="${links.dashboard}/"><img src="${links.dashboard}/logo128.png" alt="" width="28" height="28"><span>Tumpel</span></a>${whoHtml(page, links)}</div></header>
+<header class="tp-header"><div class="tp-bar"><a class="tp-brand" href="${links.dashboard}/">${BRAND_MARK}<span>Tumpel</span></a>${whoHtml(page, links)}</div></header>
 <main class="tp-main" id="tp-main">${mainHtml(page, context)}</main>
 <footer class="tp-footer"><nav aria-label="Tumpel"><a href="${links.dashboard}/">Dashboard</a><a href="${links.docs}" target="_blank" rel="noreferrer">Docs</a><a href="${links.cli}">Download the CLI</a><a href="${links.github}" target="_blank" rel="noreferrer">GitHub</a><a href="${reportHref(page, context)}" target="_blank" rel="noreferrer">Report an issue</a></nav></footer>
 </div>`.html;

@@ -1,12 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fakeApi, never, problem, StoryApp, signedOutFailure, tenantPath, unreachable } from "./harness";
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Shell/AppShell", component: StoryApp };
 export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
 export const Desktop: Story = { args: { path: tenantPath("/overview") } };
+
+export const Phone390Px: Story = { args: { path: tenantPath("/overview") }, globals: MOBILE };
 
 export const SignedOut: Story = {
   args: {
@@ -49,4 +53,5 @@ export const Unreachable: Story = {
 
 export const PhoneMoreSheet: Story = {
   args: { path: tenantPath("/overview#more") },
+  globals: MOBILE,
 };

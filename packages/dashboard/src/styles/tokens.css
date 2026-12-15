@@ -56,7 +56,8 @@
 }
 
 :root.dark,
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-theme="dark"] {
   color-scheme: dark;
   --fabric-bg: #111318;
   --fabric-surface: #1a1d24;
