@@ -384,7 +384,11 @@ export const SessionsListScreen = () => {
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const selectAll = useCallback(
-    (checked: boolean) => select(selectable.map((session) => session.sessionId), checked),
+    (checked: boolean) =>
+      select(
+        selectable.map((session) => session.sessionId),
+        checked,
+      ),
     [select, selectable],
   );
   const body = () => {
