@@ -3,12 +3,10 @@ import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
-  type SortingState,
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDownIcon, ArrowUpIcon, SearchIcon, XIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
@@ -27,11 +25,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import {
   formatTime,
   hostName,
-  matchesSessionSearch,
   personaName,
   repositoryLabel,
   SESSION_STATES,
-  sessionHostId,
   sessionHostName,
   sessionLabel,
 } from "../fleet";
@@ -118,7 +114,6 @@ const SessionTable = ({
   selectAll,
   onPick,
 }: SessionTableProps) => {
-  const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const isSelected = useCallback((sessionId: string): boolean => selectedRef.current.has(sessionId), [selectedRef]);
   const allPicked = selectable.length > 0 && selectable.every((session) => isSelected(session.sessionId));
@@ -196,7 +191,7 @@ const SessionTable = ({
         id: "updated",
         header: "Updated",
         cell: ({ row }) => formatTime(row.original.updatedAt),
-        sortingFn: "basic",
+        enableSorting: false,
       }),
       column.display({
         id: "actions",
@@ -209,15 +204,10 @@ const SessionTable = ({
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, columnVisibility },
-    onSortingChange: setSorting,
+    state: { columnVisibility },
     onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
-  const sortLabel = sorting[0]?.id === "updated" && !sorting[0].desc ? "Oldest first" : "Newest first";
-  const toggleUpdated = (): void =>
-    setSorting([{ id: "updated", desc: !(sorting[0]?.id === "updated" && sorting[0].desc) }]);
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -236,15 +226,6 @@ const SessionTable = ({
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
         </span>
-        <Button
-          variant="outline"
-          size="sm"
-          className="sm:hidden"
-          aria-label={`Sort sessions, currently ${sortLabel.toLowerCase()}`}
-          onClick={toggleUpdated}
-        >
-          {sortLabel}
-        </Button>
         <ColumnsMenu table={table} />
       </div>
       <div
@@ -257,19 +238,7 @@ const SessionTable = ({
               <TableRow key={group.id}>
                 {group.headers.map((header) => (
                   <TableHead key={header.id}>
-                    {header.id === "updated" ? (
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 max-sm:hidden"
-                        onClick={toggleUpdated}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        {header.column.getIsSorted() === "asc" && <ArrowUpIcon className="size-3.5" aria-hidden />}
-                        {header.column.getIsSorted() === "desc" && <ArrowDownIcon className="size-3.5" aria-hidden />}
-                      </button>
-                    ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
-                    )}
+                    {flexRender(header.column.columnDef.header, header.getContext())}
                   </TableHead>
                 ))}
               </TableRow>
@@ -304,7 +273,13 @@ export const SessionsListScreen = () => {
   const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, q } = useSearch({ from: ROUTE });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
-  const sessions = useSessions(tenantId, triggerIds[0] ?? null, personaIds[0] ?? null);
+  const sessions = useSessions(tenantId, {
+    state: chosen,
+    hostId: hostId === "" ? null : hostId,
+    triggerId: triggerId === "" ? null : triggerId,
+    personaId: personaId === "" ? null : personaId,
+    q: query,
+  });
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
@@ -363,13 +338,7 @@ export const SessionsListScreen = () => {
       Start session
     </Button>
   );
-  const rows = useMemo(() => {
-    if (sessions.data === undefined) return [];
-    return sessions.data
-      .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
-      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
-      .filter((session) => matchesSessionSearch(session, query));
-  }, [sessions.data, chosen, hostId, query]);
+  const rows = useMemo(() => sessions.data ?? [], [sessions.data]);
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const selectAll = useCallback(

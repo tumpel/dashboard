@@ -169,7 +169,13 @@ export const createHttpApi = (
       settleList(
         "Sessions_list",
         "SessionSchema",
-        client.GET("/v1/sessions", { params: { query: { ...query, limit: SESSION_PAGE_SIZE, after } } }),
+        client.GET("/v1/sessions", {
+          params: {
+            query: { ...query, limit: SESSION_PAGE_SIZE, after } as NonNullable<
+              paths["/v1/sessions"]["get"]["parameters"]["query"]
+            >,
+          },
+        }),
       ),
     getSession: (sessionId) =>
       settle(

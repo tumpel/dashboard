@@ -6,6 +6,16 @@ interface SessionPage {
   after?: string;
 }
 
+export interface SessionListFilters {
+  state: readonly Session["state"][];
+  hostId: string | null;
+  triggerId: string | null;
+  personaId: string | null;
+  q: string;
+}
+
+export const NO_SESSION_FILTERS: SessionListFilters = { state: [], hostId: null, triggerId: null, personaId: null, q: "" };
+
 export const sessionListsKey = (tenantId: string) => [tenantId, "sessionList"] as const;
 
 export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId] as const;
@@ -15,16 +25,26 @@ export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => 
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
   tenantId: string,
-  triggerId: string | null,
-  personaId: string | null = null,
+  filters: SessionListFilters = NO_SESSION_FILTERS,
 ) =>
   infiniteQueryOptions({
-    queryKey: [...sessionListsKey(tenantId), triggerId, personaId],
+    queryKey: [
+      ...sessionListsKey(tenantId),
+      [...filters.state],
+      filters.hostId,
+      filters.triggerId,
+      filters.personaId,
+      filters.q,
+    ],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<SessionPage> => {
       const sessions = await api.listSessions({
-        ...(triggerId === null ? {} : { triggerId }),
-        ...(personaId === null ? {} : { personaId }),
+        ...(filters.state.length === 0 ? {} : { state: [...filters.state] }),
+        ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
+        ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
+        ...(filters.personaId === null ? {} : { personaId: filters.personaId }),
+        ...(filters.q === "" ? {} : { q: filters.q }),
+        order: "newest",
         ...(pageParam === undefined ? {} : { after: pageParam }),
       });
       return { sessions, after: sessions.length === SESSION_PAGE_SIZE ? sessions.at(-1)?.sessionId : undefined };
@@ -51,8 +71,8 @@ export const patchSessionLists = (
   session: Session | null,
 ): void => {
   for (const query of client.getQueryCache().findAll({ queryKey: sessionListsKey(tenantId) })) {
-    const triggerId = query.queryKey[2];
-    const personaId = query.queryKey[3];
+    const triggerId = query.queryKey[4];
+    const personaId = query.queryKey[5];
     if (
       session !== null &&
       typeof triggerId === "string" &&
