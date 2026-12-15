@@ -10,6 +10,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   version:
@@ -32,13 +33,22 @@ jobs:
           version=$(npm run --silent version:bump)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Commit the version bump, tag it and push the tag atomically as the release identity
+      - name: Commit the version bump, tag it and push the tag atomically
         if: steps.bump.outputs.version != ''
-        env:
-          RELEASE_TOKEN: ${{ secrets.TUMPEL_DEV_TOKEN }}
         run: |
           git config user.name "tumpel-dev[bot]"
           git config user.email "357018341+tumpel-dev[bot]@users.noreply.github.com"
           git commit -am "chore(release): ${{ steps.bump.outputs.version }}"
           git tag "v${{ steps.bump.outputs.version }}"
-          git push --atomic "https://x-access-token:${RELEASE_TOKEN}@github.com/${{ github.repository }}.git" "v${{ steps.bump.outputs.version }}:refs/tags/v${{ steps.bump.outputs.version }}"
+          git push --atomic "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "v${{ steps.bump.outputs.version }}:refs/tags/v${{ steps.bump.outputs.version }}"
+
+      - name: Run the release workflow for the new tag, because a tag push with the built-in token starts no workflows
+        if: steps.bump.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ steps.bump.outputs.version }}"
+          if ! gh workflow run release.yml --ref "$tag"; then
+            echo "failed to start the release workflow for $tag; run it manually: gh workflow run release.yml --ref $tag" >&2
+            exit 1
+          fi

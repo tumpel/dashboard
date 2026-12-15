@@ -548,9 +548,9 @@ const RowActions = ({
           <EllipsisIcon aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
-          <DropdownMenuItem onSelect={() => onAction("Rename")}>Rename</DropdownMenuItem>
-          {connected && <DropdownMenuItem onSelect={() => onAction("Clear")}>Disconnect</DropdownMenuItem>}
-          <DropdownMenuItem className="text-destructive" onSelect={() => onAction("Delete")}>
+          <DropdownMenuItem onClick={() => onAction("Rename")}>Rename</DropdownMenuItem>
+          {connected && <DropdownMenuItem onClick={() => onAction("Clear")}>Disconnect</DropdownMenuItem>}
+          <DropdownMenuItem className="text-destructive" onClick={() => onAction("Delete")}>
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
