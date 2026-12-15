@@ -65,7 +65,7 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
             <Link
               to="/t/$tenantId/triggers/$triggerId"
               params={{ tenantId, triggerId: trigger.triggerId }}
-              className="font-medium hover:underline"
+              className="font-medium wrap-anywhere hover:underline"
             >
               {trigger.name}
             </Link>
@@ -73,11 +73,11 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
           <TableCell label="Schedule">
             <div className="grid justify-items-start gap-0.5">
               <span className="inline-flex items-center gap-1.5">
-                <CalendarClockIcon className="size-4 text-muted-foreground" aria-hidden />
-                <span className="font-mono text-xs">{scheduleWhenText(trigger.source.when)}</span>
+                <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="font-mono text-xs break-all">{scheduleWhenText(trigger.source.when)}</span>
               </span>
               {trigger.source.when.kind === "Cron" && (
-                <span className="text-xs text-muted-foreground">{trigger.source.when.timeZone}</span>
+                <span className="text-xs text-muted-foreground wrap-anywhere">{trigger.source.when.timeZone}</span>
               )}
             </div>
           </TableCell>
@@ -126,7 +126,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
                 <Link
                   to="/t/$tenantId/triggers/$triggerId"
                   params={{ tenantId, triggerId: trigger.triggerId }}
-                  className="font-medium hover:underline"
+                  className="font-medium wrap-anywhere hover:underline"
                 >
                   {trigger.name}
                 </Link>
@@ -150,7 +150,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
                   <Link
                     to="/t/$tenantId/sessions/$sessionId"
                     params={{ tenantId, sessionId: trigger.sessionId }}
-                    className="font-mono text-xs hover:underline"
+                    className="font-mono text-xs break-all hover:underline"
                   >
                     {trigger.sessionId}
                   </Link>
