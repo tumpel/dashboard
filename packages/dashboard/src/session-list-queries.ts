@@ -12,6 +12,15 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 
 export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[1] === "sessionList";
 
+const startOfToday = (now: number): number => {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return today.getTime();
+};
+
+const newestUpdatedAt = (sessions: readonly Session[]): number =>
+  sessions.reduce((newest, session) => Math.max(newest, session.updatedAt), 0);
+
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
   tenantId: string,
@@ -22,12 +31,18 @@ export const sessionListOptions = (
     queryKey: [...sessionListsKey(tenantId), triggerId, personaId],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<SessionPage> => {
-      const sessions = await api.listSessions({
-        ...(triggerId === null ? {} : { triggerId }),
-        ...(personaId === null ? {} : { personaId }),
-        ...(pageParam === undefined ? {} : { after: pageParam }),
-      });
-      return { sessions, after: sessions.length === SESSION_PAGE_SIZE ? sessions.at(-1)?.sessionId : undefined };
+      const sessions: Session[] = [];
+      let after = pageParam;
+      do {
+        const page = await api.listSessions({
+          ...(triggerId === null ? {} : { triggerId }),
+          ...(personaId === null ? {} : { personaId }),
+          ...(after === undefined ? {} : { after }),
+        });
+        sessions.push(...page);
+        after = page.length === SESSION_PAGE_SIZE ? page.at(-1)?.sessionId : undefined;
+      } while (after !== undefined && newestUpdatedAt(sessions) < startOfToday(Date.now()));
+      return { sessions, after };
     },
     getNextPageParam: (page, _pages, _param, params) => (params.includes(page.after) ? undefined : page.after),
     select: (data) => {

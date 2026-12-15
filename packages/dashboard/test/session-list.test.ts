@@ -39,7 +39,7 @@ const session = (sessionId: string) => ({
   },
   boxRetention: "Auto",
   createdAt: 1,
-  updatedAt: 2,
+  updatedAt: Date.now(),
 });
 
 const READ_WINDOW_MS = 1_000;
@@ -66,7 +66,9 @@ test("the session list loads one page per read and live events stay inside the p
       const sessionId = url.pathname.slice("/v1/sessions/".length);
       response.end(
         JSON.stringify(
-          sessionId === "ses_060" ? { ...session(sessionId), state: "Archived", updatedAt: 3 } : session(sessionId),
+          sessionId === "ses_060"
+            ? { ...session(sessionId), state: "Archived", updatedAt: Date.now() + 1 }
+            : session(sessionId),
         ),
       );
       return;
@@ -216,4 +218,59 @@ test("the session list loads one page per read and live events stay inside the p
   assert.deepEqual([...requests].sort(), [...expected].sort());
   stop();
   focusManager.setFocused(undefined);
+});
+
+test("the first read pages forward through the cursor until it reaches today's sessions", {
+  timeout: 15000,
+}, async (t) => {
+  const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+  const now = Date.now();
+  const yesterday = now - 24 * 3_600_000;
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    response.writeHead(200, { "content-type": "application/json" });
+    const limit = Number(url.searchParams.get("limit"));
+    const after = url.searchParams.get("after");
+    const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
+    response.end(
+      JSON.stringify(
+        tenantSessions
+          .slice(start, start + limit)
+          .map((sessionId, index) => ({ ...session(sessionId), updatedAt: start + index < 100 ? yesterday : now })),
+      ),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+
+  const client = new QueryClient();
+  const observer = new InfiniteQueryObserver(client, sessionListOptions(api, "tenant-a", null));
+  const loaded = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) loaded.reject(error);
+    if (data !== undefined) loaded.resolve();
+  });
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+  });
+  await loaded.promise;
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
+  ]);
+  assert.deepEqual(
+    observer.getCurrentResult().data?.map((row) => row.sessionId),
+    tenantSessions,
+  );
 });
