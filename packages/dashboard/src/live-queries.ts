@@ -1,15 +1,13 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
+import { readBudgetFor } from "./read-budget.ts";
 import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
 import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
   reconnect?: () => void;
 }
-
-const READ_WINDOW_MS = 1_000;
-const READ_BUDGET_PER_WINDOW = 2;
 
 export const followLiveQueries = (
   client: QueryClient,
@@ -20,6 +18,7 @@ export const followLiveQueries = (
   onFailure: (failure: LiveEventsFailure | null) => void,
   getSession?: TumpelApi["getSession"],
 ): (() => void) => {
+  const budget = readBudgetFor(client);
   let failed = false;
   let stopped = false;
   let resetWhileHidden = false;
@@ -59,26 +58,18 @@ export const followLiveQueries = (
     });
   };
   const readingSessions = new Set<string>();
-  const readTimes: number[] = [];
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
   let listsPending = false;
-  const budgetLeft = (now: number): boolean => {
-    while (readTimes.length > 0 && now - (readTimes[0] ?? now) >= READ_WINDOW_MS) readTimes.shift();
-    return readTimes.length < READ_BUDGET_PER_WINDOW;
-  };
-  const spendBudget = (now: number): void => {
-    readTimes.push(now);
-  };
   const refreshLists = (): void => {
     if (!focusManager.isFocused()) return;
     const now = Date.now();
-    if (!budgetLeft(now)) {
+    if (!budget.hasRoom(now)) {
       listsPending = true;
       scheduleDrain(now);
       return;
     }
     listsPending = false;
-    spendBudget(now);
+    budget.spend(now);
     void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
   };
   const drainPendingResets = (): void => {
@@ -100,11 +91,11 @@ export const followLiveQueries = (
         continue;
       }
       const now = Date.now();
-      if (!budgetLeft(now)) {
+      if (!budget.hasRoom(now)) {
         scheduleDrain(now);
         return;
       }
-      spendBudget(now);
+      budget.spend(now);
       pendingResets.splice(index, 1);
       void client.refetchQueries({ queryKey, exact: true, type: "active" });
     }
@@ -116,25 +107,22 @@ export const followLiveQueries = (
   };
   const scheduleDrain = (now: number): void => {
     if (drainTimer !== undefined) return;
-    drainTimer = setTimeout(
-      () => {
-        drainTimer = undefined;
-        drainPending();
-      },
-      Math.max(0, (readTimes[0] ?? now) + READ_WINDOW_MS - now),
-    );
+    drainTimer = setTimeout(() => {
+      drainTimer = undefined;
+      drainPending();
+    }, budget.waitMs(now));
   };
   const readSession = (sessionId: string): void => {
     if (stopped || getSession === undefined || !focusManager.isFocused() || readingSessions.has(sessionId)) return;
     if (!pendingSessions.delete(sessionId)) return;
     const now = Date.now();
-    if (!budgetLeft(now)) {
+    if (!budget.hasRoom(now)) {
       pendingSessions.add(sessionId);
       scheduleDrain(now);
       return;
     }
     readingSessions.add(sessionId);
-    spendBudget(now);
+    budget.spend(now);
     void client
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(

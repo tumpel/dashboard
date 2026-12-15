@@ -36,6 +36,7 @@ const vite = await createViteServer({
 const { App } = (await vite.ssrLoadModule("/src/app.tsx")) as typeof import("../src/app.tsx");
 const { createHttpApi } = (await vite.ssrLoadModule("/src/api/http.ts")) as typeof import("../src/api/http.ts");
 const { notifyUpdate } = (await vite.ssrLoadModule("/src/shell/app-shell.tsx")) as AppShellModule;
+const { focusManager } = (await vite.ssrLoadModule("@tanstack/react-query")) as typeof import("@tanstack/react-query");
 await vite.close();
 Object.assign(globalThis, domTimers);
 const { fireEvent, screen, waitFor, within } = await import("@testing-library/dom");
@@ -145,6 +146,7 @@ let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
+const listRequests: string[] = [];
 
 before(async () => {
   window.localStorage.setItem(
@@ -208,7 +210,14 @@ before(async () => {
     if (url.pathname === "/v1/triggers") return reply(200, []);
     if (url.pathname === "/v1/harnesses") return reply(200, []);
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
-    if (url.pathname === "/v1/sessions") return reply(200, listedSessions);
+    if (url.pathname === "/v1/sessions") {
+      listRequests.push(url.search);
+      const limit = Number(url.searchParams.get("limit"));
+      const after = url.searchParams.get("after");
+      const ordered = url.searchParams.get("order") === "NewestFirst" ? [...listedSessions].reverse() : listedSessions;
+      const start = after === null ? 0 : ordered.findIndex((row) => row.sessionId === after) + 1;
+      return reply(200, ordered.slice(start, start + limit));
+    }
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
@@ -489,4 +498,61 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   await screen.findByText("Archived 2 sessions. The transcripts stay readable.");
   await screen.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+});
+
+test("the sessions page catches up through the cursor only while focused and lists the newest session first", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = Array.from({ length: 120 }, (_, index) =>
+    session(
+      `ses_${String(index).padStart(3, "0")}`,
+      index === 0 ? "first owl" : index === 119 ? "newest heron" : "idle runner",
+      index === 119 ? "Stopped" : "Idle",
+      index + 1,
+    ),
+  );
+  listRequests.length = 0;
+  focusManager.setFocused(false);
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    apiOrigin,
+    "tnt_a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    createElement(App, {
+      ports: {
+        apiFor: () => api,
+        apiOrigin,
+        auth: {
+          signIn: () => assert.fail("signIn"),
+          finishSignIn: () => assert.fail("finishSignIn"),
+          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+          signOut: async () => null,
+        },
+        reportIssueUrl: "https://example.com/issues",
+        now: Date.now,
+      },
+      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/sessions"] }),
+    }),
+  );
+
+  await screen.findByRole("link", { name: "newest heron" }, { timeout: 60_000 });
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  assert.deepEqual(listRequests, ["?order=NewestFirst&limit=50"]);
+
+  focusManager.setFocused(true);
+  await screen.findByRole("link", { name: "first owl" }, { timeout: 20_000 });
+  assert.deepEqual(
+    listRequests.filter((request) => request.includes("after")),
+    ["?order=NewestFirst&limit=50&after=ses_070", "?order=NewestFirst&limit=50&after=ses_020"],
+  );
+  const firstRow = screen.getAllByRole("row")[1];
+  if (firstRow === undefined) assert.fail("expected a session row");
+  within(firstRow).getByRole("link", { name: "newest heron" });
+  focusManager.setFocused(undefined);
 });

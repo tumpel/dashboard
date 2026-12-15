@@ -4,17 +4,19 @@ import {
   infiniteQueryOptions,
   type QueryClient,
   type QueryKey,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { SESSION_PAGE_SIZE, type Session, type TumpelApi } from "./api/port.ts";
 import { sessionHostId } from "./fleet.ts";
+import { readBudgetFor } from "./read-budget.ts";
 
 interface SessionPage {
   sessions: Session[];
   after?: string;
 }
 
-export const SESSION_CATCH_UP_MS = 1_000;
+const SESSION_CATCH_UP_MS = 1_000;
 
 export type SessionListPager = {
   hasNextPage: boolean;
@@ -23,14 +25,8 @@ export type SessionListPager = {
   fetchNextPage: () => Promise<unknown>;
 };
 
-export const sessionListCatchUpDue = (state: {
-  focused: boolean;
-  hasNextPage: boolean;
-  isFetching: boolean;
-  isFetchNextPageError: boolean;
-}): boolean => state.focused && state.hasNextPage && !state.isFetching && !state.isFetchNextPageError;
-
 export const useSessionListCatchUp = (list: SessionListPager): void => {
+  const budget = readBudgetFor(useQueryClient());
   const focused = useSyncExternalStore(
     focusManager.subscribe,
     () => focusManager.isFocused(),
@@ -38,10 +34,20 @@ export const useSessionListCatchUp = (list: SessionListPager): void => {
   );
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = list;
   useEffect(() => {
-    if (!sessionListCatchUpDue({ focused, hasNextPage, isFetching, isFetchNextPageError })) return;
-    const timer = setTimeout(() => void fetchNextPage(), SESSION_CATCH_UP_MS);
+    if (!focused || !hasNextPage || isFetching || isFetchNextPageError) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fire = (): void => {
+      const now = Date.now();
+      if (!budget.hasRoom(now)) {
+        timer = setTimeout(fire, budget.waitMs(now));
+        return;
+      }
+      budget.spend(now);
+      void fetchNextPage();
+    };
+    timer = setTimeout(fire, SESSION_CATCH_UP_MS);
     return () => clearTimeout(timer);
-  }, [focused, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+  }, [focused, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, budget]);
 };
 
 export const sessionListsKey = (tenantId: string) => [tenantId, "sessionList"] as const;
@@ -119,7 +125,10 @@ const matchesListFilters = (queryKey: QueryKey, session: Session): boolean => {
   const hostId = listFilterAt(queryKey, 3);
   if (typeof hostId === "string" && sessionHostId(session) !== hostId) return false;
   const triggerId = listFilterAt(queryKey, 4);
-  if (typeof triggerId === "string" && (session.startedBy.kind !== "Trigger" || session.startedBy.triggerId !== triggerId))
+  if (
+    typeof triggerId === "string" &&
+    (session.startedBy.kind !== "Trigger" || session.startedBy.triggerId !== triggerId)
+  )
     return false;
   const personaId = listFilterAt(queryKey, 5);
   if (typeof personaId === "string" && session.personaId !== personaId) return false;
