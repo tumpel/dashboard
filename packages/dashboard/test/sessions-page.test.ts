@@ -64,8 +64,7 @@ test("the sessions page pages through the whole list and shows the newest sessio
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (url.pathname === "/v1/whoami/tenants")
-      return reply(200, [{ tenant: whoami.tenant, role: "Owner" }]);
+    if (url.pathname === "/v1/whoami/tenants") return reply(200, [{ tenant: whoami.tenant, role: "Owner" }]);
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
     if (url.pathname === "/v1/sessions") {
       listRequests.push(url.search);
@@ -76,7 +75,9 @@ test("the sessions page pages through the whole list and shows the newest sessio
         200,
         tenantSessions
           .slice(start, start + limit)
-          .map((sessionId, index) => session(sessionId, sessionId === "ses_119" ? "Stopped" : "Idle", start + index + 1)),
+          .map((sessionId, index) =>
+            session(sessionId, sessionId === "ses_119" ? "Stopped" : "Idle", start + index + 1),
+          ),
       );
     }
     if (url.pathname === "/v1/hosts") return reply(200, []);

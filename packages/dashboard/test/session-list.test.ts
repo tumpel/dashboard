@@ -233,7 +233,12 @@ test("the sessions list catch-up pages through every page with one read per page
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const api = createHttpApi(origin, "tenant-a", async () => ({ kind: "Token", token: "token" }), () => undefined);
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    () => undefined,
+  );
 
   const client = new QueryClient();
   const observer = new InfiniteQueryObserver(client, sessionListOptions(api, "tenant-a", null));
