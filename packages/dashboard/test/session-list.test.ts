@@ -6,7 +6,7 @@ import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/reac
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
-import { sessionListOptions } from "../src/session-list-queries.ts";
+import { sessionListCatchUpDue, sessionListOptions } from "../src/session-list-queries.ts";
 
 const session = (sessionId: string) => ({
   sessionId,
@@ -216,4 +216,68 @@ test("the session list loads one page per read and live events stay inside the p
   assert.deepEqual([...requests].sort(), [...expected].sort());
   stop();
   focusManager.setFocused(undefined);
+});
+
+test("the sessions list catch-up pages through every page with one read per page and stops hidden, busy or failed", async (t) => {
+  const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    response.writeHead(200, { "content-type": "application/json" });
+    const limit = Number(url.searchParams.get("limit"));
+    const after = url.searchParams.get("after");
+    const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
+    response.end(JSON.stringify(tenantSessions.slice(start, start + limit).map(session)));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(origin, "tenant-a", async () => ({ kind: "Token", token: "token" }), () => undefined);
+
+  const client = new QueryClient();
+  const observer = new InfiniteQueryObserver(client, sessionListOptions(api, "tenant-a", null));
+  const firstPage = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) firstPage.reject(error);
+    if (data !== undefined) firstPage.resolve();
+  });
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+    focusManager.setFocused(undefined);
+  });
+  focusManager.setFocused(true);
+  await firstPage.promise;
+  const due = (): boolean =>
+    sessionListCatchUpDue({
+      focused: focusManager.isFocused(),
+      hasNextPage: observer.getCurrentResult().hasNextPage,
+      isFetching: observer.getCurrentResult().isFetching,
+      isFetchNextPageError: observer.getCurrentResult().isFetchNextPageError,
+    });
+  while (due()) await observer.fetchNextPage();
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
+  ]);
+  const rows = observer.getCurrentResult().data ?? [];
+  assert.equal(rows.length, 120);
+  assert.ok(rows.some((row) => row.sessionId === "ses_119"));
+
+  focusManager.setFocused(false);
+  assert.equal(due(), false);
+  assert.equal(
+    sessionListCatchUpDue({ focused: true, hasNextPage: true, isFetching: true, isFetchNextPageError: false }),
+    false,
+  );
+  assert.equal(
+    sessionListCatchUpDue({ focused: true, hasNextPage: true, isFetching: false, isFetchNextPageError: true }),
+    false,
+  );
+  assert.equal(
+    sessionListCatchUpDue({ focused: true, hasNextPage: false, isFetching: false, isFetchNextPageError: false }),
+    false,
+  );
 });

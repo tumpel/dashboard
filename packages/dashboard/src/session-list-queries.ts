@@ -1,10 +1,37 @@
-import { type InfiniteData, infiniteQueryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { focusManager, type InfiniteData, infiniteQueryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useEffect, useSyncExternalStore } from "react";
 import { SESSION_PAGE_SIZE, type Session, type TumpelApi } from "./api/port.ts";
 
 interface SessionPage {
   sessions: Session[];
   after?: string;
 }
+
+export const SESSION_CATCH_UP_MS = 1_000;
+
+export type SessionListPager = {
+  hasNextPage: boolean;
+  isFetching: boolean;
+  isFetchNextPageError: boolean;
+  fetchNextPage: () => Promise<unknown>;
+};
+
+export const sessionListCatchUpDue = (state: {
+  focused: boolean;
+  hasNextPage: boolean;
+  isFetching: boolean;
+  isFetchNextPageError: boolean;
+}): boolean => state.focused && state.hasNextPage && !state.isFetching && !state.isFetchNextPageError;
+
+export const useSessionListCatchUp = (list: SessionListPager): void => {
+  const focused = useSyncExternalStore(focusManager.subscribe, () => focusManager.isFocused(), () => true);
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = list;
+  useEffect(() => {
+    if (!sessionListCatchUpDue({ focused, hasNextPage, isFetching, isFetchNextPageError })) return;
+    const timer = setTimeout(() => void fetchNextPage(), SESSION_CATCH_UP_MS);
+    return () => clearTimeout(timer);
+  }, [focused, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+};
 
 export const sessionListsKey = (tenantId: string) => [tenantId, "sessionList"] as const;
 

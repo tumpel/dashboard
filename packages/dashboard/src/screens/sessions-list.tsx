@@ -38,6 +38,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
+import { useSessionListCatchUp } from "../session-list-queries";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
@@ -305,6 +306,7 @@ export const SessionsListScreen = () => {
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
   const sessions = useSessions(tenantId, triggerIds[0] ?? null, personaIds[0] ?? null);
+  useSessionListCatchUp(sessions);
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
