@@ -1,5 +1,5 @@
-import { CircleAlertIcon } from "lucide-react";
-import type { Host, Session } from "../api/port";
+import { CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
+import type { Host, Prebuild, Session } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { cn } from "../lib";
 
@@ -8,6 +8,14 @@ const HOST_STATE_TINT: Partial<Record<Host["state"], string>> = {
   Offline: "[--c:var(--fabric-bad)]",
   Enrolled: "[--c:var(--fabric-accent)]",
   Revoked: "[--c:var(--fabric-faint)]",
+};
+
+const PREBUILD_STATE_TINT: Partial<Record<Prebuild["status"]["state"], string>> = {
+  Done: "[--c:var(--fabric-good)]",
+  Failed: "[--c:var(--fabric-bad)]",
+  Dispatched: "[--c:var(--fabric-accent)]",
+  Building: "[--c:var(--fabric-live)]",
+  Converting: "[--c:var(--fabric-live)]",
 };
 
 const SESSION_STATE_TINT: Partial<Record<Session["state"], string>> = {
@@ -42,6 +50,21 @@ export const SessionStateBadge = ({ state }: { state: Session["state"] }) => (
     )}
   >
     {state === "Failed" && <CircleAlertIcon aria-hidden />}
+    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
+  </span>
+);
+
+export const PrebuildStateBadge = ({ state }: { state: Prebuild["status"]["state"] }) => (
+  <span
+    className={cn(
+      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+      PREBUILD_STATE_TINT[state] ?? "[--c:var(--fabric-warn)]",
+    )}
+  >
+    {state === "Failed" && <CircleAlertIcon className="size-3" aria-hidden />}
+    {state !== "Done" && state !== "Failed" && state !== "Unrecognised" && (
+      <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />
+    )}
     {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
   </span>
 );
