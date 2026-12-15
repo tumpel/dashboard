@@ -125,7 +125,12 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
     name="OpenRouter"
     state={summary.state}
     action={
-      <Button asChild variant={summary.state === "Connected" ? "outline" : "default"} size="sm" className="max-sm:w-full">
+      <Button
+        asChild
+        variant={summary.state === "Connected" ? "outline" : "default"}
+        size="sm"
+        className="max-sm:w-full"
+      >
         <Link to="/t/$tenantId/secrets" params={{ tenantId }}>
           {summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
         </Link>
