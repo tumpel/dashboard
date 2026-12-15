@@ -4,6 +4,7 @@ import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { hostName } from "../fleet";
 import type { MetricsSearch } from "../metrics-search";
@@ -56,8 +57,17 @@ const MetricsPageBody = ({
         {header}
         <FilterRow view={view} />
         <div aria-busy className="grid gap-3 md:grid-cols-2">
-          <Skeleton className="h-72" />
-          <Skeleton className="h-72" />
+          {[0, 1].map((card) => (
+            <Card key={card}>
+              <CardHeader>
+                <Skeleton className="h-6 w-32" />
+              </CardHeader>
+              <CardContent className="grid gap-2">
+                <Skeleton className="h-56 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </>
     );

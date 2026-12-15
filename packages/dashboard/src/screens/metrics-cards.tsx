@@ -128,7 +128,7 @@ export const ChartCard = ({
   };
   return (
     <Card className={cn("min-w-0", className)}>
-      <CardHeader>
+      <CardHeader className="flex-wrap">
         <CardTitle className="text-[15px]">{title}</CardTitle>
         {actions}
       </CardHeader>
@@ -281,20 +281,18 @@ export const StatToggle = ({ view }: { view: MetricsView }) => {
   const set = useSetSearch();
   const current = view.search.stat[0] ?? "p50";
   return (
-    <fieldset aria-label="Percentile" className="flex overflow-hidden rounded-md border">
+    <fieldset aria-label="Percentile" className="flex gap-1">
       {STARTUP_STATS.map((stat) => (
-        <button
+        <Button
           key={stat}
           type="button"
+          size="sm"
+          variant={current === stat ? "default" : "outline"}
           aria-pressed={current === stat}
-          className={cn(
-            "px-2.5 py-1 text-xs",
-            current === stat ? "bg-primary text-primary-foreground" : "hover:bg-accent",
-          )}
           onClick={() => set({ stat: [stat], back: view.search.back })}
         >
           {stat}
-        </button>
+        </Button>
       ))}
     </fieldset>
   );

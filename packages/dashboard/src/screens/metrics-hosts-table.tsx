@@ -3,6 +3,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import type { MetricPoint } from "../api/port";
 import { Sparkline } from "../components/sparkline";
+import { Card } from "../components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import {
   bucketGrid,
@@ -101,10 +102,10 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
           return Number(b) - Number(a);
         });
         const header = (key: Sort, label: string) => (
-          <TableHead aria-sort={sort === key ? "descending" : "none"}>
+          <TableHead aria-sort={sort === key ? (key === "name" ? "ascending" : "descending") : "none"}>
             <button type="button" className="font-medium hover:underline" onClick={() => setSort(key)}>
               {label}
-              {sort === key && key !== "name" ? " ↓" : ""}
+              {sort === key ? (key === "name" ? " ↑" : " ↓") : ""}
             </button>
           </TableHead>
         );
@@ -172,7 +173,7 @@ export const DroppedBanner = ({ scope }: { scope: CardScope }) => {
       .map((series) => series.group.hostId ?? "") ?? [];
   if (hostIds.length === 0) return null;
   return (
-    <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border-2 border-warning bg-card p-3 text-sm">
+    <Card role="status" className="flex items-start gap-2 border-2 border-warning p-3 text-sm">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
       <p>
         Some measurements from{" "}
@@ -191,6 +192,6 @@ export const DroppedBanner = ({ scope }: { scope: CardScope }) => {
         ))}{" "}
         are missing for this period. The host dropped them because its buffer was full.
       </p>
-    </div>
+    </Card>
   );
 };
