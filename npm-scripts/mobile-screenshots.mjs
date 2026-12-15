@@ -9,7 +9,14 @@ const outputDirectory = join(import.meta.dirname, "../.tmp/mobile-screenshots");
 const check = process.argv.includes("--check");
 const metricsPhoneStory = "dashboard-metrics-metrics--overview-on-a-phone";
 const revokePhoneStory = "dashboard-hosts-revokehost--fifty-lines";
-const checkedStories = new Set([metricsPhoneStory, revokePhoneStory]);
+const connectionLoadingPhoneStory = "dashboard-connections-connectionlist--loading-390-px";
+const connectionLongLoginPhoneStory = "dashboard-connections-connectionlist--long-account-login-390-px";
+const checkedStories = new Set([
+  metricsPhoneStory,
+  revokePhoneStory,
+  connectionLoadingPhoneStory,
+  connectionLongLoginPhoneStory,
+]);
 const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
   { name: "390x844", width: 390, height: 844 },

@@ -119,12 +119,29 @@ const GitHubCard = ({
   );
 };
 
-const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: ConnectionSummary }) => (
-  <ConnectionCard
-    mark="OR"
-    name="OpenRouter"
-    state={summary.state}
-    action={
+const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: ConnectionSummary }) => {
+  const known = summary.state !== "Unrecognised";
+  const body = () => {
+    if (!known) {
+      return (
+        <>
+          <p>The service sent an OpenRouter state this version does not recognise.</p>
+          <p className="text-muted-foreground">Reload the page; an update likely fixes it.</p>
+        </>
+      );
+    }
+    if (summary.state === "Connected") {
+      return (
+        <p>
+          OPENROUTER_API_KEY in: <span className="font-medium wrap-anywhere">{summary.account}</span>.
+        </p>
+      );
+    }
+    return <p>No secret set holds an OpenRouter key. Open a secret set and choose Connect OpenRouter.</p>;
+  };
+  const action = () => {
+    if (!known) return null;
+    return (
       <Button
         asChild
         variant={summary.state === "Connected" ? "outline" : "default"}
@@ -135,20 +152,17 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
           {summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
         </Link>
       </Button>
-    }
-  >
-    {summary.state === "Connected" ? (
-      <p>
-        OPENROUTER_API_KEY in: <span className="font-medium wrap-anywhere">{summary.account}</span>.
+    );
+  };
+  return (
+    <ConnectionCard mark="OR" name="OpenRouter" state={summary.state} action={action()}>
+      {body()}
+      <p className="text-muted-foreground">
+        OpenCode personas reach OpenRouter's models with the key of their secret set.
       </p>
-    ) : (
-      <p>No secret set holds an OpenRouter key. Open a secret set and choose Connect OpenRouter.</p>
-    )}
-    <p className="text-muted-foreground">
-      OpenCode personas reach OpenRouter's models with the key of their secret set.
-    </p>
-  </ConnectionCard>
-);
+    </ConnectionCard>
+  );
+};
 
 export const ConnectionsScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/connections" });

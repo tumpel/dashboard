@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { ApiFailure } from "../api/port";
 import { GITHUB_APP_MISSING, GITHUB_INSTALLATIONS, GITHUB_READY, summaries } from "./connection-fixtures";
 import { fakeApi, memberWhoami, never, problem, StoryApp, signedOutFailure, tenantPath } from "./harness";
@@ -13,15 +13,15 @@ const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
 const path = tenantPath("/connections");
 
-const connectedApi = () =>
-  fakeApi({
-    getGitHubConnection: async () => GITHUB_READY,
-    listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
-  });
+const githubReady = {
+  listConnections: async () => summaries("Connected"),
+  getGitHubConnection: async () => GITHUB_READY,
+  listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
+};
 
-export const Connected: Story = { args: { path, api: connectedApi() } };
+export const Connected: Story = { args: { path, api: fakeApi(githubReady) } };
 
-export const Connected390Px: Story = { args: { path, api: connectedApi() }, globals: MOBILE };
+export const Connected390Px: Story = { args: Connected.args, globals: MOBILE };
 
 export const NotConnected: Story = {
   args: {
@@ -34,10 +34,7 @@ export const NotConnected: Story = {
   },
 };
 
-export const NotConnected390Px: Story = {
-  args: NotConnected.args,
-  globals: MOBILE,
-};
+export const NotConnected390Px: Story = { args: NotConnected.args, globals: MOBILE };
 
 export const NotConfigured: Story = {
   args: {
@@ -50,19 +47,13 @@ export const NotConfigured: Story = {
   },
 };
 
-export const NotConfigured390Px: Story = {
-  args: NotConfigured.args,
-  globals: MOBILE,
-};
+export const NotConfigured390Px: Story = { args: NotConfigured.args, globals: MOBILE };
 
 export const MemberView: Story = {
-  args: { path, api: fakeApi({ ...connectedApi(), whoami: memberWhoami }) },
+  args: { path, api: fakeApi({ ...githubReady, whoami: memberWhoami }) },
 };
 
-export const MemberView390Px: Story = {
-  args: MemberView.args,
-  globals: MOBILE,
-};
+export const MemberView390Px: Story = { args: MemberView.args, globals: MOBILE };
 
 export const Loading: Story = {
   args: {
@@ -75,18 +66,7 @@ export const Loading: Story = {
   },
 };
 
-export const Loading390Px: Story = {
-  args: Loading.args,
-  globals: MOBILE,
-  play: async ({ canvasElement }) => {
-    await waitFor(() => {
-      expect(canvasElement.querySelectorAll("section[aria-busy]").length).toBeGreaterThan(0);
-    });
-    for (const card of canvasElement.querySelectorAll("section[aria-busy]")) {
-      expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
-    }
-  },
-};
+export const Loading390Px: Story = { args: Loading.args, globals: MOBILE };
 
 const ListError: Story = {
   args: {
@@ -108,12 +88,6 @@ export { ListError as Error };
 
 export const SignedOut: Story = {
   args: { path, api: fakeApi({ listConnections: () => Promise.reject(signedOutFailure) }) },
-};
-
-const githubReady = {
-  listConnections: async () => summaries("Connected"),
-  getGitHubConnection: async () => GITHUB_READY,
-  listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
 };
 
 const startedWith: (number | null)[] = [];
@@ -209,11 +183,4 @@ export const LongAccountLogin390Px: Story = {
     }),
   },
   globals: MOBILE,
-  play: async ({ canvasElement }) => {
-    const link = await within(canvasElement).findByRole("link", { name: LONG_LOGIN });
-    const list = link.closest("ul");
-    expect(list).toBeInstanceOf(HTMLElement);
-    if (!(list instanceof HTMLElement)) return;
-    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth + 1);
-  },
 };
