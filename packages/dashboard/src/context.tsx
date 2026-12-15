@@ -36,7 +36,10 @@ export const createQueryClient = (signedOut: SignedOutStore): QueryClient => {
   const enterSignedOut = (error: unknown): void => {
     if (!isSignedOut(error) || signedOut.get()) return;
     signedOut.set(true);
-    client.setDefaultOptions({ queries: { retry: false, enabled: false }, mutations: { retry: false } });
+    client.setDefaultOptions({
+      queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, enabled: false },
+      mutations: { retry: false },
+    });
     void client.cancelQueries();
   };
   return client;
