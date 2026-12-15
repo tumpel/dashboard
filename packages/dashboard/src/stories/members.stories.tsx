@@ -56,7 +56,8 @@ export const LongEmails390Px: Story = {
   args: {
     path: tenantPath("/members"),
     api: fakeApi({
-      listMembers: async () => MEMBERS.map((member, index) => (index === 0 ? { ...member, email: LONG_EMAIL } : member)),
+      listMembers: async () =>
+        MEMBERS.map((member, index) => (index === 0 ? { ...member, email: LONG_EMAIL } : member)),
     }),
   },
   globals: MOBILE,

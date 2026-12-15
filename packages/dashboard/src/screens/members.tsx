@@ -195,9 +195,7 @@ const memberColumnsFor = (yourId: string, owner: boolean, onRemove: (member: Mem
     cell: ({ row }) => (
       <span className="font-medium wrap-anywhere">
         {row.original.email}
-        {row.original.principalId === yourId && (
-          <span className="font-normal text-muted-foreground"> (you)</span>
-        )}
+        {row.original.principalId === yourId && <span className="font-normal text-muted-foreground"> (you)</span>}
       </span>
     ),
   }),
