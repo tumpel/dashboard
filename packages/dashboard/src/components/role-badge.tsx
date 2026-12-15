@@ -1,9 +1,19 @@
 import type { Member } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { Badge } from "./ui/badge";
+import { cn } from "../lib";
+
+const ROLE_TINT: Partial<Record<Member["role"], string>> = {
+  Owner: "[--c:var(--fabric-accent)]",
+  Member: "[--c:var(--fabric-faint)]",
+};
 
 export const RoleBadge = ({ role }: { role: Member["role"] }) => (
-  <Badge variant={role === "Owner" ? "primary" : "outline"}>
+  <span
+    className={cn(
+      "tint inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
+      ROLE_TINT[role] ?? "[--c:var(--fabric-warn)]",
+    )}
+  >
     {role === "Unrecognised" ? UNRECOGNISED_LABEL : role}
-  </Badge>
+  </span>
 );
