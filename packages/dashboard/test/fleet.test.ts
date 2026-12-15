@@ -9,6 +9,7 @@ import {
   matchesSessionSearch,
   mcpUrl,
   offsetIsosOf,
+  soonestExpiry,
 } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
@@ -157,4 +158,33 @@ test("a local time maps to each instant it names, so the fall-back hour offers b
   process.env.TZ = "Australia/Lord_Howe";
   assert.deepEqual(offsetIsosOf("2026-04-05T01:45"), ["2026-04-05T01:45:00+11:00", "2026-04-05T01:45:00+10:30"]);
   assert.deepEqual(offsetIsosOf("2026-04-05T02:15"), ["2026-04-05T02:15:00+10:30"]);
+});
+
+test("the soonest expiry reads subscription tokens and login files, not keys or variables", () => {
+  const token = {
+    kind: "SubscriptionToken",
+    name: "CLAUDE_CODE_OAUTH_TOKEN",
+    provider: "Anthropic",
+    expiresAt: "2027-01-01T00:00:00+00:00",
+    updatedAt: 0,
+  } as const;
+  const loginFile = {
+    kind: "CredentialFile",
+    name: "CODEX_AUTH_JSON",
+    provider: "OpenAi",
+    expiresAt: "2026-06-01T00:00:00+00:00",
+    updatedAt: 0,
+  } as const;
+  const keys = [
+    { kind: "Variable", name: "DEBUG", updatedAt: 0 },
+    { kind: "ApiKey", name: "MISTRAL_API_KEY", provider: "Mistral", updatedAt: 0 },
+    token,
+    loginFile,
+  ] as const;
+  assert.equal(soonestExpiry(keys), "2026-06-01T00:00:00+00:00");
+  assert.equal(
+    soonestExpiry([loginFile, { ...token, expiresAt: "2026-01-01T00:00:00+00:00" }]),
+    "2026-01-01T00:00:00+00:00",
+  );
+  assert.equal(soonestExpiry(keys.filter((key) => key.kind === "Variable" || key.kind === "ApiKey")), undefined);
 });

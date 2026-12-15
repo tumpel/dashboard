@@ -129,6 +129,17 @@ export const formatKib = (bytes: number): string => `${Math.ceil(bytes / 1024)} 
 
 export const expiryDate = (expiresAt: string): string => expiresAt.slice(0, 10);
 
+export const credentialExpiry = (key: SecretKey): string | undefined =>
+  key.kind === "SubscriptionToken" || key.kind === "CredentialFile" ? key.expiresAt : undefined;
+
+export const soonestExpiry = (keys: readonly SecretKey[]): string | undefined =>
+  keys
+    .flatMap((key) => {
+      const expiry = credentialExpiry(key);
+      return expiry === undefined ? [] : [expiry];
+    })
+    .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+
 export const formatMib = (mib: number): string => `${mib.toLocaleString("en-GB").replace(/,/g, "\u00a0")}\u00a0MiB`;
 
 export const repositoryLabel = (repository: string): string =>
