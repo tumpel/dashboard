@@ -323,6 +323,22 @@ const setOf = (metric: string, series: { group: Record<string, string>; points: 
   series,
 });
 
+test("each persona query asks for its own kind filter and groups by persona id alone", () => {
+  assert.deepEqual(
+    PERSONA_QUERIES.map(({ metric, filter, groupBy }) => [metric, [...filter], [...groupBy]]),
+    [
+      ["turn.tokens", ["tokenKind:Input"], ["personaId"]],
+      ["turn.tokens", ["tokenKind:Output"], ["personaId"]],
+      ["turn.tokens", ["tokenKind:CacheRead"], ["personaId"]],
+      ["turn.tokens", ["tokenKind:CacheWrite"], ["personaId"]],
+      ["turn.duration", [], ["personaId"]],
+      ["change.lines", ["lineKind:Code"], ["personaId"]],
+      ["change.lines", ["lineKind:Text"], ["personaId"]],
+      ["change.merged", [], ["personaId"]],
+    ],
+  );
+});
+
 test("a persona row adds its points across buckets and across the queries of one column", () => {
   const rows = personaRows([
     {
@@ -345,6 +361,14 @@ test("a persona row adds its points across buckets and across the queries of one
       ]),
     },
     {
+      query: queryFor("codeLines", "lineKind:Code"),
+      set: setOf("change.lines", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 12)] }]),
+    },
+    {
+      query: queryFor("textLines", "lineKind:Text"),
+      set: setOf("change.lines", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 7)] }]),
+    },
+    {
       query: queryFor("merged"),
       set: setOf("change.merged", [
         {
@@ -360,8 +384,8 @@ test("a persona row adds its points across buckets and across the queries of one
       name: "Builder",
       aggregate: false,
       merged: 3,
-      codeLines: 0,
-      textLines: 0,
+      codeLines: 12,
+      textLines: 7,
       inputTokens: 0,
       outputTokens: 0,
       cacheTokens: 55,
@@ -370,7 +394,7 @@ test("a persona row adds its points across buckets and across the queries of one
   ]);
 });
 
-test("the group the API folds the rest into is one row that no drill-in can open", () => {
+test("the group the API folds the rest into keeps its row, but its values stay unavailable", () => {
   const rows = personaRows([
     {
       query: queryFor("inputTokens", "tokenKind:Input"),
@@ -384,7 +408,7 @@ test("the group the API folds the rest into is one row that no drill-in can open
     rows.map((row) => [row.personaId, row.name, row.aggregate, row.inputTokens]),
     [
       ["prs_a", "prs_a", false, 10],
-      ["Other", "Other personas", true, 70],
+      ["Other", "Other personas", true, undefined],
     ],
   );
 });

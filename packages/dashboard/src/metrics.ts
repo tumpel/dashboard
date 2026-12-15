@@ -571,7 +571,7 @@ export const PERSONA_QUERIES: readonly PersonaQuery[] = [
   {
     metric: "turn.duration",
     filter: [],
-    groupBy: ["personaId", "personaName"],
+    groupBy: ["personaId"],
     column: "hours",
     read: (point) => point.sum / 3600,
   },
@@ -580,7 +580,7 @@ export const PERSONA_QUERIES: readonly PersonaQuery[] = [
   {
     metric: "change.merged",
     filter: [],
-    groupBy: ["personaId", "personaName"],
+    groupBy: ["personaId"],
     column: "merged",
     read: (point) => point.count,
   },
@@ -590,20 +590,23 @@ export interface PersonaRow {
   personaId: string;
   name: string;
   aggregate: boolean;
-  merged: number;
-  codeLines: number;
-  textLines: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheTokens: number;
-  hours: number;
+  merged: number | undefined;
+  codeLines: number | undefined;
+  textLines: number | undefined;
+  inputTokens: number | undefined;
+  outputTokens: number | undefined;
+  cacheTokens: number | undefined;
+  hours: number | undefined;
 }
 
 export const OTHER_PERSONAS = "Other personas";
 
-export const personaRows = (results: readonly { query: PersonaQuery; set: MetricSeriesSet }[]): PersonaRow[] => {
+export const personaRows = (
+  results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[],
+): PersonaRow[] => {
   const rows = new Map<string, PersonaRow>();
   for (const { query, set } of results) {
+    if (set === undefined) continue;
     for (const series of set.series) {
       const personaId = series.group.personaId;
       if (personaId === undefined || personaId === "") continue;
@@ -612,16 +615,18 @@ export const personaRows = (results: readonly { query: PersonaQuery; set: Metric
         personaId,
         name: aggregate ? OTHER_PERSONAS : personaId,
         aggregate,
-        merged: 0,
-        codeLines: 0,
-        textLines: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheTokens: 0,
-        hours: 0,
+        merged: aggregate ? undefined : 0,
+        codeLines: aggregate ? undefined : 0,
+        textLines: aggregate ? undefined : 0,
+        inputTokens: aggregate ? undefined : 0,
+        outputTokens: aggregate ? undefined : 0,
+        cacheTokens: aggregate ? undefined : 0,
+        hours: aggregate ? undefined : 0,
       };
-      if (!aggregate) row.name = series.group.personaName ?? row.name;
-      row[query.column] += series.points.reduce((total, point) => total + query.read(point), 0);
+      if (!aggregate) {
+        row.name = series.group.personaName ?? row.name;
+        row[query.column] = (row[query.column] ?? 0) + series.points.reduce((total, point) => total + query.read(point), 0);
+      }
       rows.set(personaId, row);
     }
   }
@@ -631,5 +636,5 @@ export const personaRows = (results: readonly { query: PersonaQuery; set: Metric
 export const sortPersonaRows = (rows: readonly PersonaRow[], sort: PersonaSort): PersonaRow[] =>
   [...rows].sort((left, right) => {
     if (sort === "name") return left.name.localeCompare(right.name);
-    return right[sort] - left[sort] || left.name.localeCompare(right.name);
+    return (right[sort] ?? Number.NEGATIVE_INFINITY) - (left[sort] ?? Number.NEGATIVE_INFINITY) || left.name.localeCompare(right.name);
   });

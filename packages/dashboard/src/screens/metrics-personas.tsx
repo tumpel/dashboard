@@ -54,11 +54,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
       emptyText="No persona has reported work in this period."
     >
       {(sets) => {
-        const results = present.flatMap((query, index) => {
-          const set = sets[index];
-          return set === undefined ? [] : [{ query, set }];
-        });
-        const rows = sortPersonaRows(personaRows(results), sort);
+        const rows = sortPersonaRows(personaRows(present.map((query, index) => ({ query, set: sets[index] }))), sort);
         return (
           <Table mobile>
             <TableHeader>
@@ -92,7 +88,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
                   </TableCell>
                   {VALUE_COLUMNS.map((key) => (
                     <TableCell key={key} label={COLUMNS[key].label} className="whitespace-nowrap tabular-nums">
-                      {formatValue(row[key], COLUMNS[key].unit, "Sum")}
+                      {row[key] === undefined ? "-" : formatValue(row[key], COLUMNS[key].unit, "Sum")}
                     </TableCell>
                   ))}
                 </TableRow>
