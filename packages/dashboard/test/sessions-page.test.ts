@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { focusManager } from "@tanstack/react-query";
 import type { Root } from "react-dom/client";
-import { notifyUpdate, renderApp, screen, unregisterDom } from "./app.ts";
+import { notifyUpdate, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
 
 const { act } = await import("react");
 
@@ -54,9 +54,9 @@ const session = (sessionId: string, state: string, updatedAt: number) => ({
   updatedAt,
 });
 
-test("the sessions page pages through the whole list and shows the newest session", async (t) => {
-  focusManager.setFocused(true);
-  const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+
+const startServer = async (t: TestContext) => {
   const listRequests: string[] = [];
   const controlPlane: Server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -70,15 +70,17 @@ test("the sessions page pages through the whole list and shows the newest sessio
       listRequests.push(url.search);
       const limit = Number(url.searchParams.get("limit"));
       const after = url.searchParams.get("after");
-      const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
-      return reply(
-        200,
-        tenantSessions
-          .slice(start, start + limit)
-          .map((sessionId, index) =>
-            session(sessionId, sessionId === "ses_119" ? "Stopped" : "Idle", start + index + 1),
-          ),
-      );
+      const states = url.searchParams.getAll("state");
+      const order = url.searchParams.get("order");
+      const ordered = order === "NewestFirst" ? [...tenantSessions].reverse() : tenantSessions;
+      const start = after === null ? 0 : ordered.indexOf(after) + 1;
+      const rows = ordered
+        .slice(start, start + limit)
+        .filter((sessionId) => states.length === 0 || states.includes(sessionId === "ses_119" || sessionId === "ses_000" ? "Stopped" : "Idle"))
+        .map((sessionId, index) =>
+          session(sessionId, sessionId === "ses_119" || sessionId === "ses_000" ? "Stopped" : "Idle", start + index + 1),
+        );
+      return reply(200, rows);
     }
     if (url.pathname === "/v1/hosts") return reply(200, []);
     if (url.pathname === "/v1/personas") return reply(200, []);
@@ -94,18 +96,53 @@ test("the sessions page pages through the whole list and shows the newest sessio
     });
   });
   await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => controlPlane.close(() => resolve())));
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  return { apiOrigin, listRequests, controlPlane };
+};
+
+const paramsOf = (search: string): string[] =>
+  [...new URLSearchParams(search).entries()].map(([key, value]) => `${key}=${value}`).sort();
+
+test("the sessions page asks the API for newest first and pages through every page", async (t) => {
+  focusManager.setFocused(true);
+  const { apiOrigin, listRequests, controlPlane } = await startServer(t);
   let root: Root | undefined;
   t.after(async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     await act(async () => root?.unmount());
     controlPlane.closeAllConnections();
-    await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
     focusManager.setFocused(undefined);
     await unregisterDom();
   });
   root = renderApp(apiOrigin, "/t/tnt_a/sessions", notifyUpdate);
 
   await screen.findByRole("link", { name: "ses_119" }, { timeout: 20_000 });
-  assert.deepEqual(listRequests, ["?limit=50", "?limit=50&after=ses_049", "?limit=50&after=ses_099"]);
+  await waitFor(
+    () =>
+      assert.deepEqual(listRequests.map(paramsOf), [
+        ["limit=50", "order=NewestFirst"],
+        ["after=ses_070", "limit=50", "order=NewestFirst"],
+        ["after=ses_020", "limit=50", "order=NewestFirst"],
+      ]),
+    { timeout: 20_000 },
+  );
+});
+
+test("the sessions page sends the state filter to the API instead of filtering the loaded slice", async (t) => {
+  focusManager.setFocused(true);
+  const { apiOrigin, listRequests, controlPlane } = await startServer(t);
+  let root: Root | undefined;
+  t.after(async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    await act(async () => root?.unmount());
+    controlPlane.closeAllConnections();
+    focusManager.setFocused(undefined);
+    await unregisterDom();
+  });
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions?state=Stopped", notifyUpdate);
+
+  await screen.findByRole("link", { name: "ses_119" }, { timeout: 20_000 });
+  assert.deepEqual(listRequests.map(paramsOf), [["limit=50", "order=NewestFirst", "state=Stopped"]]);
+  assert.equal(screen.queryByRole("link", { name: "ses_001" }), null);
 });

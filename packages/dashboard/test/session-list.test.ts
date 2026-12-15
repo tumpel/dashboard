@@ -6,7 +6,7 @@ import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/reac
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
-import { sessionListCatchUpDue, sessionListOptions } from "../src/session-list-queries.ts";
+import { NO_SESSION_FILTERS, sessionListCatchUpDue, sessionListOptions } from "../src/session-list-queries.ts";
 
 const session = (sessionId: string) => ({
   sessionId,
@@ -87,7 +87,7 @@ test("the session list loads one page per read and live events stay inside the p
   );
 
   const client = new QueryClient();
-  const options = sessionListOptions(api, "tenant-a", null);
+  const options = sessionListOptions(api, "tenant-a", NO_SESSION_FILTERS);
   const observer = new InfiniteQueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
   const patched = Promise.withResolvers<void>();
@@ -106,7 +106,7 @@ test("the session list loads one page per read and live events stay inside the p
     observer.getCurrentResult().data?.map((row) => row.sessionId),
     tenantSessions.slice(0, 50),
   );
-  assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?order=NewestFirst&limit=50"]);
 
   const second = await observer.fetchNextPage();
   assert.deepEqual(
@@ -142,7 +142,7 @@ test("the session list loads one page per read and live events stay inside the p
     createdAt: 3,
   });
   await patched.promise;
-  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
+  assert.deepEqual(requests, ["/v1/sessions?order=NewestFirst&limit=50", "/v1/sessions?order=NewestFirst&limit=50&after=ses_049", "/v1/sessions/ses_060"]);
 
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
   const sessionReads = (): string[] =>
@@ -184,8 +184,8 @@ test("the session list loads one page per read and live events stay inside the p
   t.mock.timers.tick(2 * READ_WINDOW_MS);
   await waitForRequests(8);
   assert.deepEqual(requests, [
-    "/v1/sessions?limit=50",
-    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50&after=ses_049",
     "/v1/sessions/ses_060",
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
@@ -200,9 +200,9 @@ test("the session list loads one page per read and live events stay inside the p
   t.mock.timers.tick(READ_WINDOW_MS);
   await waitForRequests(12);
   const expected = [
-    "/v1/sessions?limit=50",
-    "/v1/sessions?limit=50",
-    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50&after=ses_049",
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
     "/v1/sessions/ses_011",
@@ -241,7 +241,7 @@ test("the sessions list catch-up pages through every page with one read per page
   );
 
   const client = new QueryClient();
-  const observer = new InfiniteQueryObserver(client, sessionListOptions(api, "tenant-a", null));
+  const observer = new InfiniteQueryObserver(client, sessionListOptions(api, "tenant-a", NO_SESSION_FILTERS));
   const firstPage = Promise.withResolvers<void>();
   const unsubscribe = observer.subscribe(({ data, error }) => {
     if (error !== null) firstPage.reject(error);
@@ -263,9 +263,9 @@ test("the sessions list catch-up pages through every page with one read per page
     });
   while (due()) await observer.fetchNextPage();
   assert.deepEqual(requests, [
-    "/v1/sessions?limit=50",
-    "/v1/sessions?limit=50&after=ses_049",
-    "/v1/sessions?limit=50&after=ses_099",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50&after=ses_049",
+    "/v1/sessions?order=NewestFirst&limit=50&after=ses_099",
   ]);
   const rows = observer.getCurrentResult().data ?? [];
   assert.equal(rows.length, 120);
@@ -285,4 +285,48 @@ test("the sessions list catch-up pages through every page with one read per page
     sessionListCatchUpDue({ focused: true, hasNextPage: false, isFetching: false, isFetchNextPageError: false }),
     false,
   );
+});
+
+test("the sessions list request carries the filters and the order on the wire", async (t) => {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify([]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    () => undefined,
+  );
+  const client = new QueryClient();
+  const firstPage = Promise.withResolvers<void>();
+  const observer = new InfiniteQueryObserver(
+    client,
+    sessionListOptions(api, "tenant-a", {
+      state: ["Stopped", "Suspended"],
+      hostId: "hst_1",
+      triggerId: null,
+      personaId: "per_1",
+      q: "owl",
+      order: "OldestFirst",
+    }),
+  );
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) firstPage.reject(error);
+    if (data !== undefined) firstPage.resolve();
+  });
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+  });
+  await firstPage.promise;
+  assert.deepEqual(requests, [
+    "/v1/sessions?state=Stopped&state=Suspended&hostId=hst_1&personaId=per_1&q=owl&order=OldestFirst&limit=50",
+  ]);
 });

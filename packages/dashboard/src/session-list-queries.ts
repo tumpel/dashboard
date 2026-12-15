@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import { SESSION_PAGE_SIZE, type Session, type TumpelApi } from "./api/port.ts";
+import { sessionHostId } from "./fleet.ts";
 
 interface SessionPage {
   sessions: Session[];
@@ -49,19 +50,48 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 
 export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[1] === "sessionList";
 
+export type SessionListFilters = {
+  state: readonly Session["state"][];
+  hostId: string | null;
+  triggerId: string | null;
+  personaId: string | null;
+  q: string | null;
+  order: "NewestFirst" | "OldestFirst";
+};
+
+export const NO_SESSION_FILTERS: SessionListFilters = {
+  state: [],
+  hostId: null,
+  triggerId: null,
+  personaId: null,
+  q: null,
+  order: "NewestFirst",
+};
+
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
   tenantId: string,
-  triggerId: string | null,
-  personaId: string | null = null,
+  filters: SessionListFilters,
 ) =>
   infiniteQueryOptions({
-    queryKey: [...sessionListsKey(tenantId), triggerId, personaId],
+    queryKey: [
+      ...sessionListsKey(tenantId),
+      [...filters.state],
+      filters.hostId,
+      filters.triggerId,
+      filters.personaId,
+      filters.q,
+      filters.order,
+    ],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<SessionPage> => {
       const sessions = await api.listSessions({
-        ...(triggerId === null ? {} : { triggerId }),
-        ...(personaId === null ? {} : { personaId }),
+        ...(filters.state.length === 0 ? {} : { state: [...filters.state] }),
+        ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
+        ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
+        ...(filters.personaId === null ? {} : { personaId: filters.personaId }),
+        ...(filters.q === null || filters.q === "" ? {} : { q: filters.q }),
+        order: filters.order,
         ...(pageParam === undefined ? {} : { after: pageParam }),
       });
       return { sessions, after: sessions.length === SESSION_PAGE_SIZE ? sessions.at(-1)?.sessionId : undefined };
@@ -81,6 +111,21 @@ export const sessionListOptions = (
     staleTime: Infinity,
   });
 
+const listFilterAt = (queryKey: QueryKey, index: number): unknown => queryKey[index];
+
+const matchesListFilters = (queryKey: QueryKey, session: Session): boolean => {
+  const states = listFilterAt(queryKey, 2);
+  if (Array.isArray(states) && states.length > 0 && !states.includes(session.state)) return false;
+  const hostId = listFilterAt(queryKey, 3);
+  if (typeof hostId === "string" && sessionHostId(session) !== hostId) return false;
+  const triggerId = listFilterAt(queryKey, 4);
+  if (typeof triggerId === "string" && (session.startedBy.kind !== "Trigger" || session.startedBy.triggerId !== triggerId))
+    return false;
+  const personaId = listFilterAt(queryKey, 5);
+  if (typeof personaId === "string" && session.personaId !== personaId) return false;
+  return true;
+};
+
 export const patchSessionLists = (
   client: QueryClient,
   tenantId: string,
@@ -88,21 +133,16 @@ export const patchSessionLists = (
   session: Session | null,
 ): void => {
   for (const query of client.getQueryCache().findAll({ queryKey: sessionListsKey(tenantId) })) {
-    const triggerId = query.queryKey[2];
-    const personaId = query.queryKey[3];
-    if (
-      session !== null &&
-      typeof triggerId === "string" &&
-      (session.startedBy.kind !== "Trigger" || session.startedBy.triggerId !== triggerId)
-    ) {
-      continue;
-    }
-    if (session !== null && typeof personaId === "string" && session.personaId !== personaId) continue;
+    if (session !== null && !matchesListFilters(query.queryKey, session)) continue;
+    const order = listFilterAt(query.queryKey, 7);
+    const search = listFilterAt(query.queryKey, 6);
     const patch = (): void => {
       client.setQueryData<InfiniteData<SessionPage>>(query.queryKey, (data) => {
         if (data === undefined) return undefined;
         const present = data.pages.some((page) => page.sessions.some((row) => row.sessionId === sessionId));
         if (session === null && !present) return data;
+        if (session !== null && !present && typeof search === "string" && search !== "") return data;
+        const insertAtFront = order !== "OldestFirst";
         return {
           ...data,
           pages: data.pages.map((page, index) => ({
@@ -113,8 +153,10 @@ export const patchSessionLists = (
                   if (session === null) return [];
                   return [row.updatedAt > session.updatedAt ? row : session];
                 })
-              : index === 0 && session !== null
-                ? [session, ...page.sessions]
+              : index === (insertAtFront ? 0 : data.pages.length - 1) && session !== null
+                ? insertAtFront
+                  ? [session, ...page.sessions]
+                  : [...page.sessions, session]
                 : page.sessions,
           })),
         };

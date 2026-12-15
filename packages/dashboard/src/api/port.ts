@@ -85,6 +85,11 @@ export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
 export const SESSION_PAGE_SIZE = 50;
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
+export type SessionListRequest = Omit<SessionListQuery, "limit" | "state"> & {
+  state?: Session["state"][];
+  order?: "NewestFirst" | "OldestFirst";
+  q?: string;
+};
 export type Whoami = Decoded<"WhoamiSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
@@ -230,7 +235,7 @@ export interface TumpelApi {
   revokeHost(hostId: string): Promise<Host>;
   removeHost(hostId: string): Promise<void>;
   mintEnrolmentToken(expiresInSeconds: number): Promise<MintedEnrolmentToken>;
-  listSessions(query: Omit<SessionListQuery, "limit">): Promise<Session[]>;
+  listSessions(query: SessionListRequest): Promise<Session[]>;
   getSession(sessionId: string): Promise<Session>;
   startSession(body: SessionStart): Promise<StartedSession>;
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
