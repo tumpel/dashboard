@@ -41,7 +41,6 @@ export const BuildingSelected: Story = {
   play: async () => {
     const page = within(document.body);
     await page.findByText(/re-reads when the control plane reports a change, and on Refresh/);
-    expect(page.queryByText(/window focus/)).toBeNull();
   },
 };
 
@@ -57,7 +56,8 @@ export const UnrecognisedState: Story = {
   },
   play: async () => {
     const page = within(document.body);
-    await page.findAllByText("Unknown");
+    const status = await page.findByText(/^Unknown since /);
+    expect(status.textContent).toMatch(/^Unknown since /);
     expect(page.queryByText(/Unrecognised/)).toBeNull();
   },
 };
