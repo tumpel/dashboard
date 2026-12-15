@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
@@ -44,7 +44,7 @@ const session = (sessionId: string) => ({
 
 const READ_WINDOW_MS = 1_000;
 
-test("the session list loads one page per read and live events stay inside the per-tab read budget", {
+test("the session list loads every page on read and live events stay inside the per-tab read budget", {
   timeout: 15000,
 }, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
@@ -88,7 +88,7 @@ test("the session list loads one page per read and live events stay inside the p
 
   const client = new QueryClient();
   const options = sessionListOptions(api, "tenant-a", null);
-  const observer = new InfiniteQueryObserver(client, options);
+  const observer = new QueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
   const patched = Promise.withResolvers<void>();
   const unsubscribe = observer.subscribe(({ data, error }) => {
@@ -104,15 +104,13 @@ test("the session list loads one page per read and live events stay inside the p
   await firstPage.promise;
   assert.deepEqual(
     observer.getCurrentResult().data?.map((row) => row.sessionId),
-    tenantSessions.slice(0, 50),
+    tenantSessions,
   );
-  assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
-
-  const second = await observer.fetchNextPage();
-  assert.deepEqual(
-    second.data?.map((row) => row.sessionId),
-    tenantSessions.slice(0, 100),
-  );
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
+  ]);
 
   const listener = Promise.withResolvers<EventListener>();
   const stop = followLiveQueries(
@@ -142,7 +140,12 @@ test("the session list loads one page per read and live events stay inside the p
     createdAt: 3,
   });
   await patched.promise;
-  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
+    "/v1/sessions/ses_060",
+  ]);
 
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
   const sessionReads = (): string[] =>
@@ -161,11 +164,11 @@ test("the session list loads one page per read and live events stay inside the p
   };
 
   burst(10, 5);
-  await waitForRequests(5);
+  await waitForRequests(6);
   assert.deepEqual(sessionReads(), ["/v1/sessions/ses_009", "/v1/sessions/ses_010"]);
 
   t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(7);
+  await waitForRequests(8);
   assert.deepEqual(sessionReads(), [
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
@@ -174,7 +177,7 @@ test("the session list loads one page per read and live events stay inside the p
   ]);
 
   t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(8);
+  await waitForRequests(9);
   assert.equal(sessionReads().length, 5);
 
   focusManager.setFocused(false);
@@ -182,10 +185,11 @@ test("the session list loads one page per read and live events stay inside the p
   events.onReset();
   burst(20, 3);
   t.mock.timers.tick(2 * READ_WINDOW_MS);
-  await waitForRequests(8);
+  await waitForRequests(9);
   assert.deepEqual(requests, [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
     "/v1/sessions/ses_060",
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
@@ -196,13 +200,16 @@ test("the session list loads one page per read and live events stay inside the p
 
   t.mock.timers.tick(READ_WINDOW_MS);
   focusManager.setFocused(true);
-  await waitForRequests(10);
-  t.mock.timers.tick(READ_WINDOW_MS);
   await waitForRequests(12);
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(15);
   const expected = [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
+    "/v1/sessions?limit=50&after=ses_099",
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
     "/v1/sessions/ses_011",
@@ -216,4 +223,55 @@ test("the session list loads one page per read and live events stay inside the p
   assert.deepEqual([...requests].sort(), [...expected].sort());
   stop();
   focusManager.setFocused(undefined);
+});
+
+test("the session list pages to the end and returns sessions newest first in every state", async (t) => {
+  const now = Date.now();
+  const minute = 60_000;
+  const day = 24 * 60 * minute;
+  const ids = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    const limit = Number(url.searchParams.get("limit"));
+    const after = url.searchParams.get("after");
+    const start = after === null ? 0 : ids.indexOf(after) + 1;
+    const rows = ids.slice(start, start + limit).map((sessionId, offset) => {
+      const index = start + offset;
+      return {
+        ...session(sessionId),
+        state: index < 100 ? "Idle" : index % 2 === 0 ? "Stopped" : "Suspended",
+        updatedAt: index < 100 ? now - 2 * day : now - (120 - index) * minute,
+      };
+    });
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(rows));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const client = new QueryClient();
+  t.after(() => client.clear());
+
+  const data = await client.fetchQuery(sessionListOptions(api, "tenant-a", null));
+
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50&after=ses_099",
+  ]);
+  assert.equal(data.length, 120);
+  assert.deepEqual(
+    data.map((row) => row.sessionId),
+    [...ids].reverse(),
+  );
+  assert.equal(data[0]?.state, "Suspended");
+  assert.equal(data[1]?.state, "Stopped");
 });

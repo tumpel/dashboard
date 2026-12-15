@@ -157,7 +157,7 @@ export const useHostUsage = (tenantId: string) => {
 
 export const useSessions = (tenantId: string, triggerId: string | null = null, personaId: string | null = null) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery(sessionListOptions(api, tenantId, triggerId, personaId));
+  return useQuery(sessionListOptions(api, tenantId, triggerId, personaId));
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {

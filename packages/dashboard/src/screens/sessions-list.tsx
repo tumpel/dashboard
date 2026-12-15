@@ -15,7 +15,6 @@ import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
@@ -557,7 +556,6 @@ export const SessionsListScreen = () => {
         {members.isError && <ProblemBlock error={members.error} onRetry={() => void members.refetch()} />}
         {triggers.isError && <ProblemBlock error={triggers.error} onRetry={() => void triggers.refetch()} />}
         {body()}
-        <SessionListPagination sessions={sessions} />
       </div>
     </>
   );

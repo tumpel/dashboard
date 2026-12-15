@@ -6,7 +6,6 @@ import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -28,16 +27,13 @@ const LastRun = ({
   triggerId,
   sessions,
   refusals,
-  hasMore,
 }: {
   triggerId: string;
   sessions: Session[];
   refusals: TriggerStartRefused[];
-  hasMore: boolean;
 }) => {
   const last = runsOf(triggerId, sessions, refusals)[0];
-  if (last === undefined)
-    return <span className="text-muted-foreground">{hasMore ? "No run in loaded sessions" : "Never"}</span>;
+  if (last === undefined) return <span className="text-muted-foreground">Never</span>;
   return (
     <div className="grid justify-items-start gap-0.5">
       <RunState run={last} />
@@ -163,7 +159,6 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
                   <LastRun
                     triggerId={trigger.triggerId}
                     sessions={sessions.data ?? []}
-                    hasMore={sessions.hasNextPage}
                     refusals={refusalsOf.get(trigger.triggerId) ?? []}
                   />
                 </TableCell>
@@ -172,7 +167,6 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
           </TableBody>
         </Table>
       </div>
-      <SessionListPagination sessions={sessions} />
     </>
   );
 };

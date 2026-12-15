@@ -4,7 +4,6 @@ import type { Host, ReportedHostUsage, Session } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { HostStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -92,14 +91,12 @@ const SlotsTile = ({ tenantId, usage }: { tenantId: string; usage: ReportedHostU
   );
 };
 
-const SessionsTile = ({ sessions, hasMore }: { sessions: Session[]; hasMore: boolean }) => {
+const SessionsTile = ({ sessions }: { sessions: Session[] }) => {
   const counts = countBy(sessions, (session) => session.state);
   const open = sessions.filter(isOpenSession).length;
   return (
     <>
-      <span className="text-2xl font-semibold">
-        {open} open{hasMore ? " in loaded sessions" : ""}
-      </span>
+      <span className="text-2xl font-semibold">{open} open</span>
       <span className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
         {SESSION_STATES.filter((state) => counts.has(state)).map((state) => (
           <span key={state}>
@@ -252,8 +249,7 @@ export const OverviewScreen = () => {
             <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
           ) : (
             <>
-              <SessionsTile sessions={sessions.data} hasMore={sessions.hasNextPage} />
-              <SessionListPagination sessions={sessions} />
+              <SessionsTile sessions={sessions.data} />
             </>
           )}
         </Tile>
@@ -271,11 +267,11 @@ export const OverviewScreen = () => {
       {sessions.data !== undefined && (
         <div className="mt-8 grid gap-3 md:grid-cols-2">
           <Breakdown
-            title={sessions.hasNextPage ? "Loaded sessions by host" : "Sessions by host"}
+            title="Sessions by host"
             counts={countBy(sessions.data, (session) => sessionHostName(hosts.data ?? [], session))}
           />
           <Breakdown
-            title={sessions.hasNextPage ? "Loaded sessions by harness" : "Sessions by harness"}
+            title="Sessions by harness"
             counts={countBy(sessions.data, (session) => `${session.harness} ${session.harnessVersion}`)}
           />
         </div>

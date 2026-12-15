@@ -1,10 +1,5 @@
-import { type InfiniteData, infiniteQueryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, queryOptions } from "@tanstack/react-query";
 import { SESSION_PAGE_SIZE, type Session, type TumpelApi } from "./api/port.ts";
-
-interface SessionPage {
-  sessions: Session[];
-  after?: string;
-}
 
 export const sessionListsKey = (tenantId: string) => [tenantId, "sessionList"] as const;
 
@@ -12,34 +7,38 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 
 export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[1] === "sessionList";
 
+const byNewestFirst = (a: Session, b: Session): number => b.updatedAt - a.updatedAt;
+
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
   tenantId: string,
   triggerId: string | null,
   personaId: string | null = null,
 ) =>
-  infiniteQueryOptions({
+  queryOptions({
     queryKey: [...sessionListsKey(tenantId), triggerId, personaId],
-    initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }): Promise<SessionPage> => {
-      const sessions = await api.listSessions({
-        ...(triggerId === null ? {} : { triggerId }),
-        ...(personaId === null ? {} : { personaId }),
-        ...(pageParam === undefined ? {} : { after: pageParam }),
-      });
-      return { sessions, after: sessions.length === SESSION_PAGE_SIZE ? sessions.at(-1)?.sessionId : undefined };
-    },
-    getNextPageParam: (page, _pages, _param, params) => (params.includes(page.after) ? undefined : page.after),
-    select: (data) => {
+    queryFn: async (): Promise<Session[]> => {
       const sessions = new Map<string, Session>();
-      for (const page of data.pages) {
-        for (const session of page.sessions) {
+      const cursors = new Set<string>();
+      let after: string | undefined;
+      for (;;) {
+        const page = await api.listSessions({
+          ...(triggerId === null ? {} : { triggerId }),
+          ...(personaId === null ? {} : { personaId }),
+          ...(after === undefined ? {} : { after }),
+        });
+        for (const session of page) {
           const previous = sessions.get(session.sessionId);
           if (previous === undefined || previous.updatedAt < session.updatedAt)
             sessions.set(session.sessionId, session);
         }
+        if (page.length < SESSION_PAGE_SIZE) break;
+        const next = page.at(-1)?.sessionId;
+        if (next === undefined || cursors.has(next)) break;
+        cursors.add(next);
+        after = next;
       }
-      return [...sessions.values()];
+      return [...sessions.values()].sort(byNewestFirst);
     },
     staleTime: Infinity,
   });
@@ -62,25 +61,14 @@ export const patchSessionLists = (
     }
     if (session !== null && typeof personaId === "string" && session.personaId !== personaId) continue;
     const patch = (): void => {
-      client.setQueryData<InfiniteData<SessionPage>>(query.queryKey, (data) => {
+      client.setQueryData<Session[]>(query.queryKey, (data) => {
         if (data === undefined) return undefined;
-        const present = data.pages.some((page) => page.sessions.some((row) => row.sessionId === sessionId));
-        if (session === null && !present) return data;
-        return {
-          ...data,
-          pages: data.pages.map((page, index) => ({
-            ...page,
-            sessions: present
-              ? page.sessions.flatMap((row) => {
-                  if (row.sessionId !== sessionId) return [row];
-                  if (session === null) return [];
-                  return [row.updatedAt > session.updatedAt ? row : session];
-                })
-              : index === 0 && session !== null
-                ? [session, ...page.sessions]
-                : page.sessions,
-          })),
-        };
+        if (session === null) return data.filter((row) => row.sessionId !== sessionId);
+        const present = data.some((row) => row.sessionId === sessionId);
+        const next = present
+          ? data.map((row) => (row.sessionId === sessionId && row.updatedAt <= session.updatedAt ? session : row))
+          : [session, ...data];
+        return next.sort(byNewestFirst);
       });
     };
     if (query.state.fetchStatus !== "idle" && query.promise !== undefined) {
