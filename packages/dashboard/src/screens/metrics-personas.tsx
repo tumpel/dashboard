@@ -62,7 +62,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
         );
         const rows = sortPersonaRows(named, sort);
         return (
-          <Table mobile>
+          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
             <TableHeader>
               <TableRow>
                 {PERSONA_SORTS.map((key) => (
@@ -78,7 +78,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
             <TableBody>
               {rows.map((row) => (
                 <TableRow key={row.personaId}>
-                  <TableCell mobile="primary" className="whitespace-nowrap">
+                  <TableCell data-mobile="primary" className="whitespace-nowrap">
                     {row.aggregate ? (
                       <span className="font-medium">{row.name}</span>
                     ) : (
@@ -93,14 +93,14 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
                     )}
                   </TableCell>
                   {VALUE_COLUMNS.map((key) => (
-                    <TableCell key={key} label={COLUMNS[key].label} className="whitespace-nowrap tabular-nums">
+                    <TableCell key={key} data-label={COLUMNS[key].label} className="whitespace-nowrap tabular-nums">
                       {row[key] === undefined ? "-" : formatValue(row[key], COLUMNS[key].unit, "Sum")}
                     </TableCell>
                   ))}
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table></div>
         );
       }}
     </ChartCard>

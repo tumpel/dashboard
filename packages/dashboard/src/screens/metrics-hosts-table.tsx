@@ -110,7 +110,7 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
           </TableHead>
         );
         const cell = (label: string, values: GridValues, text: string, color?: string) => (
-          <TableCell label={label}>
+          <TableCell data-label={label}>
             <div className="flex items-center gap-2">
               <div className="w-20 shrink-0">
                 <Sparkline values={values} height={28} {...(color === undefined ? {} : { color })} />
@@ -120,7 +120,7 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
           </TableCell>
         );
         return (
-          <Table mobile>
+          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
             <TableHeader>
               <TableRow>
                 {header("name", "Host")}
@@ -137,7 +137,7 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
                 const latestLoad = latestValue(row.load);
                 return (
                   <TableRow key={row.hostId}>
-                    <TableCell mobile="primary" className="whitespace-nowrap">
+                    <TableCell data-mobile="primary" className="whitespace-nowrap">
                       <Link
                         to="/t/$tenantId/metrics/hosts/$hostId"
                         params={{ tenantId: view.tenantId, hostId: row.hostId }}
@@ -150,14 +150,14 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
                     {cell("CPU busy", row.cpu, latestCpu === undefined ? "-" : percentLabel(latestCpu))}
                     {cell("Memory used", row.memory, latestMemory === undefined ? "-" : percentLabel(latestMemory))}
                     {cell("Load 1m", row.load, latestLoad === undefined ? "-" : formatValue(latestLoad, "1", "Mean"))}
-                    <TableCell mobile="summary" className="whitespace-nowrap">
+                    <TableCell data-mobile="summary" className="whitespace-nowrap">
                       {roundedLatest(row.running)} running, {roundedLatest(row.warm)} warm
                     </TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
-          </Table>
+          </Table></div>
         );
       }}
     </ChartCard>

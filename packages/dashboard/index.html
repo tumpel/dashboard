@@ -10,6 +10,16 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#9CC9D9" />
     <title>Tumpel</title>
+    <script>
+      // The fabric tokens switch dark mode on the data-theme attribute; follow the system setting.
+      const followSystem = () => {
+        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (dark) document.documentElement.setAttribute("data-theme", "dark");
+        else document.documentElement.removeAttribute("data-theme");
+      };
+      followSystem();
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", followSystem);
+    </script>
   </head>
   <body>
     <div id="root"></div>

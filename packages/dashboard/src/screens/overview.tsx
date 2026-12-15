@@ -122,7 +122,7 @@ const HostSlotsTable = ({
 }) => {
   const byHost = usageByHost(usage);
   return (
-    <Table mobile>
+    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
       <TableHeader>
         <TableRow>
           <TableHead>Host</TableHead>
@@ -138,7 +138,7 @@ const HostSlotsTable = ({
           const row = byHost.get(host.hostId);
           return (
             <TableRow key={host.hostId}>
-              <TableCell mobile="primary">
+              <TableCell data-mobile="primary">
                 <Link
                   to="/t/$tenantId/hosts/$hostId"
                   params={{ tenantId, hostId: host.hostId }}
@@ -147,28 +147,28 @@ const HostSlotsTable = ({
                   {host.name}
                 </Link>
               </TableCell>
-              <TableCell mobile="summary">
+              <TableCell data-mobile="summary">
                 <HostStateBadge state={host.state} />
               </TableCell>
               {row === undefined ? (
-                <TableCell mobile="full" colSpan={4} className="text-muted-foreground">
+                <TableCell data-mobile="full" colSpan={4} className="text-muted-foreground">
                   {host.state === "Revoked" ? "" : "no report yet"}
                 </TableCell>
               ) : (
                 <>
-                  <TableCell label="Slots cap / run / free" className="font-mono text-[13px]">
+                  <TableCell data-label="Slots cap / run / free" className="font-mono text-[13px]">
                     {row.boxCapacity} / {row.boxesRunning} / {freeSlots(row)}
                   </TableCell>
-                  <TableCell label="Load">{row.loadAverage.toFixed(2)}</TableCell>
-                  <TableCell label="Mem free">{formatMib(row.memoryAvailableMib)}</TableCell>
-                  <TableCell label="Last report">{formatTime(row.updatedAt)}</TableCell>
+                  <TableCell data-label="Load">{row.loadAverage.toFixed(2)}</TableCell>
+                  <TableCell data-label="Mem free">{formatMib(row.memoryAvailableMib)}</TableCell>
+                  <TableCell data-label="Last report">{formatTime(row.updatedAt)}</TableCell>
                 </>
               )}
             </TableRow>
           );
         })}
       </TableBody>
-    </Table>
+    </Table></div>
   );
 };
 
@@ -213,11 +213,9 @@ export const OverviewScreen = () => {
           title="No hosts yet"
           detail="Enrol a Linux machine with KVM and sessions can run on it."
           action={
-            <Button asChild>
-              <Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }} hash="enrol">
-                Enrol a host
-              </Link>
-            </Button>
+            <Button render={<Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }} hash="enrol" />}>
+Enrol a host
+</Button>
           }
         />
       </>

@@ -76,12 +76,10 @@ const GitHubCard = ({
   const action = () => {
     if (!owner || summary.state !== "NotConfigured" || github.data?.app.state !== "AppMissing") return null;
     return (
-      <Button asChild variant="outline" size="sm" className="max-sm:w-full">
-        <a href={github.data.app.setupUrl} target="_blank" rel="noreferrer">
-          Open setup page
+      <Button variant="outline" size="sm" className="max-sm:w-full" render={<a href={github.data.app.setupUrl} target="_blank" rel="noreferrer" />}>
+Open setup page
           <ExternalLinkIcon aria-hidden />
-        </a>
-      </Button>
+</Button>
     );
   };
 
@@ -142,16 +140,9 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
   const action = () => {
     if (!known) return null;
     return (
-      <Button
-        asChild
-        variant={summary.state === "Connected" ? "outline" : "default"}
-        size="sm"
-        className="max-sm:w-full"
-      >
-        <Link to="/t/$tenantId/secrets" params={{ tenantId }}>
-          {summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
-        </Link>
-      </Button>
+      <Button variant={summary.state === "Connected" ? "outline" : "default"} size="sm" className="max-sm:w-full" render={<Link to="/t/$tenantId/secrets" params={{ tenantId }} />}>
+{summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
+</Button>
     );
   };
   return (

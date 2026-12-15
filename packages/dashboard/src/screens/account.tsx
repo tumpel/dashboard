@@ -56,7 +56,7 @@ const RevokeDeviceDialog = ({
 };
 
 const DeviceRows = ({ devices, onRevoke }: { devices: Device[]; onRevoke: (device: Device) => void }) => (
-  <Table mobile>
+  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
     <TableHeader>
       <TableRow>
         <TableHead>Device</TableHead>
@@ -68,12 +68,12 @@ const DeviceRows = ({ devices, onRevoke }: { devices: Device[]; onRevoke: (devic
     <TableBody>
       {devices.map((device) => (
         <TableRow key={device.deviceId}>
-          <TableCell mobile="primary" className="font-medium">
+          <TableCell data-mobile="primary" className="font-medium">
             {device.name}
           </TableCell>
-          <TableCell label="Signed in">{formatDate(device.createdAt)}</TableCell>
-          <TableCell label="Last used">{formatTime(device.lastUsedAt)}</TableCell>
-          <TableCell mobile="action" className="text-right">
+          <TableCell data-label="Signed in">{formatDate(device.createdAt)}</TableCell>
+          <TableCell data-label="Last used">{formatTime(device.lastUsedAt)}</TableCell>
+          <TableCell data-mobile="action" className="text-right">
             <Button size="sm" variant="outline" onClick={() => onRevoke(device)}>
               Revoke
             </Button>
@@ -81,7 +81,7 @@ const DeviceRows = ({ devices, onRevoke }: { devices: Device[]; onRevoke: (devic
         </TableRow>
       ))}
     </TableBody>
-  </Table>
+  </Table></div>
 );
 
 const InstallCli = () => {

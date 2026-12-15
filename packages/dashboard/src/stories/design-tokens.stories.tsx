@@ -3,7 +3,23 @@ import type { ReactNode } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Input, NativeSelect, Textarea } from "../components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "../components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
+import { Input, NativeSelect } from "../components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet";
+import { Textarea } from "../components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
@@ -44,11 +60,11 @@ export const Badges390Px: Story = {
     <Tokens>
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline">Outline</Badge>
-        <Badge variant="primary">Primary</Badge>
-        <Badge variant="success">Success</Badge>
-        <Badge variant="warning">Warning</Badge>
+        <Badge variant="default">Primary</Badge>
+        <Badge variant="outline" className="tint [--c:var(--fabric-good)]">Success</Badge>
+        <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">Warning</Badge>
         <Badge variant="destructive">Destructive</Badge>
-        <Badge variant="grey">Grey</Badge>
+        <Badge variant="secondary">Grey</Badge>
       </div>
     </Tokens>
   ),
@@ -140,7 +156,7 @@ export const Card390Px: Story = {
       <Card>
         <CardHeader>
           <CardTitle>Card title</CardTitle>
-          <Badge variant="success">Running</Badge>
+          <Badge variant="outline" className="tint [--c:var(--fabric-good)]">Running</Badge>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">Card content sits on the surface colour with a soft border.</p>
@@ -154,7 +170,7 @@ export const Table390Px: Story = {
   globals: MOBILE,
   render: () => (
     <Tokens>
-      <Table mobile>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
@@ -163,23 +179,60 @@ export const Table390Px: Story = {
         </TableHeader>
         <TableBody>
           <TableRow>
-            <TableCell label="Name" mobile="primary">
+            <TableCell data-label="Name" data-mobile="primary">
               host-a
             </TableCell>
-            <TableCell label="State" mobile="summary">
-              <Badge variant="success">Online</Badge>
+            <TableCell data-label="State" data-mobile="summary">
+              <Badge variant="outline" className="tint [--c:var(--fabric-good)]">Online</Badge>
             </TableCell>
           </TableRow>
           <TableRow>
-            <TableCell label="Name" mobile="primary">
+            <TableCell data-label="Name" data-mobile="primary">
               host-b
             </TableCell>
-            <TableCell label="State" mobile="summary">
-              <Badge variant="warning">Busy</Badge>
+            <TableCell data-label="State" data-mobile="summary">
+              <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">Busy</Badge>
             </TableCell>
           </TableRow>
         </TableBody>
-      </Table>
+      </Table></div>
+    </Tokens>
+  ),
+};
+
+export const Overlays390Px: Story = {
+  globals: MOBILE,
+  render: () => (
+    <Tokens>
+      <div className="grid gap-3">
+        <Dialog open onOpenChange={() => undefined}>
+          <DialogContent>
+            <DialogTitle>Dialog title</DialogTitle>
+            <DialogDescription>A fabric dialog on the popover surface with a soft ring.</DialogDescription>
+            <DialogFooter>
+              <Button variant="outline">Cancel</Button>
+              <Button>Confirm</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Sheet open onOpenChange={() => undefined}>
+          <SheetContent>
+            <SheetTitle>Sheet title</SheetTitle>
+            <SheetDescription>A fabric sheet slides in from the right edge.</SheetDescription>
+          </SheetContent>
+        </Sheet>
+        <DropdownMenu open onOpenChange={() => undefined}>
+          <DropdownMenuTrigger render={<Button variant="outline" />}>Open menu</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>First item</DropdownMenuItem>
+            <DropdownMenuItem>Second item</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Popover open onOpenChange={() => undefined}>
+          <PopoverTrigger render={<Button variant="outline" />}>Open popover</PopoverTrigger>
+          <PopoverContent>A fabric popover anchored to its trigger.</PopoverContent>
+        </Popover>
+      </div>
     </Tokens>
   ),
 };

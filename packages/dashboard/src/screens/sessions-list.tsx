@@ -246,7 +246,7 @@ const SessionTable = ({
         </Button>
         <ColumnsMenu table={table} />
       </div>
-      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"><Table>
         <TableHeader className="sticky top-0 z-10">
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
@@ -276,8 +276,8 @@ const SessionTable = ({
               {row.getVisibleCells().map((cell) => (
                 <TableCell
                   key={cell.id}
-                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : "Select"}
-                  mobile={MOBILE_CELL[cell.column.id]}
+                  data-label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : "Select"}
+                  data-mobile={MOBILE_CELL[cell.column.id]}
                   className={cell.column.id === "actions" ? "text-right" : undefined}
                 >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -286,7 +286,7 @@ const SessionTable = ({
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></div>
     </div>
   );
 };
@@ -343,15 +343,12 @@ export const SessionsListScreen = () => {
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
   const start = (
-    <Button asChild>
-      <Link
+    <Button render={<Link
         to="/t/$tenantId/sessions/new"
         params={{ tenantId }}
-        search={{ source: [], persona: [], repo: [], issue: [], model: [], prompt: [] }}
-      >
-        Start session
-      </Link>
-    </Button>
+        search={{ source: [], persona: [], repo: [], issue: [], model: [], prompt: [] }} />}>
+Start session
+</Button>
   );
   const rows = useMemo(() => {
     if (sessions.data === undefined) return [];

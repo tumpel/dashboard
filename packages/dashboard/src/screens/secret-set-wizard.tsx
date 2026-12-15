@@ -128,11 +128,9 @@ export const NewSecretSetScreen = () => {
           <Button type="submit" disabled={empty || create.isPending} aria-busy={create.isPending}>
             {create.isPending ? "Creating..." : "Next"}
           </Button>
-          <Button variant="outline" asChild>
-            <Link to="/t/$tenantId/secrets" params={{ tenantId }}>
-              Cancel
-            </Link>
-          </Button>
+          <Button variant="outline" render={<Link to="/t/$tenantId/secrets" params={{ tenantId }} />}>
+Cancel
+</Button>
         </div>
       </form>
     </>
@@ -491,17 +489,13 @@ export const AddSecretScreen = () => {
         )}
         <div className="flex flex-wrap gap-2">
           {secret !== undefined && (
-            <Button variant="outline" asChild>
-              <Link to="/t/$tenantId/secrets/$secretSetId/add" params={{ tenantId, secretSetId }} search={{}}>
-                Back
-              </Link>
-            </Button>
+            <Button variant="outline" render={<Link to="/t/$tenantId/secrets/$secretSetId/add" params={{ tenantId, secretSetId }} search={{}} />}>
+Back
+</Button>
           )}
-          <Button variant="ghost" asChild>
-            <Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId }}>
-              {set.keys.length === 0 ? "Skip for now" : "Cancel"}
-            </Link>
-          </Button>
+          <Button variant="ghost" render={<Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId }} />}>
+{set.keys.length === 0 ? "Skip for now" : "Cancel"}
+</Button>
         </div>
       </div>
     </>

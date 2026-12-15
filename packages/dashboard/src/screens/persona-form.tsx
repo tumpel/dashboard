@@ -24,7 +24,8 @@ import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Input, Textarea } from "../components/ui/input";
+import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
@@ -552,18 +553,14 @@ const PersonaEditor = ({
           >
             {busy ? "Saving..." : persona === null ? "Create persona" : "Save"}
           </Button>
-          <Button variant="outline" asChild>
-            <Link to="/t/$tenantId/personas" params={{ tenantId }}>
-              Cancel
-            </Link>
-          </Button>
+          <Button variant="outline" render={<Link to="/t/$tenantId/personas" params={{ tenantId }} />}>
+Cancel
+</Button>
           <div className="flex-1" />
           {persona !== null && (
-            <Button variant="destructive" asChild>
-              <Link to="." hash="delete" search={(search) => search}>
-                Delete persona
-              </Link>
-            </Button>
+            <Button variant="destructive" render={<Link to="." hash="delete" search={(search) => search} />}>
+Delete persona
+</Button>
           )}
         </div>
       </div>

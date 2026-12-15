@@ -197,11 +197,9 @@ export const MetricsHostScreen = ({
         return (
           <div className="grid gap-4">
             <div>
-              <Button asChild variant="outline" size="sm">
-                <Link to="/t/$tenantId/hosts/$hostId" params={{ tenantId, hostId }}>
-                  Open host
-                </Link>
-              </Button>
+              <Button variant="outline" size="sm" render={<Link to="/t/$tenantId/hosts/$hostId" params={{ tenantId, hostId }} />}>
+Open host
+</Button>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               <HostSampleCard

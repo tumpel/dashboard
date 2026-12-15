@@ -175,7 +175,7 @@ const HostTable = ({
         </span>
         <ColumnsMenu table={table} />
       </div>
-      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"><Table>
         <TableHeader className="sticky top-0 z-10">
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
@@ -191,8 +191,8 @@ const HostTable = ({
               {row.getVisibleCells().map((cell) => (
                 <TableCell
                   key={cell.id}
-                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
-                  mobile={MOBILE_CELL[cell.column.id]}
+                  data-label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
+                  data-mobile={MOBILE_CELL[cell.column.id]}
                 >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
@@ -200,7 +200,7 @@ const HostTable = ({
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></div>
     </div>
   );
 };
@@ -225,11 +225,9 @@ export const HostsListScreen = () => {
       search: { state: chosen.includes(state) ? chosen.filter((item) => item !== state) : [...chosen, state] },
     });
   const enrol = (
-    <Button asChild>
-      <Link to="." hash="enrol">
-        Enrol a host
-      </Link>
-    </Button>
+    <Button render={<Link to="." hash="enrol" />}>
+Enrol a host
+</Button>
   );
   const byHost = usageByHost(usage.data ?? []);
   const rows = (hosts.data ?? [])

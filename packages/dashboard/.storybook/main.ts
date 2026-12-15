@@ -10,8 +10,10 @@ const config: StorybookConfig = {
   framework: { name: "@storybook/react-vite", options: {} },
   staticDirs: [
     "../public",
+    { from: fontFiles("@fontsource-variable/figtree"), to: "/fonts" },
     { from: fontFiles("@fontsource-variable/inter"), to: "/fonts" },
     { from: fontFiles("@fontsource-variable/jetbrains-mono"), to: "/fonts" },
+    { from: fontFiles("@fontsource-variable/manrope"), to: "/fonts" },
   ],
 };
 

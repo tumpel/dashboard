@@ -188,12 +188,10 @@ const TenantSwitcher = ({
   const failed = tenants.isError ? wordingOf(failureOf(tenants.error)) : null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="max-w-64 justify-between gap-2 font-semibold">
-          <span className="truncate">{tenantName}</span>
+      <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2 font-semibold" />}>
+<span className="truncate">{tenantName}</span>
           <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
+</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-64">
         <DropdownMenuLabel>Your tenants</DropdownMenuLabel>
         {listed.map((tenant) => (
@@ -235,11 +233,9 @@ const AccountMenu = ({ tenantId, email, role }: { tenantId: string; email: strin
   const navigate = useNavigate();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="rounded-full" aria-label={`Account ${email}`}>
-          {email.slice(0, 1).toUpperCase() || "?"}
-        </Button>
-      </DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="outline" size="icon" className="rounded-full" aria-label={`Account ${email}`} />}>
+{email.slice(0, 1).toUpperCase() || "?"}
+</DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel className="normal-case tracking-normal">
           <span className="block text-sm text-foreground">{email}</span>

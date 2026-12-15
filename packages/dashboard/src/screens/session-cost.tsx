@@ -58,7 +58,7 @@ export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string;
         <Total label="Not billed" value={dollars(total.notBilled)} />
         <Total label="Cost not reported" value={`${unreported} of ${turns.length} turns`} />
       </div>
-      <Table mobile>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
         <TableHeader>
           <TableRow>
             <TableHead>Turn</TableHead>
@@ -69,7 +69,7 @@ export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string;
         <TableBody>
           {turns.map((turn, index) => (
             <TableRow key={turn.turnId}>
-              <TableCell mobile="primary">
+              <TableCell data-mobile="primary">
                 <Link
                   to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
                   params={{ tenantId, sessionId: session.sessionId, turnId: turn.turnId }}
@@ -79,14 +79,14 @@ export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string;
                   Turn {index + 1}
                 </Link>
               </TableCell>
-              <TableCell mobile="summary">{turnStateLabel(turn.state)}</TableCell>
-              <TableCell label="Cost" className="text-right">
+              <TableCell data-mobile="summary">{turnStateLabel(turn.state)}</TableCell>
+              <TableCell data-label="Cost" className="text-right">
                 <CostText tally={byTurn.get(turn.turnId)} />
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></div>
     </div>
   );
 };

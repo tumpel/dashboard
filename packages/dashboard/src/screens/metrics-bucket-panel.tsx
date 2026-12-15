@@ -42,9 +42,9 @@ export const BucketPanel = ({ scope }: { scope: CardScope }) => {
   return (
     <Sheet open={at !== undefined && entry !== undefined} onOpenChange={(open) => !open && set({})}>
       <SheetContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
+        finalFocus={() => {
           restoreClickedMark();
+          return false;
         }}
       >
         {at !== undefined && entry !== undefined && (

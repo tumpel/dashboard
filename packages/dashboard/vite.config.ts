@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defaultClientConditions, defineConfig, type Plugin } from "vite";
@@ -8,8 +8,10 @@ import { defaultClientConditions, defineConfig, type Plugin } from "vite";
 const require = createRequire(import.meta.url);
 
 const FONT_SOURCES = [
+  join(dirname(require.resolve("@fontsource-variable/figtree")), "files/figtree-latin-wght-normal.woff2"),
   join(dirname(require.resolve("@fontsource-variable/inter")), "files/inter-latin-wght-normal.woff2"),
   join(dirname(require.resolve("@fontsource-variable/jetbrains-mono")), "files/jetbrains-mono-latin-wght-normal.woff2"),
+  join(dirname(require.resolve("@fontsource-variable/manrope")), "files/manrope-latin-wght-normal.woff2"),
 ];
 
 const stableFonts = (): Plugin => ({
@@ -38,5 +40,8 @@ const devApiOrigin = (): Plugin => ({
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), stableFonts(), devApiOrigin()],
-  resolve: { conditions: ["tumpel-source", ...defaultClientConditions] },
+  resolve: {
+    conditions: ["tumpel-source", ...defaultClientConditions],
+    alias: { "@": resolve(import.meta.dirname, "./src") },
+  },
 });

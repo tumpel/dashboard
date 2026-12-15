@@ -81,11 +81,9 @@ const MetricsPageBody = ({
           title="No metrics in this range"
           detail="Hosts report metrics while they run turns. Pick a longer range, or check that a host is online."
           action={
-            <Button asChild variant="outline">
-              <Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }}>
-                Open hosts
-              </Link>
-            </Button>
+            <Button variant="outline" render={<Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }} />}>
+Open hosts
+</Button>
           }
         />
       </>

@@ -33,7 +33,7 @@ const ReleaseCell = ({ release, entry }: { release: UseQueryResult<ReleaseManife
   if (release.isPending) return <span className="text-muted-foreground">...</span>;
   if (release.isError) return <span className="text-muted-foreground">release unavailable</span>;
   const architectures = releasedArchitectures(release.data, entry.harness, entry.harnessVersion);
-  if (architectures.length === 0) return <Badge variant="warning">Not in release</Badge>;
+  if (architectures.length === 0) return <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">Not in release</Badge>;
   return <span>{architectures.join(", ")}</span>;
 };
 
@@ -95,7 +95,7 @@ const CatalogTable = ({
 }) => {
   const runs = new Map(versions.map((version) => [version.harness, version]));
   return (
-    <Table mobile>
+    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
       <TableHeader>
         <TableRow>
           <TableHead>Harness</TableHead>
@@ -123,22 +123,22 @@ const CatalogTable = ({
           return (
             <Fragment key={`${entry.harness}-${entry.harnessVersion}`}>
               <TableRow className={cn(isPinned && "bg-accent/40")}>
-                <TableCell mobile="primary" className="font-medium">
+                <TableCell data-mobile="primary" className="font-medium">
                   <span className={cn(!first && "sm:hidden")}>{HARNESS_LABELS[entry.harness]}</span>
                 </TableCell>
-                <TableCell mobile="summary" className="font-mono text-[13px]">
+                <TableCell data-mobile="summary" className="font-mono text-[13px]">
                   {entry.harnessVersion}
                 </TableCell>
-                <TableCell label="Credentials" className="text-xs">
+                <TableCell data-label="Credentials" className="text-xs">
                   {entry.credentials.map(({ kind, provider }) => `${provider} ${kind}`).join(", ")}
                 </TableCell>
-                <TableCell label="Current release">
+                <TableCell data-label="Current release">
                   <ReleaseCell release={release} entry={entry} />
                 </TableCell>
-                <TableCell mobile="action">
+                <TableCell data-mobile="action">
                   {harness === "Unrecognised" ? null : isPinned ? (
                     <span className="flex items-center gap-2">
-                      <Badge variant="primary">Pinned</Badge>
+                      <Badge variant="default">Pinned</Badge>
                       <Button
                         variant="link"
                         size="sm"
@@ -176,7 +176,7 @@ const CatalogTable = ({
               </TableRow>
               {refused && (
                 <TableRow>
-                  <TableCell mobile="full" colSpan={5}>
+                  <TableCell data-mobile="full" colSpan={5}>
                     <ProblemBlock error={refusal.error} />
                   </TableCell>
                 </TableRow>
@@ -185,7 +185,7 @@ const CatalogTable = ({
           );
         })}
       </TableBody>
-    </Table>
+    </Table></div>
   );
 };
 

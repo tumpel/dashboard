@@ -47,7 +47,7 @@ const LastRun = ({
 };
 
 const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: ScheduleTrigger[] }) => (
-  <Table mobile>
+  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
     <TableHeader>
       <TableRow>
         <TableHead>Name</TableHead>
@@ -61,7 +61,7 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
     <TableBody>
       {schedules.map((trigger) => (
         <TableRow key={trigger.triggerId}>
-          <TableCell mobile="primary">
+          <TableCell data-mobile="primary">
             <Link
               to="/t/$tenantId/triggers/$triggerId"
               params={{ tenantId, triggerId: trigger.triggerId }}
@@ -70,7 +70,7 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
               {trigger.name}
             </Link>
           </TableCell>
-          <TableCell label="Schedule">
+          <TableCell data-label="Schedule">
             <div className="grid justify-items-start gap-0.5">
               <span className="inline-flex items-center gap-1.5">
                 <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -81,18 +81,18 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
               )}
             </div>
           </TableCell>
-          <TableCell label="State" mobile="summary">
+          <TableCell data-label="State" data-mobile="summary">
             <ScheduleStateBadge state={trigger.source.state} />
           </TableCell>
-          <TableCell label="Next run">{nextRunText(trigger.source.state)}</TableCell>
-          <TableCell label="Last run">{lastRunText(trigger.source.lastRun)}</TableCell>
-          <TableCell label="Target" className="max-w-64 whitespace-normal break-words">
+          <TableCell data-label="Next run">{nextRunText(trigger.source.state)}</TableCell>
+          <TableCell data-label="Last run">{lastRunText(trigger.source.lastRun)}</TableCell>
+          <TableCell data-label="Target" className="max-w-64 whitespace-normal break-words">
             <ScheduleTarget tenantId={tenantId} trigger={trigger} />
           </TableCell>
         </TableRow>
       ))}
     </TableBody>
-  </Table>
+  </Table></div>
 );
 
 const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] }) => {
@@ -107,7 +107,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
       {connectors.isError && <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />}
       {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
       {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
-      <Table mobile>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
@@ -122,7 +122,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
         <TableBody>
           {events.map((trigger) => (
             <TableRow key={trigger.triggerId}>
-              <TableCell mobile="primary">
+              <TableCell data-mobile="primary">
                 <Link
                   to="/t/$tenantId/triggers/$triggerId"
                   params={{ tenantId, triggerId: trigger.triggerId }}
@@ -131,15 +131,15 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
                   {trigger.name}
                 </Link>
               </TableCell>
-              <TableCell label="Source">{sourceLabel(trigger.source, connectors.data ?? [])}</TableCell>
-              <TableCell label="Event" className="font-mono text-xs break-all">
+              <TableCell data-label="Source">{sourceLabel(trigger.source, connectors.data ?? [])}</TableCell>
+              <TableCell data-label="Event" className="font-mono text-xs break-all">
                 {eventLabel(trigger.source)}
               </TableCell>
-              <TableCell label="Filter" className="max-w-80 whitespace-normal break-words">
+              <TableCell data-label="Filter" className="max-w-80 whitespace-normal break-words">
                 {filterSummary(trigger.source)}
               </TableCell>
-              <TableCell label="Persona">{personaName(personas.data ?? [], trigger.personaId)}</TableCell>
-              <TableCell label="Target">
+              <TableCell data-label="Persona">{personaName(personas.data ?? [], trigger.personaId)}</TableCell>
+              <TableCell data-label="Target">
                 {trigger.sessionId === undefined ? (
                   trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
                     `New session on ${repositoryLabel(trigger.source.repository)}`
@@ -156,7 +156,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
                   </Link>
                 )}
               </TableCell>
-              <TableCell mobile="summary">
+              <TableCell data-mobile="summary">
                 <LastRun
                   triggerId={trigger.triggerId}
                   sessions={sessions.data ?? []}
@@ -167,7 +167,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] 
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></div>
       <SessionListPagination sessions={sessions} />
     </>
   );
@@ -178,11 +178,9 @@ export const TriggersListScreen = () => {
   const owner = useOwner(tenantId);
   const triggers = useTriggers(tenantId);
   const create = owner ? (
-    <Button asChild>
-      <Link to="/t/$tenantId/triggers/new" params={{ tenantId }}>
-        New trigger
-      </Link>
-    </Button>
+    <Button render={<Link to="/t/$tenantId/triggers/new" params={{ tenantId }} />}>
+New trigger
+</Button>
   ) : null;
   const body = () => {
     if (triggers.isPending) return <TableSkeleton rows={3} />;

@@ -185,12 +185,10 @@ const CodeForm = ({
     <>
       <p className="text-sm">Sign in, then paste the code in the field below.</p>
       <CopyBlock text={status.signInUrl} label="Copy URL" noun="sign-in URL" />
-      <Button variant="outline" className={button} asChild>
-        <a href={status.signInUrl} target="_blank" rel="noreferrer">
-          Open the sign-in page
+      <Button variant="outline" className={button} render={<a href={status.signInUrl} target="_blank" rel="noreferrer" />}>
+Open the sign-in page
           <ExternalLinkIcon aria-hidden />
-        </a>
-      </Button>
+</Button>
       <form className="grid gap-3" onSubmit={send} noValidate autoComplete="off">
         {submit.isError && <ProblemBlock error={submit.error} actions={<CheckAgain read={flow.read} />} />}
         <Field id={`${id}-code`} label="Sign-in code" error={error} hint={null}>
@@ -263,11 +261,9 @@ const DeviceCode = ({
 };
 
 const NoHostOnlineActions = ({ tenantId }: { tenantId: string }) => (
-  <Button size="sm" variant="outline" asChild>
-    <Link to="/t/$tenantId/setup/$step" params={{ tenantId, step: "host" }} search={{ from: [] }}>
-      Add a host
-    </Link>
-  </Button>
+  <Button size="sm" variant="outline" render={<Link to="/t/$tenantId/setup/$step" params={{ tenantId, step: "host" }} search={{ from: [] }} />}>
+Add a host
+</Button>
 );
 
 export const ClaudeSetupButton = ({ flow }: { flow: ClaudeSetupFlow }) => (

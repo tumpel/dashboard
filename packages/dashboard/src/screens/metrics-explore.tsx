@@ -76,7 +76,7 @@ const ResultTable = ({
   return (
     <div className="grid gap-2">
       {drillable && <p className="text-sm text-muted-foreground">Pick a value to list the turns behind it.</p>}
-      <Table mobile>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
         <TableHeader>
           <TableRow>
             <TableHead>Time</TableHead>
@@ -108,7 +108,7 @@ const ResultTable = ({
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.bucketStart}>
-              <TableCell mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
+              <TableCell data-mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
                 {bucketLabel(row.bucketStart, result.bucket)}
               </TableCell>
               {row.cells.map((point, column) => {
@@ -118,7 +118,7 @@ const ResultTable = ({
                   return (
                     <TableCell
                       key={key}
-                      label={series === undefined ? undefined : groupLabel(series.group)}
+                      data-label={series === undefined ? undefined : groupLabel(series.group)}
                       className="text-right text-muted-foreground"
                     >
                       -
@@ -128,13 +128,13 @@ const ResultTable = ({
                 const text = formatValue(statOf(point, stat), result.unit, stat);
                 if (!drillable || narrowed[column] === null) {
                   return (
-                    <TableCell key={key} label={groupLabel(series.group)} className="text-right tabular-nums">
+                    <TableCell key={key} data-label={groupLabel(series.group)} className="text-right tabular-nums">
                       {text}
                     </TableCell>
                   );
                 }
                 return (
-                  <TableCell key={key} label={groupLabel(series.group)} className="text-right tabular-nums">
+                  <TableCell key={key} data-label={groupLabel(series.group)} className="text-right tabular-nums">
                     <button
                       type="button"
                       className="text-primary hover:underline"
@@ -150,7 +150,7 @@ const ResultTable = ({
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table></div>
     </div>
   );
 };

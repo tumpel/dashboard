@@ -129,15 +129,12 @@ export const RebuildPrebuildDialog = ({
               error={start.error}
               actions={
                 problemCode(start.error) === "DevcontainerMissing" && (
-                  <Button asChild size="sm" variant="outline">
-                    <Link
+                  <Button size="sm" variant="outline" render={<Link
                       to="/t/$tenantId/prebuilds/new/template"
                       params={{ tenantId }}
-                      search={{ ...NO_WIZARD_SEARCH, repo: repositoryName(repository), persona }}
-                    >
-                      Pick a template
-                    </Link>
-                  </Button>
+                      search={{ ...NO_WIZARD_SEARCH, repo: repositoryName(repository), persona }} />}>
+Pick a template
+</Button>
                 )
               }
             />
