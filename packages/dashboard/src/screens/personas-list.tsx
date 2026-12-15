@@ -58,9 +58,7 @@ const columnsFor = (tenantId: string) => [
     id: "harness",
     header: "Harness",
     cell: ({ row }) => (
-      <Badge className="max-w-full whitespace-normal break-all">
-        {HARNESS_LABELS[row.original.persona.harness]}
-      </Badge>
+      <Badge className="max-w-full whitespace-normal break-all">{HARNESS_LABELS[row.original.persona.harness]}</Badge>
     ),
   }),
   column.display({
