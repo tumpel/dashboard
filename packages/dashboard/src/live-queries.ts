@@ -1,4 +1,4 @@
-import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
+import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
@@ -34,6 +34,7 @@ export const followLiveQueries = (
     onFailure(null);
   };
   const pendingSessions = new Set<string>();
+  const pendingResets: QueryKey[] = [];
   const readingSessions = new Set<string>();
   const readTimes: number[] = [];
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
@@ -57,13 +58,32 @@ export const followLiveQueries = (
     spendBudget(now);
     void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
   };
+  const drainPendingResets = (): void => {
+    if (!focusManager.isFocused()) return;
+    for (;;) {
+      const queryKey = pendingResets[0];
+      if (queryKey === undefined) return;
+      const now = Date.now();
+      if (!budgetLeft(now)) {
+        scheduleDrain(now);
+        return;
+      }
+      spendBudget(now);
+      pendingResets.shift();
+      void client.refetchQueries({ queryKey, exact: true, type: "active" });
+    }
+  };
+  const drainPending = (): void => {
+    if (listsPending) refreshLists();
+    drainPendingResets();
+    for (const sessionId of [...pendingSessions]) readSession(sessionId);
+  };
   const scheduleDrain = (now: number): void => {
     if (drainTimer !== undefined) return;
     drainTimer = setTimeout(
       () => {
         drainTimer = undefined;
-        if (listsPending) refreshLists();
-        for (const sessionId of [...pendingSessions]) readSession(sessionId);
+        drainPending();
       },
       Math.max(0, (readTimes[0] ?? now) + READ_WINDOW_MS - now),
     );
@@ -109,11 +129,9 @@ export const followLiveQueries = (
   const resetSessionQueries = (): void => {
     for (const query of client.getQueryCache().findAll({ queryKey: [tenantId, "sessions"], type: "active" })) {
       if (!notTranscript(query)) continue;
-      const now = Date.now();
-      if (!budgetLeft(now)) break;
-      spendBudget(now);
-      void client.refetchQueries({ queryKey: query.queryKey, exact: true, type: "active" });
+      if (!pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
     }
+    drainPendingResets();
   };
   const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
     notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
@@ -133,7 +151,7 @@ export const followLiveQueries = (
       resetWhileHidden = false;
       runReset();
     }
-    for (const sessionId of [...pendingSessions]) readSession(sessionId);
+    drainPending();
     if (failed) transcripts.drainOpen();
   });
   const subscription = followEvents({
@@ -187,6 +205,7 @@ export const followLiveQueries = (
   return () => {
     stopped = true;
     pendingSessions.clear();
+    pendingResets.length = 0;
     if (drainTimer !== undefined) clearTimeout(drainTimer);
     stopFocus();
     stopFollows();

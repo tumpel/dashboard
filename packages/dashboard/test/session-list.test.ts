@@ -49,9 +49,18 @@ test("the session list loads one page per read and live events stay inside the p
 }, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
   const requests: string[] = [];
+  const arrivals: { count: number; resolve: () => void }[] = [];
+  const waitForRequests = (count: number): Promise<void> => {
+    if (requests.length >= count) return Promise.resolve();
+    return new Promise((resolve) => arrivals.push({ count, resolve }));
+  };
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(url.pathname + url.search);
+    for (const arrival of arrivals.splice(0)) {
+      if (requests.length >= arrival.count) arrival.resolve();
+      else arrivals.push(arrival);
+    }
     response.writeHead(200, { "content-type": "application/json" });
     if (url.pathname.startsWith("/v1/sessions/ses_")) {
       const sessionId = url.pathname.slice("/v1/sessions/".length);
@@ -118,17 +127,10 @@ test("the session list loads one page per read and live events stay inside the p
     () => assert.fail("live session read failed"),
     api.getSession,
   );
-  const realNow = Date.now;
   t.after(() => {
     stop();
     focusManager.setFocused(undefined);
-    Date.now = realNow;
   });
-  const waitForReads = async (count: number): Promise<void> => {
-    for (let attempt = 0; attempt < 400 && sessionReads().length < count; attempt++)
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    assert.equal(sessionReads().length, count);
-  };
   focusManager.setFocused(true);
   const events = await listener.promise;
   events.onReady();
@@ -142,8 +144,7 @@ test("the session list loads one page per read and live events stay inside the p
   await patched.promise;
   assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
 
-  let now = realNow() + READ_WINDOW_MS;
-  Date.now = () => now;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
   const sessionReads = (): string[] =>
     requests.filter((request) => request.startsWith("/v1/sessions/ses_") && request !== "/v1/sessions/ses_060");
   const burst = (firstEventId: number, count: number): void => {
@@ -154,17 +155,17 @@ test("the session list loads one page per read and live events stay inside the p
         tenantId: "tenant-a",
         sessionId: `ses_${String(firstEventId + index - 1).padStart(3, "0")}`,
         turnId: "trn_1",
-        createdAt: now,
+        createdAt: Date.now(),
       });
     }
   };
 
   burst(10, 5);
-  await waitForReads(2);
+  await waitForRequests(5);
   assert.deepEqual(sessionReads(), ["/v1/sessions/ses_009", "/v1/sessions/ses_010"]);
 
-  now += READ_WINDOW_MS;
-  await waitForReads(4);
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(7);
   assert.deepEqual(sessionReads(), [
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
@@ -172,15 +173,16 @@ test("the session list loads one page per read and live events stay inside the p
     "/v1/sessions/ses_012",
   ]);
 
-  now += READ_WINDOW_MS;
-  await waitForReads(5);
-  assert.deepEqual(sessionReads().length, 5);
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(8);
+  assert.equal(sessionReads().length, 5);
 
   focusManager.setFocused(false);
   events.onReady();
   events.onReset();
   burst(20, 3);
-  await new Promise((resolve) => setTimeout(resolve, 1_300));
+  t.mock.timers.tick(2 * READ_WINDOW_MS);
+  await waitForRequests(8);
   assert.deepEqual(requests, [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
@@ -192,12 +194,11 @@ test("the session list loads one page per read and live events stay inside the p
     "/v1/sessions/ses_013",
   ]);
 
-  now += READ_WINDOW_MS;
+  t.mock.timers.tick(READ_WINDOW_MS);
   focusManager.setFocused(true);
-  await waitForReads(6);
-  now += READ_WINDOW_MS;
-  await waitForReads(8);
-  await new Promise((resolve) => setTimeout(resolve, 1_300));
+  await waitForRequests(10);
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(12);
   const expected = [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50",
