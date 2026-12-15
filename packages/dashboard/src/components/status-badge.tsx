@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ConnectionSummary, Host, Prebuild, Session, Snapshot } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { cn } from "../lib";
@@ -55,7 +55,7 @@ type StateBadgeProps<S extends string> = {
   labels?: Partial<Record<S, string>>;
 };
 
-const StateBadge = <S extends string,>({ state, tint, fallback, icon, labels }: StateBadgeProps<S>) => (
+const StateBadge = <S extends string>({ state, tint, fallback, icon, labels }: StateBadgeProps<S>) => (
   <span
     className={cn(
       "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
