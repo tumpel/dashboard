@@ -20,7 +20,8 @@ import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
-import { Input, NativeSelect } from "../components/ui/input";
+import { Input } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import {
@@ -246,47 +247,54 @@ const SessionTable = ({
         </Button>
         <ColumnsMenu table={table} />
       </div>
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"><Table>
-        <TableHeader className="sticky top-0 z-10">
-          {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
-              {group.headers.map((header) => (
-                <TableHead key={header.id}>
-                  {header.id === "updated" ? (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 max-sm:hidden"
-                      onClick={toggleUpdated}
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      {header.column.getIsSorted() === "asc" && <ArrowUpIcon className="size-3.5" aria-hidden />}
-                      {header.column.getIsSorted() === "desc" && <ArrowDownIcon className="size-3.5" aria-hidden />}
-                    </button>
-                  ) : (
-                    flexRender(header.column.columnDef.header, header.getContext())
-                  )}
-                </TableHead>
-              ))}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow key={row.original.sessionId}>
-              {row.getVisibleCells().map((cell) => (
-                <TableCell
-                  key={cell.id}
-                  data-label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : "Select"}
-                  data-mobile={MOBILE_CELL[cell.column.id]}
-                  className={cell.column.id === "actions" ? "text-right" : undefined}
-                >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table></div>
+      <div
+        data-mobile-table="true"
+        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
+      >
+        <Table>
+          <TableHeader className="sticky top-0 z-10">
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {header.id === "updated" ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 max-sm:hidden"
+                        onClick={toggleUpdated}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        {header.column.getIsSorted() === "asc" && <ArrowUpIcon className="size-3.5" aria-hidden />}
+                        {header.column.getIsSorted() === "desc" && <ArrowDownIcon className="size-3.5" aria-hidden />}
+                      </button>
+                    ) : (
+                      flexRender(header.column.columnDef.header, header.getContext())
+                    )}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.original.sessionId}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell
+                    key={cell.id}
+                    data-label={
+                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : "Select"
+                    }
+                    data-mobile={MOBILE_CELL[cell.column.id]}
+                    className={cell.column.id === "actions" ? "text-right" : undefined}
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 };
@@ -343,12 +351,17 @@ export const SessionsListScreen = () => {
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
   const start = (
-    <Button render={<Link
-        to="/t/$tenantId/sessions/new"
-        params={{ tenantId }}
-        search={{ source: [], persona: [], repo: [], issue: [], model: [], prompt: [] }} />}>
-Start session
-</Button>
+    <Button
+      render={
+        <Link
+          to="/t/$tenantId/sessions/new"
+          params={{ tenantId }}
+          search={{ source: [], persona: [], repo: [], issue: [], model: [], prompt: [] }}
+        />
+      }
+    >
+      Start session
+    </Button>
   );
   const rows = useMemo(() => {
     if (sessions.data === undefined) return [];

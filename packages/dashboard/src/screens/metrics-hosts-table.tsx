@@ -120,44 +120,46 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
           </TableCell>
         );
         return (
-          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-            <TableHeader>
-              <TableRow>
-                {header("name", "Host")}
-                {header("cpu", "CPU busy")}
-                {header("memory", "Memory used")}
-                {header("load", "Load 1m")}
-                {header("boxes", "Boxes")}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((row) => {
-                const latestCpu = latestValue(row.cpu);
-                const latestMemory = latestValue(row.memory);
-                const latestLoad = latestValue(row.load);
-                return (
-                  <TableRow key={row.hostId}>
-                    <TableCell data-mobile="primary" className="whitespace-nowrap">
-                      <Link
-                        to="/t/$tenantId/metrics/hosts/$hostId"
-                        params={{ tenantId: view.tenantId, hostId: row.hostId }}
-                        search={linkSearch(view.search, {})}
-                        className="font-medium underline underline-offset-2 hover:no-underline"
-                      >
-                        {row.name}
-                      </Link>
-                    </TableCell>
-                    {cell("CPU busy", row.cpu, latestCpu === undefined ? "-" : percentLabel(latestCpu))}
-                    {cell("Memory used", row.memory, latestMemory === undefined ? "-" : percentLabel(latestMemory))}
-                    {cell("Load 1m", row.load, latestLoad === undefined ? "-" : formatValue(latestLoad, "1", "Mean"))}
-                    <TableCell data-mobile="summary" className="whitespace-nowrap">
-                      {roundedLatest(row.running)} running, {roundedLatest(row.warm)} warm
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table></div>
+          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {header("name", "Host")}
+                  {header("cpu", "CPU busy")}
+                  {header("memory", "Memory used")}
+                  {header("load", "Load 1m")}
+                  {header("boxes", "Boxes")}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sorted.map((row) => {
+                  const latestCpu = latestValue(row.cpu);
+                  const latestMemory = latestValue(row.memory);
+                  const latestLoad = latestValue(row.load);
+                  return (
+                    <TableRow key={row.hostId}>
+                      <TableCell data-mobile="primary" className="whitespace-nowrap">
+                        <Link
+                          to="/t/$tenantId/metrics/hosts/$hostId"
+                          params={{ tenantId: view.tenantId, hostId: row.hostId }}
+                          search={linkSearch(view.search, {})}
+                          className="font-medium underline underline-offset-2 hover:no-underline"
+                        >
+                          {row.name}
+                        </Link>
+                      </TableCell>
+                      {cell("CPU busy", row.cpu, latestCpu === undefined ? "-" : percentLabel(latestCpu))}
+                      {cell("Memory used", row.memory, latestMemory === undefined ? "-" : percentLabel(latestMemory))}
+                      {cell("Load 1m", row.load, latestLoad === undefined ? "-" : formatValue(latestLoad, "1", "Mean"))}
+                      <TableCell data-mobile="summary" className="whitespace-nowrap">
+                        {roundedLatest(row.running)} running, {roundedLatest(row.warm)} warm
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
         );
       }}
     </ChartCard>

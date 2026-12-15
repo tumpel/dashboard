@@ -58,35 +58,37 @@ export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string;
         <Total label="Not billed" value={dollars(total.notBilled)} />
         <Total label="Cost not reported" value={`${unreported} of ${turns.length} turns`} />
       </div>
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Turn</TableHead>
-            <TableHead>State</TableHead>
-            <TableHead className="text-right">Cost</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {turns.map((turn, index) => (
-            <TableRow key={turn.turnId}>
-              <TableCell data-mobile="primary">
-                <Link
-                  to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
-                  params={{ tenantId, sessionId: session.sessionId, turnId: turn.turnId }}
-                  search={{ compact: [], tab: [] }}
-                  className="hover:underline"
-                >
-                  Turn {index + 1}
-                </Link>
-              </TableCell>
-              <TableCell data-mobile="summary">{turnStateLabel(turn.state)}</TableCell>
-              <TableCell data-label="Cost" className="text-right">
-                <CostText tally={byTurn.get(turn.turnId)} />
-              </TableCell>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Turn</TableHead>
+              <TableHead>State</TableHead>
+              <TableHead className="text-right">Cost</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table></div>
+          </TableHeader>
+          <TableBody>
+            {turns.map((turn, index) => (
+              <TableRow key={turn.turnId}>
+                <TableCell data-mobile="primary">
+                  <Link
+                    to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
+                    params={{ tenantId, sessionId: session.sessionId, turnId: turn.turnId }}
+                    search={{ compact: [], tab: [] }}
+                    className="hover:underline"
+                  >
+                    Turn {index + 1}
+                  </Link>
+                </TableCell>
+                <TableCell data-mobile="summary">{turnStateLabel(turn.state)}</TableCell>
+                <TableCell data-label="Cost" className="text-right">
+                  <CostText tally={byTurn.get(turn.turnId)} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 };

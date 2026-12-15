@@ -55,8 +55,8 @@ const RefusedCard = ({ tenantId, wording, onRetry }: { tenantId: string; wording
           Retry
         </Button>
         <Button size="sm" variant="outline" render={<Link to="/t/$tenantId/connections" params={{ tenantId }} />}>
-Open Connections
-</Button>
+          Open Connections
+        </Button>
       </>
     }
   />
@@ -158,8 +158,8 @@ const ConnectCard = ({ tenantId, id, listing }: { tenantId: string; id: string; 
         detail="An Owner sets it up once on the Connections screen."
         action={
           <Button size="sm" render={<Link to="/t/$tenantId/connections" params={{ tenantId }} />}>
-Open Connections
-</Button>
+            Open Connections
+          </Button>
         }
       />
     );

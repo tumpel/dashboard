@@ -124,7 +124,10 @@ export const OpenRouterSection = ({
         <h2 ref={heading} tabIndex={-1} className="font-semibold outline-none">
           OpenRouter
         </h2>
-        <Badge variant={state === "Connected" ? "success" : state === "Failed" ? "destructive" : "outline"}>
+        <Badge
+          variant={state === "Failed" ? "destructive" : "outline"}
+          className={state === "Connected" ? "tint [--c:var(--fabric-good)]" : undefined}
+        >
           {state}
         </Badge>
       </div>

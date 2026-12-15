@@ -9,7 +9,7 @@ import { Badge } from "./ui/badge";
 export const ScheduleStateBadge = ({ state }: { state: ScheduleTriggerSource["state"] }) => {
   const armed = state.kind === "Armed";
   return (
-    <Badge variant={armed ? "success" : "outline"}>
+    <Badge variant="outline" className={armed ? "tint [--c:var(--fabric-good)]" : undefined}>
       <span className={cn("size-1.5 rounded-full", armed ? "bg-success" : "bg-muted-foreground")} aria-hidden />
       {state.kind === "Unrecognised" ? UNRECOGNISED_LABEL : state.kind}
     </Badge>
