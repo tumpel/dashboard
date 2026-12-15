@@ -322,7 +322,7 @@ test("a suspended session renders in the session list and detail from a real API
   const filter = screen.getByRole("button", { name: "Suspended" });
   fireEvent.click(filter);
   await waitFor(() => assert.equal(filter.getAttribute("aria-pressed"), "true"));
-  fireEvent.click(screen.getByRole("link", { name: "wise owl" }));
+  fireEvent.click(await screen.findByRole("link", { name: "wise owl" }));
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
   screen.getByText("Suspended");
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
