@@ -41,7 +41,7 @@ const LONG_EMAIL = "a-person-with-a-very-long-email-address-that-keeps-going-and
 export const LongEmails390Px: Story = {
   args: {
     path: tenantPath("/members"),
-    api: fakeApi({ listMembers: async () => [{ ...MEMBERS[0], email: LONG_EMAIL }] }),
+    api: fakeApi({ listMembers: async () => MEMBERS.map((member) => ({ ...member, email: LONG_EMAIL })) }),
   },
   globals: MOBILE,
   play: async ({ canvasElement }) => {
