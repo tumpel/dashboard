@@ -1,6 +1,8 @@
 import { type InfiniteData, infiniteQueryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { SESSION_PAGE_SIZE, type Session, type TumpelApi } from "./api/port.ts";
+import { SESSION_PAGE_SIZE, type Session, type SessionListQuery, type TumpelApi } from "./api/port.ts";
 import { sessionHostId } from "./fleet.ts";
+
+type SessionListState = NonNullable<SessionListQuery["state"]>;
 
 interface SessionPage {
   sessions: Session[];
@@ -16,7 +18,7 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[1] === "sessionList";
 
 export interface SessionListFilterInput {
-  states?: readonly Session["state"][];
+  states?: readonly SessionListState[];
   hostId?: string | null;
   tag?: readonly string[];
   triggerId?: string | null;
@@ -24,7 +26,7 @@ export interface SessionListFilterInput {
 }
 
 export interface SessionListFilters {
-  states: readonly Session["state"][];
+  states: readonly SessionListState[];
   hostId: string | null;
   tag: readonly string[];
   triggerId: string | null;
@@ -40,7 +42,7 @@ export const sessionListFilters = (input: SessionListFilterInput): SessionListFi
 });
 
 export const matchesSessionListFilters = (session: Session, filters: SessionListFilters): boolean =>
-  (filters.states.length === 0 || filters.states.includes(session.state)) &&
+  (filters.states.length === 0 || filters.states.some((state) => state === session.state)) &&
   (filters.hostId === null || sessionHostId(session) === filters.hostId) &&
   (filters.tag.length === 0 || filters.tag.every((tag) => session.tags.includes(tag))) &&
   (filters.triggerId === null ||
@@ -53,7 +55,7 @@ export const sessionListOptions = (
   input: SessionListFilterInput = {},
 ) => {
   const filters = sessionListFilters(input);
-  const states: readonly (Session["state"] | null)[] = filters.states.length === 0 ? [null] : filters.states;
+  const states: readonly (SessionListState | null)[] = filters.states.length === 0 ? [null] : filters.states;
   return infiniteQueryOptions({
     queryKey: [...sessionListsKey(tenantId), filters],
     initialPageParam: undefined as SessionListPageParam,
