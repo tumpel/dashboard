@@ -86,6 +86,7 @@ const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Hos
   column.display({
     id: "name",
     header: "Host",
+    enableHiding: false,
     cell: ({ row }) => (
       <Link
         to="/t/$tenantId/hosts/$hostId"
@@ -186,7 +187,7 @@ const HostTable = ({
           <DropdownMenuContent align="end">
             {table
               .getAllLeafColumns()
-              .filter((leaf) => typeof leaf.columnDef.header === "string")
+              .filter((leaf) => leaf.getCanHide() && typeof leaf.columnDef.header === "string")
               .map((leaf) => (
                 <DropdownMenuCheckboxItem
                   key={leaf.id}
@@ -275,9 +276,6 @@ export const HostsListScreen = () => {
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
           <p className="font-medium">No {chosen.join(" or ")} hosts</p>
-          <Button variant="outline" size="sm" onClick={() => void navigate({ search: { state: [] } })}>
-            Clear filter
-          </Button>
         </div>
       );
     }

@@ -29,7 +29,7 @@ export const HostStateBadge = ({ state }: { state: Host["state"] }) => (
       HOST_STATE_TINT[state] ?? "[--c:var(--fabric-warn)]",
     )}
   >
-    {state === "Offline" && <CircleAlertIcon aria-hidden />}
+    {state === "Offline" && <CircleAlertIcon className="size-3" aria-hidden />}
     {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
   </span>
 );
