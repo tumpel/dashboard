@@ -187,9 +187,9 @@ const RangeControl = ({ view }: { view: MetricsView }) => {
       }}
     >
       <PopoverTrigger render={<Button variant="outline" aria-label={`Range: ${label}`} />}>
-{label}
-          <ChevronDownIcon className="size-4" aria-hidden />
-</PopoverTrigger>
+        {label}
+        <ChevronDownIcon className="size-4" aria-hidden />
+      </PopoverTrigger>
       <PopoverContent>
         <ul>
           {RANGES.map((option) => (

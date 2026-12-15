@@ -163,46 +163,48 @@ export const TriggerScreen = () => {
       );
     }
     return (
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Started</TableHead>
-            <TableHead>{schedule === null ? "Delivery" : "Due"}</TableHead>
-            <TableHead>Session</TableHead>
-            <TableHead>State</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((run) => (
-            <TableRow key={`${run.kind}-${run.deliveryId}`}>
-              <TableCell data-label="Started">{formatTime(run.at)}</TableCell>
-              {schedule === null ? (
-                <TableCell data-label="Delivery" className="font-mono text-xs break-all" title={run.deliveryId}>
-                  {shortDelivery(run.deliveryId)}
-                </TableCell>
-              ) : (
-                <TableCell data-label="Due">{formatTime(Date.parse(run.deliveryId))}</TableCell>
-              )}
-              <TableCell data-mobile="primary">
-                {run.kind === "Session" ? (
-                  <Link
-                    to="/t/$tenantId/sessions/$sessionId"
-                    params={{ tenantId, sessionId: run.session.sessionId }}
-                    className="font-medium wrap-anywhere hover:underline"
-                  >
-                    {repositoryLabel(run.session.repository)}
-                  </Link>
-                ) : (
-                  <span className="text-muted-foreground">None</span>
-                )}
-              </TableCell>
-              <TableCell data-mobile="summary">
-                <RunState run={run} />
-              </TableCell>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Started</TableHead>
+              <TableHead>{schedule === null ? "Delivery" : "Due"}</TableHead>
+              <TableHead>Session</TableHead>
+              <TableHead>State</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table></div>
+          </TableHeader>
+          <TableBody>
+            {rows.map((run) => (
+              <TableRow key={`${run.kind}-${run.deliveryId}`}>
+                <TableCell data-label="Started">{formatTime(run.at)}</TableCell>
+                {schedule === null ? (
+                  <TableCell data-label="Delivery" className="font-mono text-xs break-all" title={run.deliveryId}>
+                    {shortDelivery(run.deliveryId)}
+                  </TableCell>
+                ) : (
+                  <TableCell data-label="Due">{formatTime(Date.parse(run.deliveryId))}</TableCell>
+                )}
+                <TableCell data-mobile="primary">
+                  {run.kind === "Session" ? (
+                    <Link
+                      to="/t/$tenantId/sessions/$sessionId"
+                      params={{ tenantId, sessionId: run.session.sessionId }}
+                      className="font-medium wrap-anywhere hover:underline"
+                    >
+                      {repositoryLabel(run.session.repository)}
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">None</span>
+                  )}
+                </TableCell>
+                <TableCell data-mobile="summary">
+                  <RunState run={run} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     );
   };
   return (
@@ -215,9 +217,12 @@ export const TriggerScreen = () => {
             owner && (
               <>
                 {schedule.sessionId === undefined && schedule.handover === undefined && (
-                  <Button variant="outline" render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} />}>
-Edit
-</Button>
+                  <Button
+                    variant="outline"
+                    render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} />}
+                  >
+                    Edit
+                  </Button>
                 )}
                 {schedule.source.state.kind !== "Unrecognised" && (
                   <Button
@@ -230,20 +235,28 @@ Edit
                   </Button>
                 )}
                 <Button variant="destructive" render={<Link to="." hash="delete" />}>
-Delete
-</Button>
+                  Delete
+                </Button>
               </>
             )
           ) : (
             <>
               {owner && data.sessionId === undefined && (
-                <Button variant="outline" render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} />}>
-Edit
-</Button>
+                <Button
+                  variant="outline"
+                  render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} />}
+                >
+                  Edit
+                </Button>
               )}
-              <Button variant="outline" render={<Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} hash="test" />}>
-Test
-</Button>
+              <Button
+                variant="outline"
+                render={
+                  <Link to="/t/$tenantId/triggers/$triggerId/edit" params={{ tenantId, triggerId }} hash="test" />
+                }
+              >
+                Test
+              </Button>
             </>
           )
         }

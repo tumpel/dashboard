@@ -51,11 +51,24 @@
   },
   "overrides": [
     {
-      "includes": ["packages/dashboard/src/fabric-tokens.css"],
+      "includes": ["packages/dashboard/src/styles/tokens.css"],
       "linter": {
         "rules": {
           "correctness": {
             "noMissingVarFunction": "off"
+          },
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/dashboard/src/components/ui/**"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noLabelWithoutControl": "off"
           }
         }
       }

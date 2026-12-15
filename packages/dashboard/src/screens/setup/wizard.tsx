@@ -255,15 +255,23 @@ export const StepCard = ({
       </div>
       <div className="fixed inset-x-0 bottom-0 flex gap-2 border-t bg-card p-4 sm:static sm:px-8">
         {back !== null && (
-          <Button variant="outline" className={cn(footerButton, "max-sm:flex-none max-sm:w-24")} render={<Link to="/t/$tenantId/setup/$step" params={{ tenantId, step: back }} search={NO_SEARCH} />}>
-Back
-</Button>
+          <Button
+            variant="outline"
+            className={cn(footerButton, "max-sm:flex-none max-sm:w-24")}
+            render={<Link to="/t/$tenantId/setup/$step" params={{ tenantId, step: back }} search={NO_SEARCH} />}
+          >
+            Back
+          </Button>
         )}
         <span className="hidden flex-1 sm:block" />
         {footer ?? (
-          <Button variant={done ? "default" : "outline"} className={footerButton} render={<Link to="/t/$tenantId/setup/$step" params={{ tenantId, step: next }} search={NO_SEARCH} />}>
-{done ? "Next" : "Skip for now"}
-</Button>
+          <Button
+            variant={done ? "default" : "outline"}
+            className={footerButton}
+            render={<Link to="/t/$tenantId/setup/$step" params={{ tenantId, step: next }} search={NO_SEARCH} />}
+          >
+            {done ? "Next" : "Skip for now"}
+          </Button>
         )}
       </div>
     </section>

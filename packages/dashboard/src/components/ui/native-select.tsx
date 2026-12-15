@@ -1,5 +1,5 @@
-import type { ComponentProps } from "react";
 import { cn } from "cn";
+import type { ComponentProps } from "react";
 
 export const NativeSelect = ({ className, ...props }: ComponentProps<"select">) => (
   <select

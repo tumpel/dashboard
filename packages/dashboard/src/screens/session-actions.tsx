@@ -194,12 +194,12 @@ export const ArchiveSessionsDialog = ({
       <DialogContent>
         <DialogTitle>Archive {sessions.length} sessions?</DialogTitle>
         <DialogDescription render={<div className="grid gap-1" />}>
-<p>Archiving removes each box and deletes the snapshots.</p>
-            <p>The transcripts stay readable. Archived sessions cannot be resumed.</p>
-            {includesQueued && (
-              <p>Tumpel deletes each queued start. Its prompt never runs, and the session cannot be opened again.</p>
-            )}
-</DialogDescription>
+          <p>Archiving removes each box and deletes the snapshots.</p>
+          <p>The transcripts stay readable. Archived sessions cannot be resumed.</p>
+          {includesQueued && (
+            <p>Tumpel deletes each queued start. Its prompt never runs, and the session cannot be opened again.</p>
+          )}
+        </DialogDescription>
         {run.error !== null && <ProblemBlock error={run.error} />}
         {refused.length > 0 && (
           <div role="alert" className="grid gap-2 rounded-lg border-2 border-destructive bg-card p-4 text-sm">

@@ -151,9 +151,12 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
         <Button disabled={save.isPending || !changed || !valid} onClick={() => save.mutate()}>
           {save.isPending ? "Saving..." : "Save"}
         </Button>
-        <Button variant="outline" render={<Link to="/t/$tenantId/hosts/$hostId" params={{ tenantId, hostId: host.hostId }} />}>
-Cancel
-</Button>
+        <Button
+          variant="outline"
+          render={<Link to="/t/$tenantId/hosts/$hostId" params={{ tenantId, hostId: host.hostId }} />}
+        >
+          Cancel
+        </Button>
       </div>
       {guard.dialog}
     </div>
