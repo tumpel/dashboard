@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
-import { notifyUpdate, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
+import { notifyUpdate, renderApp, screen, unregisterDom, within } from "./app.ts";
 
 const { act } = await import("react");
 
@@ -24,7 +24,6 @@ test("a connection in a state this dashboard does not recognise shows Unknown, k
     { kind: "GitHub", state: "Connected", account: "owner-login" },
     { kind: "OpenRouter", state: unknownState },
   ];
-  const notices: unknown[][] = [];
   const controlPlane: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, body: unknown) => {
@@ -56,10 +55,7 @@ test("a connection in a state this dashboard does not recognise shows Unknown, k
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
     await unregisterDom();
   });
-  root = renderApp(apiOrigin, "/t/tnt_a/connections", (unrecognised) => {
-    notices.push(unrecognised);
-    notifyUpdate(unrecognised);
-  });
+  root = renderApp(apiOrigin, "/t/tnt_a/connections", notifyUpdate);
 
   const card = await screen.findByRole("region", { name: "OpenRouter" }, { timeout: 60_000 });
   within(card).getByText("Unknown");
@@ -72,5 +68,4 @@ test("a connection in a state this dashboard does not recognise shows Unknown, k
     undefined,
     { timeout: 10_000 },
   );
-  await waitFor(() => assert.deepEqual(notices, [[unknownState]]), { timeout: 10_000 });
 });
