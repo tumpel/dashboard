@@ -58,7 +58,7 @@ const ScheduleSummary = ({
 }) => {
   const { when, state, lastRun } = trigger.source;
   return (
-    <Card className="mb-4" aria-label="Schedule status">
+    <Card role="region" className="mb-4" aria-label="Schedule status">
       <CardHeader>
         <CardTitle>Schedule</CardTitle>
       </CardHeader>

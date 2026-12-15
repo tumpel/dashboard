@@ -26,7 +26,7 @@ const ConnectionCard = ({
   action: ReactNode;
   children: ReactNode;
 }) => (
-  <Card aria-label={name}>
+  <Card role="region" aria-label={name}>
     <CardHeader className="flex-wrap">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span
