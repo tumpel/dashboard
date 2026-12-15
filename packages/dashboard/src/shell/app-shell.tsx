@@ -219,57 +219,6 @@ const useSignOut = (): (() => void) => {
     });
 };
 
-const TenantMenuItems = ({
-  tenantId,
-  tenantName,
-  switchTo,
-  holdsToken,
-}: {
-  tenantId: string;
-  tenantName: string;
-  switchTo: (target: SwitchTarget) => void;
-  holdsToken: (target: SwitchTarget) => boolean;
-}) => {
-  const tenants = useTenants(tenantId);
-  const listed = tenants.isSuccess
-    ? tenants.data.map((membership) => {
-        const target = { tenantId: membership.tenant.tenantId, name: membership.tenant.name };
-        const held = target.tenantId === tenantId || holdsToken(target);
-        return { ...target, status: `${membership.role}, ${held ? "signed in" : "sign-in needed"}` };
-      })
-    : [{ tenantId, name: tenantName, status: "Signed in" }];
-  const failed = tenants.isError ? wordingOf(failureOf(tenants.error)) : null;
-  return (
-    <>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Your tenants</DropdownMenuLabel>
-        {listed.map((tenant) => (
-          <DropdownMenuItem key={tenant.tenantId} onClick={() => switchTo(tenant)}>
-            <span className="grid flex-1">
-              <span className="font-medium">{tenant.name}</span>
-              <span className="text-xs text-muted-foreground">{tenant.status}</span>
-            </span>
-            {tenant.tenantId === tenantId && <CheckIcon aria-label="current" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuGroup>
-      {tenants.isPending && <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading your tenants...</p>}
-      {failed !== null && (
-        <>
-          <div role="alert" className="grid max-w-64 gap-0.5 px-2 py-1.5 text-xs">
-            <span className="font-semibold text-destructive">{failed.title}</span>
-            <span>{failed.detail}</span>
-            <span className="text-muted-foreground">{failed.fix}</span>
-          </div>
-          <DropdownMenuItem closeOnClick={false} onClick={() => void tenants.refetch()}>
-            Retry
-          </DropdownMenuItem>
-        </>
-      )}
-    </>
-  );
-};
-
 const AccountMenu = ({
   tenantId,
   tenantName,
@@ -287,6 +236,15 @@ const AccountMenu = ({
 }) => {
   const signOut = useSignOut();
   const navigate = useNavigate();
+  const tenants = useTenants(tenantId);
+  const listed = tenants.isSuccess
+    ? tenants.data.map((membership) => {
+        const target = { tenantId: membership.tenant.tenantId, name: membership.tenant.name };
+        const held = target.tenantId === tenantId || holdsToken(target);
+        return { ...target, status: `${membership.role}, ${held ? "signed in" : "sign-in needed"}` };
+      })
+    : [{ tenantId, name: tenantName, status: "Signed in" }];
+  const failed = tenants.isError ? wordingOf(failureOf(tenants.error)) : null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -297,12 +255,36 @@ const AccountMenu = ({
         {email.slice(0, 1).toUpperCase() || "?"}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-64">
-        <DropdownMenuLabel className="normal-case tracking-normal">
+        <div className="px-1.5 py-1 text-xs font-medium text-muted-foreground normal-case tracking-normal">
           <span className="block text-sm text-foreground">{email}</span>
           <span className="block">{role}</span>
-        </DropdownMenuLabel>
+        </div>
         <DropdownMenuSeparator />
-        <TenantMenuItems tenantId={tenantId} tenantName={tenantName} switchTo={switchTo} holdsToken={holdsToken} />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Your tenants</DropdownMenuLabel>
+          {listed.map((tenant) => (
+            <DropdownMenuItem key={tenant.tenantId} onClick={() => switchTo(tenant)}>
+              <span className="grid flex-1">
+                <span className="font-medium">{tenant.name}</span>
+                <span className="text-xs text-muted-foreground">{tenant.status}</span>
+              </span>
+              {tenant.tenantId === tenantId && <CheckIcon aria-label="current" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        {tenants.isPending && <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading your tenants...</p>}
+        {failed !== null && (
+          <>
+            <div role="alert" className="grid max-w-64 gap-0.5 px-2 py-1.5 text-xs">
+              <span className="font-semibold text-destructive">{failed.title}</span>
+              <span>{failed.detail}</span>
+              <span className="text-muted-foreground">{failed.fix}</span>
+            </div>
+            <DropdownMenuItem closeOnClick={false} onClick={() => void tenants.refetch()}>
+              Retry
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void navigate({ to: "/t/$tenantId/account", params: { tenantId } })}>
           Account
