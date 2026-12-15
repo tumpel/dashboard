@@ -7,11 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**",
-      "!target",
-      "!typespec/channel-wire"
-    ]
+    "includes": ["**", "!target", "!typespec/channel-wire"]
   },
   "formatter": {
     "enabled": true,
@@ -55,9 +51,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "packages/dashboard/src/styles/tokens.css"
-      ],
+      "includes": ["packages/dashboard/src/styles/tokens.css"],
       "linter": {
         "rules": {
           "correctness": {
@@ -70,9 +64,7 @@
       }
     },
     {
-      "includes": [
-        "packages/dashboard/src/components/ui/**"
-      ],
+      "includes": ["packages/dashboard/src/components/ui/**"],
       "linter": {
         "rules": {
           "a11y": {
