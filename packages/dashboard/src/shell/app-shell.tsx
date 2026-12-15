@@ -94,7 +94,7 @@ const MORE_HASH = "more";
 
 type SectionTo = (typeof SECTIONS)[number]["to"] | (typeof ACCOUNT)["to"];
 
-const DESKTOP = "(min-width: 768px)";
+const DESKTOP = "(min-width: 48rem)";
 const subscribeDesktop = (notify: () => void) => {
   const media = window.matchMedia(DESKTOP);
   media.addEventListener("change", notify);

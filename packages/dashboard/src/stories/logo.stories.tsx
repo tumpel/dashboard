@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode } from "react";
 import { Logo, LogoMark } from "../components/logo";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
@@ -13,46 +13,27 @@ const Page = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-const Theme = ({ mode, children }: { mode: "light" | "dark"; children: ReactNode }) => {
-  useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.getAttribute("data-theme");
-    root.setAttribute("data-theme", mode);
-    return () => {
-      if (previous === null) root.removeAttribute("data-theme");
-      else root.setAttribute("data-theme", previous);
-    };
-  }, [mode]);
-  return <>{children}</>;
-};
-
 const meta: Meta<typeof Page> = { title: "Dashboard/Brand/Logo", component: Page };
 export default meta;
 
 type Story = StoryObj<typeof Page>;
 
-const Preview = () => (
-  <Page>
-    <div className="flex items-center justify-center rounded-lg border border-dashed bg-card px-6 py-10">
-      <LogoMark size={48} />
-    </div>
-  </Page>
+const Preview = ({ mode }: { mode: "light" | "dark" }) => (
+  <div data-theme={mode}>
+    <Page>
+      <div className="flex items-center justify-center rounded-lg border border-dashed bg-card px-6 py-10">
+        <LogoMark size={48} />
+      </div>
+    </Page>
+  </div>
 );
 
 export const Light390Px: Story = {
   globals: MOBILE,
-  render: () => (
-    <Theme mode="light">
-      <Preview />
-    </Theme>
-  ),
+  render: () => <Preview mode="light" />,
 };
 
 export const Dark390Px: Story = {
   globals: MOBILE,
-  render: () => (
-    <Theme mode="dark">
-      <Preview />
-    </Theme>
-  ),
+  render: () => <Preview mode="dark" />,
 };
