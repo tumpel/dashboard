@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
-import type { Host } from "../src/api/port.ts";
+import type { Host, SecretSet } from "../src/api/port.ts";
 import {
   activeHost,
   admissionBudgets,
@@ -9,6 +9,7 @@ import {
   matchesSessionSearch,
   mcpUrl,
   offsetIsosOf,
+  soonestExpiry,
 } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
@@ -157,4 +158,35 @@ test("a local time maps to each instant it names, so the fall-back hour offers b
   process.env.TZ = "Australia/Lord_Howe";
   assert.deepEqual(offsetIsosOf("2026-04-05T01:45"), ["2026-04-05T01:45:00+11:00", "2026-04-05T01:45:00+10:30"]);
   assert.deepEqual(offsetIsosOf("2026-04-05T02:15"), ["2026-04-05T02:15:00+10:30"]);
+});
+
+test("the soonest expiry reads subscription tokens and login files, not keys or variables", () => {
+  const set: SecretSet = {
+    secretSetId: "sst_a",
+    tenantId: "tnt_a",
+    name: "set",
+    keys: [
+      { kind: "Variable", name: "DEBUG", updatedAt: 0 },
+      { kind: "ApiKey", name: "MISTRAL_API_KEY", provider: "Mistral", updatedAt: 0 },
+      {
+        kind: "SubscriptionToken",
+        name: "CLAUDE_CODE_OAUTH_TOKEN",
+        provider: "Anthropic",
+        expiresAt: "2027-01-01T00:00:00+00:00",
+        updatedAt: 0,
+      },
+      {
+        kind: "CredentialFile",
+        name: "CODEX_AUTH_JSON",
+        provider: "OpenAi",
+        expiresAt: "2026-06-01T00:00:00+00:00",
+        updatedAt: 0,
+      },
+    ],
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  assert.equal(soonestExpiry(set), "2026-06-01T00:00:00+00:00");
+  const withoutExpiries = { ...set, keys: set.keys.filter((key) => key.kind === "Variable" || key.kind === "ApiKey") };
+  assert.equal(soonestExpiry(withoutExpiries), undefined);
 });

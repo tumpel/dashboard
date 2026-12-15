@@ -1,21 +1,31 @@
 import { Link, useParams } from "@tanstack/react-router";
-import type { Persona, SecretKey, SecretSet } from "../api/port";
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type VisibilityState,
+} from "@tanstack/react-table";
+import { Columns3Icon } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { SecretKey, SecretSet } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
+import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { expiryDate } from "../fleet";
+import { expiryDate, soonestExpiry } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
 import { ConfigImport } from "./config-import";
-
-const soonestExpiry = (secretSet: SecretSet): string | undefined =>
-  secretSet.keys
-    .flatMap((key) => (key.kind === "SubscriptionToken" ? [key.expiresAt] : []))
-    .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
 
 const credentialLabel = (key: SecretKey): string => {
   if (key.kind === "ApiKey") return `${key.provider} key`;
@@ -26,12 +36,146 @@ const credentialLabel = (key: SecretKey): string => {
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
-const UsedBy = ({ personas, secretSetId }: { personas: Persona[] | undefined; secretSetId: string }) => {
-  if (personas === undefined) return <span className="text-muted-foreground">unavailable</span>;
-  const count = personas.filter((persona) => persona.secretSetId === secretSetId).length;
-  if (count === 0) return <span className="text-muted-foreground">none</span>;
-  return <span>{plural(count, "persona", "personas")}</span>;
+interface SecretSetRow {
+  secretSet: SecretSet;
+  usedBy: number | undefined;
+}
+
+const column = createColumnHelper<SecretSetRow>();
+
+const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+  name: "primary",
+  expiry: "summary",
 };
+
+const columnsFor = (tenantId: string, now: number) => [
+  column.display({
+    id: "name",
+    header: "Secret set",
+    enableHiding: false,
+    cell: ({ row }) => (
+      <Link
+        to="/t/$tenantId/secrets/$secretSetId"
+        params={{ tenantId, secretSetId: row.original.secretSet.secretSetId }}
+        className="font-medium wrap-anywhere hover:underline"
+      >
+        {row.original.secretSet.name}
+      </Link>
+    ),
+  }),
+  column.display({
+    id: "members",
+    header: "Members",
+    cell: ({ row }) => <span className="whitespace-nowrap">{row.original.secretSet.keys.length}</span>,
+  }),
+  column.display({
+    id: "credentials",
+    header: "Credentials",
+    cell: ({ row }) => {
+      const credentials = row.original.secretSet.keys.filter((key) => key.kind !== "Variable");
+      if (credentials.length === 0) return <span className="text-muted-foreground">none</span>;
+      return <span className="text-xs wrap-anywhere">{credentials.map(credentialLabel).join(", ")}</span>;
+    },
+  }),
+  column.display({
+    id: "expiry",
+    header: "Soonest expiry",
+    cell: ({ row }) => {
+      const soonest = soonestExpiry(row.original.secretSet);
+      if (soonest === undefined) return null;
+      return Date.parse(soonest) <= now ? (
+        <Badge variant="destructive">Expired {expiryDate(soonest)}</Badge>
+      ) : (
+        <span className="whitespace-nowrap">{expiryDate(soonest)}</span>
+      );
+    },
+  }),
+  column.display({
+    id: "usedBy",
+    header: "Used by",
+    cell: ({ row }) => {
+      if (row.original.usedBy === undefined) return <span className="text-muted-foreground">unavailable</span>;
+      if (row.original.usedBy === 0) return <span className="text-muted-foreground">none</span>;
+      return <span className="whitespace-nowrap">{plural(row.original.usedBy, "persona", "personas")}</span>;
+    },
+  }),
+];
+
+const SecretSetTable = ({ tenantId, rows, now }: { tenantId: string; rows: SecretSetRow[]; now: number }) => {
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const columns = useMemo(() => columnsFor(tenantId, now), [tenantId, now]);
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
+    getCoreRowModel: getCoreRowModel(),
+  });
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted-foreground">
+          {rows.length} {rows.length === 1 ? "secret set" : "secret sets"}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="ml-auto">
+              <Columns3Icon aria-hidden /> Columns
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {table
+              .getAllLeafColumns()
+              .filter((leaf) => leaf.getCanHide() && typeof leaf.columnDef.header === "string")
+              .map((leaf) => (
+                <DropdownMenuCheckboxItem
+                  key={leaf.id}
+                  checked={leaf.getIsVisible()}
+                  onCheckedChange={(checked) => leaf.toggleVisibility(checked === true)}
+                >
+                  {String(leaf.columnDef.header)}
+                </DropdownMenuCheckboxItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.original.secretSet.secretSetId}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
+                  mobile={MOBILE_CELL[cell.column.id]}
+                >
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+};
+
+const TableSkeleton = () => (
+  <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
+    {[0, 1, 2, 3, 4].map((row) => (
+      <Skeleton key={row} className="h-7 w-full" />
+    ))}
+  </div>
+);
 
 export const SecretSetsListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/secrets" });
@@ -45,8 +189,12 @@ export const SecretSetsListScreen = () => {
       </Link>
     </Button>
   );
+  const rows = (secretSets.data ?? []).map((secretSet) => ({
+    secretSet,
+    usedBy: personas.data?.filter((persona) => persona.secretSetId === secretSet.secretSetId).length,
+  }));
   const body = () => {
-    if (secretSets.isPending) return <TableSkeleton rows={3} />;
+    if (secretSets.isPending) return <TableSkeleton />;
     if (secretSets.isError) {
       return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
     }
@@ -62,54 +210,7 @@ export const SecretSetsListScreen = () => {
     return (
       <div className="grid gap-3">
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
-        <Table mobile>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Secret set</TableHead>
-              <TableHead>Members</TableHead>
-              <TableHead>Credentials</TableHead>
-              <TableHead>Soonest expiry</TableHead>
-              <TableHead>Used by</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {secretSets.data.map((set) => {
-              const credentials = set.keys.filter((key) => key.kind !== "Variable");
-              const soonest = soonestExpiry(set);
-              return (
-                <TableRow key={set.secretSetId}>
-                  <TableCell mobile="primary">
-                    <Link
-                      to="/t/$tenantId/secrets/$secretSetId"
-                      params={{ tenantId, secretSetId: set.secretSetId }}
-                      className="font-medium hover:underline"
-                    >
-                      {set.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell label="Members">{set.keys.length}</TableCell>
-                  <TableCell label="Credentials" className="text-xs">
-                    {credentials.length === 0 ? (
-                      <span className="text-muted-foreground">none</span>
-                    ) : (
-                      credentials.map(credentialLabel).join(", ")
-                    )}
-                  </TableCell>
-                  <TableCell mobile="summary">
-                    {soonest === undefined ? null : Date.parse(soonest) <= now ? (
-                      <Badge variant="destructive">Expired {expiryDate(soonest)}</Badge>
-                    ) : (
-                      expiryDate(soonest)
-                    )}
-                  </TableCell>
-                  <TableCell label="Used by">
-                    <UsedBy personas={personas.data} secretSetId={set.secretSetId} />
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <SecretSetTable tenantId={tenantId} rows={rows} now={now} />
         <p className="text-sm text-muted-foreground">
           Values are never shown. The API returns names, kinds, providers and expiries only.
         </p>
