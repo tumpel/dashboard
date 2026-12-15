@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const NoRelease: Story = {
   args: { page: noReleasePage(LINKS, `${LINKS.api}/v1/releases/cli/Amd64`), path: "/v1/releases/cli/Amd64" },
 };
@@ -22,3 +24,5 @@ export const NoBuildForArchitecture: Story = {
     path: "/v1/releases/cli/Arm64",
   },
 };
+
+export const NoRelease390Px: Story = { ...NoRelease, globals: MOBILE };

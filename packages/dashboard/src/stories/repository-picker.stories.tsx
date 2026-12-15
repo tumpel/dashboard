@@ -11,6 +11,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const repository = (owner: string, name: string, defaultBranch: string, isPrivate: boolean): GitHubRepository => ({
   owner,
   name,
@@ -107,3 +109,5 @@ export const ListingRefused: Story = {
   ),
   play: open,
 };
+
+export const Loading390Px: Story = { ...Loading, globals: MOBILE };

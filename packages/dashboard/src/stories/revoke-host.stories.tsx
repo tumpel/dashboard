@@ -5,6 +5,8 @@ import { fakeApi, HOSTS, StoryApp, tenantPath } from "./harness";
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Hosts/RevokeHost", component: StoryApp };
 export default meta;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Confirm: StoryObj<typeof StoryApp> = { args: { path: tenantPath("/hosts/hst_placeholder01#revoke") } };
 
 const host = HOSTS.find((item) => item.hostId === "hst_placeholder01");
@@ -34,3 +36,5 @@ export const FiftyLines: StoryObj<typeof StoryApp> = {
     }),
   },
 };
+
+export const Confirm390Px: StoryObj<typeof StoryApp> = { ...Confirm, globals: MOBILE };

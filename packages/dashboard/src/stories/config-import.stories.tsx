@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/secrets");
 
 const CONFIG = {
@@ -93,3 +95,5 @@ export const ApplyFailed: Story = {
     await userEvent.click(await within(document.body).findByRole("button", { name: "Apply" }));
   },
 };
+
+export const ChooseFile390Px: Story = { ...ChooseFile, globals: MOBILE };

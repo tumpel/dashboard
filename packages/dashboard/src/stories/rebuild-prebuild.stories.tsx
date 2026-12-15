@@ -10,6 +10,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const at = (hash: string) => tenantPath(`/prebuilds?repo=${encodeURIComponent(REPO)}#${hash}`);
 
 export const Open: Story = { args: { path: at("rebuild") } };
@@ -33,3 +35,5 @@ export const DevcontainerMissing: Story = {
     });
   },
 };
+
+export const Open390Px: Story = { ...Open, globals: MOBILE };

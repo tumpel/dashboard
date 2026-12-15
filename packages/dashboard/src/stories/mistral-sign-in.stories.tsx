@@ -9,6 +9,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const add = (secretSetId: string) => tenantPath(`/secrets/${secretSetId}/add?secret=Mistral`);
 
 const signIn = async () => {
@@ -49,3 +51,5 @@ export const Unavailable: Story = {
   },
   play: signIn,
 };
+
+export const NotConnected390Px: Story = { ...NotConnected, globals: MOBILE };

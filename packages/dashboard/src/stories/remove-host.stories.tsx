@@ -14,6 +14,8 @@ export default meta;
 
 type Story = StoryObj<typeof RemoveHostApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const confirmFor =
   (name: string): Story["play"] =>
   async ({ canvasElement }) => {
@@ -34,3 +36,5 @@ export const LongName: Story = { args: { hosts: renamedFirst(LONG_NAME) }, play:
 const MULTILINE_NAME = "build runner\nrack 12\nrow 4";
 
 export const MultilineName: Story = { args: { hosts: renamedFirst(MULTILINE_NAME) }, play: confirmFor(MULTILINE_NAME) };
+
+export const OnlineHost390Px: Story = { ...OnlineHost, globals: MOBILE };

@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const at = (repository: string) => tenantPath(`/prebuilds?repo=${encodeURIComponent(repository)}`);
 
 export const Building: Story = { args: { path: at(DOCS) } };
@@ -33,3 +35,5 @@ export const BuiltWithDefault: Story = {
     }),
   },
 };
+
+export const Building390Px: Story = { ...Building, globals: MOBILE };

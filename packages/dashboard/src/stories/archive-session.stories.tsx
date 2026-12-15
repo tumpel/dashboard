@@ -6,6 +6,8 @@ import { QUEUED_FAILED, turnId } from "./session-fixtures";
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/ArchiveSession", component: StoryApp };
 export default meta;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Confirm: StoryObj<typeof StoryApp> = {
   args: { path: tenantPath(`/sessions/ses_6/turns/${turnId("ses_6", 3)}#archive`) },
 };
@@ -38,3 +40,5 @@ export const StartedBeforeConfirm: StoryObj<typeof StoryApp> = {
     await page.findByText("Archived. The transcript stays readable.");
   },
 };
+
+export const Confirm390Px: StoryObj<typeof StoryApp> = { ...Confirm, globals: MOBILE };

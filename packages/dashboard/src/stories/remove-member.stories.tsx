@@ -8,6 +8,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const removeRow = async (canvasElement: HTMLElement, row: number) => {
   const buttons = await within(canvasElement).findAllByRole("button", { name: "Remove" });
   const button = buttons[row];
@@ -43,3 +45,5 @@ export const LastOwner: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
   },
 };
+
+export const Confirm390Px: Story = { ...Confirm, globals: MOBILE };

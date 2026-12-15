@@ -8,6 +8,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Owner: Story = { args: { path: tenantPath("/connectors") } };
 
 export const Webhooks: Story = {
@@ -96,3 +98,5 @@ export const DeleteInUse: Story = {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   },
 };
+
+export const Owner390Px: Story = { ...Owner, globals: MOBILE };

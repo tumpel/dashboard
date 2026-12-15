@@ -6,6 +6,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/account") } };
 
 export const Loading: Story = {
@@ -24,3 +26,5 @@ const DevicesError: Story = {
 };
 
 export { DevicesError as Error };
+
+export const Default390Px: Story = { ...Default, globals: MOBILE };

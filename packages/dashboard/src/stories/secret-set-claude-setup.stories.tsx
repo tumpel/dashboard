@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/secrets/sst_placeholder03/add?secret=Anthropic");
 
 export const Idle: Story = { args: { path, api: fakeApi({}) } };
@@ -21,3 +23,5 @@ export const ClaudeSetupTimedOut: Story = {
 };
 
 export const ClaudeSetupCompleted: Story = { args: { path, api: fakeApi(settled(() => COMPLETED)) }, play: startSetup };
+
+export const Idle390Px: Story = { ...Idle, globals: MOBILE };

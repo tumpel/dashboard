@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const PATH = "/invitations/accept?token=placeholder";
 const INVITATION = {
   email: WHO,
@@ -25,3 +27,5 @@ export const OtherEmail: Story = {
 };
 
 export const NotFound: Story = { args: { page: invitationNotFoundPage(LINKS, WHO), path: PATH } };
+
+export const Open390Px: Story = { ...Open, globals: MOBILE };

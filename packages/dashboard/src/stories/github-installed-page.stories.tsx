@@ -17,6 +17,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const PATH = "/github/app/installed";
 const TENANT_ID = "tnt_placeholder01";
 
@@ -93,3 +95,5 @@ export const InstallationInUse: Story = {
     path: PATH,
   },
 };
+
+export const Connected390Px: Story = { ...Connected, globals: MOBILE };

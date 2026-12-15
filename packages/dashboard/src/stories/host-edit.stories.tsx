@@ -8,6 +8,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const onlineHost = (): Extract<Host, { presence: "Online" }> => {
   const host = HOSTS.find((item) => item.hostId === "hst_placeholder01");
   if (host?.presence !== "Online") throw new Error("Story host hst_placeholder01 must be Online.");
@@ -45,3 +47,5 @@ export const StaleReport: Story = {
 };
 
 export const Offline: Story = { args: { path: tenantPath("/hosts/hst_placeholder03/edit") } };
+
+export const Default390Px: Story = { ...Default, globals: MOBILE };

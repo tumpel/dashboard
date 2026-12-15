@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const filled = tenantPath(
   `/sessions/new?source=prompt&persona=prs_placeholder01&repo=owner/repo-name&model=model-name`,
 );
@@ -130,3 +132,5 @@ export const CredentialRefused: Story = {
   },
   play: submit,
 };
+
+export const FromIssue390Px: Story = { ...FromIssue, globals: MOBILE };

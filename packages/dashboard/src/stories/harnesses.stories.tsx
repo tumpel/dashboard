@@ -6,6 +6,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/harnesses") } };
 
 export const Loading: Story = {
@@ -34,3 +36,5 @@ const CatalogError: Story = {
 };
 
 export { CatalogError as Error };
+
+export const Default390Px: Story = { ...Default, globals: MOBILE };

@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const editPath = tenantPath("/secrets/sst_placeholder01/edit");
 
 const fillValues = (canvasElement: HTMLElement, count: number): void => {
@@ -51,3 +53,5 @@ export const ProviderConflict: Story = {
     fireEvent.click(save);
   },
 };
+
+export const EditEveryValue390Px: Story = { ...EditEveryValue, globals: MOBILE };

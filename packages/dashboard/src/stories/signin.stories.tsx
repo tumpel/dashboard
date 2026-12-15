@@ -6,6 +6,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Redirecting: Story = { args: { path: "/signin", auth: fakeAuth({ signedInTenants: () => [] }) } };
 
 export const Finishing: Story = { args: { path: "/auth/callback?code=placeholder&state=placeholder" } };
@@ -31,3 +33,5 @@ export const Failed: Story = {
     }),
   },
 };
+
+export const Redirecting390Px: Story = { ...Redirecting, globals: MOBILE };

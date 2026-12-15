@@ -5,6 +5,8 @@ import { fakeApi, problem, StoryApp, tenantPath } from "./harness";
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/SecretSets/DeleteSecretSet", component: StoryApp };
 export default meta;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Refused: StoryObj<typeof StoryApp> = {
   args: {
     path: tenantPath("/secrets/sst_placeholder02#delete"),
@@ -26,3 +28,5 @@ export const Refused: StoryObj<typeof StoryApp> = {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete secret set" }));
   },
 };
+
+export const Refused390Px: StoryObj<typeof StoryApp> = { ...Refused, globals: MOBILE };

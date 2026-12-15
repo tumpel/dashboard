@@ -8,6 +8,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const add = (secretSetId: string, secret?: string) =>
   tenantPath(`/secrets/${secretSetId}/add${secret === undefined ? "" : `?secret=${secret}`}`);
 
@@ -69,3 +71,5 @@ export const CodexDeviceCode: Story = {
   args: { path: add("sst_placeholder03", "Codex"), api: fakeApi(codexSettled(codexDeviceCode)) },
   play: startCodexSignIn,
 };
+
+export const Name390Px: Story = { ...Name, globals: MOBILE };

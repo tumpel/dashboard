@@ -14,6 +14,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const PATH = "/oauth/consent?request=req_placeholder";
 const TENANT = { tenantId: "tnt_placeholder01", name: "Tenant name" };
 const consent = (tenants: { tenantId: string; name: string }[]) => ({
@@ -53,3 +55,5 @@ export const UnknownClient: Story = {
 export const RequestRefused: Story = {
   args: { page: consentRefusedPage(LINKS, WHO, "CrossSite", CLIENT), path: "/oauth/consent" },
 };
+
+export const ConnectorOneTenant390Px: Story = { ...ConnectorOneTenant, globals: MOBILE };

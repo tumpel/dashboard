@@ -8,6 +8,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const notConnected = tenantPath("/secrets/sst_placeholder02/add?secret=OpenRouter");
 const returned = (secretSetId: string) =>
   tenantPath(`/secrets/${secretSetId}?openRouterAuthorizationId=ora_placeholder01`);
@@ -29,3 +31,5 @@ export const Failed: Story = {
     api: fakeApi({ getOpenRouterAuthorization: async () => openRouterAuthorization("sst_placeholder02", DECLINED) }),
   },
 };
+
+export const NotConnected390Px: Story = { ...NotConnected, globals: MOBILE };

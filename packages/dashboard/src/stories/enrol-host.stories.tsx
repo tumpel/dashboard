@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/hosts#enrol");
 
 const mintToken = async () => {
@@ -23,3 +25,5 @@ const MintError: Story = {
 };
 
 export { MintError as Error };
+
+export const ChooseExpiry390Px: Story = { ...ChooseExpiry, globals: MOBILE };

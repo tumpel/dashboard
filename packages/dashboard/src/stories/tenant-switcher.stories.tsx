@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const twoSignedIn = fakeAuth({
   signedInTenants: () => [
     { tenantId: TENANT_ID, tenantName: "Tenant name", email: "user@example.com" },
@@ -40,3 +42,5 @@ const ListError: Story = {
 };
 
 export { ListError as Error };
+
+export const Open390Px: Story = { ...Open, globals: MOBILE };

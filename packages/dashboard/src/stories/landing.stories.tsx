@@ -6,4 +6,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const SignedOut: Story = { args: { path: "/", auth: fakeAuth({ signedInTenants: () => [] }) } };
+
+export const SignedOut390Px: Story = { ...SignedOut, globals: MOBILE };

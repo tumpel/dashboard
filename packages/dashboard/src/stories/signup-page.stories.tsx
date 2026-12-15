@@ -7,4 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Idle: Story = { args: { page: signUpPage(LINKS, WHO), path: "/device" } };
+
+export const Idle390Px: Story = { ...Idle, globals: MOBILE };

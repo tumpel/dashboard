@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const send = async (email: string) => {
   const dialog = within(await within(document.body).findByRole("dialog"));
   await userEvent.type(await dialog.findByLabelText("Email"), email);
@@ -58,3 +60,5 @@ export const Forbidden: Story = {
   },
   play: () => send("new-person@example.com"),
 };
+
+export const Open390Px: Story = { ...Open, globals: MOBILE };

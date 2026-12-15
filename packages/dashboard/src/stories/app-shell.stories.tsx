@@ -6,6 +6,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Desktop: Story = { args: { path: tenantPath("/overview") } };
 
 export const SignedOut: Story = {
@@ -50,3 +52,5 @@ export const Unreachable: Story = {
 export const PhoneMoreSheet: Story = {
   args: { path: tenantPath("/overview#more") },
 };
+
+export const Desktop390Px: Story = { ...Desktop, globals: MOBILE };

@@ -10,6 +10,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const step = (path: string, query: string) => tenantPath(`/prebuilds/new${path}?repo=${WIZARD_REPO}${query}`);
 const preview = step("/preview", "&template=npm@3");
 const merge = step("/merge", "&template=npm@3&pr=42");
@@ -157,3 +159,5 @@ export const BuildDone: Story = {
 export const BuildFailed: Story = {
   args: { path: built, api: runOf({ state: "Failed", phase: "Build", finishedAt: "2026-11-15T14:06:00+01:00" }) },
 };
+
+export const Repository390Px: Story = { ...Repository, globals: MOBILE };

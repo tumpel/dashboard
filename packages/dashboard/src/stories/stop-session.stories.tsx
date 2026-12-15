@@ -8,6 +8,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const turnPath = (sessionId: string, rest = "") =>
   tenantPath(`/sessions/${sessionId}/turns/${turnId(sessionId, 3)}${rest}`);
 
@@ -77,3 +79,5 @@ export const StartedBeforeConfirm: Story = {
     await page.findByText("Stopping. Tumpel takes the last snapshot, then removes the box.");
   },
 };
+
+export const Confirm390Px: Story = { ...Confirm, globals: MOBILE };

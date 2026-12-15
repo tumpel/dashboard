@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/overview");
 
 export const Default: Story = { args: { path } };
@@ -38,3 +40,5 @@ export const NoSpendYet: Story = {
 export const MetricsLoading: Story = {
   args: { path, api: fakeApi({ metricCatalog: never }) },
 };
+
+export const Default390Px: Story = { ...Default, globals: MOBILE };

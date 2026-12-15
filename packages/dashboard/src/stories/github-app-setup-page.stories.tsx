@@ -15,6 +15,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const SETUP = "/github/app/setup";
 const CREATED = "/github/app/created?code=placeholder&state=placeholder";
 const APP_URL = "https://github.com/apps/app-slug";
@@ -59,3 +61,5 @@ export const GitHubRefused: Story = {
     path: CREATED,
   },
 };
+
+export const Setup390Px: Story = { ...Setup, globals: MOBILE };

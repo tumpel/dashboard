@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof ServerPage>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const PATH = "/device?code=ABCD-EFGH";
 const TENANT = { tenantId: "tnt_placeholder01", name: "Tenant name" };
 const request = (tenants: { tenantId: string; name: string }[]) => ({
@@ -38,3 +40,5 @@ export const Approved: Story = { args: { page: deviceApprovedPage(LINKS, WHO, "D
 export const Denied: Story = { args: { page: deviceDeniedPage(LINKS, WHO), path: PATH } };
 
 export const CodeNotFound: Story = { args: { page: codeNotFoundPage(LINKS, WHO), path: PATH } };
+
+export const EnterCode390Px: Story = { ...EnterCode, globals: MOBILE };
