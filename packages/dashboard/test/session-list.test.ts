@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
-import type { EventListener } from "../src/api/port.ts";
+import type { EventListener, Session, SessionListQuery, TumpelApi } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
 import { sessionListOptions } from "../src/session-list-queries.ts";
 
@@ -218,32 +218,19 @@ test("the session list loads one page per read and live events stay inside the p
   focusManager.setFocused(undefined);
 });
 
-test("the session list sends its filters to the API and pages by cursor through every item", async (t) => {
-  const ids = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
-  const requests: string[] = [];
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    requests.push(url.pathname + url.search);
-    const limit = Number(url.searchParams.get("limit"));
-    const after = url.searchParams.get("after");
-    const start = after === null ? 0 : ids.indexOf(after) + 1;
-    const rows = ids.slice(start, start + limit).map((sessionId) => session(sessionId));
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify(rows));
+test("the session list sends each chosen state as its own filter and pages each state by its own cursor", async (t) => {
+  const stopped = Array.from({ length: 60 }, (_, index) => session(`ses_s${String(index).padStart(3, "0")}`));
+  const suspended = Array.from({ length: 10 }, (_, index) => session(`ses_p${String(index).padStart(3, "0")}`));
+  const listSessions = t.mock.fn(async (query: Omit<SessionListQuery, "limit">) => {
+    const rows = query.state === "Stopped" ? stopped : query.state === "Suspended" ? suspended : [];
+    const start = query.after === undefined ? 0 : rows.findIndex((row) => row.sessionId === query.after) + 1;
+    return rows.slice(start, start + 50) as Session[];
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const api = createHttpApi(
-    origin,
-    "tenant-a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
+  const api: Pick<TumpelApi, "listSessions"> = { listSessions };
 
   const client = new QueryClient();
   t.after(() => client.clear());
-  const options = sessionListOptions(api, "tenant-a", { states: ["Stopped"], hostId: "hst_1" });
+  const options = sessionListOptions(api, "tenant-a", { states: ["Stopped", "Suspended"], hostId: "hst_1" });
   const observer = new InfiniteQueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
   const unsubscribe = observer.subscribe(({ data, error }) => {
@@ -253,21 +240,28 @@ test("the session list sends its filters to the API and pages by cursor through 
   t.after(() => unsubscribe());
   await firstPage.promise;
 
-  const firstUrl = new URL(`http://127.0.0.1${requests[0] ?? ""}`);
-  assert.equal(firstUrl.pathname, "/v1/sessions");
-  assert.equal(firstUrl.searchParams.get("state"), "Stopped");
-  assert.equal(firstUrl.searchParams.get("hostId"), "hst_1");
-  assert.equal(firstUrl.searchParams.get("limit"), "50");
-  assert.equal(firstUrl.searchParams.get("order"), null);
-  assert.equal(firstUrl.searchParams.get("q"), null);
+  assert.deepEqual(
+    listSessions.mock.calls.map((call) => call.arguments[0]),
+    [
+      { state: "Stopped", hostId: "hst_1" },
+      { state: "Suspended", hostId: "hst_1" },
+    ],
+  );
+  assert.deepEqual(
+    observer.getCurrentResult().data?.map((row) => row.sessionId),
+    [...stopped.slice(0, 50), ...suspended].map((row) => row.sessionId),
+  );
+  assert.equal(observer.getCurrentResult().hasNextPage, true);
 
   await observer.fetchNextPage();
-  await observer.fetchNextPage();
-  await observer.fetchNextPage();
-  const lastUrl = new URL(`http://127.0.0.1${requests.at(-1) ?? ""}`);
-  assert.equal(lastUrl.searchParams.get("after"), "ses_099");
-  assert.equal(lastUrl.searchParams.get("state"), "Stopped");
-  assert.equal(lastUrl.searchParams.get("hostId"), "hst_1");
-  assert.equal(observer.getCurrentResult().data?.length, 120);
+  assert.deepEqual(
+    listSessions.mock.calls.map((call) => call.arguments[0]),
+    [
+      { state: "Stopped", hostId: "hst_1" },
+      { state: "Suspended", hostId: "hst_1" },
+      { state: "Stopped", hostId: "hst_1", after: "ses_s049" },
+    ],
+  );
+  assert.equal(observer.getCurrentResult().data?.length, 70);
   assert.equal(observer.getCurrentResult().hasNextPage, false);
 });

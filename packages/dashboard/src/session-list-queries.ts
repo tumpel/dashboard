@@ -20,7 +20,6 @@ export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => 
 export interface SessionListFilterInput {
   states?: readonly SessionListState[];
   hostId?: string | null;
-  tag?: readonly string[];
   triggerId?: string | null;
   personaId?: string | null;
 }
@@ -28,7 +27,6 @@ export interface SessionListFilterInput {
 export interface SessionListFilters {
   states: readonly SessionListState[];
   hostId: string | null;
-  tag: readonly string[];
   triggerId: string | null;
   personaId: string | null;
 }
@@ -36,7 +34,6 @@ export interface SessionListFilters {
 export const sessionListFilters = (input: SessionListFilterInput): SessionListFilters => ({
   states: [...new Set(input.states ?? [])].sort(),
   hostId: input.hostId ?? null,
-  tag: [...new Set(input.tag ?? [])].sort(),
   triggerId: input.triggerId ?? null,
   personaId: input.personaId ?? null,
 });
@@ -44,7 +41,6 @@ export const sessionListFilters = (input: SessionListFilterInput): SessionListFi
 export const matchesSessionListFilters = (session: Session, filters: SessionListFilters): boolean =>
   (filters.states.length === 0 || filters.states.some((state) => state === session.state)) &&
   (filters.hostId === null || sessionHostId(session) === filters.hostId) &&
-  (filters.tag.length === 0 || filters.tag.every((tag) => session.tags.includes(tag))) &&
   (filters.triggerId === null ||
     (session.startedBy.kind === "Trigger" && session.startedBy.triggerId === filters.triggerId)) &&
   (filters.personaId === null || session.personaId === filters.personaId);
@@ -67,7 +63,6 @@ export const sessionListOptions = (
           return api.listSessions({
             ...(state === null ? {} : { state }),
             ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
-            ...(filters.tag.length === 0 ? {} : { tag: [...filters.tag] }),
             ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
             ...(filters.personaId === null ? {} : { personaId: filters.personaId }),
             ...(cursor === undefined ? {} : { after: cursor }),
@@ -110,7 +105,6 @@ const isSessionListFilters = (value: unknown): value is SessionListFilters => {
   return (
     Array.isArray(candidate.states) &&
     (candidate.hostId === null || typeof candidate.hostId === "string") &&
-    Array.isArray(candidate.tag) &&
     (candidate.triggerId === null || typeof candidate.triggerId === "string") &&
     (candidate.personaId === null || typeof candidate.personaId === "string")
   );
@@ -138,8 +132,9 @@ export const patchSessionLists = (
             sessions: present
               ? page.sessions.flatMap((row) => {
                   if (row.sessionId !== sessionId) return [row];
+                  if (session !== null && row.updatedAt > session.updatedAt) return [row];
                   if (!keep || session === null) return [];
-                  return [row.updatedAt > session.updatedAt ? row : session];
+                  return [session];
                 })
               : index === 0 && keep && session !== null
                 ? [session, ...page.sessions]
