@@ -29,4 +29,4 @@ export const Refused: StoryObj<typeof StoryApp> = {
   },
 };
 
-export const Refused390Px: StoryObj<typeof StoryApp> = { args: Refused.args, globals: MOBILE };
+export const Refused390Px: StoryObj<typeof StoryApp> = { ...Refused, globals: MOBILE };
