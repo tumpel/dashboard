@@ -10,8 +10,7 @@ import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { SessionId } from "../components/session-name";
 import { TriggerOriginNote } from "../components/started-by";
-import { SessionStateBadge } from "../components/status-badge";
-import { Badge } from "../components/ui/badge";
+import { SessionStateBadge, SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
@@ -26,6 +25,7 @@ import {
   repositoryLabel,
   sessionHostName,
   sessionLabel,
+  turnStateLabel,
 } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
@@ -170,7 +170,7 @@ const TurnsColumn = ({
         <span
           className={cn("text-sm text-muted-foreground", turn.state === "Failed" && "font-semibold text-destructive")}
         >
-          {turn.state}, {turn.lineCount} lines
+          {turnStateLabel(turn.state)}, {turn.lineCount} lines
         </span>
       </Link>
     ))}
@@ -277,7 +277,7 @@ const TranscriptPanel = ({
           <div className="flex items-baseline gap-2">
             <h2 className="font-semibold">{label}</h2>
             <span role="status" className="text-sm text-muted-foreground">
-              {turn.state}, {lineCount} lines shown
+              {turnStateLabel(turn.state)}, {lineCount} lines shown
             </span>
           </div>
           {compactable && (
@@ -504,18 +504,14 @@ const SnapshotsTab = ({ tenantId, sessionId, turns }: { tenantId: string; sessio
                 <TableCell label="Seq">{snapshot.snapshotSeq}</TableCell>
                 <TableCell mobile="primary">{turnLabel(turns, snapshot.turnId)}</TableCell>
                 <TableCell mobile="summary">
-                  {snapshot.outcome.state === "Stored" ? (
-                    <Badge variant="success">Stored</Badge>
-                  ) : snapshot.outcome.state === "Unrecognised" ? (
-                    <Badge variant="outline">{UNRECOGNISED_LABEL}</Badge>
-                  ) : (
-                    <span className="flex flex-wrap items-center gap-2">
-                      <Badge variant="destructive">Failed</Badge>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <SnapshotOutcomeBadge state={snapshot.outcome.state} />
+                    {snapshot.outcome.state === "Failed" && (
                       <span className="text-sm">
                         {snapshot.outcome.reason}: {snapshot.outcome.detail}
                       </span>
-                    </span>
-                  )}
+                    )}
+                  </span>
                 </TableCell>
                 <TableCell label="Uploaded">
                   {snapshot.outcome.state === "Stored"
@@ -606,7 +602,7 @@ const StopFailuresTab = ({ tenantId, sessionId }: { tenantId: string; sessionId:
                   <TableCell label="Detail" className="whitespace-normal">
                     {failure.detail}
                   </TableCell>
-                  <TableCell mobile="summary">{failure.failedAt}</TableCell>
+                  <TableCell label="When">{formatTime(Date.parse(failure.failedAt))}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

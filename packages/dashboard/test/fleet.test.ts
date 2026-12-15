@@ -11,6 +11,7 @@ import {
   offsetIsosOf,
   recordedPersonaName,
   soonestExpiry,
+  turnStateLabel,
 } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
@@ -210,4 +211,8 @@ test("a recorded persona reads its name, and one missing from the list reads Del
   assert.equal(recordedPersonaName(personas, "prs_a"), "Builder");
   assert.equal(recordedPersonaName(personas, "prs_gone"), "Deleted persona");
   assert.equal(recordedPersonaName([], "prs_gone"), "Deleted persona");
+});
+
+test("an unrecognised turn state reads Unknown", () => {
+  assert.equal(turnStateLabel("Unrecognised"), "Unknown");
 });

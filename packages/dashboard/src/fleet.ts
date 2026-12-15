@@ -13,6 +13,7 @@ import type {
   SecretKey,
   SecretSet,
   Session,
+  Turn,
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
@@ -82,6 +83,8 @@ export const usageByHost = (usage: readonly ReportedHostUsage[]): Map<string, Re
 
 export const hostName = (hosts: readonly Host[], hostId: string): string =>
   hosts.find((host) => host.hostId === hostId)?.name ?? hostId;
+
+export const turnStateLabel = (state: Turn["state"]): string => (state === "Unrecognised" ? UNRECOGNISED_LABEL : state);
 
 export const sessionHostId = (session: Session): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
