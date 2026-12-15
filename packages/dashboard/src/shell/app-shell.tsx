@@ -4,7 +4,6 @@ import {
   BotIcon,
   ChartLineIcon,
   CheckIcon,
-  ChevronsUpDownIcon,
   CircleUserIcon,
   KeyRoundIcon,
   LayersIcon,
@@ -220,18 +219,23 @@ const useSignOut = (): (() => void) => {
     });
 };
 
-const TenantSwitcher = ({
+const AccountMenu = ({
   tenantId,
   tenantName,
+  email,
+  role,
   switchTo,
   holdsToken,
 }: {
   tenantId: string;
   tenantName: string;
+  email: string;
+  role: string;
   switchTo: (target: SwitchTarget) => void;
   holdsToken: (target: SwitchTarget) => boolean;
 }) => {
   const signOut = useSignOut();
+  const navigate = useNavigate();
   const tenants = useTenants(tenantId);
   const listed = tenants.isSuccess
     ? tenants.data.map((membership) => {
@@ -243,11 +247,19 @@ const TenantSwitcher = ({
   const failed = tenants.isError ? wordingOf(failureOf(tenants.error)) : null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2 font-semibold" />}>
-        <span className="truncate">{tenantName}</span>
-        <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
+      <DropdownMenuTrigger
+        render={
+          <Button variant="outline" size="icon" className="ml-auto rounded-full" aria-label={`Account ${email}`} />
+        }
+      >
+        {email.slice(0, 1).toUpperCase() || "?"}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-64">
+      <DropdownMenuContent align="end" className="min-w-64">
+        <div className="px-1.5 py-1 text-xs font-medium text-muted-foreground normal-case tracking-normal">
+          <span className="block text-sm text-foreground">{email}</span>
+          <span className="block">{role}</span>
+        </div>
+        <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Your tenants</DropdownMenuLabel>
           {listed.map((tenant) => (
@@ -274,34 +286,10 @@ const TenantSwitcher = ({
           </>
         )}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => void navigate({ to: "/t/$tenantId/account", params: { tenantId } })}>
+          Account
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={signOut}>Sign out of all tenants</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-};
-
-const AccountMenu = ({ tenantId, email, role }: { tenantId: string; email: string; role: string }) => {
-  const signOut = useSignOut();
-  const navigate = useNavigate();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="outline" size="icon" className="rounded-full" aria-label={`Account ${email}`} />}
-      >
-        {email.slice(0, 1).toUpperCase() || "?"}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="normal-case tracking-normal">
-            <span className="block text-sm text-foreground">{email}</span>
-            <span className="block">{role}</span>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => void navigate({ to: "/t/$tenantId/account", params: { tenantId } })}>
-            Account
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={signOut}>Sign out</DropdownMenuItem>
-        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -381,9 +369,14 @@ export const AppShell = () => {
             <span className="md:hidden">
               <LogoMark size={24} />
             </span>
-            <TenantSwitcher tenantId={tenantId} tenantName={tenantName} switchTo={switchTo} holdsToken={holdsToken} />
-            <div className="flex-1" />
-            <AccountMenu tenantId={tenantId} email={email} role={role} />
+            <AccountMenu
+              tenantId={tenantId}
+              tenantName={tenantName}
+              email={email}
+              role={role}
+              switchTo={switchTo}
+              holdsToken={holdsToken}
+            />
           </header>
           {signedOut && <SignedOutNotice />}
           {!signedOut && liveFailure !== null && (

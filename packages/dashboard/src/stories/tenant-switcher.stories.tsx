@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { fakeApi, fakeAuth, StoryApp, TENANT_ID, tenantPath, unreachable } from "./harness";
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Shell/TenantSwitcher", component: StoryApp };
 export default meta;
 
@@ -15,11 +17,17 @@ const twoSignedIn = fakeAuth({
 });
 
 const openSwitcher = async (canvasElement: HTMLElement) => {
-  await userEvent.click(await within(canvasElement).findByRole("button", { name: /Tenant name/ }));
+  await userEvent.click(await within(canvasElement).findByRole("button", { name: /Account user@example\.com/ }));
 };
 
 export const Open: Story = {
   args: { path: tenantPath("/overview"), auth: twoSignedIn },
+  play: ({ canvasElement }) => openSwitcher(canvasElement),
+};
+
+export const OpenOnPhone390Px: Story = {
+  args: { path: tenantPath("/overview"), auth: twoSignedIn },
+  globals: MOBILE,
   play: ({ canvasElement }) => openSwitcher(canvasElement),
 };
 
