@@ -42,7 +42,6 @@ const PercentField = ({
       <Input
         id={id}
         inputMode="numeric"
-        className="text-base sm:text-sm"
         value={text}
         disabled={disabled}
         aria-invalid={invalid}
@@ -109,7 +108,6 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
             >
               <Input
                 id={nameId}
-                className="text-base sm:text-sm"
                 value={name}
                 disabled={save.isPending}
                 aria-invalid={!nameValid}

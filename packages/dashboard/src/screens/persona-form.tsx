@@ -370,12 +370,7 @@ const PersonaEditor = ({
           </CardHeader>
           <CardContent className="grid gap-4">
             <Field id={ids.name} label="Name" error={null} hint={null}>
-              <Input
-                id={ids.name}
-                className="text-base sm:text-sm"
-                value={name}
-                onChange={(event) => edit(() => setName(event.target.value))}
-              />
+              <Input id={ids.name} value={name} onChange={(event) => edit(() => setName(event.target.value))} />
             </Field>
             <Field
               id={ids.harness}
@@ -429,7 +424,6 @@ const PersonaEditor = ({
             >
               <Input
                 id={ids.maxIdle}
-                className="text-base sm:text-sm"
                 inputMode="numeric"
                 value={maxIdleText ?? (storedMaxIdle === 0 ? "" : String(storedMaxIdle))}
                 aria-invalid={maxIdle === null}

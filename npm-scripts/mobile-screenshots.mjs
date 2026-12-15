@@ -11,11 +11,14 @@ const metricsPhoneStory = "dashboard-metrics-metrics--overview-on-a-phone";
 const revokePhoneStory = "dashboard-hosts-revokehost--fifty-lines";
 const connectionLoadingPhoneStory = "dashboard-connections-connectionlist--loading-390-px";
 const connectionLongLoginPhoneStory = "dashboard-connections-connectionlist--long-account-login-390-px";
+const personaLongPathPhoneStory = "dashboard-personas-personaform--long-file-path-390-px";
+const personaLongPath = ".claude/agents/a-particularly-long-reviewer-agent-name-that-keeps-going/reviewer.md";
 const checkedStories = new Set([
   metricsPhoneStory,
   revokePhoneStory,
   connectionLoadingPhoneStory,
   connectionLongLoginPhoneStory,
+  personaLongPathPhoneStory,
 ]);
 const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
@@ -78,6 +81,9 @@ for (const viewport of viewports) {
     );
     if (story.id === metricsPhoneStory) {
       await page.getByText("Turns ended by outcome", { exact: true }).waitFor();
+    }
+    if (story.id === personaLongPathPhoneStory) {
+      await page.getByLabel(personaLongPath).waitFor();
     }
     if (story.id === revokePhoneStory) {
       const dialog = page.getByRole("dialog");
