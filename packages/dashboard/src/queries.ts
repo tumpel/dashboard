@@ -29,6 +29,7 @@ import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./c
 import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
+import { prebuildKeys } from "./prebuild-rows";
 import { pushSupported, thisDevice } from "./push";
 import { sessionKey, sessionListOptions } from "./session-list-queries";
 import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
@@ -273,12 +274,7 @@ export const connectionKeys = {
   list: (tenantId: string) => [tenantId, "connections"] as const,
 };
 
-export const prebuildKeys = {
-  all: (tenantId: string) => [tenantId, "prebuilds"] as const,
-  latest: (tenantId: string) => [tenantId, "prebuilds", "latest"] as const,
-  list: (tenantId: string, repository: string) => [tenantId, "prebuilds", "repository", repository] as const,
-  failure: (tenantId: string, prebuildId: string) => [tenantId, "prebuildFailures", prebuildId] as const,
-};
+export { prebuildKeys } from "./prebuild-rows";
 
 export const useConnections = (tenantId: string) => {
   const api = useTenantApi(tenantId);

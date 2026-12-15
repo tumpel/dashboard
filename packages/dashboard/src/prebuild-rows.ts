@@ -1,6 +1,13 @@
 import { PrebuildStateSchema } from "@tumpel/schemas";
 import type { Prebuild } from "./api/port";
 
+export const prebuildKeys = {
+  all: (tenantId: string) => [tenantId, "prebuilds"] as const,
+  latest: (tenantId: string) => [tenantId, "prebuilds", "latest"] as const,
+  list: (tenantId: string, repository: string) => [tenantId, "prebuilds", "repository", repository] as const,
+  failure: (tenantId: string, prebuildId: string) => [tenantId, "prebuildFailures", prebuildId] as const,
+};
+
 export const PREBUILD_STATES = PrebuildStateSchema.options;
 export const repositoryName = (repository: string): string => repository.replace(/^https:\/\/github\.com\//, "");
 

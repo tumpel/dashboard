@@ -32,7 +32,6 @@ export const followLiveQueries = (
     drainPendingResets();
   };
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
-    if (focusManager.isFocused()) await client.cancelQueries(filters);
     await client.invalidateQueries({ ...filters, refetchType: "none" });
     enqueueResets(filters);
   };

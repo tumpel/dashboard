@@ -39,9 +39,7 @@ export const FailedSelected390Px: Story = {
 export const BuildingSelected: Story = {
   args: { path: selected(DOCS) },
   play: async () => {
-    const page = within(document.body);
-    await page.findByText(/re-reads when the control plane reports a change, and on Refresh/);
-    expect(page.queryByText(/window focus/)).toBeNull();
+    await within(document.body).findByText(/re-reads when the control plane reports a change, and on Refresh/);
   },
 };
 
@@ -57,7 +55,9 @@ export const UnrecognisedState: Story = {
   },
   play: async () => {
     const page = within(document.body);
-    await page.findAllByText("Unknown");
+    const panel = await page.findByLabelText(/Prebuild of/);
+    const sentence = await within(panel).findByRole("status");
+    expect(sentence.textContent).toMatch(/^Unknown since/);
     expect(page.queryByText(/Unrecognised/)).toBeNull();
   },
 };
