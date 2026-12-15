@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Logo, LogoMark } from "../components/logo";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };

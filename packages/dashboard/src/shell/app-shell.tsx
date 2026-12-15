@@ -290,7 +290,9 @@ const AccountMenu = ({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="outline" size="icon" className="ml-auto rounded-full" aria-label={`Account ${email}`} />}
+        render={
+          <Button variant="outline" size="icon" className="ml-auto rounded-full" aria-label={`Account ${email}`} />
+        }
       >
         {email.slice(0, 1).toUpperCase() || "?"}
       </DropdownMenuTrigger>
