@@ -11,6 +11,8 @@ import {
   LayoutDashboardIcon,
   MenuIcon,
   PackageIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   PlugIcon,
   PlusIcon,
   ServerIcon,
@@ -22,7 +24,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
-import { Logo, logoSrc } from "../components/logo";
+import { Logo, LogoMark } from "../components/logo";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
@@ -36,8 +38,10 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { Toaster } from "../components/ui/sonner";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { useDashboard, useSignedOut } from "../context";
 import { useHashDialog } from "../hash-dialog";
+import { cn } from "../lib";
 import { useLiveEvents, useTenants, useWhoami } from "../queries";
 import { SwitchingNotice, type SwitchTarget, useSwitchTenant } from "./switch-tenant";
 
@@ -86,14 +90,55 @@ const MORE_SECTIONS = [
   MEMBERS,
   ACCOUNT,
 ] as const;
+const PHONE_SECTIONS = [OVERVIEW, SESSIONS, HOSTS] as const;
 const MORE_HASH = "more";
 
-const TAB_CLASS = "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs text-muted-foreground";
-const TAB_ACTIVE = { className: "font-semibold text-foreground" };
+const COLLAPSED_KEY = "sidebar-collapsed";
+
+type SectionTo = (typeof SECTIONS)[number]["to"] | (typeof ACCOUNT)["to"];
+
+function SideLink({
+  to,
+  label,
+  icon: Icon,
+  collapsed,
+  tenantId,
+}: {
+  to: SectionTo;
+  label: string;
+  icon: typeof LayoutDashboardIcon;
+  collapsed: boolean;
+  tenantId: string;
+}) {
+  return (
+    <Tooltip disabled={!collapsed}>
+      <TooltipTrigger
+        render={
+          <Link
+            to={to}
+            params={{ tenantId }}
+            activeOptions={{ includeSearch: false }}
+            className={cn(
+              "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground hover:bg-card/70 hover:text-foreground data-[status=active]:bg-card data-[status=active]:text-foreground data-[status=active]:shadow-xs",
+              collapsed && "justify-center px-0",
+            )}
+          />
+        }
+      >
+        <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+        {collapsed ? <span className="sr-only">{label}</span> : label}
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const TAB_CLASS = "flex flex-1 flex-col items-center gap-0.5 rounded-md py-1.5 text-[11px] text-muted-foreground";
+const TAB_ACTIVE = { className: "text-foreground" };
 
 const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
   const sheet = useHashDialog();
-  const tab = ({ to, label, icon: Icon }: typeof OVERVIEW | typeof SESSIONS | typeof HOSTS) => (
+  const tab = ({ to, label, icon: Icon }: (typeof PHONE_SECTIONS)[number]) => (
     <Link key={to} to={to} params={{ tenantId }} className={TAB_CLASS} activeProps={TAB_ACTIVE}>
       <Icon className="size-5" aria-hidden />
       {label}
@@ -101,7 +146,10 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
   );
   return (
     <>
-      <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 flex border-t bg-card lg:hidden">
+      <nav
+        aria-label="Sections"
+        className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-around rounded-lg bg-card p-1 shadow-float md:hidden"
+      >
         {tab(OVERVIEW)}
         {tab(SESSIONS)}
         <Link
@@ -132,7 +180,7 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
       <Dialog open={sheet.isOpen(MORE_HASH)} onOpenChange={(next) => !next && sheet.close()}>
         <DialogContent
           aria-describedby={undefined}
-          className="top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-b-none p-4 lg:hidden"
+          className="top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-b-none rounded-t-lg p-4 md:hidden"
         >
           <DialogTitle>More</DialogTitle>
           <nav aria-label="More sections" className="grid gap-2">
@@ -258,7 +306,7 @@ const SignedOutNotice = () => {
   const location = useLocation();
   const [failure, setFailure] = useState<Failure | null>(null);
   return (
-    <div role="alert" className="border-b-2 border-destructive bg-card px-4 py-3 lg:px-6">
+    <div role="alert" className="border-b-2 border-destructive bg-card px-4 py-3 md:px-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-semibold">You are signed out</h2>
@@ -284,67 +332,87 @@ export const AppShell = () => {
   const email = whoami.data?.principal.email ?? stored?.email ?? "";
   const role = whoami.data?.principal.role ?? "";
   const { switching, holdsToken, switchTo } = useSwitchTenant(tenantId);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
+  const collapse = (next: boolean) => {
+    setCollapsed(next);
+    localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
+  };
   return (
-    <div className="flex min-h-dvh">
-      <aside className="hidden w-60 shrink-0 flex-col gap-4 border-r bg-sidebar p-4 text-sidebar-foreground lg:flex">
-        <Link to="/t/$tenantId/overview" params={{ tenantId }} aria-label="Overview">
-          <Logo />
-        </Link>
-        <nav aria-label="Sections" className="grid gap-1">
-          {SECTIONS.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              params={{ tenantId }}
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent"
-              activeProps={{ className: "bg-sidebar-accent font-semibold text-foreground" }}
-            >
-              <Icon className="size-4" aria-hidden />
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <Link
-          to={ACCOUNT.to}
-          params={{ tenantId }}
-          className="mt-auto flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent"
-          activeProps={{ className: "bg-sidebar-accent font-semibold text-foreground" }}
+    <TooltipProvider delay={300}>
+      <div className="flex min-h-svh">
+        <aside
+          className={cn(
+            "sticky top-0 hidden h-svh shrink-0 flex-col gap-6 overflow-y-auto px-3 py-5 transition-[width] duration-200 md:flex",
+            collapsed ? "w-[76px]" : "w-[248px]",
+          )}
         >
-          <ACCOUNT.icon className="size-4" aria-hidden />
-          {ACCOUNT.label}
-        </Link>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-2 border-b bg-card px-4">
-          <span className="lg:hidden">
-            <img src={logoSrc} alt="" width={24} height={24} />
-          </span>
-          <TenantSwitcher tenantId={tenantId} tenantName={tenantName} switchTo={switchTo} holdsToken={holdsToken} />
-          <div className="flex-1" />
-          <AccountMenu tenantId={tenantId} email={email} role={role} />
-        </header>
-        {signedOut && <SignedOutNotice />}
-        {!signedOut && liveFailure !== null && (
-          <div role="status" className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm">
-            <span>Live updates stopped</span>
-            {liveFailure.reconnect !== undefined && (
-              <Button size="sm" variant="outline" onClick={liveFailure.reconnect}>
-                Reconnect
-              </Button>
-            )}
+          <header className={cn("flex items-center gap-2", collapsed && "flex-col")}>
+            <Link
+              to={OVERVIEW.to}
+              params={{ tenantId }}
+              aria-label="Overview"
+              className={cn("flex h-10 items-center px-3", collapsed && "px-0")}
+            >
+              {collapsed ? <LogoMark size={28} /> : <Logo />}
+            </Link>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={cn(!collapsed && "ml-auto")}
+              aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+              onClick={() => collapse(!collapsed)}
+            >
+              {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+            </Button>
+          </header>
+          <nav aria-label="Sections" className="grid gap-1">
+            {SECTIONS.map((section) => (
+              <SideLink key={section.to} {...section} collapsed={collapsed} tenantId={tenantId} />
+            ))}
+          </nav>
+          <div className="mt-auto grid">
+            <SideLink {...ACCOUNT} collapsed={collapsed} tenantId={tenantId} />
           </div>
-        )}
-        {switching !== null && (
-          <div className="border-b px-4 py-3 lg:px-6">
-            <SwitchingNotice switching={switching} onRetry={() => switchTo(switching.target)} />
-          </div>
-        )}
-        <main inert={signedOut} className="flex-1 p-4 pb-24 data-[inert=true]:opacity-50 lg:p-6" data-inert={signedOut}>
-          <Outlet />
-        </main>
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-background/70 px-4 backdrop-blur-md md:px-10">
+            <span className="md:hidden">
+              <LogoMark size={24} />
+            </span>
+            <TenantSwitcher tenantId={tenantId} tenantName={tenantName} switchTo={switchTo} holdsToken={holdsToken} />
+            <div className="flex-1" />
+            <AccountMenu tenantId={tenantId} email={email} role={role} />
+          </header>
+          {signedOut && <SignedOutNotice />}
+          {!signedOut && liveFailure !== null && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm md:px-10"
+            >
+              <span>Live updates stopped</span>
+              {liveFailure.reconnect !== undefined && (
+                <Button size="sm" variant="outline" onClick={liveFailure.reconnect}>
+                  Reconnect
+                </Button>
+              )}
+            </div>
+          )}
+          {switching !== null && (
+            <div className="border-b px-4 py-3 md:px-10">
+              <SwitchingNotice switching={switching} onRetry={() => switchTo(switching.target)} />
+            </div>
+          )}
+          <main
+            inert={signedOut}
+            className="px-4 pt-5 pb-28 data-[inert=true]:opacity-50 md:px-10 md:pt-9"
+            data-inert={signedOut}
+          >
+            <Outlet />
+          </main>
+        </div>
+        <PhoneTabs tenantId={tenantId} />
+        <Toaster />
       </div>
-      <PhoneTabs tenantId={tenantId} />
-      <Toaster />
-    </div>
+    </TooltipProvider>
   );
 };

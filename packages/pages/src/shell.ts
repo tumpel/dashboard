@@ -31,6 +31,10 @@ export const html = (strings: TemplateStringsArray, ...values: Value[]): Html =>
 
 export const NO_HTML: Html = { html: "" };
 
+const BRAND_MARK: Html = {
+  html: `<svg viewBox="0 0 110 110" width="28" height="28" aria-hidden="true"><mask id="tp-mark" maskUnits="userSpaceOnUse" x="0" y="0" width="110" height="110"><rect width="110" height="110" fill="#fff"/><path d="M35 0H77.5V60Q77.5 85 56.25 85Q35 85 35 60Z"/><rect x="40.75" y="11.25" width="13.5" height="22.5" fill="#fff"/><rect x="58.75" y="13.25" width="13.5" height="22.5" fill="#fff"/></mask><rect x="10" y="10" width="90" height="90" rx="13.5" transform="rotate(5 55 55)" mask="url(#tp-mark)" fill="currentColor"/></svg>`,
+};
+
 export type Mark = "Done" | "Waiting" | "Error";
 
 export type StepKind = "Primary" | "Secondary" | "Link" | "Report";
@@ -128,7 +132,7 @@ export const mainHtml = (page: Page, context: PageContext): Html => {
 export const shellBody = (page: Page, context: PageContext): string => {
   const { links } = context;
   return html`<div class="tp-page" ${{ html: SHELL_MARKER }}>
-<header class="tp-header"><div class="tp-bar"><a class="tp-brand" href="${links.dashboard}/"><img src="${links.dashboard}/logo128.png" alt="" width="28" height="28"><span>Tumpel</span></a>${whoHtml(page, links)}</div></header>
+<header class="tp-header"><div class="tp-bar"><a class="tp-brand" href="${links.dashboard}/">${BRAND_MARK}<span>Tumpel</span></a>${whoHtml(page, links)}</div></header>
 <main class="tp-main" id="tp-main">${mainHtml(page, context)}</main>
 <footer class="tp-footer"><nav aria-label="Tumpel"><a href="${links.dashboard}/">Dashboard</a><a href="${links.docs}" target="_blank" rel="noreferrer">Docs</a><a href="${links.cli}">Download the CLI</a><a href="${links.github}" target="_blank" rel="noreferrer">GitHub</a><a href="${reportHref(page, context)}" target="_blank" rel="noreferrer">Report an issue</a></nav></footer>
 </div>`.html;
