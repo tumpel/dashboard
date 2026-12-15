@@ -48,10 +48,14 @@ export const ClaudeStep = ({ tenantId, reads }: { tenantId: string; reads: Setup
               <li>Choose Add custom connector and paste the URL. Leave the client ID and secret empty.</li>
               <li>Choose Connect and approve Tumpel's sign-in page.</li>
             </ol>
-            <Button variant="outline" className="justify-self-start max-sm:h-12 max-sm:w-full" render={<a href={CONNECTORS_URL} target="_blank" rel="noreferrer" onClick={() => setStarted(true)} />}>
-Open claude.ai settings
-                <ExternalLinkIcon aria-hidden />
-</Button>
+            <Button
+              variant="outline"
+              className="justify-self-start max-sm:h-12 max-sm:w-full"
+              render={<a href={CONNECTORS_URL} target="_blank" rel="noreferrer" onClick={() => setStarted(true)} />}
+            >
+              Open claude.ai settings
+              <ExternalLinkIcon aria-hidden />
+            </Button>
           </>
         )}
       </>

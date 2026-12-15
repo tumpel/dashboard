@@ -33,7 +33,12 @@ const ReleaseCell = ({ release, entry }: { release: UseQueryResult<ReleaseManife
   if (release.isPending) return <span className="text-muted-foreground">...</span>;
   if (release.isError) return <span className="text-muted-foreground">release unavailable</span>;
   const architectures = releasedArchitectures(release.data, entry.harness, entry.harnessVersion);
-  if (architectures.length === 0) return <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">Not in release</Badge>;
+  if (architectures.length === 0)
+    return (
+      <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">
+        Not in release
+      </Badge>
+    );
   return <span>{architectures.join(", ")}</span>;
 };
 
@@ -95,97 +100,99 @@ const CatalogTable = ({
 }) => {
   const runs = new Map(versions.map((version) => [version.harness, version]));
   return (
-    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Harness</TableHead>
-          <TableHead>Version</TableHead>
-          <TableHead>Credentials</TableHead>
-          <TableHead>Current release</TableHead>
-          <TableHead>
-            <span className="sr-only">Pin</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {entries.map((entry, index) => {
-          const { harness } = entry;
-          const effective = runs.get(entry.harness);
-          const runsThis = effective?.harnessVersion === entry.harnessVersion;
-          const pinned = effective?.pinned === true ? effective.harnessVersion : null;
-          const isPinned = runsThis && pinned !== null;
-          const isDefault = runsThis && pinned === null;
-          const first = entries[index - 1]?.harness !== entry.harness;
-          const refused =
-            refusal !== null &&
-            refusal.change.harness === entry.harness &&
-            refusal.change.harnessVersion === entry.harnessVersion;
-          return (
-            <Fragment key={`${entry.harness}-${entry.harnessVersion}`}>
-              <TableRow className={cn(isPinned && "bg-accent/40")}>
-                <TableCell data-mobile="primary" className="font-medium">
-                  <span className={cn(!first && "sm:hidden")}>{HARNESS_LABELS[entry.harness]}</span>
-                </TableCell>
-                <TableCell data-mobile="summary" className="font-mono text-[13px]">
-                  {entry.harnessVersion}
-                </TableCell>
-                <TableCell data-label="Credentials" className="text-xs">
-                  {entry.credentials.map(({ kind, provider }) => `${provider} ${kind}`).join(", ")}
-                </TableCell>
-                <TableCell data-label="Current release">
-                  <ReleaseCell release={release} entry={entry} />
-                </TableCell>
-                <TableCell data-mobile="action">
-                  {harness === "Unrecognised" ? null : isPinned ? (
-                    <span className="flex items-center gap-2">
-                      <Badge variant="default">Pinned</Badge>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() =>
-                          onChange({
-                            action: "Unpin",
-                            harness,
-                            harnessVersion: entry.harnessVersion,
-                          })
-                        }
-                      >
-                        Unpin
-                      </Button>
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          onChange({
-                            action: "Pin",
-                            harness,
-                            harnessVersion: entry.harnessVersion,
-                            replaces: pinned,
-                          })
-                        }
-                      >
-                        Pin
-                      </Button>
-                      {isDefault && <Badge>Default</Badge>}
-                    </span>
-                  )}
-                </TableCell>
-              </TableRow>
-              {refused && (
-                <TableRow>
-                  <TableCell data-mobile="full" colSpan={5}>
-                    <ProblemBlock error={refusal.error} />
+    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Harness</TableHead>
+            <TableHead>Version</TableHead>
+            <TableHead>Credentials</TableHead>
+            <TableHead>Current release</TableHead>
+            <TableHead>
+              <span className="sr-only">Pin</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {entries.map((entry, index) => {
+            const { harness } = entry;
+            const effective = runs.get(entry.harness);
+            const runsThis = effective?.harnessVersion === entry.harnessVersion;
+            const pinned = effective?.pinned === true ? effective.harnessVersion : null;
+            const isPinned = runsThis && pinned !== null;
+            const isDefault = runsThis && pinned === null;
+            const first = entries[index - 1]?.harness !== entry.harness;
+            const refused =
+              refusal !== null &&
+              refusal.change.harness === entry.harness &&
+              refusal.change.harnessVersion === entry.harnessVersion;
+            return (
+              <Fragment key={`${entry.harness}-${entry.harnessVersion}`}>
+                <TableRow className={cn(isPinned && "bg-accent/40")}>
+                  <TableCell data-mobile="primary" className="font-medium">
+                    <span className={cn(!first && "sm:hidden")}>{HARNESS_LABELS[entry.harness]}</span>
+                  </TableCell>
+                  <TableCell data-mobile="summary" className="font-mono text-[13px]">
+                    {entry.harnessVersion}
+                  </TableCell>
+                  <TableCell data-label="Credentials" className="text-xs">
+                    {entry.credentials.map(({ kind, provider }) => `${provider} ${kind}`).join(", ")}
+                  </TableCell>
+                  <TableCell data-label="Current release">
+                    <ReleaseCell release={release} entry={entry} />
+                  </TableCell>
+                  <TableCell data-mobile="action">
+                    {harness === "Unrecognised" ? null : isPinned ? (
+                      <span className="flex items-center gap-2">
+                        <Badge variant="default">Pinned</Badge>
+                        <Button
+                          variant="link"
+                          size="sm"
+                          onClick={() =>
+                            onChange({
+                              action: "Unpin",
+                              harness,
+                              harnessVersion: entry.harnessVersion,
+                            })
+                          }
+                        >
+                          Unpin
+                        </Button>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            onChange({
+                              action: "Pin",
+                              harness,
+                              harnessVersion: entry.harnessVersion,
+                              replaces: pinned,
+                            })
+                          }
+                        >
+                          Pin
+                        </Button>
+                        {isDefault && <Badge>Default</Badge>}
+                      </span>
+                    )}
                   </TableCell>
                 </TableRow>
-              )}
-            </Fragment>
-          );
-        })}
-      </TableBody>
-    </Table></div>
+                {refused && (
+                  <TableRow>
+                    <TableCell data-mobile="full" colSpan={5}>
+                      <ProblemBlock error={refusal.error} />
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
   );
 };
 

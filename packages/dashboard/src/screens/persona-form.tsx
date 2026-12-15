@@ -25,9 +25,9 @@ import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
+import { Textarea } from "../components/ui/textarea";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
 import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
@@ -554,13 +554,13 @@ const PersonaEditor = ({
             {busy ? "Saving..." : persona === null ? "Create persona" : "Save"}
           </Button>
           <Button variant="outline" render={<Link to="/t/$tenantId/personas" params={{ tenantId }} />}>
-Cancel
-</Button>
+            Cancel
+          </Button>
           <div className="flex-1" />
           {persona !== null && (
             <Button variant="destructive" render={<Link to="." hash="delete" search={(search) => search} />}>
-Delete persona
-</Button>
+              Delete persona
+            </Button>
           )}
         </div>
       </div>

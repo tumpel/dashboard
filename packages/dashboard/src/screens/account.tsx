@@ -56,32 +56,34 @@ const RevokeDeviceDialog = ({
 };
 
 const DeviceRows = ({ devices, onRevoke }: { devices: Device[]; onRevoke: (device: Device) => void }) => (
-  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-    <TableHeader>
-      <TableRow>
-        <TableHead>Device</TableHead>
-        <TableHead>Signed in</TableHead>
-        <TableHead>Last used</TableHead>
-        <TableHead className="text-right">Actions</TableHead>
-      </TableRow>
-    </TableHeader>
-    <TableBody>
-      {devices.map((device) => (
-        <TableRow key={device.deviceId}>
-          <TableCell data-mobile="primary" className="font-medium">
-            {device.name}
-          </TableCell>
-          <TableCell data-label="Signed in">{formatDate(device.createdAt)}</TableCell>
-          <TableCell data-label="Last used">{formatTime(device.lastUsedAt)}</TableCell>
-          <TableCell data-mobile="action" className="text-right">
-            <Button size="sm" variant="outline" onClick={() => onRevoke(device)}>
-              Revoke
-            </Button>
-          </TableCell>
+  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Device</TableHead>
+          <TableHead>Signed in</TableHead>
+          <TableHead>Last used</TableHead>
+          <TableHead className="text-right">Actions</TableHead>
         </TableRow>
-      ))}
-    </TableBody>
-  </Table></div>
+      </TableHeader>
+      <TableBody>
+        {devices.map((device) => (
+          <TableRow key={device.deviceId}>
+            <TableCell data-mobile="primary" className="font-medium">
+              {device.name}
+            </TableCell>
+            <TableCell data-label="Signed in">{formatDate(device.createdAt)}</TableCell>
+            <TableCell data-label="Last used">{formatTime(device.lastUsedAt)}</TableCell>
+            <TableCell data-mobile="action" className="text-right">
+              <Button size="sm" variant="outline" onClick={() => onRevoke(device)}>
+                Revoke
+              </Button>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  </div>
 );
 
 const InstallCli = () => {

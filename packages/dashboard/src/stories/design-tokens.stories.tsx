@@ -3,24 +3,19 @@ import type { ReactNode } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from "../components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
-import { Input, NativeSelect } from "../components/ui/input";
+import { Input } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet";
-import { Textarea } from "../components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { Textarea } from "../components/ui/textarea";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
@@ -61,8 +56,12 @@ export const Badges390Px: Story = {
       <div className="flex flex-wrap gap-2">
         <Badge variant="outline">Outline</Badge>
         <Badge variant="default">Primary</Badge>
-        <Badge variant="outline" className="tint [--c:var(--fabric-good)]">Success</Badge>
-        <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">Warning</Badge>
+        <Badge variant="outline" className="tint [--c:var(--fabric-good)]">
+          Success
+        </Badge>
+        <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">
+          Warning
+        </Badge>
         <Badge variant="destructive">Destructive</Badge>
         <Badge variant="secondary">Grey</Badge>
       </div>
@@ -156,7 +155,9 @@ export const Card390Px: Story = {
       <Card>
         <CardHeader>
           <CardTitle>Card title</CardTitle>
-          <Badge variant="outline" className="tint [--c:var(--fabric-good)]">Running</Badge>
+          <Badge variant="outline" className="tint [--c:var(--fabric-good)]">
+            Running
+          </Badge>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">Card content sits on the surface colour with a soft border.</p>
@@ -170,32 +171,38 @@ export const Table390Px: Story = {
   globals: MOBILE,
   render: () => (
     <Tokens>
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>State</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow>
-            <TableCell data-label="Name" data-mobile="primary">
-              host-a
-            </TableCell>
-            <TableCell data-label="State" data-mobile="summary">
-              <Badge variant="outline" className="tint [--c:var(--fabric-good)]">Online</Badge>
-            </TableCell>
-          </TableRow>
-          <TableRow>
-            <TableCell data-label="Name" data-mobile="primary">
-              host-b
-            </TableCell>
-            <TableCell data-label="State" data-mobile="summary">
-              <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">Busy</Badge>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table></div>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>State</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell data-label="Name" data-mobile="primary">
+                host-a
+              </TableCell>
+              <TableCell data-label="State" data-mobile="summary">
+                <Badge variant="outline" className="tint [--c:var(--fabric-good)]">
+                  Online
+                </Badge>
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell data-label="Name" data-mobile="primary">
+                host-b
+              </TableCell>
+              <TableCell data-label="State" data-mobile="summary">
+                <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">
+                  Busy
+                </Badge>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
     </Tokens>
   ),
 };

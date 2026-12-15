@@ -74,10 +74,14 @@ export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; s
       return (
         <>
           <p className="text-sm">Open this link and approve the sign-in. This page updates by itself.</p>
-          <Button variant="outline" className={button} render={<a href={status.signInUrl} target="_blank" rel="noreferrer" />}>
-Open the Mistral sign-in page
-              <ExternalLinkIcon aria-hidden />
-</Button>
+          <Button
+            variant="outline"
+            className={button}
+            render={<a href={status.signInUrl} target="_blank" rel="noreferrer" />}
+          >
+            Open the Mistral sign-in page
+            <ExternalLinkIcon aria-hidden />
+          </Button>
           <FinishWithin expiresAt={status.expiresAt} />
           {closeButton}
         </>

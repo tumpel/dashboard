@@ -11,8 +11,8 @@ import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Textarea } from "../components/ui/textarea";
 import { Skeleton } from "../components/ui/skeleton";
+import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { type AdmissionBudget, admissionBudgets, boxesThatFit, formatMib, formatTime, freeSlots } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
@@ -325,18 +325,26 @@ export const HostDetailScreen = () => {
         crumb={crumb}
         actions={
           <>
-            <Button variant="outline" render={<Link to="/t/$tenantId/metrics/hosts/$hostId" params={{ tenantId, hostId }} search={EMPTY_SEARCH} />}>
-Open metrics
-</Button>
+            <Button
+              variant="outline"
+              render={
+                <Link to="/t/$tenantId/metrics/hosts/$hostId" params={{ tenantId, hostId }} search={EMPTY_SEARCH} />
+              }
+            >
+              Open metrics
+            </Button>
             {data.state !== "Revoked" && (
-              <Button variant="outline" render={<Link to="/t/$tenantId/hosts/$hostId/edit" params={{ tenantId, hostId }} />}>
-Edit
-</Button>
+              <Button
+                variant="outline"
+                render={<Link to="/t/$tenantId/hosts/$hostId/edit" params={{ tenantId, hostId }} />}
+              >
+                Edit
+              </Button>
             )}
             {data.state !== "Revoked" && (
               <Button variant="destructive" render={<Link to="." hash="revoke" />}>
-Revoke host
-</Button>
+                Revoke host
+              </Button>
             )}
           </>
         }

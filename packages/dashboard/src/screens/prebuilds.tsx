@@ -46,15 +46,17 @@ export const LogLink = ({ tenantId, prebuild }: { tenantId: string; prebuild: Pr
       size="sm"
       render={
         sessionId === undefined ? (
-          <a href={prebuild.logUrl} target="_blank" rel="noreferrer" />
+          <a href={prebuild.logUrl} target="_blank" rel="noreferrer">
+            Open log
+            <ExternalLinkIcon aria-hidden />
+          </a>
         ) : (
-          <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} />
+          <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }}>
+            Open log
+          </Link>
         )
       }
-    >
-      Open log
-      {sessionId === undefined && <ExternalLinkIcon aria-hidden />}
-    </Button>
+    />
   );
 };
 
@@ -79,14 +81,14 @@ const TableLogLink = ({ prebuild }: { prebuild: Prebuild }) => {
 
 const RebuildLink = () => (
   <Button size="sm" variant="outline" render={<Link to="." hash="rebuild" search={(search) => search} />}>
-Rebuild
-</Button>
+    Rebuild
+  </Button>
 );
 
 const NewPrebuildLink = ({ tenantId }: { tenantId: string }) => (
   <Button render={<Link to="/t/$tenantId/prebuilds/new" params={{ tenantId }} search={NO_WIZARD_SEARCH} />}>
-New prebuild
-</Button>
+    New prebuild
+  </Button>
 );
 
 const TemplateStepLink = ({
@@ -100,12 +102,19 @@ const TemplateStepLink = ({
   personaId: string | null;
   label: string;
 }) => (
-  <Button size="sm" variant="outline" render={<Link
-      to="/t/$tenantId/prebuilds/new/template"
-      params={{ tenantId }}
-      search={{ ...NO_WIZARD_SEARCH, repo: repositoryName(repository), persona: personaId }} />}>
-{label}
-</Button>
+  <Button
+    size="sm"
+    variant="outline"
+    render={
+      <Link
+        to="/t/$tenantId/prebuilds/new/template"
+        params={{ tenantId }}
+        search={{ ...NO_WIZARD_SEARCH, repo: repositoryName(repository), persona: personaId }}
+      />
+    }
+  >
+    {label}
+  </Button>
 );
 
 const Facts = ({ facts }: { facts: ReadonlyArray<readonly [string, ReactNode]> }) => (
@@ -351,39 +360,48 @@ const PrebuildTable = ({
         </span>
         <ColumnsMenu table={table} />
       </div>
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"><Table>
-        <TableHeader className="sticky top-0 z-10">
-          {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
-              {group.headers.map((header) => (
-                <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
-              ))}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.map((row) => (
-            <TableRow
-              key={row.original.repository}
-              aria-selected={selected === row.original.repository}
-              className={cn(
-                selected === row.original.repository && "bg-accent",
-                row.original.status.state === "Failed" && "border-l-4 border-l-destructive",
-              )}
-            >
-              {row.getVisibleCells().map((cell) => (
-                <TableCell
-                  key={cell.id}
-                  data-label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
-                  data-mobile={MOBILE_CELL[cell.column.id]}
-                >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table></div>
+      <div
+        data-mobile-table="true"
+        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
+      >
+        <Table>
+          <TableHeader className="sticky top-0 z-10">
+            {table.getHeaderGroups().map((group) => (
+              <TableRow key={group.id}>
+                {group.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow
+                key={row.original.repository}
+                aria-selected={selected === row.original.repository}
+                className={cn(
+                  selected === row.original.repository && "bg-accent",
+                  row.original.status.state === "Failed" && "border-l-4 border-l-destructive",
+                )}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell
+                    key={cell.id}
+                    data-label={
+                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
+                    }
+                    data-mobile={MOBILE_CELL[cell.column.id]}
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 };
