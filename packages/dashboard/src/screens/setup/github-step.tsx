@@ -18,9 +18,9 @@ const AppMissing = ({ setupUrl, onCheck }: { setupUrl: string; onCheck: () => vo
     actions={
       <>
         <Button size="sm" render={<a href={setupUrl} target="_blank" rel="noreferrer" />}>
-Open the setup URL
-            <ExternalLinkIcon aria-hidden />
-</Button>
+          Open the setup URL
+          <ExternalLinkIcon aria-hidden />
+        </Button>
         <Button size="sm" variant="outline" onClick={onCheck}>
           Check again
         </Button>

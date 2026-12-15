@@ -79,13 +79,17 @@ export const DoneStep = ({ tenantId, reads }: { tenantId: string; reads: SetupRe
       footer={
         <>
           {all && (
-            <Button variant="outline" className={footerButton} render={<Link to="/t/$tenantId/sessions/new" params={{ tenantId }} search={START_SEARCH} />}>
-Start a session
-</Button>
+            <Button
+              variant="outline"
+              className={footerButton}
+              render={<Link to="/t/$tenantId/sessions/new" params={{ tenantId }} search={START_SEARCH} />}
+            >
+              Start a session
+            </Button>
           )}
           <Button className={footerButton} render={<Link to="/t/$tenantId/overview" params={{ tenantId }} />}>
-Go to the overview
-</Button>
+            Go to the overview
+          </Button>
         </>
       }
     >

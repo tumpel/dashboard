@@ -8,7 +8,7 @@ import { Field } from "../components/field";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
-import { NativeSelect } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { useHashDialog } from "../hash-dialog";
@@ -129,12 +129,19 @@ export const RebuildPrebuildDialog = ({
               error={start.error}
               actions={
                 problemCode(start.error) === "DevcontainerMissing" && (
-                  <Button size="sm" variant="outline" render={<Link
-                      to="/t/$tenantId/prebuilds/new/template"
-                      params={{ tenantId }}
-                      search={{ ...NO_WIZARD_SEARCH, repo: repositoryName(repository), persona }} />}>
-Pick a template
-</Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    render={
+                      <Link
+                        to="/t/$tenantId/prebuilds/new/template"
+                        params={{ tenantId }}
+                        search={{ ...NO_WIZARD_SEARCH, repo: repositoryName(repository), persona }}
+                      />
+                    }
+                  >
+                    Pick a template
+                  </Button>
                 )
               }
             />

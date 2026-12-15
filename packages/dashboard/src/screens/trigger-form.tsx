@@ -29,9 +29,9 @@ import {
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
 import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
+import { Textarea } from "../components/ui/textarea";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { catalogOf } from "../connectors";
 import { useTenantApi } from "../context";
@@ -622,9 +622,9 @@ const TriggerEditor = ({
                 <div>
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-<PlusIcon aria-hidden />
-                        Add condition
-</DropdownMenuTrigger>
+                      <PlusIcon aria-hidden />
+                      Add condition
+                    </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       {unused.map((item) => (
                         <DropdownMenuItem
@@ -736,8 +736,8 @@ const TriggerEditor = ({
               <div>
                 <DropdownMenu>
                   <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-Insert field
-</DropdownMenuTrigger>
+                    Insert field
+                  </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     {fields.map((field) => (
                       <DropdownMenuItem key={field} className="font-mono text-xs" onSelect={() => insertField(field)}>
@@ -761,19 +761,25 @@ Insert field
           <div className="flex flex-wrap items-center gap-2">
             {trigger !== null && !readOnly && (
               <Button variant="destructive" render={<Link to="." hash="delete" />}>
-Delete trigger
-</Button>
+                Delete trigger
+              </Button>
             )}
             <div className="flex-1" />
-            <Button variant="outline" render={<Link
-                to={trigger === null ? "/t/$tenantId/triggers" : "/t/$tenantId/triggers/$triggerId"}
-                params={{ tenantId, triggerId: trigger?.triggerId ?? "" }} />}>
-Cancel
-</Button>
+            <Button
+              variant="outline"
+              render={
+                <Link
+                  to={trigger === null ? "/t/$tenantId/triggers" : "/t/$tenantId/triggers/$triggerId"}
+                  params={{ tenantId, triggerId: trigger?.triggerId ?? "" }}
+                />
+              }
+            >
+              Cancel
+            </Button>
             {!scheduling && (
               <Button variant="outline" render={<Link to="." hash="test" />}>
-Test
-</Button>
+                Test
+              </Button>
             )}
             {!readOnly && (
               <Button

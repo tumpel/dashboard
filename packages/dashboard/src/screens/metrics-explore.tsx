@@ -76,81 +76,83 @@ const ResultTable = ({
   return (
     <div className="grid gap-2">
       {drillable && <p className="text-sm text-muted-foreground">Pick a value to list the turns behind it.</p>}
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card"><Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Time</TableHead>
-            {result.series.map((series, column) => {
-              const label = groupLabel(series.group);
-              const narrow = narrowed[column];
-              const keys = Object.keys(series.group);
-              return (
-                <TableHead key={label} className="text-right">
-                  {narrow === null || narrow === undefined || keys.length === 0 ? (
-                    label
-                  ) : (
-                    <button
-                      type="button"
-                      className="hover:underline"
-                      title={`Show ${label} alone`}
-                      onClick={() =>
-                        set({ filter: narrow, groupBy: groupBy.filter((dimension) => !keys.includes(dimension)) })
-                      }
-                    >
-                      {label}
-                    </button>
-                  )}
-                </TableHead>
-              );
-            })}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.bucketStart}>
-              <TableCell data-mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
-                {bucketLabel(row.bucketStart, result.bucket)}
-              </TableCell>
-              {row.cells.map((point, column) => {
-                const series = result.series[column];
-                const key = `${row.bucketStart}-${column}`;
-                if (point === undefined || series === undefined) {
-                  return (
-                    <TableCell
-                      key={key}
-                      data-label={series === undefined ? undefined : groupLabel(series.group)}
-                      className="text-right text-muted-foreground"
-                    >
-                      -
-                    </TableCell>
-                  );
-                }
-                const text = formatValue(statOf(point, stat), result.unit, stat);
-                if (!drillable || narrowed[column] === null) {
-                  return (
-                    <TableCell key={key} data-label={groupLabel(series.group)} className="text-right tabular-nums">
-                      {text}
-                    </TableCell>
-                  );
-                }
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Time</TableHead>
+              {result.series.map((series, column) => {
+                const label = groupLabel(series.group);
+                const narrow = narrowed[column];
+                const keys = Object.keys(series.group);
                 return (
-                  <TableCell key={key} data-label={groupLabel(series.group)} className="text-right tabular-nums">
-                    <button
-                      type="button"
-                      className="text-primary hover:underline"
-                      onClick={() =>
-                        void set({ metric: [entry.metric], at: [row.bucketStart], group: groupEntries(series.group) })
-                      }
-                    >
-                      {text}
-                    </button>
-                  </TableCell>
+                  <TableHead key={label} className="text-right">
+                    {narrow === null || narrow === undefined || keys.length === 0 ? (
+                      label
+                    ) : (
+                      <button
+                        type="button"
+                        className="hover:underline"
+                        title={`Show ${label} alone`}
+                        onClick={() =>
+                          set({ filter: narrow, groupBy: groupBy.filter((dimension) => !keys.includes(dimension)) })
+                        }
+                      >
+                        {label}
+                      </button>
+                    )}
+                  </TableHead>
                 );
               })}
             </TableRow>
-          ))}
-        </TableBody>
-      </Table></div>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.bucketStart}>
+                <TableCell data-mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
+                  {bucketLabel(row.bucketStart, result.bucket)}
+                </TableCell>
+                {row.cells.map((point, column) => {
+                  const series = result.series[column];
+                  const key = `${row.bucketStart}-${column}`;
+                  if (point === undefined || series === undefined) {
+                    return (
+                      <TableCell
+                        key={key}
+                        data-label={series === undefined ? undefined : groupLabel(series.group)}
+                        className="text-right text-muted-foreground"
+                      >
+                        -
+                      </TableCell>
+                    );
+                  }
+                  const text = formatValue(statOf(point, stat), result.unit, stat);
+                  if (!drillable || narrowed[column] === null) {
+                    return (
+                      <TableCell key={key} data-label={groupLabel(series.group)} className="text-right tabular-nums">
+                        {text}
+                      </TableCell>
+                    );
+                  }
+                  return (
+                    <TableCell key={key} data-label={groupLabel(series.group)} className="text-right tabular-nums">
+                      <button
+                        type="button"
+                        className="text-primary hover:underline"
+                        onClick={() =>
+                          void set({ metric: [entry.metric], at: [row.bucketStart], group: groupEntries(series.group) })
+                        }
+                      >
+                        {text}
+                      </button>
+                    </TableCell>
+                  );
+                })}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </div>
   );
 };

@@ -129,8 +129,8 @@ export const NewSecretSetScreen = () => {
             {create.isPending ? "Creating..." : "Next"}
           </Button>
           <Button variant="outline" render={<Link to="/t/$tenantId/secrets" params={{ tenantId }} />}>
-Cancel
-</Button>
+            Cancel
+          </Button>
         </div>
       </form>
     </>
@@ -489,13 +489,21 @@ export const AddSecretScreen = () => {
         )}
         <div className="flex flex-wrap gap-2">
           {secret !== undefined && (
-            <Button variant="outline" render={<Link to="/t/$tenantId/secrets/$secretSetId/add" params={{ tenantId, secretSetId }} search={{}} />}>
-Back
-</Button>
+            <Button
+              variant="outline"
+              render={
+                <Link to="/t/$tenantId/secrets/$secretSetId/add" params={{ tenantId, secretSetId }} search={{}} />
+              }
+            >
+              Back
+            </Button>
           )}
-          <Button variant="ghost" render={<Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId }} />}>
-{set.keys.length === 0 ? "Skip for now" : "Cancel"}
-</Button>
+          <Button
+            variant="ghost"
+            render={<Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId }} />}
+          >
+            {set.keys.length === 0 ? "Skip for now" : "Cancel"}
+          </Button>
         </div>
       </div>
     </>
