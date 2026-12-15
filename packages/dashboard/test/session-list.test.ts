@@ -202,7 +202,6 @@ test("the session list loads one page per read and live events stay inside the p
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
-    "/v1/sessions?limit=50&after=ses_049",
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
     "/v1/sessions/ses_011",
