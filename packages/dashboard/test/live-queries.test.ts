@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { EventListener } from "../src/api/port.ts";
+import type { EventListener, TenantEvent } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
 import { mistralSignInKey } from "../src/mistral-sign-in.ts";
 
@@ -88,6 +88,97 @@ test("a failed tab refetches an active query on focus without an event", async (
 
   focusManager.setFocused(true);
   assert.equal(await updated.promise, "after");
+});
+
+test("two prebuild events in one second start at most two reads for the latest and repository queries", async (t) => {
+  const client = new QueryClient();
+  let reads = 0;
+  const latest = {
+    queryKey: ["tenant-a", "prebuilds", "latest"],
+    queryFn: async () => ++reads,
+    staleTime: Infinity,
+  };
+  const repository = {
+    queryKey: ["tenant-a", "prebuilds", "repository", "owner/repo"],
+    queryFn: async () => ++reads,
+    staleTime: Infinity,
+  };
+  await client.fetchQuery(latest);
+  await client.fetchQuery(repository);
+  reads = 0;
+  const observers = [new QueryObserver(client, latest), new QueryObserver(client, repository)];
+  const unsubscribe = observers.map((observer) => observer.subscribe(() => undefined));
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [{ queryKey: ["tenant-a", "prebuilds"] }],
+    {},
+    () => assert.fail("a tenant event reported a failure"),
+  );
+  t.after(() => {
+    stop();
+    for (const off of unsubscribe) off();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  const prebuildDone = (eventId: number): TenantEvent => ({
+    event: "PrebuildDone",
+    eventId,
+    tenantId: "tenant-a",
+    createdAt: eventId,
+    prebuildId: `pbd_${eventId}`,
+    repository: "https://github.com/owner/repo",
+  });
+  events.onEvent(prebuildDone(1));
+  events.onEvent(prebuildDone(2));
+  await setImmediate();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads, 2);
+});
+
+test("a stream reconnect reads active queries through the budget instead of all at once", async (t) => {
+  const client = new QueryClient();
+  let reads = 0;
+  const options = ["alpha", "beta", "gamma"].map((name) => ({
+    queryKey: ["tenant-a", name],
+    queryFn: async () => ++reads,
+    staleTime: Infinity,
+  }));
+  for (const option of options) await client.fetchQuery(option);
+  reads = 0;
+  const unsubscribe = options.map((option) => new QueryObserver(client, option).subscribe(() => undefined));
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    { queryKey: ["tenant-a"] },
+    () => undefined,
+  );
+  t.after(() => {
+    stop();
+    for (const off of unsubscribe) off();
+    focusManager.setFocused(undefined);
+  });
+
+  focusManager.setFocused(true);
+  (await listener.promise).onReady();
+  await setImmediate();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads, 2);
 });
 
 test("event recovery never reads a closed Mistral sign-in or retries a failed sign-in read", async (t) => {

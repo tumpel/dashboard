@@ -7,10 +7,11 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { Columns3Icon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Host, ReportedHostUsage } from "../api/port";
+import { ColumnsMenu } from "../components/columns-menu";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
@@ -18,12 +19,6 @@ import { ProblemBlock } from "../components/problem-block";
 import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../components/ui/dropdown-menu";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
@@ -178,27 +173,7 @@ const HostTable = ({
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "host" : "hosts"}
         </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="ml-auto">
-              <Columns3Icon aria-hidden /> Columns
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {table
-              .getAllLeafColumns()
-              .filter((leaf) => leaf.getCanHide() && typeof leaf.columnDef.header === "string")
-              .map((leaf) => (
-                <DropdownMenuCheckboxItem
-                  key={leaf.id}
-                  checked={leaf.getIsVisible()}
-                  onCheckedChange={(checked) => leaf.toggleVisibility(checked === true)}
-                >
-                  {String(leaf.columnDef.header)}
-                </DropdownMenuCheckboxItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ColumnsMenu table={table} />
       </div>
       <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
         <TableHeader className="sticky top-0 z-10">

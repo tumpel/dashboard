@@ -24,9 +24,17 @@ export const followLiveQueries = (
   let stopped = false;
   let resetWhileHidden = false;
   const transcripts = transcriptEvents(client, tenantId);
+  const enqueueResets = (filters: InvalidateQueryFilters): void => {
+    if (!focusManager.isFocused()) return;
+    for (const query of client.getQueryCache().findAll({ ...filters, type: "active" })) {
+      if (!pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
+    }
+    drainPendingResets();
+  };
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
     if (focusManager.isFocused()) await client.cancelQueries(filters);
-    await client.invalidateQueries({ ...filters, refetchType: focusManager.isFocused() ? "active" : "none" });
+    await client.invalidateQueries({ ...filters, refetchType: "none" });
+    enqueueResets(filters);
   };
   const clearFailure = (): void => {
     if (!failed) return;
@@ -137,13 +145,13 @@ export const followLiveQueries = (
     notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
   const runReset = (): void => {
     refreshLists();
-    void client.refetchQueries({ predicate: recoverQuery });
+    enqueueResets({ type: "active", predicate: recoverQuery });
     resetSessionQueries();
     transcripts.drainOpen();
   };
   const stopFocus = focusManager.subscribe((focused) => {
     if (!focused) return;
-    void client.refetchQueries({
+    enqueueResets({
       type: "active",
       predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
     });
@@ -184,7 +192,7 @@ export const followLiveQueries = (
     onReady: () => {
       clearFailure();
       if (!focusManager.isFocused()) return;
-      void client.refetchQueries({ type: "active", predicate: recoverQuery });
+      enqueueResets({ type: "active", predicate: recoverQuery });
     },
     onReset: () => {
       clearFailure();

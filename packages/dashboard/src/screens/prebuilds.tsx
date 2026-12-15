@@ -6,21 +6,17 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { Columns3Icon, ExternalLinkIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon, XIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import type { Prebuild } from "../api/port";
+import { UNRECOGNISED_LABEL } from "../api/wording";
+import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { PrebuildStateBadge } from "../components/status-badge";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../components/ui/dropdown-menu";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { formatTime } from "../fleet";
@@ -208,7 +204,8 @@ const LatestPanel = ({
         <LogLink tenantId={tenantId} prebuild={prebuild} />
       </div>
       <p role="status" className="text-sm text-muted-foreground">
-        {status.state} since {started}. The row re-reads when the control plane reports a change, and on Refresh.
+        {status.state === "Unrecognised" ? UNRECOGNISED_LABEL : status.state} since {started}. The row re-reads when the
+        control plane reports a change, and on Refresh.
       </p>
       <Facts facts={[["Input digest", mono(prebuild.inputDigest)]]} />
     </div>
@@ -315,17 +312,16 @@ const columnsFor = (onSelect: (repository: string) => void) => [
     header: "Finished",
     cell: ({ row }) => {
       const finishedAt = finishedAtOf(row.original);
-      return <span className="whitespace-nowrap">{finishedAt === null ? "" : shortTime(finishedAt)}</span>;
+      return finishedAt === null ? null : <span className="whitespace-nowrap">{shortTime(finishedAt)}</span>;
     },
   }),
   column.display({
     id: "layer",
     header: "Layer",
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">
-        {row.original.status.state === "Done" ? formatBytes(row.original.status.layerSizeBytes) : ""}
-      </span>
-    ),
+    cell: ({ row }) =>
+      row.original.status.state === "Done" ? (
+        <span className="whitespace-nowrap">{formatBytes(row.original.status.layerSizeBytes)}</span>
+      ) : null,
   }),
   column.display({
     id: "log",
@@ -358,27 +354,7 @@ const PrebuildTable = ({
         <span className="text-sm text-muted-foreground">
           {prebuilds.length} {prebuilds.length === 1 ? "repository" : "repositories"}
         </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="ml-auto">
-              <Columns3Icon aria-hidden /> Columns
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {table
-              .getAllLeafColumns()
-              .filter((leaf) => leaf.getCanHide() && typeof leaf.columnDef.header === "string")
-              .map((leaf) => (
-                <DropdownMenuCheckboxItem
-                  key={leaf.id}
-                  checked={leaf.getIsVisible()}
-                  onCheckedChange={(checked) => leaf.toggleVisibility(checked === true)}
-                >
-                  {String(leaf.columnDef.header)}
-                </DropdownMenuCheckboxItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ColumnsMenu table={table} />
       </div>
       <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
         <TableHeader className="sticky top-0 z-10">
