@@ -1,25 +1,18 @@
+import { MARK_SQUARE, MARK_STEMS, MARK_U, MARK_VIEW_BOX } from "@tumpel/pages";
 import { useId } from "react";
 
 export const LogoMark = ({ size }: { size: number }) => {
   const maskId = useId();
   return (
-    <svg viewBox="0 0 110 110" width={size} height={size} aria-hidden>
+    <svg viewBox={MARK_VIEW_BOX} width={size} height={size} aria-hidden>
       <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="110" height="110">
         <rect width="110" height="110" fill="#fff" />
-        <path d="M35 0H77.5V60Q77.5 85 56.25 85Q35 85 35 60Z" />
-        <rect x="40.75" y="11.25" width="13.5" height="22.5" fill="#fff" />
-        <rect x="58.75" y="13.25" width="13.5" height="22.5" fill="#fff" />
+        <path d={MARK_U} />
+        {MARK_STEMS.map((stem) => (
+          <rect key={`${stem.x}:${stem.y}`} {...stem} fill="#fff" />
+        ))}
       </mask>
-      <rect
-        x="10"
-        y="10"
-        width="90"
-        height="90"
-        rx="13.5"
-        transform="rotate(5 55 55)"
-        mask={`url("#${maskId}")`}
-        fill="currentColor"
-      />
+      <rect {...MARK_SQUARE} mask={`url("#${maskId}")`} fill="currentColor" />
     </svg>
   );
 };

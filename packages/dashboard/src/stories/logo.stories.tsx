@@ -13,11 +13,16 @@ const Page = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-const Dark = ({ children }: { children: ReactNode }) => {
+const Theme = ({ mode, children }: { mode: "light" | "dark"; children: ReactNode }) => {
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", "dark");
-    return () => document.documentElement.removeAttribute("data-theme");
-  }, []);
+    const root = document.documentElement;
+    const previous = root.getAttribute("data-theme");
+    root.setAttribute("data-theme", mode);
+    return () => {
+      if (previous === null) root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", previous);
+    };
+  }, [mode]);
   return <>{children}</>;
 };
 
@@ -26,26 +31,28 @@ export default meta;
 
 type Story = StoryObj<typeof Page>;
 
+const Preview = () => (
+  <Page>
+    <div className="flex items-center justify-center rounded-lg border border-dashed bg-card px-6 py-10">
+      <LogoMark size={48} />
+    </div>
+  </Page>
+);
+
 export const Light390Px: Story = {
   globals: MOBILE,
   render: () => (
-    <Page>
-      <div className="flex items-center justify-center rounded-lg border border-dashed bg-card px-6 py-10">
-        <LogoMark size={48} />
-      </div>
-    </Page>
+    <Theme mode="light">
+      <Preview />
+    </Theme>
   ),
 };
 
 export const Dark390Px: Story = {
   globals: MOBILE,
   render: () => (
-    <Dark>
-      <Page>
-        <div className="flex items-center justify-center rounded-lg border border-dashed bg-card px-6 py-10">
-          <LogoMark size={48} />
-        </div>
-      </Page>
-    </Dark>
+    <Theme mode="dark">
+      <Preview />
+    </Theme>
   ),
 };

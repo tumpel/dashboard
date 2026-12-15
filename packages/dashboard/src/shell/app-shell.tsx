@@ -20,7 +20,7 @@ import {
   UsersIcon,
   ZapIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
@@ -90,12 +90,17 @@ const MORE_SECTIONS = [
   MEMBERS,
   ACCOUNT,
 ] as const;
-const PHONE_SECTIONS = [OVERVIEW, SESSIONS, HOSTS] as const;
 const MORE_HASH = "more";
 
-const COLLAPSED_KEY = "sidebar-collapsed";
-
 type SectionTo = (typeof SECTIONS)[number]["to"] | (typeof ACCOUNT)["to"];
+
+const DESKTOP = "(min-width: 768px)";
+const subscribeDesktop = (notify: () => void) => {
+  const media = window.matchMedia(DESKTOP);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+};
+const useDesktop = (): boolean => useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches);
 
 function SideLink({
   to,
@@ -138,7 +143,8 @@ const TAB_ACTIVE = { className: "text-foreground" };
 
 const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
   const sheet = useHashDialog();
-  const tab = ({ to, label, icon: Icon }: (typeof PHONE_SECTIONS)[number]) => (
+  const desktop = useDesktop();
+  const tab = ({ to, label, icon: Icon }: { to: SectionTo; label: string; icon: typeof LayoutDashboardIcon }) => (
     <Link key={to} to={to} params={{ tenantId }} className={TAB_CLASS} activeProps={TAB_ACTIVE}>
       <Icon className="size-5" aria-hidden />
       {label}
@@ -177,7 +183,7 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
           More
         </Link>
       </nav>
-      <Dialog open={sheet.isOpen(MORE_HASH)} onOpenChange={(next) => !next && sheet.close()}>
+      <Dialog open={!desktop && sheet.isOpen(MORE_HASH)} onOpenChange={(next) => !next && sheet.close()}>
         <DialogContent
           aria-describedby={undefined}
           className="top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-b-none rounded-t-lg p-4 md:hidden"
@@ -332,11 +338,7 @@ export const AppShell = () => {
   const email = whoami.data?.principal.email ?? stored?.email ?? "";
   const role = whoami.data?.principal.role ?? "";
   const { switching, holdsToken, switchTo } = useSwitchTenant(tenantId);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
-  const collapse = (next: boolean) => {
-    setCollapsed(next);
-    localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
-  };
+  const [collapsed, setCollapsed] = useState(false);
   return (
     <TooltipProvider delay={300}>
       <div className="flex min-h-svh">
@@ -360,7 +362,7 @@ export const AppShell = () => {
               size="icon-sm"
               className={cn(!collapsed && "ml-auto")}
               aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
-              onClick={() => collapse(!collapsed)}
+              onClick={() => setCollapsed(!collapsed)}
             >
               {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
             </Button>
