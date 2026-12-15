@@ -198,7 +198,7 @@ test("the session list loads one page per read and live events stay inside the p
   now += READ_WINDOW_MS;
   await waitForReads(8);
   await new Promise((resolve) => setTimeout(resolve, 1_300));
-  assert.deepEqual([...requests].sort(), [
+  const expected = [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
@@ -211,5 +211,6 @@ test("the session list loads one page per read and live events stay inside the p
     "/v1/sessions/ses_020",
     "/v1/sessions/ses_021",
     "/v1/sessions/ses_060",
-  ]);
+  ];
+  assert.deepEqual([...requests].sort(), [...expected].sort());
 });
