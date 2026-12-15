@@ -4,6 +4,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useClock } from "../context";
+import { turnStateLabel } from "../fleet";
 import { COST_METRIC, type CostTally, costByTurn, formatValue, sessionCost, sinceWindow } from "../metrics";
 import { useMetricCatalog, useSessionPoints } from "../queries";
 
@@ -78,7 +79,7 @@ export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string;
                   Turn {index + 1}
                 </Link>
               </TableCell>
-              <TableCell mobile="summary">{turn.state}</TableCell>
+              <TableCell mobile="summary">{turnStateLabel(turn.state)}</TableCell>
               <TableCell label="Cost" className="text-right">
                 <CostText tally={byTurn.get(turn.turnId)} />
               </TableCell>

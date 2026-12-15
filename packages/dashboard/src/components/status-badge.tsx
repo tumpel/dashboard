@@ -1,5 +1,5 @@
 import { CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
-import type { ConnectionSummary, Host, Prebuild, Session } from "../api/port";
+import type { ConnectionSummary, Host, Prebuild, Session, Snapshot } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { cn } from "../lib";
 
@@ -61,6 +61,23 @@ export const ConnectionStateBadge = ({ state }: { state: ConnectionSummary["stat
     )}
   >
     {state === "Unrecognised" ? UNRECOGNISED_LABEL : (CONNECTION_STATE_LABEL[state] ?? state)}
+  </span>
+);
+
+const SNAPSHOT_OUTCOME_TINT: Partial<Record<Snapshot["outcome"]["state"], string>> = {
+  Stored: "[--c:var(--fabric-good)]",
+  Failed: "[--c:var(--fabric-bad)]",
+};
+
+export const SnapshotOutcomeBadge = ({ state }: { state: Snapshot["outcome"]["state"] }) => (
+  <span
+    className={cn(
+      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+      SNAPSHOT_OUTCOME_TINT[state] ?? "[--c:var(--fabric-warn)]",
+    )}
+  >
+    {state === "Failed" && <CircleAlertIcon className="size-3" aria-hidden />}
+    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
   </span>
 );
 

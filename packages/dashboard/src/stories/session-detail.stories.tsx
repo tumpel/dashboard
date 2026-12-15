@@ -11,6 +11,8 @@ type Story = StoryObj<typeof StoryApp>;
 
 const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const sessionOf = (sessionId: string): PlacedSession => {
   const found = SESSIONS.find((session) => session.sessionId === sessionId);
   if (found === undefined) throw new Error(`No story session ${sessionId}; add it to SESSIONS in harness.tsx`);
@@ -22,15 +24,21 @@ const turnPath = (sessionId: string, rest = "") =>
 
 export const Live: Story = { args: { path: turnPath("ses_1") } };
 
+export const Live390Px: Story = { args: Live.args, globals: MOBILE };
+
 export const Loading: Story = {
   args: { path: turnPath("ses_1"), api: fakeApi({ getSession: never, listTurns: never }) },
 };
+
+export const Loading390Px: Story = { args: Loading.args, globals: MOBILE };
 
 export const Idle: Story = { args: { path: turnPath("ses_4") } };
 
 export const Unnamed: Story = { args: { path: turnPath("b7b0a2d1-e289-4871-bf74-580468420203") } };
 
 export const LongName: Story = { args: { path: turnPath("5c1e7a90-3b2d-4f6e-9a81-0d4c7b2e6f13") } };
+
+export const LongName390Px: Story = { args: LongName.args, globals: MOBILE };
 
 export const WithoutPrebuild: Story = {
   args: {
@@ -133,7 +141,11 @@ export const UnrecognisedState: Story = {
 
 export const SnapshotsTab: Story = { args: { path: turnPath("ses_4", "?tab=snapshots") } };
 
+export const SnapshotsTab390Px: Story = { args: SnapshotsTab.args, globals: MOBILE };
+
 export const HandoversTab: Story = { args: { path: turnPath("ses_4", "?tab=handovers") } };
+
+export const HandoversTab390Px: Story = { args: HandoversTab.args, globals: MOBILE };
 
 export const StopFailuresTab: Story = {
   args: {
@@ -156,6 +168,8 @@ export const StopFailuresTab: Story = {
 
 export const CostTab: Story = { args: { path: turnPath("ses_4", "?tab=cost") } };
 
+export const CostTab390Px: Story = { args: CostTab.args, globals: MOBILE };
+
 export const CostNotReported: Story = {
   args: {
     path: turnPath("ses_4", "?tab=cost"),
@@ -164,6 +178,8 @@ export const CostNotReported: Story = {
 };
 
 export const StartupTab: Story = { args: { path: turnPath("ses_4", "?tab=startup") } };
+
+export const StartupTab390Px: Story = { args: StartupTab.args, globals: MOBILE };
 
 export const StartupNotReported: Story = {
   args: {
@@ -194,3 +210,7 @@ export const QueuedFailed: Story = {
     api: fakeApi({ getSession: async () => QUEUED_FAILED, listTurns: async () => [QUEUED_FAILED.lastTurn] }),
   },
 };
+
+export const Queued390Px: Story = { args: Queued.args, globals: MOBILE };
+
+export const StopFailuresTab390Px: Story = { args: StopFailuresTab.args, globals: MOBILE };
