@@ -8,7 +8,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const List: Story = { args: { path: tenantPath("/triggers") } };
+
+export const List390Px: Story = { args: List.args, globals: MOBILE };
 
 export const ListAsMember: Story = { args: { path: tenantPath("/triggers"), api: fakeApi({ whoami: memberWhoami }) } };
 
@@ -16,9 +20,13 @@ export const Empty: Story = {
   args: { path: tenantPath("/triggers"), api: fakeApi({ listTriggers: async () => [] }) },
 };
 
+export const Empty390Px: Story = { args: Empty.args, globals: MOBILE };
+
 export const Loading: Story = {
   args: { path: tenantPath("/triggers"), api: fakeApi({ listTriggers: never }) },
 };
+
+export const Loading390Px: Story = { args: Loading.args, globals: MOBILE };
 
 export const RefusalsExpired: Story = {
   args: {
@@ -44,11 +52,23 @@ export const RefusalsExpired: Story = {
 
 export const Runs: Story = { args: { path: tenantPath("/triggers/trg_placeholder01") } };
 
+export const Runs390Px: Story = { args: Runs.args, globals: MOBILE };
+
+export const ScheduleRuns: Story = { args: { path: tenantPath("/triggers/trg_placeholder07") } };
+
+export const ScheduleRuns390Px: Story = { args: ScheduleRuns.args, globals: MOBILE };
+
 export const New: Story = { args: { path: tenantPath("/triggers/new") } };
+
+export const New390Px: Story = { args: New.args, globals: MOBILE };
 
 export const Edit: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit") } };
 
+export const Edit390Px: Story = { args: Edit.args, globals: MOBILE };
+
 export const EditConnectorTrigger: Story = { args: { path: tenantPath("/triggers/trg_placeholder05/edit") } };
+
+export const EditConnectorTrigger390Px: Story = { args: EditConnectorTrigger.args, globals: MOBILE };
 
 export const NewConnectorTrigger: Story = {
   args: { path: tenantPath("/triggers/new") },
@@ -61,7 +81,11 @@ export const NewConnectorTrigger: Story = {
 
 export const ConnectorTriggerRuns: Story = { args: { path: tenantPath("/triggers/trg_placeholder05") } };
 
+export const ConnectorTriggerRuns390Px: Story = { args: ConnectorTriggerRuns.args, globals: MOBILE };
+
 export const Test: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit#test") } };
+
+export const Test390Px: Story = { args: Test.args, globals: MOBILE };
 
 export const TestTargetedConnectorTrigger: Story = {
   args: { path: tenantPath("/triggers/trg_placeholder06/edit#test") },
@@ -70,6 +94,8 @@ export const TestTargetedConnectorTrigger: Story = {
 export const ReadOnlyForMember: Story = {
   args: { path: tenantPath("/triggers/trg_placeholder01/edit#test"), api: fakeApi({ whoami: memberWhoami }) },
 };
+
+export const ReadOnlyForMember390Px: Story = { args: ReadOnlyForMember.args, globals: MOBILE };
 
 export const SaveRefused: Story = {
   args: {
