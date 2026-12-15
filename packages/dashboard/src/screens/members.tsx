@@ -1,8 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type VisibilityState,
+} from "@tanstack/react-table";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { failureOf, type Invitation, type Member, type Role } from "../api/port";
+import { ColumnsMenu } from "../components/columns-menu";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -11,7 +19,7 @@ import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
-import { formatDate, formatTime } from "../fleet";
+import { formatTime } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { memberKeys, useInvitations, useMembers, useOwner, useWhoami } from "../queries";
 import { InviteMemberDialog } from "./invite-member";
@@ -111,90 +119,211 @@ const RevokeInvitationDialog = ({
   );
 };
 
-const MemberRows = ({
-  members,
-  yourId,
+interface MemberRow {
+  member: Member;
+  you: boolean;
+}
+
+const memberColumn = createColumnHelper<MemberRow>();
+
+const MEMBER_MOBILE: Record<string, "primary" | "summary" | "action" | undefined> = {
+  email: "primary",
+  role: "summary",
+  actions: "action",
+};
+
+const memberColumnsFor = (owner: boolean, onRemove: (member: Member) => void) => [
+  memberColumn.display({
+    id: "email",
+    header: "Email",
+    enableHiding: false,
+    cell: ({ row }) => (
+      <span className="font-medium wrap-anywhere">
+        {row.original.member.email}
+        {row.original.you && <span className="font-normal text-muted-foreground"> (you)</span>}
+      </span>
+    ),
+  }),
+  memberColumn.display({
+    id: "role",
+    header: "Role",
+    cell: ({ row }) => <RoleBadge role={row.original.member.role} />,
+  }),
+  ...(owner
+    ? [
+        memberColumn.display({
+          id: "actions",
+          header: () => <span className="sr-only">Actions</span>,
+          enableHiding: false,
+          cell: ({ row }) => (
+            <Button size="sm" variant="outline" onClick={() => onRemove(row.original.member)}>
+              Remove
+            </Button>
+          ),
+        }),
+      ]
+    : []),
+];
+
+const MemberTable = ({
+  rows,
   owner,
   onRemove,
 }: {
-  members: Member[];
-  yourId: string;
+  rows: MemberRow[];
   owner: boolean;
   onRemove: (member: Member) => void;
-}) => (
-  <Table mobile>
-    <TableHeader>
-      <TableRow>
-        <TableHead>Email</TableHead>
-        <TableHead>Role</TableHead>
-        {owner && <TableHead className="text-right">Actions</TableHead>}
-      </TableRow>
-    </TableHeader>
-    <TableBody>
-      {members.map((member) => (
-        <TableRow key={member.principalId}>
-          <TableCell mobile="primary" className="font-medium">
-            {member.email}
-            {member.principalId === yourId && <span className="text-muted-foreground"> (you)</span>}
-          </TableCell>
-          <TableCell mobile="summary">
-            <RoleBadge role={member.role} />
-          </TableCell>
-          {owner && (
-            <TableCell mobile="action" className="text-right">
-              <Button size="sm" variant="outline" onClick={() => onRemove(member)}>
-                Remove
-              </Button>
-            </TableCell>
-          )}
-        </TableRow>
-      ))}
-    </TableBody>
-  </Table>
-);
+}) => {
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const columns = useMemo(() => memberColumnsFor(owner, onRemove), [owner, onRemove]);
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
+    getCoreRowModel: getCoreRowModel(),
+  });
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted-foreground">
+          {rows.length} {rows.length === 1 ? "member" : "members"}
+        </span>
+        <ColumnsMenu table={table} />
+      </div>
+      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.original.member.principalId}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
+                  mobile={MEMBER_MOBILE[cell.column.id]}
+                >
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+};
 
-const InvitationRows = ({
-  invitations,
+const invitationColumn = createColumnHelper<Invitation>();
+
+const INVITATION_MOBILE: Record<string, "primary" | "summary" | "action" | undefined> = {
+  email: "primary",
+  role: "summary",
+  actions: "action",
+};
+
+const invitationColumnsFor = (owner: boolean, onRevoke: (invitation: Invitation) => void) => [
+  invitationColumn.display({
+    id: "email",
+    header: "Invited email",
+    enableHiding: false,
+    cell: ({ row }) => <span className="font-medium wrap-anywhere">{row.original.email}</span>,
+  }),
+  invitationColumn.display({
+    id: "role",
+    header: "Role",
+    cell: ({ row }) => <RoleBadge role={row.original.role} />,
+  }),
+  invitationColumn.display({
+    id: "invited",
+    header: "Invited",
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatTime(row.original.createdAt).slice(0, 16)}</span>,
+  }),
+  invitationColumn.display({
+    id: "expires",
+    header: "Expires",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.expiresAt)).slice(0, 16)}</span>
+    ),
+  }),
+  ...(owner
+    ? [
+        invitationColumn.display({
+          id: "actions",
+          header: () => <span className="sr-only">Actions</span>,
+          enableHiding: false,
+          cell: ({ row }) => (
+            <Button size="sm" variant="outline" onClick={() => onRevoke(row.original)}>
+              Revoke
+            </Button>
+          ),
+        }),
+      ]
+    : []),
+];
+
+const InvitationTable = ({
+  rows,
   owner,
   onRevoke,
 }: {
-  invitations: Invitation[];
+  rows: Invitation[];
   owner: boolean;
   onRevoke: (invitation: Invitation) => void;
-}) => (
-  <Table mobile>
-    <TableHeader>
-      <TableRow>
-        <TableHead>Invited email</TableHead>
-        <TableHead>Role</TableHead>
-        <TableHead>Invited</TableHead>
-        <TableHead>Expires</TableHead>
-        {owner && <TableHead className="text-right">Actions</TableHead>}
-      </TableRow>
-    </TableHeader>
-    <TableBody>
-      {invitations.map((invitation) => (
-        <TableRow key={invitation.invitationId}>
-          <TableCell mobile="primary" className="font-medium">
-            {invitation.email}
-          </TableCell>
-          <TableCell mobile="summary">
-            <RoleBadge role={invitation.role} />
-          </TableCell>
-          <TableCell label="Invited">{formatDate(invitation.createdAt)}</TableCell>
-          <TableCell label="Expires">{formatTime(Date.parse(invitation.expiresAt))}</TableCell>
-          {owner && (
-            <TableCell mobile="action" className="text-right">
-              <Button size="sm" variant="outline" onClick={() => onRevoke(invitation)}>
-                Revoke
-              </Button>
-            </TableCell>
-          )}
-        </TableRow>
-      ))}
-    </TableBody>
-  </Table>
-);
+}) => {
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const columns = useMemo(() => invitationColumnsFor(owner, onRevoke), [owner, onRevoke]);
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
+    getCoreRowModel: getCoreRowModel(),
+  });
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted-foreground">
+          {rows.length} {rows.length === 1 ? "open invite" : "open invites"}
+        </span>
+        <ColumnsMenu table={table} />
+      </div>
+      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.original.invitationId}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
+                  mobile={INVITATION_MOBILE[cell.column.id]}
+                >
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+};
 
 export const MembersScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/members" });
@@ -217,7 +346,13 @@ export const MembersScreen = () => {
   const memberList = () => {
     if (members.isPending) return <TableSkeleton rows={3} />;
     if (members.isError) return <ProblemBlock error={members.error} onRetry={() => void members.refetch()} />;
-    return <MemberRows members={members.data} yourId={yourId} owner={owner} onRemove={setRemoving} />;
+    return (
+      <MemberTable
+        rows={members.data.map((member) => ({ member, you: member.principalId === yourId }))}
+        owner={owner}
+        onRemove={setRemoving}
+      />
+    );
   };
 
   const invitationList = () => {
@@ -226,14 +361,14 @@ export const MembersScreen = () => {
       return <ProblemBlock error={invitations.error} onRetry={() => void invitations.refetch()} />;
     }
     if (invitations.data.length === 0) return <p className="text-sm text-muted-foreground">No open invites.</p>;
-    return <InvitationRows invitations={invitations.data} owner={owner} onRevoke={setRevoking} />;
+    return <InvitationTable rows={invitations.data} owner={owner} onRevoke={setRevoking} />;
   };
 
   return (
     <>
       <PageHeader
         title="Members"
-        actions={owner && members.isSuccess ? <Button onClick={() => openInvite("Member")}>Invite</Button> : undefined}
+        actions={owner ? <Button onClick={() => openInvite("Member")}>Invite</Button> : undefined}
       />
       <div className="grid gap-6">
         {memberList()}
