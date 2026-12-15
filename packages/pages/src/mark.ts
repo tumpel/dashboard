@@ -19,8 +19,7 @@ export const markSvg = (id: string, ink: string, size: number): string =>
 
 export const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEW_BOX}">
   <title>Tumpel</title>
-  <style>.mark{fill:#000}@media (prefers-color-scheme:dark){.mark{fill:#fff}}</style>
   ${markMaskSvg("m")}
-  <rect class="mark" ${SQUARE_ATTRS} mask="url(#m)"/>
+  <rect fill="#fff" ${SQUARE_ATTRS} mask="url(#m)"/>
 </svg>
 `;
