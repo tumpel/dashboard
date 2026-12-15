@@ -26,6 +26,13 @@
   --fabric-chart-8: #287381;
   --fabric-primary: color-mix(in srgb, var(--fabric-accent) 78%, var(--fabric-ink));
   --fabric-scrim: rgb(0 0 0 / 8%);
+  --fabric-tint: 15%;
+  --fabric-deep: 78%;
+}
+
+@utility tint {
+  background: color-mix(in srgb, var(--c, var(--fabric-faint)) var(--fabric-tint), var(--fabric-surface));
+  color: color-mix(in srgb, var(--c, var(--fabric-faint)) var(--fabric-deep), var(--fabric-ink));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -57,6 +64,8 @@
     --fabric-chart-8: #7dccdb;
     --fabric-primary: color-mix(in srgb, var(--fabric-accent) 62%, var(--fabric-ink));
     --fabric-scrim: rgb(0 0 0 / 30%);
+    --fabric-tint: 24%;
+    --fabric-deep: 70%;
   }
 }
 

@@ -8,9 +8,21 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/sessions") } };
 
+export const Default390Px: Story = {
+  args: { path: tenantPath("/sessions") },
+  globals: MOBILE,
+};
+
 export const SearchByName: Story = { args: { path: tenantPath("/sessions?q=owl") } };
+
+export const SearchByName390Px: Story = {
+  args: { path: tenantPath("/sessions?q=owl") },
+  globals: MOBILE,
+};
 
 export const Loading: Story = {
   args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: never, listHosts: never, listPersonas: never }) },
@@ -18,6 +30,11 @@ export const Loading: Story = {
 
 export const Empty: Story = {
   args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: async () => [] }) },
+};
+
+export const Empty390Px: Story = {
+  args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: async () => [] }) },
+  globals: MOBILE,
 };
 
 const ListError: Story = {
@@ -45,6 +62,14 @@ export const Queued: Story = {
     path: tenantPath("/sessions"),
     api: fakeApi({ listSessions: async () => [QUEUED, QUEUED_FAILED, ...SESSIONS] }),
   },
+};
+
+export const Queued390Px: Story = {
+  args: {
+    path: tenantPath("/sessions"),
+    api: fakeApi({ listSessions: async () => [QUEUED, QUEUED_FAILED, ...SESSIONS] }),
+  },
+  globals: MOBILE,
 };
 
 export const ArchiveMixedSelection: Story = {

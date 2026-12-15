@@ -42,17 +42,33 @@ const session = (sessionId: string) => ({
   updatedAt: 2,
 });
 
-test("mounting the session list loads one page and a live event reads only its changed session", {
-  timeout: 5000,
+const READ_WINDOW_MS = 1_000;
+
+test("the session list loads one page per read and live events stay inside the per-tab read budget", {
+  timeout: 15000,
 }, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
   const requests: string[] = [];
+  const arrivals: { count: number; resolve: () => void }[] = [];
+  const waitForRequests = (count: number): Promise<void> => {
+    if (requests.length >= count) return Promise.resolve();
+    return new Promise((resolve) => arrivals.push({ count, resolve }));
+  };
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(url.pathname + url.search);
+    for (const arrival of arrivals.splice(0)) {
+      if (requests.length >= arrival.count) arrival.resolve();
+      else arrivals.push(arrival);
+    }
     response.writeHead(200, { "content-type": "application/json" });
-    if (url.pathname === "/v1/sessions/ses_060") {
-      response.end(JSON.stringify({ ...session("ses_060"), state: "Archived", updatedAt: 3 }));
+    if (url.pathname.startsWith("/v1/sessions/ses_")) {
+      const sessionId = url.pathname.slice("/v1/sessions/".length);
+      response.end(
+        JSON.stringify(
+          sessionId === "ses_060" ? { ...session(sessionId), state: "Archived", updatedAt: 3 } : session(sessionId),
+        ),
+      );
       return;
     }
     const limit = Number(url.searchParams.get("limit"));
@@ -127,4 +143,77 @@ test("mounting the session list loads one page and a live event reads only its c
   });
   await patched.promise;
   assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
+
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
+  const sessionReads = (): string[] =>
+    requests.filter((request) => request.startsWith("/v1/sessions/ses_") && request !== "/v1/sessions/ses_060");
+  const burst = (firstEventId: number, count: number): void => {
+    for (let index = 0; index < count; index++) {
+      events.onEvent({
+        event: "SessionIdle",
+        eventId: firstEventId + index,
+        tenantId: "tenant-a",
+        sessionId: `ses_${String(firstEventId + index - 1).padStart(3, "0")}`,
+        turnId: "trn_1",
+        createdAt: Date.now(),
+      });
+    }
+  };
+
+  burst(10, 5);
+  await waitForRequests(5);
+  assert.deepEqual(sessionReads(), ["/v1/sessions/ses_009", "/v1/sessions/ses_010"]);
+
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(7);
+  assert.deepEqual(sessionReads(), [
+    "/v1/sessions/ses_009",
+    "/v1/sessions/ses_010",
+    "/v1/sessions/ses_011",
+    "/v1/sessions/ses_012",
+  ]);
+
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(8);
+  assert.equal(sessionReads().length, 5);
+
+  focusManager.setFocused(false);
+  events.onReady();
+  events.onReset();
+  burst(20, 3);
+  t.mock.timers.tick(2 * READ_WINDOW_MS);
+  await waitForRequests(8);
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions/ses_060",
+    "/v1/sessions/ses_009",
+    "/v1/sessions/ses_010",
+    "/v1/sessions/ses_011",
+    "/v1/sessions/ses_012",
+    "/v1/sessions/ses_013",
+  ]);
+
+  t.mock.timers.tick(READ_WINDOW_MS);
+  focusManager.setFocused(true);
+  await waitForRequests(10);
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(12);
+  const expected = [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions/ses_009",
+    "/v1/sessions/ses_010",
+    "/v1/sessions/ses_011",
+    "/v1/sessions/ses_012",
+    "/v1/sessions/ses_013",
+    "/v1/sessions/ses_019",
+    "/v1/sessions/ses_020",
+    "/v1/sessions/ses_021",
+    "/v1/sessions/ses_060",
+  ];
+  assert.deepEqual([...requests].sort(), [...expected].sort());
+  stop();
+  focusManager.setFocused(undefined);
 });

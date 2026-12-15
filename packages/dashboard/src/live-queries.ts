@@ -1,4 +1,4 @@
-import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
+import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
@@ -7,6 +7,9 @@ import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 export interface LiveEventsFailure {
   reconnect?: () => void;
 }
+
+const READ_WINDOW_MS = 1_000;
+const READ_BUDGET_PER_WINDOW = 2;
 
 export const followLiveQueries = (
   client: QueryClient,
@@ -18,8 +21,8 @@ export const followLiveQueries = (
   getSession?: TumpelApi["getSession"],
 ): (() => void) => {
   let failed = false;
-  let listsNeedRefresh = false;
   let stopped = false;
+  let resetWhileHidden = false;
   const transcripts = transcriptEvents(client, tenantId);
   const invalidate = async (filters: InvalidateQueryFilters): Promise<void> => {
     if (focusManager.isFocused()) await client.cancelQueries(filters);
@@ -30,18 +33,72 @@ export const followLiveQueries = (
     failed = false;
     onFailure(null);
   };
-  const refreshLists = (): void => {
-    listsNeedRefresh = !focusManager.isFocused();
-    if (!listsNeedRefresh) void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
-  };
-  const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
-    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query);
   const pendingSessions = new Set<string>();
+  const pendingResets: QueryKey[] = [];
   const readingSessions = new Set<string>();
+  const readTimes: number[] = [];
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  let listsPending = false;
+  const budgetLeft = (now: number): boolean => {
+    while (readTimes.length > 0 && now - (readTimes[0] ?? now) >= READ_WINDOW_MS) readTimes.shift();
+    return readTimes.length < READ_BUDGET_PER_WINDOW;
+  };
+  const spendBudget = (now: number): void => {
+    readTimes.push(now);
+  };
+  const refreshLists = (): void => {
+    if (!focusManager.isFocused()) return;
+    const now = Date.now();
+    if (!budgetLeft(now)) {
+      listsPending = true;
+      scheduleDrain(now);
+      return;
+    }
+    listsPending = false;
+    spendBudget(now);
+    void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
+  };
+  const drainPendingResets = (): void => {
+    if (!focusManager.isFocused()) return;
+    for (;;) {
+      const queryKey = pendingResets[0];
+      if (queryKey === undefined) return;
+      const now = Date.now();
+      if (!budgetLeft(now)) {
+        scheduleDrain(now);
+        return;
+      }
+      spendBudget(now);
+      pendingResets.shift();
+      void client.refetchQueries({ queryKey, exact: true, type: "active" });
+    }
+  };
+  const drainPending = (): void => {
+    if (listsPending) refreshLists();
+    drainPendingResets();
+    for (const sessionId of [...pendingSessions]) readSession(sessionId);
+  };
+  const scheduleDrain = (now: number): void => {
+    if (drainTimer !== undefined) return;
+    drainTimer = setTimeout(
+      () => {
+        drainTimer = undefined;
+        drainPending();
+      },
+      Math.max(0, (readTimes[0] ?? now) + READ_WINDOW_MS - now),
+    );
+  };
   const readSession = (sessionId: string): void => {
     if (stopped || getSession === undefined || !focusManager.isFocused() || readingSessions.has(sessionId)) return;
     if (!pendingSessions.delete(sessionId)) return;
+    const now = Date.now();
+    if (!budgetLeft(now)) {
+      pendingSessions.add(sessionId);
+      scheduleDrain(now);
+      return;
+    }
     readingSessions.add(sessionId);
+    spendBudget(now);
     void client
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(
@@ -69,16 +126,33 @@ export const followLiveQueries = (
         readSession(sessionId);
       });
   };
-  const stopFocus = focusManager.subscribe((focused) => {
-    if (focused) {
-      void client.refetchQueries({
-        type: "active",
-        predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
-      });
-      if (failed || listsNeedRefresh) refreshLists();
-      for (const sessionId of pendingSessions) readSession(sessionId);
-      if (failed) transcripts.drainOpen();
+  const resetSessionQueries = (): void => {
+    for (const query of client.getQueryCache().findAll({ queryKey: [tenantId, "sessions"], type: "active" })) {
+      if (!notTranscript(query)) continue;
+      if (!pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
     }
+    drainPendingResets();
+  };
+  const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
+    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
+  const runReset = (): void => {
+    refreshLists();
+    void client.refetchQueries({ predicate: recoverQuery });
+    resetSessionQueries();
+    transcripts.drainOpen();
+  };
+  const stopFocus = focusManager.subscribe((focused) => {
+    if (!focused) return;
+    void client.refetchQueries({
+      type: "active",
+      predicate: (query) => recoverQuery(query) && (failed || query.state.isInvalidated),
+    });
+    if (resetWhileHidden) {
+      resetWhileHidden = false;
+      runReset();
+    }
+    drainPending();
+    if (failed) transcripts.drainOpen();
   });
   const subscription = followEvents({
     onEvent: (event) => {
@@ -108,15 +182,17 @@ export const followLiveQueries = (
       });
     },
     onReady: () => {
-      if (failed) refreshLists();
       clearFailure();
+      if (!focusManager.isFocused()) return;
       void client.refetchQueries({ type: "active", predicate: recoverQuery });
     },
     onReset: () => {
       clearFailure();
-      refreshLists();
-      void client.refetchQueries({ predicate: recoverQuery });
-      transcripts.drainOpen();
+      if (!focusManager.isFocused()) {
+        resetWhileHidden = true;
+        return;
+      }
+      runReset();
     },
     onFailed: (reconnect) => {
       failed = true;
@@ -129,6 +205,8 @@ export const followLiveQueries = (
   return () => {
     stopped = true;
     pendingSessions.clear();
+    pendingResets.length = 0;
+    if (drainTimer !== undefined) clearTimeout(drainTimer);
     stopFocus();
     stopFollows();
     subscription.stop();
