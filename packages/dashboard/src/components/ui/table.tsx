@@ -1,20 +1,25 @@
 import type { ComponentProps } from "react";
 import { cn } from "../../lib";
 
-type TableProps = ComponentProps<"table"> & { mobile?: boolean };
+type TableProps = ComponentProps<"table"> & { mobile?: boolean; wrapClassName?: string };
 
 type TableCellProps = ComponentProps<"td"> & {
   label?: string;
   mobile?: "primary" | "summary" | "action" | "full";
 };
 
-export const Table = ({ className, mobile, ...props }: TableProps) => (
-  <div className="w-full overflow-x-auto rounded-lg border bg-card" data-mobile-table={mobile || undefined}>
+export const Table = ({ className, wrapClassName, mobile, ...props }: TableProps) => (
+  <div
+    className={cn("w-full overflow-x-auto rounded-lg border bg-card", wrapClassName)}
+    data-mobile-table={mobile || undefined}
+  >
     <table className={cn("w-full caption-bottom text-dense", className)} {...props} />
   </div>
 );
 
-export const TableHeader = (props: ComponentProps<"thead">) => <thead className="bg-muted" {...props} />;
+export const TableHeader = ({ className, ...props }: ComponentProps<"thead">) => (
+  <thead className={cn("bg-muted", className)} {...props} />
+);
 
 export const TableBody = (props: ComponentProps<"tbody">) => <tbody {...props} />;
 

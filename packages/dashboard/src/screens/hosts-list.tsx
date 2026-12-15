@@ -1,7 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import { XIcon } from "lucide-react";
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type VisibilityState,
+} from "@tanstack/react-table";
+import { Columns3Icon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Host, ReportedHostUsage } from "../api/port";
@@ -12,6 +18,12 @@ import { ProblemBlock } from "../components/problem-block";
 import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
@@ -26,6 +38,12 @@ interface HostRow {
 }
 
 const column = createColumnHelper<HostRow>();
+
+const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
+  name: "primary",
+  state: "summary",
+  actions: "action",
+};
 
 const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host: Host; onClose: () => void }) => {
   const api = useTenantApi(tenantId);
@@ -72,7 +90,7 @@ const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Hos
       <Link
         to="/t/$tenantId/hosts/$hostId"
         params={{ tenantId, hostId: row.original.host.hostId }}
-        className="font-medium hover:underline"
+        className="font-medium wrap-anywhere hover:underline"
       >
         {row.original.host.name}
       </Link>
@@ -86,7 +104,7 @@ const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Hos
   column.display({
     id: "version",
     header: "Version",
-    cell: ({ row }) => <span className="font-mono text-[13px]">{row.original.host.supervisorVersion}</span>,
+    cell: ({ row }) => <span className="font-mono text-dense">{row.original.host.supervisorVersion}</span>,
   }),
   column.display({
     id: "labels",
@@ -144,42 +162,71 @@ const HostTable = ({
   usageFailed: boolean;
   onRemove: (host: Host) => void;
 }) => {
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const columns = useMemo(() => columnsFor(tenantId, usageFailed, onRemove), [tenantId, usageFailed, onRemove]);
-  const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
+    getCoreRowModel: getCoreRowModel(),
+  });
   return (
-    <Table mobile>
-      <TableHeader>
-        {table.getHeaderGroups().map((group) => (
-          <TableRow key={group.id}>
-            {group.headers.map((header) => (
-              <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
-            ))}
-          </TableRow>
-        ))}
-      </TableHeader>
-      <TableBody>
-        {table.getRowModel().rows.map((row) => (
-          <TableRow key={row.original.host.hostId}>
-            {row.getVisibleCells().map((cell) => (
-              <TableCell
-                key={cell.id}
-                label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
-                mobile={MOBILE_CELL[cell.column.id]}
-              >
-                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted-foreground">
+          {rows.length} {rows.length === 1 ? "host" : "hosts"}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="ml-auto">
+              <Columns3Icon aria-hidden /> Columns
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {table
+              .getAllLeafColumns()
+              .filter((leaf) => typeof leaf.columnDef.header === "string")
+              .map((leaf) => (
+                <DropdownMenuCheckboxItem
+                  key={leaf.id}
+                  checked={leaf.getIsVisible()}
+                  onCheckedChange={(checked) => leaf.toggleVisibility(checked === true)}
+                >
+                  {String(leaf.columnDef.header)}
+                </DropdownMenuCheckboxItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Table mobile wrapClassName="sm:max-h-[70dvh] sm:overflow-y-auto">
+        <TableHeader className="sticky top-0 z-10">
+          {table.getHeaderGroups().map((group) => (
+            <TableRow key={group.id}>
+              {group.headers.map((header) => (
+                <TableHead key={header.id}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>
+              ))}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows.map((row) => (
+            <TableRow key={row.original.host.hostId}>
+              {row.getVisibleCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  label={typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined}
+                  mobile={MOBILE_CELL[cell.column.id]}
+                >
+                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                </TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
-};
-
-const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
-  name: "primary",
-  state: "summary",
-  actions: "action",
 };
 
 const TableSkeleton = () => (
@@ -208,6 +255,10 @@ export const HostsListScreen = () => {
       </Link>
     </Button>
   );
+  const byHost = usageByHost(usage.data ?? []);
+  const rows = (hosts.data ?? [])
+    .filter((host) => chosen.length === 0 || chosen.some((state) => state === host.state))
+    .map((host) => ({ host, usage: byHost.get(host.hostId) }));
   const body = () => {
     if (hosts.isPending) return <TableSkeleton />;
     if (hosts.isError) return <ProblemBlock error={hosts.error} onRetry={() => void hosts.refetch()} />;
@@ -220,10 +271,6 @@ export const HostsListScreen = () => {
         />
       );
     }
-    const byHost = usageByHost(usage.data ?? []);
-    const rows = hosts.data
-      .filter((host) => chosen.length === 0 || chosen.some((state) => state === host.state))
-      .map((host) => ({ host, usage: byHost.get(host.hostId) }));
     if (rows.length === 0) {
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
@@ -244,7 +291,7 @@ export const HostsListScreen = () => {
   return (
     <>
       <PageHeader title="Hosts" actions={enrol} />
-      <fieldset className="mb-4 flex flex-wrap gap-2">
+      <fieldset className="mb-3 flex flex-wrap items-center gap-2">
         <legend className="sr-only">Filter by state</legend>
         {HOST_STATES.map((state) => {
           const on = chosen.includes(state);
@@ -255,8 +302,8 @@ export const HostsListScreen = () => {
               aria-pressed={on}
               onClick={() => toggle(state)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
-                on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
+                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
+                on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
               )}
             >
               {state}
@@ -264,6 +311,16 @@ export const HostsListScreen = () => {
             </button>
           );
         })}
+        {chosen.length > 0 && (
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto px-1"
+            onClick={() => void navigate({ search: { state: [] } })}
+          >
+            Clear filters
+          </Button>
+        )}
       </fieldset>
       {body()}
       <EnrolHostDialog tenantId={tenantId} />

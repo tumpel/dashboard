@@ -4,7 +4,17 @@ import "@fontsource-variable/jetbrains-mono";
 import "../src/styles.css";
 
 const preview: Preview = {
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    viewport: {
+      options: {
+        "390-844": {
+          name: "Phone 390x844",
+          styles: { width: "390px", height: "844px" },
+        },
+      },
+    },
+  },
 };
 
 export default preview;
