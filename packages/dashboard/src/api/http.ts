@@ -9,11 +9,11 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   SESSION_PAGE_SIZE,
+  type SessionListRequest,
   type TumpelApi,
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
-type SessionsListQuery = NonNullable<paths["/v1/sessions"]["get"]["parameters"]["query"]>;
 
 const REQUEST_LIMIT_MS = 15_000;
 const MISTRAL_SIGN_IN_LIMIT_MS = 45_000;
@@ -166,14 +166,14 @@ export const createHttpApi = (
         "MintedEnrolmentTokenSchema",
         client.POST("/v1/enrolment-tokens", { body: { expiresInSeconds } }),
       ),
-    listSessions: ({ after, ...query }) =>
-      settleList(
-        "Sessions_list",
-        "SessionSchema",
-        client.GET("/v1/sessions", {
-          params: { query: { ...query, limit: SESSION_PAGE_SIZE, after } as SessionsListQuery },
-        }),
-      ),
+    listSessions: ({ after, ...query }) => {
+      const wire: SessionListRequest & { limit: number; after?: string } = {
+        ...query,
+        limit: SESSION_PAGE_SIZE,
+        after,
+      };
+      return settleList("Sessions_list", "SessionSchema", client.GET("/v1/sessions", { params: { query: wire } }));
+    },
     getSession: (sessionId) =>
       settle(
         "Sessions_get",

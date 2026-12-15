@@ -282,7 +282,7 @@ export const SessionsListScreen = () => {
   const personaId = personaIds[0] ?? "";
   const query = q[0] ?? "";
   const sessions = useSessions(tenantId, {
-    state: chosen,
+    state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,
     triggerId: triggerId === "" ? null : triggerId,
     personaId: personaId === "" ? null : personaId,
@@ -315,13 +315,7 @@ export const SessionsListScreen = () => {
       replace: text !== query,
     });
   const toggle = (state: (typeof chosen)[number]) =>
-    setSearch(
-      chosen.includes(state) ? chosen.filter((item) => item !== state) : [...chosen, state],
-      hostId,
-      triggerId,
-      personaId,
-      query,
-    );
+    setSearch(chosen[0] === state ? [] : [state], hostId, triggerId, personaId, query);
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
@@ -353,7 +347,8 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && triggerId === "" && personaId === "") {
+    const hasFilters = chosen.length > 0 || hostId !== "" || triggerId !== "" || personaId !== "" || query !== "";
+    if (rows.length === 0 && !hasFilters) {
       return (
         <EmptyState
           title="No sessions yet"
@@ -472,8 +467,8 @@ export const SessionsListScreen = () => {
             />
             <Input
               type="search"
-              aria-label="Find a session by name or ID"
-              placeholder="Name or ID"
+              aria-label="Find a session by name or issue title"
+              placeholder="Name or issue title"
               className="pl-9"
               value={query}
               onChange={(event) => setSearch(chosen, hostId, triggerId, personaId, event.target.value)}

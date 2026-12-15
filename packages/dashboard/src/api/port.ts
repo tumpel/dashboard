@@ -85,10 +85,9 @@ export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
 export const SESSION_PAGE_SIZE = 50;
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
-export type SessionListRequest = Omit<SessionListQuery, "limit" | "state"> & {
-  state?: Session["state"][];
-  order?: "newest" | "oldest";
-  q?: string;
+export type SessionListRequest = Omit<SessionListQuery, "limit"> & {
+  order?: "OldestFirst" | "NewestFirst";
+  title?: string;
 };
 export type Whoami = Decoded<"WhoamiSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;

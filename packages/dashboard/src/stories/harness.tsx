@@ -731,7 +731,12 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       installCommand:
         "curl -fL https://api.example.com/v1/releases/supervisor/Amd64 -o tumpel-supervisor && chmod +x tumpel-supervisor && ./tumpel-supervisor install --endpoint https://api.example.com --token-file -",
     }),
-    listSessions: async () => SESSIONS,
+    listSessions: async ({ state, title, order }) =>
+      SESSIONS.filter(
+        (session) =>
+          (state === undefined || session.state === state) &&
+          (title === undefined || (session.name ?? "").toLowerCase().includes(title.toLowerCase())),
+      ).sort((a, b) => (order === "NewestFirst" ? b.updatedAt - a.updatedAt : a.updatedAt - b.updatedAt)),
     ...sessionFakes(SESSIONS, PERSONAS, NOW),
     listHarnessCatalog: async () => CATALOG,
     listHarnessPins: async () => PINS,

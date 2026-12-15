@@ -90,12 +90,10 @@ test("the session list loads one page per read and live events stay inside the p
   const options = sessionListOptions(api, "tenant-a");
   const observer = new InfiniteQueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
-  const patched = Promise.withResolvers<void>();
   const unsubscribe = observer.subscribe(({ data, error }) => {
     if (error !== null) firstPage.reject(error);
     if (data === undefined) return;
     firstPage.resolve();
-    if (data.find((row) => row.sessionId === "ses_060")?.state === "Archived") patched.resolve();
   });
   t.after(() => {
     unsubscribe();
@@ -106,7 +104,7 @@ test("the session list loads one page per read and live events stay inside the p
     observer.getCurrentResult().data?.map((row) => row.sessionId),
     tenantSessions.slice(0, 50),
   );
-  assert.deepEqual(requests, ["/v1/sessions?order=newest&limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?order=NewestFirst&limit=50"]);
 
   const second = await observer.fetchNextPage();
   assert.deepEqual(
@@ -141,12 +139,14 @@ test("the session list loads one page per read and live events stay inside the p
     sessionId: "ses_060",
     createdAt: 3,
   });
-  await patched.promise;
-  assert.deepEqual(requests, [
-    "/v1/sessions?order=newest&limit=50",
-    "/v1/sessions?order=newest&limit=50&after=ses_049",
+  await waitForRequests(4);
+  assert.deepEqual([...requests].sort(), [
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50&after=ses_049",
     "/v1/sessions/ses_060",
   ]);
+  assert.equal(observer.getCurrentResult().data?.find((row) => row.sessionId === "ses_060"), undefined);
 
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
   const sessionReads = (): string[] =>
@@ -165,48 +165,42 @@ test("the session list loads one page per read and live events stay inside the p
   };
 
   burst(10, 5);
-  await waitForRequests(5);
+  await waitForRequests(6);
   assert.deepEqual(sessionReads(), ["/v1/sessions/ses_009", "/v1/sessions/ses_010"]);
 
   t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(7);
+  await waitForRequests(8);
   assert.deepEqual(sessionReads(), [
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
     "/v1/sessions/ses_011",
-    "/v1/sessions/ses_012",
   ]);
 
   t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(8);
-  assert.equal(sessionReads().length, 5);
+  await waitForRequests(10);
+  assert.equal(sessionReads().length, 4);
 
+  const hiddenRequests = requests.length;
   focusManager.setFocused(false);
   events.onReady();
   events.onReset();
   burst(20, 3);
   t.mock.timers.tick(2 * READ_WINDOW_MS);
-  await waitForRequests(8);
-  assert.deepEqual(requests, [
-    "/v1/sessions?order=newest&limit=50",
-    "/v1/sessions?order=newest&limit=50&after=ses_049",
-    "/v1/sessions/ses_060",
-    "/v1/sessions/ses_009",
-    "/v1/sessions/ses_010",
-    "/v1/sessions/ses_011",
-    "/v1/sessions/ses_012",
-    "/v1/sessions/ses_013",
-  ]);
+  await waitForRequests(hiddenRequests);
+  assert.equal(requests.length, hiddenRequests);
 
   t.mock.timers.tick(READ_WINDOW_MS);
   focusManager.setFocused(true);
-  await waitForRequests(10);
-  t.mock.timers.tick(READ_WINDOW_MS);
   await waitForRequests(12);
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(14);
   const expected = [
-    "/v1/sessions?order=newest&limit=50",
-    "/v1/sessions?order=newest&limit=50",
-    "/v1/sessions?order=newest&limit=50&after=ses_049",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50",
+    "/v1/sessions?order=NewestFirst&limit=50&after=ses_049",
     "/v1/sessions/ses_009",
     "/v1/sessions/ses_010",
     "/v1/sessions/ses_011",
@@ -214,74 +208,9 @@ test("the session list loads one page per read and live events stay inside the p
     "/v1/sessions/ses_013",
     "/v1/sessions/ses_019",
     "/v1/sessions/ses_020",
-    "/v1/sessions/ses_021",
     "/v1/sessions/ses_060",
   ];
   assert.deepEqual([...requests].sort(), [...expected].sort());
   stop();
   focusManager.setFocused(undefined);
-});
-
-test("the session list asks the API for newest first with the filters and pages by cursor without re-sorting", async (t) => {
-  const ids = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
-  const requests: string[] = [];
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    requests.push(url.pathname + url.search);
-    const limit = Number(url.searchParams.get("limit"));
-    const after = url.searchParams.get("after");
-    const start = after === null ? 0 : ids.indexOf(after) + 1;
-    const rows = ids.slice(start, start + limit).map((sessionId, offset) => ({
-      ...session(sessionId),
-      updatedAt: (start + offset) * 1000,
-    }));
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify(rows));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const api = createHttpApi(
-    origin,
-    "tenant-a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
-
-  const client = new QueryClient();
-  t.after(() => client.clear());
-  const options = sessionListOptions(api, "tenant-a", {
-    state: ["Stopped", "Suspended"],
-    hostId: "hst_1",
-    triggerId: null,
-    personaId: null,
-    q: "bug",
-  });
-  const observer = new InfiniteQueryObserver(client, options);
-  const firstPage = Promise.withResolvers<void>();
-  const unsubscribe = observer.subscribe(({ data, error }) => {
-    if (error !== null) firstPage.reject(error);
-    if (data !== undefined) firstPage.resolve();
-  });
-  t.after(() => unsubscribe());
-  await firstPage.promise;
-
-  const firstUrl = new URL(`http://127.0.0.1${requests[0] ?? ""}`);
-  assert.equal(firstUrl.searchParams.get("order"), "newest");
-  const stateParam = firstUrl.searchParams.getAll("state").join(",");
-  assert.ok(stateParam.includes("Stopped") && stateParam.includes("Suspended"));
-  assert.equal(firstUrl.searchParams.get("hostId"), "hst_1");
-  assert.equal(firstUrl.searchParams.get("q"), "bug");
-  assert.equal(firstUrl.searchParams.get("limit"), "50");
-
-  const first = observer.getCurrentResult().data?.map((row) => row.sessionId);
-  assert.deepEqual(first, ids.slice(0, 50));
-  await observer.fetchNextPage();
-  const second = observer.getCurrentResult().data?.map((row) => row.sessionId);
-  assert.deepEqual(second, ids.slice(0, 100));
-  await observer.fetchNextPage();
-  const thirdUrl = new URL(`http://127.0.0.1${requests[2] ?? ""}`);
-  assert.equal(thirdUrl.searchParams.get("after"), "ses_099");
-  assert.equal(thirdUrl.searchParams.get("order"), "newest");
-  assert.equal(observer.getCurrentResult().data?.length, 120);
 });

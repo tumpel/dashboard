@@ -1,7 +1,7 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
-import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
+import { isSessionList, sessionKey, sessionListsKey } from "./session-list-queries.ts";
 import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
@@ -138,14 +138,14 @@ export const followLiveQueries = (
     void client
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(
-        (session) => {
-          if (!stopped) patchSessionLists(client, tenantId, sessionId, session);
+        () => {
+          if (!stopped) refreshLists();
         },
         (error: unknown) => {
           if (stopped) return;
           const failure = failureOf(error);
           if ("status" in failure && failure.status === 404) {
-            patchSessionLists(client, tenantId, sessionId, null);
+            refreshLists();
             return;
           }
           onFailure({

@@ -38,7 +38,7 @@ import {
   repositoryChoiceOf,
   typedPathOf,
 } from "../repository-picker";
-import { patchSessionLists } from "../session-list-queries";
+import { sessionListsKey } from "../session-list-queries";
 
 const ROUTE = "/t/$tenantId/sessions/new";
 
@@ -135,7 +135,7 @@ const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSessio
     onSuccess: (started) => {
       queryClient.setQueryData(keys.session(tenantId, started.session.sessionId), started.session);
       queryClient.setQueryData(keys.turns(tenantId, started.session.sessionId), [started.turn]);
-      patchSessionLists(queryClient, tenantId, started.session.sessionId, started.session);
+      void queryClient.invalidateQueries({ queryKey: sessionListsKey(tenantId) });
       void navigate({
         to: "/t/$tenantId/sessions/$sessionId/turns/$turnId",
         params: { tenantId, sessionId: started.session.sessionId, turnId: started.turn.turnId },
