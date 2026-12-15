@@ -83,7 +83,7 @@ for (const viewport of viewports) {
       await page.getByText("Turns ended by outcome", { exact: true }).waitFor();
     }
     if (story.id === personaLongPathPhoneStory) {
-      await page.getByLabelText(personaLongPath).waitFor();
+      await page.getByLabel(personaLongPath).waitFor();
     }
     if (story.id === revokePhoneStory) {
       const dialog = page.getByRole("dialog");
