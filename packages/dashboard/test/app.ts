@@ -30,21 +30,24 @@ const vite = await createViteServer({
 });
 const { App } = (await vite.ssrLoadModule("/src/app.tsx")) as typeof import("../src/app.tsx");
 const { createHttpApi } = (await vite.ssrLoadModule("/src/api/http.ts")) as typeof import("../src/api/http.ts");
+const { notifyUpdate } = (await vite.ssrLoadModule(
+  "/src/shell/app-shell.tsx",
+)) as typeof import("../src/shell/app-shell.tsx");
 await vite.close();
 Object.assign(globalThis, domTimers);
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createMemoryHistory } = await import("@tanstack/react-router");
 
-export const { fireEvent, screen, waitFor } = await import("@testing-library/dom");
+export const { fireEvent, screen, waitFor, within } = await import("@testing-library/dom");
+export { notifyUpdate };
 
-export const renderApp = (apiOrigin: string, path: string): Root => {
-  const api = createHttpApi(
-    apiOrigin,
-    "tnt_a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
+export const renderApp = (
+  apiOrigin: string,
+  path: string,
+  onUnrecognised: (unrecognised: unknown[]) => void = (unrecognised) => assert.deepEqual(unrecognised, []),
+): Root => {
+  const api = createHttpApi(apiOrigin, "tnt_a", async () => ({ kind: "Token", token: "token" }), onUnrecognised);
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);

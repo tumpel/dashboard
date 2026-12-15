@@ -1,7 +1,6 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
 import createClient from "openapi-fetch";
-import type { z } from "zod";
 import type { TokenLookup } from "../auth/oauth";
 import { followEvents } from "./event-tab.ts";
 import {
