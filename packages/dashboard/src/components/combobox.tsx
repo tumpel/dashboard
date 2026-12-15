@@ -232,12 +232,13 @@ export const Combobox = <O,>({
   onChoose: (option: O) => Chosen;
 }) => {
   const wide = useWide();
-  const picked = useRef(false);
+  const [picked, setPicked] = useState(false);
   const [open, setOpen] = useState(false);
   const sheet = useSheetHistory(() => setOpen(false));
   const isOpen = open && !disabled;
   const openPicker = () => {
     if (!wide) sheet.push();
+    setPicked(false);
     setOpen(true);
   };
   const close = (then: () => void) =>
@@ -247,14 +248,9 @@ export const Combobox = <O,>({
     });
   const choose = (option: O) =>
     close(() => {
-      picked.current = onChoose(option) === "Picked";
+      setPicked(onChoose(option) === "Picked");
     });
-  const onFinalFocus = () => {
-    if (!picked.current) return true;
-    picked.current = false;
-    document.getElementById(nextFocusId)?.focus();
-    return false;
-  };
+  const finalFocus = picked ? () => document.getElementById(nextFocusId) : undefined;
   const onOpenChange = (next: boolean) => (next ? openPicker() : close(() => undefined));
   const panel = (
     <ComboboxPanel
@@ -296,7 +292,7 @@ export const Combobox = <O,>({
           sideOffset={4}
           aria-label={title}
           initialFocus={false}
-          finalFocus={onFinalFocus}
+          finalFocus={finalFocus}
           className="z-50 w-(--anchor-width) min-w-72 rounded-lg border bg-popover p-2 shadow-float"
         >
           {panel}
@@ -312,11 +308,11 @@ export const Combobox = <O,>({
           className="inset-0 top-0 left-0 w-full max-w-none translate-x-0 translate-y-0 grid-rows-[auto_1fr] rounded-none p-4"
           aria-describedby={undefined}
           initialFocus={false}
-          finalFocus={onFinalFocus}
+          finalFocus={finalFocus}
           showCloseButton={false}
         >
           <div className="flex items-center gap-2">
-            <DialogClose render={<button type="button" aria-label="Close" className="rounded-md p-1" />}>
+            <DialogClose type="button" aria-label="Close" className="rounded-md p-1">
               <XIcon className="size-5" />
             </DialogClose>
             <DialogTitle className="text-[17px] font-semibold">{title}</DialogTitle>
