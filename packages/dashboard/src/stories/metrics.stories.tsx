@@ -88,15 +88,15 @@ export const ExploreHostCpuByHost: Story = {
   args: { path: tenantPath("/metrics/explore?metric=host.cpu.busy&range=6h&bucket=Hour&groupBy=hostId") },
 };
 
+export const CatalogLoading: Story = {
+  args: { path: tenantPath("/metrics"), api: fakeApi({ metricCatalog: never }) },
+};
+
 export const Loading: Story = {
   args: { path: tenantPath("/metrics"), api: fakeApi({ queryMetric: never }) },
 };
 
-export const Loading390Px: Story = { args: Loading.args, globals: MOBILE };
-
-export const CatalogLoading: Story = {
-  args: { path: tenantPath("/metrics"), api: fakeApi({ metricCatalog: never }) },
-};
+export const Loading390Px: Story = { args: CatalogLoading.args, globals: MOBILE };
 
 const firstDayOnly: TumpelApi["queryMetric"] = (metric, query) => {
   const day = 25 * 3_600_000;
