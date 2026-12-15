@@ -84,9 +84,7 @@ export const usageByHost = (usage: readonly ReportedHostUsage[]): Map<string, Re
 export const hostName = (hosts: readonly Host[], hostId: string): string =>
   hosts.find((host) => host.hostId === hostId)?.name ?? hostId;
 
-const TURN_STATE_LABEL: Partial<Record<Turn["state"], string>> = { Unrecognised: UNRECOGNISED_LABEL };
-
-export const turnStateLabel = (state: Turn["state"]): string => TURN_STATE_LABEL[state] ?? state;
+export const turnStateLabel = (state: Turn["state"]): string => (state === "Unrecognised" ? UNRECOGNISED_LABEL : state);
 
 export const sessionHostId = (session: Session): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;

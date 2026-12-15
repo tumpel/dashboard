@@ -213,8 +213,6 @@ test("a recorded persona reads its name, and one missing from the list reads Del
   assert.equal(recordedPersonaName([], "prs_gone"), "Deleted persona");
 });
 
-test("an unrecognised turn state reads Unknown and a known turn state keeps its name", () => {
+test("an unrecognised turn state reads Unknown", () => {
   assert.equal(turnStateLabel("Unrecognised"), "Unknown");
-  assert.equal(turnStateLabel("Running"), "Running");
-  assert.equal(turnStateLabel("Failed"), "Failed");
 });

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
 import type { ConnectionSummary, Host, Prebuild, Session, Snapshot } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -41,69 +42,76 @@ const SESSION_STATE_TINT: Partial<Record<Session["state"], string>> = {
   Archived: "[--c:var(--fabric-faint)]",
 };
 
-export const HostStateBadge = ({ state }: { state: Host["state"] }) => (
-  <span
-    className={cn(
-      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
-      HOST_STATE_TINT[state] ?? "[--c:var(--fabric-warn)]",
-    )}
-  >
-    {state === "Offline" && <CircleAlertIcon className="size-3" aria-hidden />}
-    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
-  </span>
-);
-
-export const ConnectionStateBadge = ({ state }: { state: ConnectionSummary["state"] }) => (
-  <span
-    className={cn(
-      "tint inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
-      CONNECTION_STATE_TINT[state] ?? "[--c:var(--fabric-warn)]",
-    )}
-  >
-    {state === "Unrecognised" ? UNRECOGNISED_LABEL : (CONNECTION_STATE_LABEL[state] ?? state)}
-  </span>
-);
-
 const SNAPSHOT_OUTCOME_TINT: Partial<Record<Snapshot["outcome"]["state"], string>> = {
   Stored: "[--c:var(--fabric-good)]",
   Failed: "[--c:var(--fabric-bad)]",
 };
 
-export const SnapshotOutcomeBadge = ({ state }: { state: Snapshot["outcome"]["state"] }) => (
+type StateBadgeProps<S extends string> = {
+  state: S;
+  tint: Partial<Record<S, string>>;
+  fallback: string;
+  icon?: ReactNode;
+  labels?: Partial<Record<S, string>>;
+};
+
+const StateBadge = <S extends string,>({ state, tint, fallback, icon, labels }: StateBadgeProps<S>) => (
   <span
     className={cn(
       "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
-      SNAPSHOT_OUTCOME_TINT[state] ?? "[--c:var(--fabric-warn)]",
+      tint[state] ?? fallback,
     )}
   >
-    {state === "Failed" && <CircleAlertIcon className="size-3" aria-hidden />}
-    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
+    {icon}
+    {state === "Unrecognised" ? UNRECOGNISED_LABEL : (labels?.[state] ?? state)}
   </span>
+);
+
+export const HostStateBadge = ({ state }: { state: Host["state"] }) => (
+  <StateBadge
+    state={state}
+    tint={HOST_STATE_TINT}
+    fallback="[--c:var(--fabric-warn)]"
+    icon={state === "Offline" ? <CircleAlertIcon className="size-3" aria-hidden /> : undefined}
+  />
+);
+
+export const ConnectionStateBadge = ({ state }: { state: ConnectionSummary["state"] }) => (
+  <StateBadge
+    state={state}
+    tint={CONNECTION_STATE_TINT}
+    fallback="[--c:var(--fabric-warn)]"
+    labels={CONNECTION_STATE_LABEL}
+  />
+);
+
+export const SnapshotOutcomeBadge = ({ state }: { state: Snapshot["outcome"]["state"] }) => (
+  <StateBadge
+    state={state}
+    tint={SNAPSHOT_OUTCOME_TINT}
+    fallback="[--c:var(--fabric-warn)]"
+    icon={state === "Failed" ? <CircleAlertIcon className="size-3" aria-hidden /> : undefined}
+  />
 );
 
 export const SessionStateBadge = ({ state }: { state: Session["state"] }) => (
-  <span
-    className={cn(
-      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
-      SESSION_STATE_TINT[state] ?? "[--c:var(--fabric-accent)]",
-    )}
-  >
-    {state === "Failed" && <CircleAlertIcon aria-hidden />}
-    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
-  </span>
+  <StateBadge
+    state={state}
+    tint={SESSION_STATE_TINT}
+    fallback="[--c:var(--fabric-accent)]"
+    icon={state === "Failed" ? <CircleAlertIcon aria-hidden /> : undefined}
+  />
 );
 
 export const PrebuildStateBadge = ({ state }: { state: Prebuild["status"]["state"] }) => (
-  <span
-    className={cn(
-      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
-      PREBUILD_STATE_TINT[state] ?? "[--c:var(--fabric-warn)]",
-    )}
-  >
-    {state === "Failed" && <CircleAlertIcon className="size-3" aria-hidden />}
-    {state !== "Done" && state !== "Failed" && state !== "Unrecognised" && (
-      <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />
-    )}
-    {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
-  </span>
+  <StateBadge
+    state={state}
+    tint={PREBUILD_STATE_TINT}
+    fallback="[--c:var(--fabric-warn)]"
+    icon={
+      state !== "Done" && state !== "Failed" && state !== "Unrecognised" ? (
+        <LoaderCircleIcon className="size-3 animate-spin" aria-hidden />
+      ) : undefined
+    }
+  />
 );

@@ -602,7 +602,7 @@ const StopFailuresTab = ({ tenantId, sessionId }: { tenantId: string; sessionId:
                   <TableCell label="Detail" className="whitespace-normal">
                     {failure.detail}
                   </TableCell>
-                  <TableCell mobile="summary">{formatTime(Date.parse(failure.failedAt))}</TableCell>
+                  <TableCell label="When">{formatTime(Date.parse(failure.failedAt))}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
