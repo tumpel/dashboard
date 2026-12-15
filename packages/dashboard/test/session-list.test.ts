@@ -228,7 +228,6 @@ test("the session list loads every page on read and live events stay inside the 
 test("the session list pages to the end and returns sessions newest first in every state", async (t) => {
   const now = Date.now();
   const minute = 60_000;
-  const day = 24 * 60 * minute;
   const ids = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
   const requests: string[] = [];
   const server = createServer((request, response) => {
@@ -242,7 +241,7 @@ test("the session list pages to the end and returns sessions newest first in eve
       return {
         ...session(sessionId),
         state: index < 100 ? "Idle" : index % 2 === 0 ? "Stopped" : "Suspended",
-        updatedAt: index < 100 ? now - 2 * day : now - (120 - index) * minute,
+        updatedAt: now - (120 - index) * minute,
       };
     });
     response.writeHead(200, { "content-type": "application/json" });
