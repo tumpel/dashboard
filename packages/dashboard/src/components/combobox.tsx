@@ -1,7 +1,8 @@
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
-import { Dialog as DialogPrimitive, Popover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "../lib";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Skeleton } from "./ui/skeleton";
 
 export interface ComboboxRow<O> {
@@ -115,7 +116,7 @@ const ComboboxPanel = <O,>({ searchLabel, searchPlaceholder, view, onChoose, onL
           setActive(null);
         }}
         onKeyDown={onKeyDown}
-        className="flex h-10 w-full rounded-md border bg-input px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm"
+        className="flex h-10 w-full rounded-md border border-input bg-field px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-8 sm:text-sm"
       />
       {shown.loading ? (
         <div aria-busy className="grid gap-1 p-1">
@@ -248,11 +249,11 @@ export const Combobox = <O,>({
     close(() => {
       picked.current = onChoose(option) === "Picked";
     });
-  const onCloseAutoFocus = (event: Event) => {
-    if (!picked.current) return;
+  const onFinalFocus = () => {
+    if (!picked.current) return true;
     picked.current = false;
-    event.preventDefault();
     document.getElementById(nextFocusId)?.focus();
+    return false;
   };
   const onOpenChange = (next: boolean) => (next ? openPicker() : close(() => undefined));
   const panel = (
@@ -280,7 +281,7 @@ export const Combobox = <O,>({
           openPicker();
         }
       }}
-      className="flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-input px-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive disabled:opacity-60"
+      className="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-field px-2.5 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:opacity-60"
     >
       <span className={cn("truncate", value === null && "text-muted-foreground")}>{value ?? placeholder}</span>
       <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -288,44 +289,41 @@ export const Combobox = <O,>({
   );
   if (wide) {
     return (
-      <Popover.Root open={isOpen} onOpenChange={onOpenChange}>
-        <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            align="start"
-            sideOffset={4}
-            aria-label={title}
-            className="z-50 w-(--radix-popover-trigger-width) min-w-72 rounded-md border bg-card p-2 shadow-md"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={onCloseAutoFocus}
-          >
-            {panel}
-          </Popover.Content>
-        </Popover.Portal>
-      </Popover.Root>
+      <Popover open={isOpen} onOpenChange={onOpenChange}>
+        <PopoverTrigger render={trigger} />
+        <PopoverContent
+          align="start"
+          sideOffset={4}
+          aria-label={title}
+          initialFocus={false}
+          finalFocus={onFinalFocus}
+          className="z-50 w-(--anchor-width) min-w-72 rounded-lg border bg-popover p-2 shadow-float"
+        >
+          {panel}
+        </PopoverContent>
+      </Popover>
     );
   }
   return (
     <>
       {trigger}
-      <DialogPrimitive.Root open={isOpen} onOpenChange={onOpenChange}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Content
-            className="fixed inset-0 z-50 grid grid-rows-[auto_1fr] gap-3 bg-card p-4"
-            aria-describedby={undefined}
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={onCloseAutoFocus}
-          >
-            <div className="flex items-center gap-2">
-              <DialogPrimitive.Close className="rounded-md p-1" aria-label="Close">
-                <XIcon className="size-5" />
-              </DialogPrimitive.Close>
-              <DialogPrimitive.Title className="text-[17px] font-semibold">{title}</DialogPrimitive.Title>
-            </div>
-            {panel}
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        <DialogContent
+          className="inset-0 top-0 left-0 w-full max-w-none translate-x-0 translate-y-0 grid-rows-[auto_1fr] rounded-none p-4"
+          aria-describedby={undefined}
+          initialFocus={false}
+          finalFocus={onFinalFocus}
+          showCloseButton={false}
+        >
+          <div className="flex items-center gap-2">
+            <DialogClose render={<button type="button" aria-label="Close" className="rounded-md p-1" />}>
+              <XIcon className="size-5" />
+            </DialogClose>
+            <DialogTitle className="text-[17px] font-semibold">{title}</DialogTitle>
+          </div>
+          {panel}
+        </DialogContent>
+      </Dialog>
     </>
   );
 };
