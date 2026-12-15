@@ -145,7 +145,11 @@ const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSessio
 
 const SessionsLink = ({ tenantId, label }: { tenantId: string; label: string }) => (
   <Button size="sm" variant="outline" asChild>
-    <Link to="/t/$tenantId/sessions" params={{ tenantId }} search={{ state: [], hostId: [], trigger: [], q: [] }}>
+    <Link
+      to="/t/$tenantId/sessions"
+      params={{ tenantId }}
+      search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+    >
       {label}
     </Link>
   </Button>
@@ -197,7 +201,11 @@ const SubmitRow = ({ tenantId, pending, ready }: { tenantId: string; pending: bo
     </div>
     {!pending && (
       <Button variant="outline" asChild>
-        <Link to="/t/$tenantId/sessions" params={{ tenantId }} search={{ state: [], hostId: [], trigger: [], q: [] }}>
+        <Link
+          to="/t/$tenantId/sessions"
+          params={{ tenantId }}
+          search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+        >
           Cancel
         </Link>
       </Button>
@@ -467,7 +475,7 @@ export const StartSessionScreen = () => {
     <Link
       to="/t/$tenantId/sessions"
       params={{ tenantId }}
-      search={{ state: [], hostId: [], trigger: [], q: [] }}
+      search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
       className="hover:underline"
     >
       Sessions /

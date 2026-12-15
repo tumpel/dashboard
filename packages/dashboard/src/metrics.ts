@@ -527,3 +527,83 @@ export const bucketTitle = (epochMs: number, bucket: MetricBucket, offsetMinutes
   bucket === "Day"
     ? dayMonth(epochMs, offsetMinutes)
     : `${dayMonth(epochMs, offsetMinutes)} ${bucketSpanLabel(epochMs, bucket, offsetMinutes)}`;
+
+export const PERSONA_QUERIES = [
+  { metric: "turn.tokens", groupBy: ["personaId", "tokenKind"] },
+  { metric: "turn.duration", groupBy: ["personaId", "personaName"] },
+  { metric: "change.lines", groupBy: ["personaId", "lineKind"] },
+  { metric: "change.merged", groupBy: ["personaId", "personaName"] },
+] as const;
+
+export interface PersonaRow {
+  personaId: string;
+  name: string;
+  merged: number;
+  codeLines: number;
+  textLines: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheTokens: number;
+  hours: number;
+}
+
+export const PERSONA_SORTS = [
+  "name",
+  "merged",
+  "codeLines",
+  "textLines",
+  "inputTokens",
+  "outputTokens",
+  "cacheTokens",
+  "hours",
+] as const;
+export type PersonaSort = (typeof PERSONA_SORTS)[number];
+
+export const personaRows = (sets: Partial<Record<string, MetricSeriesSet>>): PersonaRow[] => {
+  const rows = new Map<string, PersonaRow>();
+  const rowOf = (personaId: string): PersonaRow => {
+    const row = rows.get(personaId) ?? {
+      personaId,
+      name: personaId,
+      merged: 0,
+      codeLines: 0,
+      textLines: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheTokens: 0,
+      hours: 0,
+    };
+    rows.set(personaId, row);
+    return row;
+  };
+  for (const series of sets["turn.tokens"]?.series ?? []) {
+    const row = rowOf(series.group.personaId ?? "");
+    const sum = series.points.reduce((total, point) => total + point.sum, 0);
+    if (series.group.tokenKind === "Input") row.inputTokens += sum;
+    else if (series.group.tokenKind === "Output") row.outputTokens += sum;
+    else if (series.group.tokenKind === "CacheRead" || series.group.tokenKind === "CacheWrite") row.cacheTokens += sum;
+  }
+  for (const series of sets["turn.duration"]?.series ?? []) {
+    const row = rowOf(series.group.personaId ?? "");
+    row.name = series.group.personaName ?? row.name;
+    row.hours += series.points.reduce((total, point) => total + point.sum, 0) / 3600;
+  }
+  for (const series of sets["change.lines"]?.series ?? []) {
+    const row = rowOf(series.group.personaId ?? "");
+    const sum = series.points.reduce((total, point) => total + point.sum, 0);
+    if (series.group.lineKind === "Code") row.codeLines += sum;
+    else if (series.group.lineKind === "Text") row.textLines += sum;
+  }
+  for (const series of sets["change.merged"]?.series ?? []) {
+    const row = rowOf(series.group.personaId ?? "");
+    row.name = series.group.personaName ?? row.name;
+    row.merged += series.points.reduce((total, point) => total + point.count, 0);
+  }
+  return [...rows.values()];
+};
+
+export const sortPersonaRows = (rows: readonly PersonaRow[], sort: PersonaSort): PersonaRow[] =>
+  [...rows].sort((left, right) => {
+    if (sort === "name") return left.name.localeCompare(right.name);
+    return right[sort] - left[sort] || left.name.localeCompare(right.name);
+  });

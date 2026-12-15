@@ -16,7 +16,7 @@ type PageProps = {
   tenantId: string;
   search: MetricsSearch;
   title: string;
-  path: "" | "/startup" | "/hosts" | "/explore";
+  path: "" | "/startup" | "/hosts" | "/personas" | "/explore";
   trail?: string;
   filter: string[];
   controls?: (scope: CardScope) => ReactNode;
