@@ -46,4 +46,9 @@ jobs:
         if: steps.bump.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run release.yml --ref "v${{ steps.bump.outputs.version }}"
+        run: |
+          tag="v${{ steps.bump.outputs.version }}"
+          if ! gh workflow run release.yml --ref "$tag"; then
+            echo "failed to start the release workflow for $tag; run it manually: gh workflow run release.yml --ref $tag" >&2
+            exit 1
+          fi
