@@ -155,9 +155,9 @@ export const useHostUsage = (tenantId: string) => {
   return useQuery({ queryKey: keys.hostUsage(tenantId), queryFn: () => api.listHostUsage() });
 };
 
-export const useSessions = (tenantId: string, triggerId: string | null = null) => {
+export const useSessions = (tenantId: string, triggerId: string | null = null, personaId: string | null = null) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery(sessionListOptions(api, tenantId, triggerId));
+  return useInfiniteQuery(sessionListOptions(api, tenantId, triggerId, personaId));
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {

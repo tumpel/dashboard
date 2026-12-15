@@ -37,6 +37,7 @@ import { MembersScreen } from "./screens/members";
 import { MetricsExploreScreen } from "./screens/metrics-explore";
 import { MetricsHostScreen, MetricsHostsScreen } from "./screens/metrics-hosts";
 import { MetricsOverviewScreen } from "./screens/metrics-overview";
+import { MetricsPersonasScreen } from "./screens/metrics-personas";
 import { MetricsStartupScreen } from "./screens/metrics-startup";
 import { OverviewScreen } from "./screens/overview";
 import { NewPersonaScreen, PersonaScreen } from "./screens/persona-form";
@@ -182,6 +183,15 @@ const metricsHostRoute = createRoute({
   ),
 });
 
+const metricsPersonasRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/metrics/personas",
+  validateSearch: MetricsSearchSchema,
+  component: () => (
+    <MetricsPersonasScreen tenantId={tenantRoute.useParams().tenantId} search={metricsPersonasRoute.useSearch()} />
+  ),
+});
+
 const metricsExploreRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/metrics/explore",
@@ -216,6 +226,7 @@ const SessionsSearchSchema = z.object({
   state: z.array(SessionStateSchema).catch([]),
   hostId: z.array(z.string()).catch([]),
   trigger: z.array(z.string()).catch([]),
+  personaId: z.array(z.string()).catch([]),
   q: z.array(z.string()).catch([]),
 });
 
@@ -467,6 +478,7 @@ const routeTree = rootRoute.addChildren([
     metricsStartupRoute,
     metricsHostsRoute,
     metricsHostRoute,
+    metricsPersonasRoute,
     metricsExploreRoute,
     hostsRoute,
     hostRoute,

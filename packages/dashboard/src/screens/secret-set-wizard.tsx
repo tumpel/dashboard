@@ -55,6 +55,7 @@ const PROVIDER_LABELS: Record<ModelProvider, string> = {
   Mistral: "Mistral",
   Google: "Google",
   OpenRouter: "OpenRouter",
+  TypeSafe: "TypeSafe",
 };
 
 const StepCount = ({ step }: { step: number }) => <p className="text-sm text-muted-foreground">Step {step} of 3</p>;

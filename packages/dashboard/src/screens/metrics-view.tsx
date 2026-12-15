@@ -268,7 +268,7 @@ export const Breadcrumb = ({
   trail,
 }: {
   view: MetricsView;
-  path: "" | "/startup" | "/hosts" | "/explore";
+  path: "" | "/startup" | "/hosts" | "/personas" | "/explore";
   trail?: string;
 }) => {
   const search = linkSearch(view.search, {});
@@ -292,6 +292,14 @@ export const Breadcrumb = ({
           <span aria-hidden>›</span>
           <Link to="/t/$tenantId/metrics/hosts" params={{ tenantId }} search={search} className={link}>
             Hosts
+          </Link>
+        </>
+      )}
+      {path === "/personas" && (
+        <>
+          <span aria-hidden>›</span>
+          <Link to="/t/$tenantId/metrics/personas" params={{ tenantId }} search={search} className={link}>
+            Personas
           </Link>
         </>
       )}

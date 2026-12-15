@@ -16,12 +16,16 @@ import {
   latestByGroup,
   memoryUsedShare,
   narrowTo,
+  PERSONA_QUERIES,
+  type PersonaQuery,
+  personaRows,
   phaseWindow,
   placeOnGrid,
   resultFor,
   seriesQuery,
   sessionCost,
   sinceWindow,
+  sortPersonaRows,
   spanFor,
   turnsQuery,
   waterfalls,
@@ -300,4 +304,190 @@ test("a metric the catalog lacks has no result instead of the next metric's", ()
   const results = ["cpu", "total"];
   assert.equal(resultFor(present, results, "host.memory.available"), undefined);
   assert.equal(resultFor(present, results, "host.memory.total"), "total");
+});
+
+const queryFor = (column: PersonaQuery["column"], filter?: string): PersonaQuery => {
+  const query = PERSONA_QUERIES.find(
+    (candidate) =>
+      candidate.column === column &&
+      (filter === undefined ? candidate.filter.length === 0 : candidate.filter.includes(filter)),
+  );
+  if (query === undefined) assert.fail(`no persona query for ${column}`);
+  return query;
+};
+
+const setOf = (metric: string, series: { group: Record<string, string>; points: MetricPoint[] }[]) => ({
+  metric,
+  unit: "1",
+  bucket: "Day" as const,
+  series,
+});
+
+test("each persona query asks for its own kind filter and groups by persona id alone", () => {
+  assert.deepEqual(
+    PERSONA_QUERIES.map(({ metric, filter, groupBy }) => [metric, [...filter], [...groupBy]]),
+    [
+      ["turn.tokens", ["tokenKind:Input"], ["personaId"]],
+      ["turn.tokens", ["tokenKind:Output"], ["personaId"]],
+      ["turn.tokens", ["tokenKind:CacheRead"], ["personaId"]],
+      ["turn.tokens", ["tokenKind:CacheWrite"], ["personaId"]],
+      ["turn.duration", [], ["personaId"]],
+      ["change.lines", ["lineKind:Code"], ["personaId"]],
+      ["change.lines", ["lineKind:Text"], ["personaId"]],
+      ["change.merged", [], ["personaId"]],
+    ],
+  );
+});
+
+test("a persona row adds its points across buckets and across the queries of one column", () => {
+  const rows = personaRows([
+    {
+      query: queryFor("cacheTokens", "tokenKind:CacheRead"),
+      set: setOf("turn.tokens", [
+        {
+          group: { personaId: "prs_a" },
+          points: [point("2026-11-14T00:00:00+00:00", 30), point("2026-11-15T00:00:00+00:00", 20)],
+        },
+      ]),
+    },
+    {
+      query: queryFor("cacheTokens", "tokenKind:CacheWrite"),
+      set: setOf("turn.tokens", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 5)] }]),
+    },
+    {
+      query: queryFor("hours"),
+      set: setOf("turn.duration", [
+        { group: { personaId: "prs_a", personaName: "Builder" }, points: [point("2026-11-15T00:00:00+00:00", 5400)] },
+      ]),
+    },
+    {
+      query: queryFor("codeLines", "lineKind:Code"),
+      set: setOf("change.lines", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 12)] }]),
+    },
+    {
+      query: queryFor("textLines", "lineKind:Text"),
+      set: setOf("change.lines", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 7)] }]),
+    },
+    {
+      query: queryFor("merged"),
+      set: setOf("change.merged", [
+        {
+          group: { personaId: "prs_a", personaName: "Builder" },
+          points: [{ ...point("2026-11-15T00:00:00+00:00", 3), count: 3 }],
+        },
+      ]),
+    },
+  ]);
+  assert.deepEqual(rows, [
+    {
+      personaId: "prs_a",
+      name: "Builder",
+      aggregate: false,
+      merged: 3,
+      codeLines: 12,
+      textLines: 7,
+      inputTokens: undefined,
+      outputTokens: undefined,
+      cacheTokens: 55,
+      hours: 1.5,
+    },
+  ]);
+});
+
+test("a persona folded out of a query shows that column unavailable, and cache needs both reads and writes", () => {
+  const rows = personaRows([
+    {
+      query: queryFor("hours"),
+      set: setOf("turn.duration", [
+        { group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] },
+      ]),
+    },
+    {
+      query: queryFor("cacheTokens", "tokenKind:CacheRead"),
+      set: setOf("turn.tokens", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 30)] }]),
+    },
+    {
+      query: queryFor("cacheTokens", "tokenKind:CacheWrite"),
+      set: setOf("turn.tokens", []),
+    },
+    {
+      query: queryFor("merged"),
+      set: setOf("change.merged", [
+        { group: { personaId: "prs_a" }, points: [{ ...point("2026-11-15T00:00:00+00:00", 2), count: 2 }] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(rows, [
+    {
+      personaId: "prs_a",
+      name: "prs_a",
+      aggregate: false,
+      merged: 2,
+      codeLines: undefined,
+      textLines: undefined,
+      inputTokens: undefined,
+      outputTokens: undefined,
+      cacheTokens: undefined,
+      hours: 1,
+    },
+  ]);
+});
+
+test("the group the API folds the rest into keeps its row, but its values stay unavailable", () => {
+  const rows = personaRows([
+    {
+      query: queryFor("inputTokens", "tokenKind:Input"),
+      set: setOf("turn.tokens", [
+        { group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 10)] },
+        { group: { personaId: "Other" }, points: [point("2026-11-15T00:00:00+00:00", 70)] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => [row.personaId, row.name, row.aggregate, row.inputTokens]),
+    [
+      ["prs_a", "prs_a", false, 10],
+      ["Other", "Other personas", true, undefined],
+    ],
+  );
+});
+
+test("points without a persona id join no row", () => {
+  const rows = personaRows([
+    {
+      query: queryFor("outputTokens", "tokenKind:Output"),
+      set: setOf("turn.tokens", [
+        { group: {}, points: [point("2026-11-15T00:00:00+00:00", 40)] },
+        { group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 4)] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => [row.personaId, row.outputTokens]),
+    [["prs_a", 4]],
+  );
+});
+
+test("persona rows sort by a column, highest first with unavailable last, and by name, A to Z", () => {
+  const row = (name: string, hours: number | undefined) => ({
+    personaId: name,
+    name,
+    aggregate: false,
+    merged: 0,
+    codeLines: 0,
+    textLines: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheTokens: 0,
+    hours,
+  });
+  const rows = [row("Writer", 3), row("Builder", undefined), row("Reviewer", 2)];
+  assert.deepEqual(
+    sortPersonaRows(rows, "hours").map((item) => item.name),
+    ["Writer", "Reviewer", "Builder"],
+  );
+  assert.deepEqual(
+    sortPersonaRows(rows, "name").map((item) => item.name),
+    ["Builder", "Reviewer", "Writer"],
+  );
 });

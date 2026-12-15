@@ -193,7 +193,7 @@ before(async () => {
       response.writeHead(500, { "content-type": "application/json" });
       response.end(
         JSON.stringify({
-          code: "UnexpectedFault",
+          code: "ProblemFromANewerControlPlane",
           title: "Unexpected fault",
           detail: "the control plane met an unexpected Error while it served this request",
           fix: "Read the resource before you send a write again",
@@ -328,7 +328,7 @@ test("a problem with a code from a newer control plane keeps its detail and fix 
   assert.equal(wording.title, "Unexpected fault");
   assert.equal(wording.detail, "the control plane met an unexpected Error while it served this request");
   assert.equal(wording.fix, "Read the resource before you send a write again");
-  assert.deepEqual(notices, [`${NOTICE} "UnexpectedFault".`]);
+  assert.deepEqual(notices, [`${NOTICE} "ProblemFromANewerControlPlane".`]);
 });
 
 test("an expired event cursor keeps its oldest event id", async () => {

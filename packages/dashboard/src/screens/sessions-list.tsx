@@ -293,16 +293,17 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, trigger: triggerIds, q } = useSearch({ from: ROUTE });
+  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, q } = useSearch({ from: ROUTE });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
-  const sessions = useSessions(tenantId, triggerIds[0] ?? null);
+  const sessions = useSessions(tenantId, triggerIds[0] ?? null, personaIds[0] ?? null);
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
   const triggers = useTriggers(tenantId);
   const hostId = hostIds[0] ?? "";
   const triggerId = triggerIds[0] ?? "";
+  const personaId = personaIds[0] ?? "";
   const query = q[0] ?? "";
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -319,12 +320,13 @@ export const SessionsListScreen = () => {
       return next;
     });
   }, []);
-  const setSearch = (state: typeof chosen, host: string, trigger: string, text: string) =>
+  const setSearch = (state: typeof chosen, host: string, trigger: string, persona: string, text: string) =>
     void navigate({
       search: {
         state,
         hostId: host === "" ? [] : [host],
         trigger: trigger === "" ? [] : [trigger],
+        personaId: persona === "" ? [] : [persona],
         q: text === "" ? [] : [text],
       },
       replace: text !== query,
@@ -334,9 +336,11 @@ export const SessionsListScreen = () => {
       chosen.includes(state) ? chosen.filter((item) => item !== state) : [...chosen, state],
       hostId,
       triggerId,
+      personaId,
       query,
     );
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
+  const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
   const start = (
     <Button asChild>
@@ -370,7 +374,7 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && triggerId === "") {
+    if (sessions.data.length === 0 && triggerId === "" && personaId === "") {
       return (
         <EmptyState
           title="No sessions yet"
@@ -384,6 +388,7 @@ export const SessionsListScreen = () => {
         chosen.length === 0 ? "No sessions" : `No ${chosen.join(" or ")} sessions`,
         hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`,
         triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`,
+        personaId === "" ? "" : ` of persona ${personaNameOf(personaId)}`,
       ].join("");
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
@@ -392,7 +397,7 @@ export const SessionsListScreen = () => {
           ) : (
             <p className="font-medium">No matching sessions.</p>
           )}
-          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "")}>
+          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "", "")}>
             Clear filter
           </Button>
         </div>
@@ -492,14 +497,14 @@ export const SessionsListScreen = () => {
               placeholder="Name or ID"
               className="pl-9"
               value={query}
-              onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
+              onChange={(event) => setSearch(chosen, hostId, triggerId, personaId, event.target.value)}
             />
           </div>
           <NativeSelect
             aria-label="Filter by host"
             className="w-full sm:w-44"
             value={hostId}
-            onChange={(event) => setSearch(chosen, event.target.value, triggerId, query)}
+            onChange={(event) => setSearch(chosen, event.target.value, triggerId, personaId, query)}
           >
             <option value="">Any host</option>
             {(hosts.data ?? []).map((host) => (
@@ -512,12 +517,25 @@ export const SessionsListScreen = () => {
             aria-label="Filter by trigger"
             className="w-full sm:w-44"
             value={triggerId}
-            onChange={(event) => setSearch(chosen, hostId, event.target.value, query)}
+            onChange={(event) => setSearch(chosen, hostId, event.target.value, personaId, query)}
           >
             <option value="">Any trigger or none</option>
             {(triggers.data ?? []).map((trigger) => (
               <option key={trigger.triggerId} value={trigger.triggerId}>
                 {trigger.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            aria-label="Filter by persona"
+            className="w-full sm:w-44"
+            value={personaId}
+            onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value, query)}
+          >
+            <option value="">Any persona</option>
+            {(personas.data ?? []).map((persona) => (
+              <option key={persona.personaId} value={persona.personaId}>
+                {persona.name}
               </option>
             ))}
           </NativeSelect>

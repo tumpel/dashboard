@@ -12,13 +12,19 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 
 export const isSessionList = ({ queryKey }: { queryKey: QueryKey }): boolean => queryKey[1] === "sessionList";
 
-export const sessionListOptions = (api: Pick<TumpelApi, "listSessions">, tenantId: string, triggerId: string | null) =>
+export const sessionListOptions = (
+  api: Pick<TumpelApi, "listSessions">,
+  tenantId: string,
+  triggerId: string | null,
+  personaId: string | null = null,
+) =>
   infiniteQueryOptions({
-    queryKey: [...sessionListsKey(tenantId), triggerId],
+    queryKey: [...sessionListsKey(tenantId), triggerId, personaId],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }): Promise<SessionPage> => {
       const sessions = await api.listSessions({
         ...(triggerId === null ? {} : { triggerId }),
+        ...(personaId === null ? {} : { personaId }),
         ...(pageParam === undefined ? {} : { after: pageParam }),
       });
       return { sessions, after: sessions.length === SESSION_PAGE_SIZE ? sessions.at(-1)?.sessionId : undefined };
@@ -46,6 +52,7 @@ export const patchSessionLists = (
 ): void => {
   for (const query of client.getQueryCache().findAll({ queryKey: sessionListsKey(tenantId) })) {
     const triggerId = query.queryKey[2];
+    const personaId = query.queryKey[3];
     if (
       session !== null &&
       typeof triggerId === "string" &&
@@ -53,6 +60,7 @@ export const patchSessionLists = (
     ) {
       continue;
     }
+    if (session !== null && typeof personaId === "string" && session.personaId !== personaId) continue;
     const patch = (): void => {
       client.setQueryData<InfiniteData<SessionPage>>(query.queryKey, (data) => {
         if (data === undefined) return undefined;
