@@ -300,7 +300,14 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, tag: tags, trigger: triggerIds, personaId: personaIds, q } = useSearch({
+  const {
+    state: chosen,
+    hostId: hostIds,
+    tag: tags,
+    trigger: triggerIds,
+    personaId: personaIds,
+    q,
+  } = useSearch({
     from: ROUTE,
   });
   const dialog = useHashDialog();
