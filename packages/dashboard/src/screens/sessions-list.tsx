@@ -34,10 +34,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
-import {
-  type SessionListFilters,
-  useSessionListCatchUp,
-} from "../session-list-queries";
+import { type SessionListFilters, useSessionListCatchUp } from "../session-list-queries";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
