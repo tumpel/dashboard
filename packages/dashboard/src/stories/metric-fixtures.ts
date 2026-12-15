@@ -23,6 +23,10 @@ const TURN_FACETS = {
 
 const HOST_FACETS = { hostId: HOST_IDS };
 
+const PERSONA_FACETS = {
+  personaId: ["prs_placeholder01", "prs_placeholder02", "prs_placeholder03", "prs_placeholder04"],
+};
+
 const OUTCOME_COUNT: Record<string, number> = { Completed: 14, Withdrawn: 2, CloneFailed: 1, Failed: 1 };
 
 const PHASE_SHARE: Record<string, number> = {
@@ -62,6 +66,7 @@ export const METRIC_CATALOG: MetricCatalog = {
       ...TURN_FACETS,
       costBasis: [CostBasisSchema.enum.Billed, CostBasisSchema.enum.NotBilled],
     }),
+    entry("turn.duration", "s", "Turn", "How long a turn ran from start to end.", PERSONA_FACETS),
     entry("host.cpu.busy", "1", "Sample", "Share of CPU time the host spent busy.", HOST_FACETS),
     entry("host.memory.available", "MiB", "Sample", "Memory the host has free.", HOST_FACETS),
     entry("host.memory.total", "MiB", "Sample", "Memory the host has in total.", HOST_FACETS),
@@ -79,6 +84,7 @@ const BASE: Record<string, number> = {
   "turn.phase": 0.8,
   "turn.end": 1,
   "turn.cost": 180_000,
+  "turn.duration": 3_600,
   "host.cpu.busy": 0.35,
   "host.memory.available": 24_000,
   "host.memory.total": 65_536,

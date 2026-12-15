@@ -4,6 +4,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { PhaseBars } from "../components/startup-waterfall";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet";
 import {
   bucketSpanLabel,
@@ -107,45 +108,47 @@ const PanelBody = ({
     return (
       <div className="grid gap-3">
         {phases.isError && <ProblemBlock error={phases.error} onRetry={() => void phases.refetch()} />}
-        <ul className="grid divide-y rounded-md border">
-          {points.map((item) => {
-            const waterfall = bars.get(item.turnId);
-            return (
-              <li key={`${item.turnId}-${item.at}`} className="grid gap-1 p-3 text-sm">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-mono text-[13px] text-muted-foreground">
-                    {item.at.slice(0, 19).replace("T", " ")}
-                  </span>
-                  <span className="font-semibold tabular-nums">{formatValue(item.value, unit, "Mean")}</span>
-                </div>
-                {startup && waterfall !== undefined && (
-                  <PhaseBars bars={waterfall.bars} totalSeconds={waterfall.totalSeconds} thin />
-                )}
-                <div className="text-xs text-muted-foreground">
-                  {DIMENSION_COLUMNS.flatMap((dimension) => {
-                    const value = item.dimensions[dimension];
-                    return value === undefined ? [] : [dimension === "hostId" ? hostNames(value) : value];
-                  }).join(" · ")}
-                </div>
-                <Link
-                  to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
-                  params={{ tenantId, sessionId: item.sessionId, turnId: item.turnId }}
-                  search={{ compact: [], tab: [] }}
-                  className="font-mono text-[13px] underline underline-offset-2 hover:no-underline"
-                >
-                  {item.turnId}
-                </Link>
-                <Link
-                  to="/t/$tenantId/sessions/$sessionId"
-                  params={{ tenantId, sessionId: item.sessionId }}
-                  className="font-mono text-xs text-muted-foreground hover:underline"
-                >
-                  {item.sessionId}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <Card className="overflow-hidden">
+          <ul className="grid divide-y">
+            {points.map((item) => {
+              const waterfall = bars.get(item.turnId);
+              return (
+                <li key={`${item.turnId}-${item.at}`} className="grid gap-1 p-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-mono text-[13px] text-muted-foreground">
+                      {item.at.slice(0, 19).replace("T", " ")}
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatValue(item.value, unit, "Mean")}</span>
+                  </div>
+                  {startup && waterfall !== undefined && (
+                    <PhaseBars bars={waterfall.bars} totalSeconds={waterfall.totalSeconds} thin />
+                  )}
+                  <div className="text-xs text-muted-foreground">
+                    {DIMENSION_COLUMNS.flatMap((dimension) => {
+                      const value = item.dimensions[dimension];
+                      return value === undefined ? [] : [dimension === "hostId" ? hostNames(value) : value];
+                    }).join(" · ")}
+                  </div>
+                  <Link
+                    to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
+                    params={{ tenantId, sessionId: item.sessionId, turnId: item.turnId }}
+                    search={{ compact: [], tab: [] }}
+                    className="font-mono text-[13px] underline underline-offset-2 hover:no-underline"
+                  >
+                    {item.turnId}
+                  </Link>
+                  <Link
+                    to="/t/$tenantId/sessions/$sessionId"
+                    params={{ tenantId, sessionId: item.sessionId }}
+                    className="font-mono text-xs text-muted-foreground hover:underline"
+                  >
+                    {item.sessionId}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
         <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
           <span>
             {formatValue(points.length, "{turn}", "Count")}

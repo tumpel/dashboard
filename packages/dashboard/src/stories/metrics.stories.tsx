@@ -11,11 +11,11 @@ type Story = StoryObj<typeof StoryApp>;
 
 const BUCKET = "at=2026-11-15T13:00:00%2B01:00";
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Overview: Story = { args: { path: tenantPath("/metrics") } };
 
-export const OverviewOnAPhone: Story = {
-  args: { path: tenantPath("/metrics") },
-};
+export const Overview390Px: Story = { args: Overview.args, globals: MOBILE };
 
 export const OverviewLastWeek: Story = { args: { path: tenantPath("/metrics?range=7d") } };
 
@@ -29,7 +29,11 @@ export const OutcomePanel: Story = {
   args: { path: tenantPath(`/metrics?metric=turn.end&${BUCKET}&group=outcome:CloneFailed`) },
 };
 
+export const OutcomePanel390Px: Story = { args: OutcomePanel.args, globals: MOBILE };
+
 export const Startup: Story = { args: { path: tenantPath("/metrics/startup") } };
+
+export const Startup390Px: Story = { args: Startup.args, globals: MOBILE };
 
 export const StartupSplitByStartKind: Story = {
   args: { path: tenantPath("/metrics/startup?split=startKind&stat=p90") },
@@ -45,19 +49,32 @@ export const StartupBucketPanel: Story = {
   args: { path: tenantPath(`/metrics/startup?metric=turn.startup&${BUCKET}&group=harness:ClaudeCode`) },
 };
 
-export const StartupBucketPanelOnAPhone: Story = {
-  args: { path: tenantPath(`/metrics/startup?metric=turn.startup&${BUCKET}&group=harness:ClaudeCode`) },
-};
+export const StartupBucketPanel390Px: Story = { args: StartupBucketPanel.args, globals: MOBILE };
 
 export const Hosts: Story = { args: { path: tenantPath("/metrics/hosts") } };
 
+export const Hosts390Px: Story = { args: Hosts.args, globals: MOBILE };
+
 export const Host: Story = { args: { path: tenantPath("/metrics/hosts/hst_placeholder01") } };
+
+export const Host390Px: Story = { args: Host.args, globals: MOBILE };
 
 export const HostWithDroppedMeasurements: Story = {
   args: { path: tenantPath("/metrics/hosts/hst_placeholder03") },
 };
 
+export const HostWithDroppedMeasurements390Px: Story = {
+  args: HostWithDroppedMeasurements.args,
+  globals: MOBILE,
+};
+
+export const Personas: Story = { args: { path: tenantPath("/metrics/personas") } };
+
+export const Personas390Px: Story = { args: Personas.args, globals: MOBILE };
+
 export const Explore: Story = { args: { path: tenantPath("/metrics/explore") } };
+
+export const Explore390Px: Story = { args: Explore.args, globals: MOBILE };
 
 export const ExploreGroupedByHarness: Story = {
   args: { path: tenantPath("/metrics/explore?metric=turn.startup&groupBy=harness&stat=p90") },
@@ -71,13 +88,15 @@ export const ExploreHostCpuByHost: Story = {
   args: { path: tenantPath("/metrics/explore?metric=host.cpu.busy&range=6h&bucket=Hour&groupBy=hostId") },
 };
 
+export const CatalogLoading: Story = {
+  args: { path: tenantPath("/metrics"), api: fakeApi({ metricCatalog: never }) },
+};
+
 export const Loading: Story = {
   args: { path: tenantPath("/metrics"), api: fakeApi({ queryMetric: never }) },
 };
 
-export const CatalogLoading: Story = {
-  args: { path: tenantPath("/metrics"), api: fakeApi({ metricCatalog: never }) },
-};
+export const Loading390Px: Story = { args: CatalogLoading.args, globals: MOBILE };
 
 const firstDayOnly: TumpelApi["queryMetric"] = (metric, query) => {
   const day = 25 * 3_600_000;
