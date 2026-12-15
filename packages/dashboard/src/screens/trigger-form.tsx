@@ -627,17 +627,13 @@ const TriggerEditor = ({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                       {unused.map((item) => (
-                        <DropdownMenuItem
-                          key={item.field}
-                          title={item.field}
-                          onSelect={() => addRow(item.field, false)}
-                        >
+                        <DropdownMenuItem key={item.field} title={item.field} onClick={() => addRow(item.field, false)}>
                           {item.label}
                           <span className="ml-auto font-mono text-xs text-muted-foreground">{item.field}</span>
                         </DropdownMenuItem>
                       ))}
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => addRow("", true)}>Any field…</DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => addRow("", true)}>Any field…</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -740,7 +736,7 @@ const TriggerEditor = ({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     {fields.map((field) => (
-                      <DropdownMenuItem key={field} className="font-mono text-xs" onSelect={() => insertField(field)}>
+                      <DropdownMenuItem key={field} className="font-mono text-xs" onClick={() => insertField(field)}>
                         {field}
                       </DropdownMenuItem>
                     ))}
