@@ -71,15 +71,18 @@ export const followLiveQueries = (
   };
   const refreshLists = (): void => {
     if (!focusManager.isFocused()) return;
-    const now = Date.now();
-    if (!budgetLeft(now)) {
-      listsPending = true;
-      scheduleDrain(now);
-      return;
+    const lists = client.getQueryCache().findAll({ queryKey: sessionListsKey(tenantId), type: "active" });
+    for (const query of lists) {
+      const now = Date.now();
+      if (!budgetLeft(now)) {
+        listsPending = true;
+        scheduleDrain(now);
+        return;
+      }
+      spendBudget(now);
+      void client.resetQueries({ queryKey: query.queryKey, exact: true });
     }
     listsPending = false;
-    spendBudget(now);
-    void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
   };
   const drainPendingResets = (): void => {
     if (!focusManager.isFocused()) return;

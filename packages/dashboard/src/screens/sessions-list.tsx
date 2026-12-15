@@ -8,7 +8,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDownIcon, ArrowUpIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
@@ -20,14 +20,12 @@ import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import {
   formatTime,
   hostName,
-  matchesSessionSearch,
   personaName,
   repositoryLabel,
   SESSION_STATES,
@@ -367,10 +365,7 @@ export const SessionsListScreen = () => {
       Start session
     </Button>
   );
-  const rows = useMemo(() => {
-    if (sessions.data === undefined) return [];
-    return sessions.data.filter((session) => matchesSessionSearch(session, query));
-  }, [sessions.data, query]);
+  const rows = useMemo(() => sessions.data ?? [], [sessions.data]);
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const selectAll = useCallback(
@@ -497,20 +492,6 @@ export const SessionsListScreen = () => {
               );
             })}
           </fieldset>
-          <div className="relative w-full max-w-xs sm:w-44">
-            <SearchIcon
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              aria-label="Find a session by name or ID"
-              placeholder="Name or ID"
-              className="pl-9"
-              value={query}
-              onChange={(event) => setSearch(chosen, hostId, triggerId, personaId, event.target.value)}
-            />
-          </div>
           <NativeSelect
             aria-label="Filter by host"
             className="w-full sm:w-44"

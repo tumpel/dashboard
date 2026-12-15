@@ -17,13 +17,6 @@ export const Default390Px: Story = {
   globals: MOBILE,
 };
 
-export const SearchByName: Story = { args: { path: tenantPath("/sessions?q=owl") } };
-
-export const SearchByName390Px: Story = {
-  args: { path: tenantPath("/sessions?q=owl") },
-  globals: MOBILE,
-};
-
 export const Loading: Story = {
   args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: never, listHosts: never, listPersonas: never }) },
 };
