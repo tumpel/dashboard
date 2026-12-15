@@ -23,7 +23,8 @@ import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Input, Textarea } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useUnsavedGuard } from "../components/unsaved-guard";
@@ -133,7 +134,7 @@ const FileEditor = ({
   if (upload !== null) {
     return (
       <div
-        className="flex min-h-64 items-center justify-center gap-2 rounded-md border bg-card p-4 text-sm"
+        className="flex min-h-64 items-center justify-center gap-2 rounded-md border bg-card p-4 text-sm wrap-anywhere"
         aria-live="polite"
       >
         <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
@@ -143,7 +144,7 @@ const FileEditor = ({
   }
   return (
     <div className="grid gap-2">
-      <label htmlFor={editorId} className="font-mono text-xs font-semibold">
+      <label htmlFor={editorId} className="font-mono text-xs font-semibold wrap-anywhere">
         {path}
       </label>
       {draft?.kind === "Stored" && (
@@ -152,9 +153,9 @@ const FileEditor = ({
           The API does not return a stored file's contents. Type below or upload a file to replace it.
         </p>
       )}
-      <textarea
+      <Textarea
         id={editorId}
-        className="min-h-64 w-full rounded-md border bg-input p-3 font-mono text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-h-64 p-3 font-mono text-[13px]"
         value={draft?.kind === "Changed" ? draft.text : ""}
         placeholder={draft?.kind === "Stored" ? "Type to replace the stored file" : "Type the file, or upload one"}
         onChange={(event) => onChange(event.target.value === "" ? undefined : changed(event.target.value))}
@@ -363,153 +364,169 @@ const PersonaEditor = ({
   return (
     <>
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
-        <div className="grid content-start gap-4">
-          <Field id={ids.name} label="Name" error={null} hint={null}>
-            <Input id={ids.name} value={name} onChange={(event) => edit(() => setName(event.target.value))} />
-          </Field>
-          <Field
-            id={ids.harness}
-            label="Harness"
-            error={null}
-            hint={persona === null ? null : "Fixed when the persona was created."}
-          >
-            <NativeSelect
-              id={ids.harness}
-              value={harness}
-              disabled={persona !== null}
-              onChange={(event) => {
-                const next = harnesses.find((item) => item === event.target.value);
-                if (next !== undefined) askHarness(next);
-              }}
-            >
-              {(harness === "Unrecognised" ? [harness] : harnesses).map((item) => (
-                <option key={item} value={item}>
-                  {HARNESS_LABELS[item]}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field
-            id={ids.secretSet}
-            label="Secret set"
-            error={null}
-            hint={secretSets.length === 0 ? "No secret set yet. Create one under Secret sets first." : null}
-          >
-            <NativeSelect
-              id={ids.secretSet}
-              value={secretSetId}
-              onChange={(event) => edit(() => setSecretSetId(event.target.value))}
-            >
-              {secretSets.map((set) => (
-                <option key={set.secretSetId} value={set.secretSetId}>
-                  {set.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field
-            id={ids.maxIdle}
-            label="Maximum idle seconds"
-            error={maxIdle === null ? "Whole seconds, or empty for no maximum." : null}
-            hint={
-              maxIdle === null || maxIdle === 0
-                ? "No maximum. Boxes idle as long as their retention allows."
-                : `A box idle for ${maxIdle} seconds stops and keeps its disk. Its next turn resumes it.`
-            }
-          >
-            <Input
-              id={ids.maxIdle}
-              inputMode="numeric"
-              value={maxIdleText ?? (storedMaxIdle === 0 ? "" : String(storedMaxIdle))}
-              aria-invalid={maxIdle === null}
-              onChange={(event) => {
-                const { value } = event.target;
-                edit(() => setMaxIdleText(value));
-              }}
-            />
-          </Field>
-          <fieldset className="grid gap-1 text-sm">
-            <legend className="mb-1 font-medium">Connectors</legend>
-            {connectors.map((connector) => (
-              <label key={connector.connectorId} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={connectorIds.includes(connector.connectorId)}
-                  onChange={(event) => {
-                    const { checked } = event.target;
-                    edit(() =>
-                      setConnectorIds((current) =>
-                        checked
-                          ? [...current, connector.connectorId]
-                          : current.filter((item) => item !== connector.connectorId),
-                      ),
-                    );
-                  }}
-                />
-                <span className="truncate">{connector.name}</span>
-                {connector.status.state !== "Connected" && (
-                  <span className="text-xs text-muted-foreground">not connected</span>
-                )}
-              </label>
-            ))}
-            <p className="text-xs text-muted-foreground">
-              {connectors.length === 0
-                ? "No connectors yet. An Owner adds them under Connectors."
-                : "Sessions on this persona can call these MCP servers."}
-            </p>
-          </fieldset>
-        </div>
-        <div className="grid content-start gap-3">
-          <FileMeter total={total} />
-          <div className="grid gap-3 md:grid-cols-[13rem_1fr]">
-            <div className="grid content-start gap-2">
-              <ul className="grid gap-1.5" aria-label="Persona files">
-                {paths.map((path) => {
-                  const draft = drafts[path];
-                  const marked = tooBig && path === largest;
-                  return (
-                    <li key={path}>
-                      <button
-                        type="button"
-                        aria-current={path === selected}
-                        onClick={() => selectFile(path)}
-                        className={cn(
-                          "grid w-full rounded-md border bg-card px-3 py-1.5 text-left",
-                          path === selected && "border-primary bg-accent",
-                          marked && "border-2 border-destructive",
-                        )}
-                      >
-                        <span className="truncate font-mono text-xs font-semibold">{path}</span>
-                        <span className={cn("text-[11px] text-muted-foreground", marked && "font-semibold")}>
-                          {catalogPaths.includes(path)
-                            ? fileStatus(draft, upload, path, marked)
-                            : "Not in the catalog; clear it"}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="text-[11px] text-muted-foreground">
-                {entry === undefined
-                  ? `The catalog lists no version of ${HARNESS_LABELS[harness]}.`
-                  : catalogPaths.length === 0
-                    ? `${HARNESS_LABELS[harness]} ${entry.harnessVersion} reads no persona files.`
-                    : `Paths come from the catalog for ${HARNESS_LABELS[harness]} ${entry.harnessVersion}.`}
-              </p>
-            </div>
-            {selected !== undefined && (
-              <FileEditor
-                key={selected}
-                path={selected}
-                draft={drafts[selected]}
-                upload={upload}
-                onChange={(draft) => setDraft(selected, draft)}
-                onClear={() => setDraft(selected, undefined)}
+        <Card>
+          <CardHeader>
+            <CardTitle>Settings</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <Field id={ids.name} label="Name" error={null} hint={null}>
+              <Input
+                id={ids.name}
+                className="text-base sm:text-sm"
+                value={name}
+                onChange={(event) => edit(() => setName(event.target.value))}
               />
-            )}
-          </div>
-        </div>
+            </Field>
+            <Field
+              id={ids.harness}
+              label="Harness"
+              error={null}
+              hint={persona === null ? null : "Fixed when the persona was created."}
+            >
+              <NativeSelect
+                id={ids.harness}
+                value={harness}
+                disabled={persona !== null}
+                onChange={(event) => {
+                  const next = harnesses.find((item) => item === event.target.value);
+                  if (next !== undefined) askHarness(next);
+                }}
+              >
+                {(harness === "Unrecognised" ? [harness] : harnesses).map((item) => (
+                  <option key={item} value={item}>
+                    {HARNESS_LABELS[item]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field
+              id={ids.secretSet}
+              label="Secret set"
+              error={null}
+              hint={secretSets.length === 0 ? "No secret set yet. Create one under Secret sets first." : null}
+            >
+              <NativeSelect
+                id={ids.secretSet}
+                value={secretSetId}
+                onChange={(event) => edit(() => setSecretSetId(event.target.value))}
+              >
+                {secretSets.map((set) => (
+                  <option key={set.secretSetId} value={set.secretSetId}>
+                    {set.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field
+              id={ids.maxIdle}
+              label="Maximum idle seconds"
+              error={maxIdle === null ? "Whole seconds, or empty for no maximum." : null}
+              hint={
+                maxIdle === null || maxIdle === 0
+                  ? "No maximum. Boxes idle as long as their retention allows."
+                  : `A box idle for ${maxIdle} seconds stops and keeps its disk. Its next turn resumes it.`
+              }
+            >
+              <Input
+                id={ids.maxIdle}
+                className="text-base sm:text-sm"
+                inputMode="numeric"
+                value={maxIdleText ?? (storedMaxIdle === 0 ? "" : String(storedMaxIdle))}
+                aria-invalid={maxIdle === null}
+                onChange={(event) => {
+                  const { value } = event.target;
+                  edit(() => setMaxIdleText(value));
+                }}
+              />
+            </Field>
+            <fieldset className="grid gap-1 text-sm">
+              <legend className="mb-1 font-medium">Connectors</legend>
+              {connectors.map((connector) => (
+                <label key={connector.connectorId} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={connectorIds.includes(connector.connectorId)}
+                    onChange={(event) => {
+                      const { checked } = event.target;
+                      edit(() =>
+                        setConnectorIds((current) =>
+                          checked
+                            ? [...current, connector.connectorId]
+                            : current.filter((item) => item !== connector.connectorId),
+                        ),
+                      );
+                    }}
+                  />
+                  <span className="truncate">{connector.name}</span>
+                  {connector.status.state !== "Connected" && (
+                    <span className="text-xs text-muted-foreground">not connected</span>
+                  )}
+                </label>
+              ))}
+              <p className="text-xs text-muted-foreground">
+                {connectors.length === 0
+                  ? "No connectors yet. An Owner adds them under Connectors."
+                  : "Sessions on this persona can call these MCP servers."}
+              </p>
+            </fieldset>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Files</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <FileMeter total={total} />
+            <div className="grid gap-3 md:grid-cols-[13rem_1fr]">
+              <div className="grid content-start gap-2">
+                <ul className="grid gap-1.5" aria-label="Persona files">
+                  {paths.map((path) => {
+                    const draft = drafts[path];
+                    const marked = tooBig && path === largest;
+                    return (
+                      <li key={path}>
+                        <button
+                          type="button"
+                          aria-current={path === selected}
+                          onClick={() => selectFile(path)}
+                          className={cn(
+                            "grid w-full rounded-md border bg-card px-3 py-1.5 text-left",
+                            path === selected && "border-primary bg-accent",
+                            marked && "border-2 border-destructive",
+                          )}
+                        >
+                          <span className="truncate font-mono text-xs font-semibold">{path}</span>
+                          <span className={cn("text-[11px] text-muted-foreground", marked && "font-semibold")}>
+                            {catalogPaths.includes(path)
+                              ? fileStatus(draft, upload, path, marked)
+                              : "Not in the catalog; clear it"}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-[11px] text-muted-foreground">
+                  {entry === undefined
+                    ? `The catalog lists no version of ${HARNESS_LABELS[harness]}.`
+                    : catalogPaths.length === 0
+                      ? `${HARNESS_LABELS[harness]} ${entry.harnessVersion} reads no persona files.`
+                      : `Paths come from the catalog for ${HARNESS_LABELS[harness]} ${entry.harnessVersion}.`}
+                </p>
+              </div>
+              {selected !== undefined && (
+                <FileEditor
+                  key={selected}
+                  path={selected}
+                  draft={drafts[selected]}
+                  upload={upload}
+                  onChange={(draft) => setDraft(selected, draft)}
+                  onClear={() => setDraft(selected, undefined)}
+                />
+              )}
+            </div>
+          </CardContent>
+        </Card>
       </div>
       <div className="mt-6 grid gap-3">
         {tooBig && (
@@ -569,6 +586,31 @@ const PersonaEditor = ({
   );
 };
 
+const FormSkeleton = () => (
+  <div className="grid gap-6 lg:grid-cols-[18rem_1fr]" aria-busy>
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-24" />
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+      </CardContent>
+    </Card>
+    <Card>
+      <CardHeader>
+        <Skeleton className="h-6 w-16" />
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-64 w-full" />
+      </CardContent>
+    </Card>
+  </div>
+);
+
 const PersonaFrame = ({ tenantId, title, children }: { tenantId: string; title: string; children: ReactNode }) => (
   <>
     <PageHeader
@@ -610,7 +652,7 @@ const PersonaPage = ({
       return <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />;
     }
     if (catalog.isPending || versions.isPending || secretSets.isPending || connectors.isPending) {
-      return <Skeleton className="h-96 w-full" />;
+      return <FormSkeleton />;
     }
     const firstHarness =
       initialHarness ?? catalog.data.map((entry) => entry.harness).find((harness) => harness !== "Unrecognised");
@@ -674,7 +716,7 @@ export const PersonaScreen = () => {
   if (persona.isPending) {
     return (
       <PersonaFrame tenantId={tenantId} title="Persona">
-        <Skeleton className="h-96 w-full" />
+        <FormSkeleton />
       </PersonaFrame>
     );
   }
