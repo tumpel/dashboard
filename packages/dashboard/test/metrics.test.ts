@@ -309,7 +309,8 @@ test("a metric the catalog lacks has no result instead of the next metric's", ()
 const queryFor = (column: PersonaQuery["column"], filter?: string): PersonaQuery => {
   const query = PERSONA_QUERIES.find(
     (candidate) =>
-      candidate.column === column && (filter === undefined ? candidate.filter.length === 0 : candidate.filter.includes(filter)),
+      candidate.column === column &&
+      (filter === undefined ? candidate.filter.length === 0 : candidate.filter.includes(filter)),
   );
   if (query === undefined) assert.fail(`no persona query for ${column}`);
   return query;
