@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { fakeApi, memberWhoami, never, problem, StoryApp, tenantPath } from "./harness";
 import { MEMBERS } from "./member-fixtures";
 
@@ -10,7 +10,15 @@ type Story = StoryObj<typeof StoryApp>;
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
-export const Owner: Story = { args: { path: tenantPath("/members") } };
+export const Owner: Story = {
+  args: { path: tenantPath("/members") },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const stamps = await page.findAllByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(stamps).toHaveLength(2);
+    expect(page.queryByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)).toBeNull();
+  },
+};
 
 export const Owner390Px: Story = { args: { path: tenantPath("/members") }, globals: MOBILE };
 
@@ -25,6 +33,12 @@ export const MemberView390Px: Story = {
 
 export const Loading: Story = {
   args: { path: tenantPath("/members"), api: fakeApi({ listMembers: never, listInvitations: never }) },
+  play: async ({ canvasElement }) => {
+    const invite = await within(canvasElement).findByRole("button", { name: "Invite" });
+    await userEvent.click(invite);
+    const dialog = await within(document.body).findByRole("dialog");
+    await within(dialog).findByText("Invite to Tenant name");
+  },
 };
 
 export const NoOpenInvites: Story = {
@@ -41,7 +55,9 @@ const LONG_EMAIL = "a-person-with-a-very-long-email-address-that-keeps-going-and
 export const LongEmails390Px: Story = {
   args: {
     path: tenantPath("/members"),
-    api: fakeApi({ listMembers: async () => MEMBERS.map((member) => ({ ...member, email: LONG_EMAIL })) }),
+    api: fakeApi({
+      listMembers: async () => MEMBERS.map((member, index) => (index === 0 ? { ...member, email: LONG_EMAIL } : member)),
+    }),
   },
   globals: MOBILE,
   play: async ({ canvasElement }) => {
