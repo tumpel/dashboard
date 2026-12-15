@@ -86,9 +86,9 @@ export const GitHubInstallations = ({
     return (
       <ul className="grid gap-2" aria-label="Connected GitHub accounts">
         {installations.data.map((installation) => (
-          <li key={installation.installationId} className="flex items-center gap-3 rounded-md border p-2">
+          <li key={installation.installationId} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-2">
             <a
-              className="inline-flex items-center gap-1 font-medium underline-offset-4 hover:underline"
+              className="inline-flex min-w-0 items-center gap-1 font-medium wrap-anywhere underline-offset-4 hover:underline"
               href={installationSettingsUrl(installation)}
               target="_blank"
               rel="noreferrer"

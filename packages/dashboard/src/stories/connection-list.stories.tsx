@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { ApiFailure } from "../api/port";
 import { GITHUB_APP_MISSING, GITHUB_INSTALLATIONS, GITHUB_READY, summaries } from "./connection-fixtures";
 import { fakeApi, memberWhoami, never, problem, StoryApp, signedOutFailure, tenantPath } from "./harness";
@@ -9,17 +9,19 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/connections");
 
-export const Connected: Story = {
-  args: {
-    path,
-    api: fakeApi({
-      getGitHubConnection: async () => GITHUB_READY,
-      listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
-    }),
-  },
-};
+const connectedApi = () =>
+  fakeApi({
+    getGitHubConnection: async () => GITHUB_READY,
+    listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
+  });
+
+export const Connected: Story = { args: { path, api: connectedApi() } };
+
+export const Connected390Px: Story = { args: { path, api: connectedApi() }, globals: MOBILE };
 
 export const NotConnected: Story = {
   args: {
@@ -30,6 +32,11 @@ export const NotConnected: Story = {
       listGitHubInstallations: async () => [],
     }),
   },
+};
+
+export const NotConnected390Px: Story = {
+  args: NotConnected.args,
+  globals: MOBILE,
 };
 
 export const NotConfigured: Story = {
@@ -43,15 +50,18 @@ export const NotConfigured: Story = {
   },
 };
 
+export const NotConfigured390Px: Story = {
+  args: NotConfigured.args,
+  globals: MOBILE,
+};
+
 export const MemberView: Story = {
-  args: {
-    path,
-    api: fakeApi({
-      whoami: memberWhoami,
-      getGitHubConnection: async () => GITHUB_READY,
-      listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
-    }),
-  },
+  args: { path, api: fakeApi({ ...connectedApi(), whoami: memberWhoami }) },
+};
+
+export const MemberView390Px: Story = {
+  args: MemberView.args,
+  globals: MOBILE,
 };
 
 export const Loading: Story = {
@@ -62,6 +72,19 @@ export const Loading: Story = {
       getGitHubConnection: never,
       listGitHubInstallations: never,
     }),
+  },
+};
+
+export const Loading390Px: Story = {
+  args: Loading.args,
+  globals: MOBILE,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => {
+      expect(canvasElement.querySelectorAll("section[aria-busy]").length).toBeGreaterThan(0);
+    });
+    for (const card of canvasElement.querySelectorAll("section[aria-busy]")) {
+      expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+    }
   },
 };
 
@@ -171,5 +194,26 @@ export const InstallationsError: Story = {
           }),
         ),
     }),
+  },
+};
+
+const LONG_LOGIN = "an-organization-with-a-very-long-account-name-that-keeps-going-and-going";
+
+export const LongAccountLogin390Px: Story = {
+  args: {
+    path,
+    api: fakeApi({
+      ...githubReady,
+      listGitHubInstallations: async () =>
+        GITHUB_INSTALLATIONS.map((row, index) => (index === 0 ? { ...row, accountLogin: LONG_LOGIN } : row)),
+    }),
+  },
+  globals: MOBILE,
+  play: async ({ canvasElement }) => {
+    const link = await within(canvasElement).findByRole("link", { name: LONG_LOGIN });
+    const list = link.closest("ul");
+    expect(list).toBeInstanceOf(HTMLElement);
+    if (!(list instanceof HTMLElement)) return;
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth + 1);
   },
 };

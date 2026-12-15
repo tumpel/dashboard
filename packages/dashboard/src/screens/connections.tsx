@@ -5,23 +5,13 @@ import type { ConnectionSummary } from "../api/port";
 import { GitHubInstallations } from "../components/github-installations";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { Badge } from "../components/ui/badge";
+import { ConnectionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { type GitHubReturn, gitHubReturnOf, gitHubReturnUrl } from "../github-return";
 import { useConnections, useGitHubConnection, useGitHubInstallations, useOwner } from "../queries";
 import { GitHubDisconnectDialog } from "./connection-dialogs";
-
-const StateBadge = ({ state }: { state: ConnectionSummary["state"] }) => {
-  if (state === "Connected") return <Badge variant="success">Connected</Badge>;
-  if (state === "NotConfigured")
-    return (
-      <Badge variant="outline" className="border-dashed">
-        Not configured
-      </Badge>
-    );
-  return <Badge variant="outline">Not connected</Badge>;
-};
 
 const ConnectionCard = ({
   mark,
@@ -36,32 +26,34 @@ const ConnectionCard = ({
   action: ReactNode;
   children: ReactNode;
 }) => (
-  <section aria-label={name} className="rounded-lg border bg-card p-4 text-card-foreground shadow-xs">
-    <div className="flex flex-wrap items-start gap-3">
-      <span
-        aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted text-[11px] font-semibold"
-      >
-        {mark}
-      </span>
-      <div className="grid min-w-0 flex-1 gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[15px] font-semibold">{name}</h2>
-          <StateBadge state={state} />
-        </div>
-        <div className="grid gap-1 text-sm">{children}</div>
+  <Card aria-label={name}>
+    <CardHeader className="flex-wrap">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span
+          aria-hidden
+          className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted text-[11px] font-semibold"
+        >
+          {mark}
+        </span>
+        <CardTitle>{name}</CardTitle>
+        <ConnectionStateBadge state={state} />
       </div>
       {action}
-    </div>
-  </section>
+    </CardHeader>
+    <CardContent className="grid gap-1 text-sm">{children}</CardContent>
+  </Card>
 );
 
 const CardSkeleton = () => (
-  <div aria-busy className="grid gap-2 rounded-lg border bg-card p-4">
-    <Skeleton className="h-5 w-32" />
-    <Skeleton className="h-4 w-80 max-w-full" />
-    <Skeleton className="h-4 w-64 max-w-full" />
-  </div>
+  <Card aria-busy>
+    <CardHeader>
+      <Skeleton className="h-6 w-32" />
+    </CardHeader>
+    <CardContent className="grid gap-2">
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+    </CardContent>
+  </Card>
 );
 
 const OWNER_ONLY = "Only an Owner connects or disconnects services. Owners are listed under Members.";
@@ -84,7 +76,7 @@ const GitHubCard = ({
   const action = () => {
     if (!owner || summary.state !== "NotConfigured" || github.data?.app.state !== "AppMissing") return null;
     return (
-      <Button asChild variant="outline" size="sm">
+      <Button asChild variant="outline" size="sm" className="max-sm:w-full">
         <a href={github.data.app.setupUrl} target="_blank" rel="noreferrer">
           Open setup page
           <ExternalLinkIcon aria-hidden />
@@ -133,7 +125,7 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
     name="OpenRouter"
     state={summary.state}
     action={
-      <Button asChild variant={summary.state === "Connected" ? "outline" : "default"} size="sm">
+      <Button asChild variant={summary.state === "Connected" ? "outline" : "default"} size="sm" className="max-sm:w-full">
         <Link to="/t/$tenantId/secrets" params={{ tenantId }}>
           {summary.state === "Connected" ? "Open secret sets" : "Connect from a secret set"}
         </Link>
@@ -142,7 +134,7 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
   >
     {summary.state === "Connected" ? (
       <p>
-        OPENROUTER_API_KEY in: <span className="font-medium">{summary.account}</span>.
+        OPENROUTER_API_KEY in: <span className="font-medium wrap-anywhere">{summary.account}</span>.
       </p>
     ) : (
       <p>No secret set holds an OpenRouter key. Open a secret set and choose Connect OpenRouter.</p>
@@ -166,10 +158,10 @@ export const ConnectionsScreen = () => {
   const body = () => {
     if (connections.isPending) {
       return (
-        <div className="grid gap-3">
+        <>
           <CardSkeleton />
           <CardSkeleton />
-        </div>
+        </>
       );
     }
     if (connections.isError) {
@@ -178,23 +170,25 @@ export const ConnectionsScreen = () => {
     const gitHub = kind("GitHub");
     const openRouter = kind("OpenRouter");
     return (
-      <div className="grid gap-3">
+      <>
         {gitHub !== undefined && (
           <GitHubCard tenantId={tenantId} summary={gitHub} owner={owner} returned={returned} onClear={clearReturn} />
         )}
         {openRouter !== undefined && (
-          <>
-            <h2 className="mt-4 text-[15px] font-semibold">Model providers</h2>
+          <section className="grid gap-3" aria-labelledby="model-providers">
+            <h2 id="model-providers" className="font-semibold">
+              Model providers
+            </h2>
             <OpenRouterCard tenantId={tenantId} summary={openRouter} />
-          </>
+          </section>
         )}
-      </div>
+      </>
     );
   };
   return (
     <>
       <PageHeader title="Connections" />
-      {body()}
+      <div className="grid gap-6">{body()}</div>
       <GitHubDisconnectDialog tenantId={tenantId} installations={installations.data ?? []} />
     </>
   );
