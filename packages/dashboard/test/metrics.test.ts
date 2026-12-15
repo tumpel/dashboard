@@ -306,8 +306,11 @@ test("a metric the catalog lacks has no result instead of the next metric's", ()
   assert.equal(resultFor(present, results, "host.memory.total"), "total");
 });
 
-const queryFor = (column: PersonaQuery["column"], filter: string): PersonaQuery => {
-  const query = PERSONA_QUERIES.find((candidate) => candidate.column === column && candidate.filter.includes(filter));
+const queryFor = (column: PersonaQuery["column"], filter?: string): PersonaQuery => {
+  const query = PERSONA_QUERIES.find(
+    (candidate) =>
+      candidate.column === column && (filter === undefined ? candidate.filter.length === 0 : candidate.filter.includes(filter)),
+  );
   if (query === undefined) assert.fail(`no persona query for ${column}`);
   return query;
 };
@@ -335,13 +338,13 @@ test("a persona row adds its points across buckets and across the queries of one
       set: setOf("turn.tokens", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 5)] }]),
     },
     {
-      query: queryFor("hours", ""),
+      query: queryFor("hours"),
       set: setOf("turn.duration", [
         { group: { personaId: "prs_a", personaName: "Builder" }, points: [point("2026-11-15T00:00:00+00:00", 5400)] },
       ]),
     },
     {
-      query: queryFor("merged", ""),
+      query: queryFor("merged"),
       set: setOf("change.merged", [
         {
           group: { personaId: "prs_a", personaName: "Builder" },
