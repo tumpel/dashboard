@@ -12,8 +12,7 @@ const revokePhoneStory = "dashboard-hosts-revokehost--fifty-lines";
 const connectionLoadingPhoneStory = "dashboard-connections-connectionlist--loading-390-px";
 const connectionLongLoginPhoneStory = "dashboard-connections-connectionlist--long-account-login-390-px";
 const personaLongPathPhoneStory = "dashboard-personas-personaform--long-file-path-390-px";
-const personaLongPath =
-  ".claude/agents/a-particularly-long-reviewer-agent-name-that-keeps-going/reviewer.md";
+const personaLongPath = ".claude/agents/a-particularly-long-reviewer-agent-name-that-keeps-going/reviewer.md";
 const checkedStories = new Set([
   metricsPhoneStory,
   revokePhoneStory,

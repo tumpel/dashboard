@@ -370,11 +370,7 @@ const PersonaEditor = ({
           </CardHeader>
           <CardContent className="grid gap-4">
             <Field id={ids.name} label="Name" error={null} hint={null}>
-              <Input
-                id={ids.name}
-                value={name}
-                onChange={(event) => edit(() => setName(event.target.value))}
-              />
+              <Input id={ids.name} value={name} onChange={(event) => edit(() => setName(event.target.value))} />
             </Field>
             <Field
               id={ids.harness}

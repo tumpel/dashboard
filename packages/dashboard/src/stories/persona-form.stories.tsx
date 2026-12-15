@@ -50,7 +50,9 @@ export const LongFilePath390Px: Story = {
     api: fakeApi({
       listHarnessCatalog: async () =>
         CATALOG.map((entry) =>
-          entry.harness === "ClaudeCode" ? { ...entry, personaFilePaths: [...entry.personaFilePaths, LONG_PATH] } : entry,
+          entry.harness === "ClaudeCode"
+            ? { ...entry, personaFilePaths: [...entry.personaFilePaths, LONG_PATH] }
+            : entry,
         ),
     }),
   },
