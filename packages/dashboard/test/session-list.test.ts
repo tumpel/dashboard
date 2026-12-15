@@ -214,4 +214,6 @@ test("the session list loads one page per read and live events stay inside the p
     "/v1/sessions/ses_060",
   ];
   assert.deepEqual([...requests].sort(), [...expected].sort());
+  stop();
+  focusManager.setFocused(undefined);
 });
