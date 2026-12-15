@@ -69,7 +69,7 @@ const DeviceRows = ({ devices, onRevoke }: { devices: Device[]; onRevoke: (devic
       <TableBody>
         {devices.map((device) => (
           <TableRow key={device.deviceId}>
-            <TableCell data-mobile="primary" className="font-medium">
+            <TableCell data-mobile="primary" className="font-label">
               {device.name}
             </TableCell>
             <TableCell data-label="Signed in">{formatDate(device.createdAt)}</TableCell>
@@ -90,7 +90,7 @@ const InstallCli = () => {
   const { ports } = useDashboard();
   return (
     <div className="grid gap-2">
-      <p className="text-sm">
+      <p className="text-body">
         To add a Linux machine, paste this command in its terminal. It installs tumpel and shows the command that signs
         it in.
       </p>
@@ -107,12 +107,12 @@ const McpServer = () => {
   const { ports } = useDashboard();
   return (
     <div className="grid gap-2">
-      <p className="text-sm">
+      <p className="text-body">
         Add this URL as a custom MCP connector in your chat app. It signs in through Tumpel; leave any client ID and
         secret empty.
       </p>
       <CopyBlock text={mcpUrl(ports.apiOrigin)} label="Copy URL" noun="URL" />
-      <ul className="grid list-disc gap-1 pl-5 text-sm">
+      <ul className="grid list-disc gap-1 pl-5 text-body">
         <li>
           claude.ai: open{" "}
           <a
@@ -144,7 +144,7 @@ const Notifications = ({ tenantId }: { tenantId: string }) => {
 
   if (!pushSupported()) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         This browser cannot show notifications from Tumpel. On an iPhone or iPad, add Tumpel to the Home Screen and open
         it from there.
       </p>
@@ -155,7 +155,7 @@ const Notifications = ({ tenantId }: { tenantId: string }) => {
   const stored = device.data;
   return (
     <div className="grid gap-2">
-      <p className="text-sm">
+      <p className="text-body">
         {stored === null
           ? "Get a notification on this device when a turn ends, a session fails, a host goes offline or a prebuild finishes."
           : "This device shows a notification when a turn ends, a session fails, a host goes offline or a prebuild finishes."}
@@ -190,11 +190,13 @@ export const AccountScreen = () => {
     return (
       <div className="grid gap-1 rounded-lg border bg-card p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{whoami.data.principal.email}</span>
+          <span className="font-label">{whoami.data.principal.email}</span>
           <RoleBadge role={whoami.data.principal.role} />
         </div>
-        <span className="text-sm">{whoami.data.tenant.name}</span>
-        <span className="font-mono text-xs text-muted-foreground">Principal {whoami.data.principal.principalId}</span>
+        <span className="text-body">{whoami.data.tenant.name}</span>
+        <span className="font-mono text-dense text-muted-foreground">
+          Principal {whoami.data.principal.principalId}
+        </span>
       </div>
     );
   };
@@ -203,7 +205,9 @@ export const AccountScreen = () => {
     if (devices.isPending) return <TableSkeleton rows={2} />;
     if (devices.isError) return <ProblemBlock error={devices.error} onRetry={() => void devices.refetch()} />;
     if (devices.data.length === 0) {
-      return <p className="text-sm text-muted-foreground">No device is signed in as you. tumpel login signs one in.</p>;
+      return (
+        <p className="text-body text-muted-foreground">No device is signed in as you. tumpel login signs one in.</p>
+      );
     }
     return <DeviceRows devices={devices.data} onRevoke={setRevoking} />;
   };
@@ -214,20 +218,20 @@ export const AccountScreen = () => {
       <div className="grid gap-6">
         {principal()}
         <section className="grid gap-3" aria-labelledby="your-devices">
-          <h2 id="your-devices" className="font-semibold">
+          <h2 id="your-devices" className="font-label">
             Your devices
           </h2>
           {deviceList()}
           <InstallCli />
         </section>
         <section className="grid gap-3" aria-labelledby="notifications">
-          <h2 id="notifications" className="font-semibold">
+          <h2 id="notifications" className="font-label">
             Notifications
           </h2>
           <Notifications tenantId={tenantId} />
         </section>
         <section className="grid gap-3" aria-labelledby="mcp-server">
-          <h2 id="mcp-server" className="font-semibold">
+          <h2 id="mcp-server" className="font-label">
             MCP server
           </h2>
           <McpServer />

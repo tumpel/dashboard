@@ -31,7 +31,7 @@ export const SessionStartupCard = ({
     if (catalog.isPending) return <Skeleton className="h-24 w-full" />;
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
     if (!reported) {
-      return <p className="text-sm text-muted-foreground">No startup timings reported for this session.</p>;
+      return <p className="text-body text-muted-foreground">No startup timings reported for this session.</p>;
     }
     const failed = phases.isError ? phases : startups.isError ? startups : undefined;
     if (failed !== undefined) return <ProblemBlock error={failed.error} onRetry={() => void failed.refetch()} />;
@@ -40,7 +40,7 @@ export const SessionStartupCard = ({
       (turn) => turnId === undefined || turn.turnId === turnId,
     );
     if (shown.length === 0) {
-      return <p className="text-sm text-muted-foreground">No startup timings reported for this turn.</p>;
+      return <p className="text-body text-muted-foreground">No startup timings reported for this turn.</p>;
     }
     const labelOf = (id: string): string => `Turn ${turns.findIndex((turn) => turn.turnId === id) + 1}`;
     return <StartupWaterfall turns={shown} labelOf={labelOf} />;
@@ -48,7 +48,7 @@ export const SessionStartupCard = ({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-[15px]">Startup</CardTitle>
+        <CardTitle className="text-body">Startup</CardTitle>
       </CardHeader>
       <CardContent>{body()}</CardContent>
     </Card>

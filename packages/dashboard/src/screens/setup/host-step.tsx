@@ -59,7 +59,7 @@ export const HostStep = ({ tenantId, reads }: { tenantId: string; reads: SetupRe
             to="/t/$tenantId/hosts"
             params={{ tenantId }}
             search={{ state: [] }}
-            className="text-sm underline underline-offset-4"
+            className="text-body underline underline-offset-4"
           >
             Add another host on the Hosts page
           </Link>
@@ -96,7 +96,7 @@ export const HostStep = ({ tenantId, reads }: { tenantId: string; reads: SetupRe
     return (
       <>
         <CopyBlock text={installWithToken(mint.data)} label="Copy command" noun="command" />
-        <p className="text-sm text-muted-foreground">The token in this command works once. It expires {until}.</p>
+        <p className="text-body text-muted-foreground">The token in this command works once. It expires {until}.</p>
         <Status kind="Waiting" title="Waiting for a host">
           This page checks again when you come back to it.
         </Status>

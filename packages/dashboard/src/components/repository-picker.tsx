@@ -88,11 +88,13 @@ const viewOf =
         option: { kind: "Repository", repository: match.repository },
         content: (
           <>
-            <span className="min-w-0 flex-1 truncate font-medium">
+            <span className="min-w-0 flex-1 truncate font-label">
               <Highlighted match={match} />
             </span>
             {match.repository.private && <Badge>Private</Badge>}
-            <span className="shrink-0 font-mono text-xs text-muted-foreground">{match.repository.defaultBranch}</span>
+            <span className="shrink-0 font-mono text-dense text-muted-foreground">
+              {match.repository.defaultBranch}
+            </span>
           </>
         ),
       })),
@@ -103,8 +105,8 @@ const viewOf =
       content:
         option.kind === "Use" ? (
           <span className="grid min-w-0 flex-1">
-            <span className="truncate font-medium">Use {fullName(option.path)}</span>
-            <span className="text-xs text-muted-foreground">Read with the persona's GITHUB_TOKEN</span>
+            <span className="truncate font-label">Use {fullName(option.path)}</span>
+            <span className="text-dense text-muted-foreground">Read with the persona's GITHUB_TOKEN</span>
           </span>
         ) : (
           <>
@@ -126,9 +128,9 @@ const viewOf =
       loadingLabel: "Loading the repositories your GitHub connections cover",
       message:
         list.shown === 0 ? (
-          <div className="grid gap-1 px-3 py-2 text-sm">
+          <div className="grid gap-1 px-3 py-2 text-body">
             {noMatchLines(listing, text.trim(), list.total, owners).map((line, at) => (
-              <p key={line} className={at === 0 ? "font-semibold" : "text-muted-foreground"}>
+              <p key={line} className={at === 0 ? "font-label" : "text-muted-foreground"}>
                 {line}
               </p>
             ))}
@@ -142,8 +144,8 @@ const viewOf =
 
 const StateCard = ({ id, title, detail, action }: { id: string; title: string; detail: string; action: ReactNode }) => (
   <div id={id} className="grid gap-2 rounded-lg border-2 bg-card p-4">
-    <h3 className="font-semibold">{title}</h3>
-    <p className="text-sm text-muted-foreground">{detail}</p>
+    <h3 className="font-label">{title}</h3>
+    <p className="text-body text-muted-foreground">{detail}</p>
     <div>{action}</div>
   </div>
 );
@@ -246,8 +248,8 @@ export const RepositoryPicker = ({
     return "Left";
   };
   return (
-    <div className="grid gap-1 text-sm">
-      <label htmlFor={id} className="font-medium">
+    <div className="grid gap-1 text-body">
+      <label htmlFor={id} className="font-label">
         Repository
       </label>
       <Combobox
@@ -265,12 +267,12 @@ export const RepositoryPicker = ({
         onChoose={choose}
       />
       {error !== null && (
-        <p id={`${id}-error`} className="text-xs font-semibold text-destructive">
+        <p id={`${id}-error`} className="text-dense font-label text-destructive">
           {error}
         </p>
       )}
       {error === null && !unlisted && (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        <p id={`${id}-hint`} className="text-dense text-muted-foreground">
           {choice === null ? emptyHint(acceptsTyped) : choiceHint(choice)}
         </p>
       )}

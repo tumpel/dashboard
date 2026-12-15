@@ -79,7 +79,7 @@ const WizardFrame = ({
   return (
     <>
       <div className="mb-5">
-        <div className="text-[13px] text-muted-foreground">
+        <div className="text-dense text-muted-foreground">
           <Link
             to="/t/$tenantId/prebuilds"
             params={{ tenantId }}
@@ -89,12 +89,12 @@ const WizardFrame = ({
             Prebuilds /
           </Link>
         </div>
-        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight focus:outline-none">
+        <h1 ref={heading} tabIndex={-1} className="text-xl font-label tracking-tight focus:outline-none">
           {title}
         </h1>
       </div>
       <div className="grid max-w-2xl gap-4">
-        <p className="text-sm text-muted-foreground">Step {step} of 5</p>
+        <p className="text-body text-muted-foreground">Step {step} of 5</p>
         {children}
       </div>
     </>
@@ -162,7 +162,7 @@ const PersonaGate = ({
   const persona = personas.data.find((item) => item.personaId === picked) ?? personas.data[0];
   if (persona === undefined) {
     return (
-      <div role="note" className="grid justify-items-start gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+      <div role="note" className="grid justify-items-start gap-2 rounded-md border bg-muted/40 p-3 text-body">
         <p>This tenant has no persona yet. A prebuild runs as a persona, so create one first.</p>
         <Button
           size="sm"
@@ -257,7 +257,7 @@ const ExistingConfigNote = ({
   if (config.isError) return <ProblemBlock error={config.error} onRetry={() => void config.refetch()} />;
   if (config.data?.kind !== "Present") return null;
   return (
-    <div role="note" className="grid justify-items-start gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+    <div role="note" className="grid justify-items-start gap-2 rounded-md border bg-muted/40 p-3 text-body">
       <p>{repo} already holds a devcontainer.json. A template replaces it. To keep it, build from it as it is.</p>
       <StepLink
         tenantId={tenantId}
@@ -296,16 +296,16 @@ const TemplateCard = ({
         search={linkTo(newest.prebuildTemplateVersion)}
         className="grid gap-1 rounded-md hover:underline"
       >
-        <span className="flex items-center gap-2 font-semibold">
+        <span className="flex items-center gap-2 font-label">
           {template.prebuildTemplateId}
           <Badge>v{newest.prebuildTemplateVersion}</Badge>
         </span>
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {toolchainLine(newest)}. {newest.summary}
         </span>
       </Link>
       {older.length > 0 && (
-        <details className="text-sm">
+        <details className="text-body">
           <summary className="cursor-pointer text-primary">Other versions</summary>
           <ul className="mt-2 grid gap-1">
             {older.map((version) => (
@@ -348,7 +348,7 @@ export const TemplateStepScreen = () => {
   };
   return (
     <WizardFrame tenantId={tenantId} step={2} title="Pick a template">
-      <p className="text-sm">For {repo}. Each template runs the commands below on Tumpel's image.</p>
+      <p className="text-body">For {repo}. Each template runs the commands below on Tumpel's image.</p>
       <PersonaGate tenantId={tenantId} picked={search.persona}>
         {(persona) => (
           <ExistingConfigNote tenantId={tenantId} repo={repo} personaId={persona.personaId} search={search} />
@@ -375,13 +375,13 @@ const LifecycleList = ({ preview }: { preview: PrebuildPreview }) => (
       const commands = preview.commands.filter((command) => command.lifecycle === step.lifecycle);
       return (
         <li key={step.lifecycle} className="grid grid-cols-[1.5rem_1fr] gap-x-2 rounded-md border bg-card p-3">
-          <span className="font-semibold text-muted-foreground">{index + 1}</span>
+          <span className="font-label text-muted-foreground">{index + 1}</span>
           <div className="grid gap-1">
-            <p className="font-mono text-[13px] font-semibold">{step.field}</p>
-            <p className="text-sm text-muted-foreground">{step.note}</p>
-            {commands.length === 0 && <p className="text-sm text-muted-foreground italic">not set</p>}
+            <p className="font-mono text-dense font-label">{step.field}</p>
+            <p className="text-body text-muted-foreground">{step.note}</p>
+            {commands.length === 0 && <p className="text-body text-muted-foreground italic">not set</p>}
             {commands.map((command) => (
-              <p key={command.label} className="font-mono text-[13px] break-all">
+              <p key={command.label} className="font-mono text-dense break-all">
                 {command.label === step.field ? "" : `${command.label.slice(step.field.length + 1)}: `}
                 {commandText(command.argv)}
               </p>
@@ -396,12 +396,12 @@ const LifecycleList = ({ preview }: { preview: PrebuildPreview }) => (
 const Findings = ({ preview }: { preview: PrebuildPreview | undefined }) => (
   <div aria-live="polite">
     {preview !== undefined && preview.findings.length > 0 && (
-      <div className="grid gap-2 rounded-lg border-2 border-destructive bg-card p-4 text-sm">
-        <h3 className="font-semibold">A prebuild of this config would fail</h3>
+      <div className="grid gap-2 rounded-lg border-2 border-destructive bg-card p-4 text-body">
+        <h3 className="font-label">A prebuild of this config would fail</h3>
         <ul className="grid gap-2">
           {preview.findings.map((finding) => (
             <li key={`${finding.code}-${finding.field}`}>
-              <span className="font-mono text-[13px]">{finding.field}</span>: {finding.detail}{" "}
+              <span className="font-mono text-dense">{finding.field}</span>: {finding.detail}{" "}
               <span className="text-muted-foreground">{finding.fix}</span>
             </li>
           ))}
@@ -453,20 +453,20 @@ const PreviewBody = ({
   const ready = preview.isSuccess && preview.data.findings.length === 0 && config.isSuccess;
   return (
     <>
-      <p className="text-sm">
+      <p className="text-body">
         Tumpel commits this file to {repo} in a pull request
         {replace ? ", replacing the devcontainer.json on its default branch" : ""}. Review the file and the merge on
         GitHub.
       </p>
       <figure className="grid gap-1">
-        <pre className="rounded-md border bg-muted/40 p-3 font-mono text-[13px] break-all whitespace-pre-wrap">
+        <pre className="rounded-md border bg-muted/40 p-3 font-mono text-dense break-all whitespace-pre-wrap">
           {template.devcontainer}
         </pre>
-        <figcaption className="text-xs text-muted-foreground">
+        <figcaption className="text-dense text-muted-foreground">
           .devcontainer/devcontainer.json from {templateLabel(templateRef)} (read-only)
         </figcaption>
       </figure>
-      <h2 className="font-semibold">What each step does</h2>
+      <h2 className="font-label">What each step does</h2>
       {preview.isPending && <Skeleton className="h-40 w-full" />}
       {preview.isError && (
         <ProblemBlock error={preview.error} retryLabel="Try again" onRetry={() => void preview.refetch()} />
@@ -588,7 +588,7 @@ const MergeBody = ({
     <>
       <div className="grid gap-2 rounded-lg border bg-card p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-semibold">
+          <h2 className="font-label">
             Pull request #{pullRequest.data?.pullRequestNumber ?? pr} on {repo}
           </h2>
           {state !== undefined && (
@@ -597,7 +597,7 @@ const MergeBody = ({
             </Badge>
           )}
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           It adds .devcontainer/devcontainer.json. Merge it on GitHub, then come back here.
         </p>
         <div>
@@ -616,7 +616,7 @@ const MergeBody = ({
             <ExternalLinkIcon aria-hidden />
           </Button>
         </div>
-        <p role="status" aria-live="polite" className="text-sm">
+        <p role="status" aria-live="polite" className="text-body">
           {status()}
         </p>
       </div>
@@ -675,7 +675,7 @@ export const MergeStepScreen = () => {
 };
 
 const Facts = ({ facts }: { facts: ReadonlyArray<readonly [string, ReactNode]> }) => (
-  <dl className="grid gap-1 text-sm sm:grid-cols-[8rem_1fr]">
+  <dl className="grid gap-1 text-body sm:grid-cols-[8rem_1fr]">
     {facts.map(([name, value]) => (
       <div key={name} className="contents">
         <dt className="text-muted-foreground">{name}</dt>
@@ -718,10 +718,10 @@ const BuildStatus = ({
   };
   return (
     <section aria-labelledby="prebuild-status" className="grid gap-3 rounded-lg border bg-card p-4">
-      <h2 id="prebuild-status" ref={heading} tabIndex={-1} className="font-semibold focus:outline-none">
+      <h2 id="prebuild-status" ref={heading} tabIndex={-1} className="font-label focus:outline-none">
         Prebuild of {repo}
       </h2>
-      <p role="status" aria-live="polite" className="text-sm">
+      <p role="status" aria-live="polite" className="text-body">
         {line()}
       </p>
       {status.state === "Failed" && (
@@ -874,7 +874,7 @@ const BuildBody = ({
     <>
       <Facts facts={facts} />
       {search.prebuild === null && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           A prebuild runs the config once and stores the result. Boxes for this repository then start from it.
         </p>
       )}

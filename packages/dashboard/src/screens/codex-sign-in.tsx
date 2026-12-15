@@ -17,9 +17,9 @@ export const CodexSignIn = ({
   if (flow.active) return <ClaudeSetupPanel flow={flow} next={next} closeLabel={closeLabel} />;
   return (
     <>
-      <p className="text-sm">Sign in with your ChatGPT account.</p>
-      <p className="text-sm">A short-lived box on one of your hosts runs codex login.</p>
-      <p className="text-sm">Your Codex login is stored here as CODEX_AUTH_JSON.</p>
+      <p className="text-body">Sign in with your ChatGPT account.</p>
+      <p className="text-body">A short-lived box on one of your hosts runs codex login.</p>
+      <p className="text-body">Your Codex login is stored here as CODEX_AUTH_JSON.</p>
       <Button type="button" variant="outline" className={button} onClick={() => flow.start.mutate()}>
         Sign in to Codex
       </Button>

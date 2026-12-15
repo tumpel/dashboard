@@ -152,7 +152,7 @@ const SessionTable = ({
             <Link
               to="/t/$tenantId/sessions/$sessionId"
               params={{ tenantId, sessionId: row.original.sessionId }}
-              className="font-medium wrap-anywhere hover:underline"
+              className="font-label wrap-anywhere hover:underline"
             >
               {sessionLabel(row.original)}
             </Link>
@@ -233,7 +233,7 @@ const SessionTable = ({
           disabled={selectable.length === 0}
           onChange={(event) => selectAll(event.target.checked)}
         />
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
         </span>
         <Button
@@ -402,11 +402,7 @@ export const SessionsListScreen = () => {
       ].join("");
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          {query === "" ? (
-            <p className="font-medium">{detail}</p>
-          ) : (
-            <p className="font-medium">No matching sessions.</p>
-          )}
+          {query === "" ? <p className="font-label">{detail}</p> : <p className="font-label">No matching sessions.</p>}
           <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "", "")}>
             Clear filter
           </Button>
@@ -462,7 +458,7 @@ export const SessionsListScreen = () => {
       <PageHeader title="Sessions" actions={start} />
       {picked.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 shadow-soft">
-          <span className="px-2 text-sm font-medium">{picked.length} selected</span>
+          <span className="px-2 text-body font-label">{picked.length} selected</span>
           <Button variant="ghost" size="sm" onClick={() => selectAll(true)}>
             Select all
           </Button>
@@ -486,7 +482,7 @@ export const SessionsListScreen = () => {
                   aria-pressed={on}
                   onClick={() => toggle(state)}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
+                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-body",
                     on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
                   )}
                 >

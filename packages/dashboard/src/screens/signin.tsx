@@ -19,8 +19,8 @@ const Bare = ({ children }: { children: ReactNode }) => (
 const Status = ({ text, hint }: { text: string; hint?: string }) => (
   <div className="grid justify-items-center gap-2 text-center" aria-live="polite">
     <div className="size-6 animate-spin rounded-full border-2 border-sea border-t-transparent" aria-hidden />
-    <p className="font-medium">{text}</p>
-    {hint !== undefined && <p className="text-sm text-muted-foreground">{hint}</p>}
+    <p className="font-label">{text}</p>
+    {hint !== undefined && <p className="text-body text-muted-foreground">{hint}</p>}
   </div>
 );
 

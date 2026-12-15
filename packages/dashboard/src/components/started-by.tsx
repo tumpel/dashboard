@@ -54,12 +54,12 @@ export const TriggerOriginNote = ({
 }) => {
   if (startedBy.kind !== "Trigger") return null;
   return (
-    <p className="mb-4 text-sm text-muted-foreground">
+    <p className="mb-4 text-body text-muted-foreground">
       Started by trigger{" "}
       <Link
         to="/t/$tenantId/triggers/$triggerId"
         params={{ tenantId, triggerId: startedBy.triggerId }}
-        className="font-medium text-foreground hover:underline"
+        className="font-label text-foreground hover:underline"
       >
         {triggerName(triggers, startedBy.triggerId)}
       </Link>

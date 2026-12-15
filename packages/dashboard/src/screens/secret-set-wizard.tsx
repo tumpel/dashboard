@@ -58,7 +58,7 @@ const PROVIDER_LABELS: Record<ModelProvider, string> = {
   TypeSafe: "TypeSafe",
 };
 
-const StepCount = ({ step }: { step: number }) => <p className="text-sm text-muted-foreground">Step {step} of 3</p>;
+const StepCount = ({ step }: { step: number }) => <p className="text-body text-muted-foreground">Step {step} of 3</p>;
 
 const SecretSetsCrumb = ({ tenantId, children }: { tenantId: string; children?: ReactNode }) => (
   <>
@@ -157,7 +157,7 @@ const ReplaceNote = ({ secretSet, added }: { secretSet: KnownSecretSet; added: S
   if (added === null) return null;
   const replaced = replacedBy(secretSet.keys, added);
   if (replaced.length === 0) return null;
-  return <p className="text-sm">Replaces {replaced.map((key) => key.name).join(" and ")}.</p>;
+  return <p className="text-body">Replaces {replaced.map((key) => key.name).join(" and ")}.</p>;
 };
 
 type Purpose = ModelProvider | "Variable";
@@ -364,7 +364,7 @@ const CodeSignInStep = ({
         />
       ) : (
         <>
-          <p className="text-sm">
+          <p className="text-body">
             {antigravity
               ? "Sign in with Google, then paste the code Google shows. Tumpel saves the sign-in in this secret set."
               : "A short-lived box on one of your hosts runs claude setup-token. You sign in to Claude and paste the code, then the token is stored here as CLAUDE_CODE_OAUTH_TOKEN."}
@@ -407,8 +407,8 @@ const ChooseStep = ({ tenantId, secretSetId }: { tenantId: string; secretSetId: 
         search={{ secret: choice.secret }}
         className="grid gap-1 rounded-lg border bg-card p-4 hover:border-primary focus-visible:border-primary focus-visible:outline-none"
       >
-        <span className="font-semibold">{choice.title}</span>
-        <span className="text-sm text-muted-foreground">{choice.detail}</span>
+        <span className="font-label">{choice.title}</span>
+        <span className="text-body text-muted-foreground">{choice.detail}</span>
       </Link>
     ))}
   </div>

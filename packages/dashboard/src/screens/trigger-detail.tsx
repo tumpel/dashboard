@@ -42,8 +42,8 @@ const ROUTE = "/t/$tenantId/triggers/$triggerId";
 
 const Status = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid content-start gap-1">
-    <span className="text-xs font-medium text-muted-foreground">{label}</span>
-    <div className="text-sm">{children}</div>
+    <span className="text-dense font-label text-muted-foreground">{label}</span>
+    <div className="text-body">{children}</div>
   </div>
 );
 
@@ -153,7 +153,7 @@ export const TriggerScreen = () => {
     const rows = runsOf(triggerId, sessions.data ?? [], refused.data ?? []);
     if (rows.length === 0 && !sessions.isLoadingError && !refused.isError) {
       return (
-        <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+        <p className="rounded-lg border bg-card p-6 text-body text-muted-foreground">
           {schedule === null
             ? `No run yet. A run appears here when a matching ${eventLabel(data.source)} event arrives.`
             : schedule.sessionId === undefined
@@ -178,7 +178,7 @@ export const TriggerScreen = () => {
               <TableRow key={`${run.kind}-${run.deliveryId}`}>
                 <TableCell data-label="Started">{formatTime(run.at)}</TableCell>
                 {schedule === null ? (
-                  <TableCell data-label="Delivery" className="font-mono text-xs break-all" title={run.deliveryId}>
+                  <TableCell data-label="Delivery" className="font-mono text-dense break-all" title={run.deliveryId}>
                     {shortDelivery(run.deliveryId)}
                   </TableCell>
                 ) : (
@@ -189,7 +189,7 @@ export const TriggerScreen = () => {
                     <Link
                       to="/t/$tenantId/sessions/$sessionId"
                       params={{ tenantId, sessionId: run.session.sessionId }}
-                      className="font-medium wrap-anywhere hover:underline"
+                      className="font-label wrap-anywhere hover:underline"
                     >
                       {repositoryLabel(run.session.repository)}
                     </Link>
@@ -265,7 +265,7 @@ export const TriggerScreen = () => {
       {schedule !== null ? (
         <ScheduleSummary tenantId={tenantId} trigger={schedule} personas={personas.data ?? []} />
       ) : (
-        <p className="mb-4 text-sm break-words text-muted-foreground">
+        <p className="mb-4 text-body break-words text-muted-foreground">
           {sourceLabel(data.source, connectors.data ?? [])} ·{" "}
           <span className="font-mono break-all">{eventLabel(data.source)}</span> · {filterSummary(data.source)} ·{" "}
           {personaName(personas.data ?? [], data.personaId)} · {data.model}
@@ -290,13 +290,13 @@ export const TriggerScreen = () => {
       {personas.isError && (
         <ProblemBlock className="mb-4" error={personas.error} onRetry={() => void personas.refetch()} />
       )}
-      <h2 className="mb-2 font-semibold">Runs</h2>
+      <h2 className="mb-2 font-label">Runs</h2>
       <div className="grid gap-3">
         {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
         {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
         {runs()}
         <SessionListPagination sessions={sessions} />
-        <p className="text-xs text-muted-foreground">
+        <p className="text-dense text-muted-foreground">
           Newest first. Refused starts show for 7 days.
           {schedule?.sessionId !== undefined && " The turns this schedule sends show in its session."}
         </p>

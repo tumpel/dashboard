@@ -98,7 +98,7 @@ export const OpenRouterSection = ({
     if (state === "Connected") {
       return (
         <>
-          <p className="text-sm">
+          <p className="text-body">
             This set holds OPENROUTER_API_KEY
             {status?.state === "Completed" ? `, labelled ${status.keyLabel} on OpenRouter` : ""}. OpenCode personas on
             it reach OpenRouter's models with it. Delete the key on OpenRouter to revoke it.
@@ -109,7 +109,7 @@ export const OpenRouterSection = ({
     }
     return (
       <>
-        <p className="text-sm">
+        <p className="text-body">
           Get an OpenRouter API key without copying one: OpenRouter asks you to approve, then the key is stored here as
           OPENROUTER_API_KEY. Approve within 10 minutes.
         </p>
@@ -121,7 +121,7 @@ export const OpenRouterSection = ({
   return (
     <section className="grid gap-2 rounded-lg border bg-card p-4" aria-label="OpenRouter">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 ref={heading} tabIndex={-1} className="font-semibold outline-none">
+        <h2 ref={heading} tabIndex={-1} className="font-label outline-none">
           OpenRouter
         </h2>
         <Badge

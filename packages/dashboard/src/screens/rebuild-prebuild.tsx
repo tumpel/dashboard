@@ -85,7 +85,9 @@ export const RebuildPrebuildDialog = ({
     if (personas.isPending) return <Skeleton className="h-9 w-full" />;
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
     if (personaList.length === 0) {
-      return <p className="text-sm">This tenant has no persona yet. Create one first: a prebuild runs as a persona.</p>;
+      return (
+        <p className="text-body">This tenant has no persona yet. Create one first: a prebuild runs as a persona.</p>
+      );
     }
     return (
       <Field
@@ -120,7 +122,7 @@ export const RebuildPrebuildDialog = ({
           </DialogDescription>
           {personaField()}
           {invalid !== null && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-body text-destructive">
               {invalid}
             </p>
           )}

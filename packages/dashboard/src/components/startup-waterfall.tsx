@@ -26,7 +26,7 @@ export const PhaseBars = ({ bars, totalSeconds, thin }: { bars: PhaseBar[]; tota
 );
 
 export const PhaseLegend = () => (
-  <ul aria-label="Phases" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+  <ul aria-label="Phases" className="flex flex-wrap gap-x-3 gap-y-1 text-dense">
     {PHASES.map((phase) => (
       <li key={phase} className="inline-flex items-center gap-1.5">
         <span className="size-2.5 rounded-md" style={{ background: entityColor("phase", phase, []) }} aria-hidden />
@@ -46,7 +46,7 @@ export const StartupWaterfall = ({
   const longest = Math.max(...turns.map((turn) => turn.totalSeconds));
   return (
     <div className="grid gap-2">
-      <div className="grid grid-cols-[7rem_1fr] items-center gap-2 text-xs text-muted-foreground sm:grid-cols-[10rem_1fr]">
+      <div className="grid grid-cols-[7rem_1fr] items-center gap-2 text-dense text-muted-foreground sm:grid-cols-[10rem_1fr]">
         <span />
         <div className="flex justify-between">
           <span>0 s</span>
@@ -56,9 +56,9 @@ export const StartupWaterfall = ({
       </div>
       {turns.map((turn) => (
         <div key={turn.turnId} className="grid grid-cols-[7rem_1fr] items-center gap-2 sm:grid-cols-[10rem_1fr]">
-          <div className="grid text-sm">
+          <div className="grid text-body">
             <span className="truncate">{labelOf(turn.turnId)}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <span className="text-dense text-muted-foreground tabular-nums">
               {turn.startupSeconds === undefined ? "Startup not reported" : `Startup ${seconds(turn.startupSeconds)}`}
             </span>
           </div>

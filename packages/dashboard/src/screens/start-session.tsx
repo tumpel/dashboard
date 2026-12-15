@@ -78,8 +78,8 @@ const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: 
         aria-selected={source === value}
         onClick={() => onPick(value)}
         className={cn(
-          "-mb-px border-b-2 px-3 py-2 text-sm",
-          source === value ? "border-primary font-semibold" : "border-transparent text-muted-foreground",
+          "-mb-px border-b-2 px-3 py-2 text-body",
+          source === value ? "border-primary font-label" : "border-transparent text-muted-foreground",
         )}
       >
         {label}
@@ -187,7 +187,7 @@ const StartRefusal = ({ tenantId, error }: { tenantId: string; error: unknown })
         }
       />
       {unreachable && (
-        <p className="text-sm font-medium">
+        <p className="text-body font-label">
           The start may have gone through. Open Sessions to check before starting again.
         </p>
       )}
@@ -202,7 +202,7 @@ const SubmitRow = ({ tenantId, pending, ready }: { tenantId: string; pending: bo
         {pending ? "Starting..." : "Start session"}
       </Button>
       {pending && (
-        <span role="status" className="text-sm text-muted-foreground">
+        <span role="status" className="text-body text-muted-foreground">
           Waiting for the session, its first turn and its host
         </span>
       )}
@@ -235,9 +235,9 @@ const IssueRow = ({ issue }: { issue: GitHubIssue }) => (
   <span className="grid w-full gap-1 py-2">
     <span className="flex items-baseline justify-between gap-3">
       <span className="min-w-0 truncate">
-        <span className="font-medium">#{issue.issueNumber}</span> {issue.title}
+        <span className="font-label">#{issue.issueNumber}</span> {issue.title}
       </span>
-      <span className="shrink-0 text-xs text-muted-foreground">{issue.updatedAt.slice(0, 10)}</span>
+      <span className="shrink-0 text-dense text-muted-foreground">{issue.updatedAt.slice(0, 10)}</span>
     </span>
     {issue.labels.length > 0 && (
       <span className="flex flex-wrap gap-1">
@@ -325,8 +325,8 @@ const IssueForm = ({
   };
   const emptyIssues =
     target === null ? null : (
-      <div className="grid gap-2 px-2 py-3 text-sm">
-        <p className="font-semibold">No open issues in {fullName(target)}</p>
+      <div className="grid gap-2 px-2 py-3 text-body">
+        <p className="font-label">No open issues in {fullName(target)}</p>
         <p className="text-muted-foreground">Write a prompt to start a session on this repository instead.</p>
         <div>
           <Button size="sm" variant="outline" onClick={onWritePrompt}>
@@ -345,7 +345,7 @@ const IssueForm = ({
       if (issues.isError) return null;
       if (listed.length === 0) return emptyIssues;
       if (shown.length === 0)
-        return <p className="px-2 py-3 text-sm text-muted-foreground">No open issue matches "{text.trim()}".</p>;
+        return <p className="px-2 py-3 text-body text-muted-foreground">No open issue matches "{text.trim()}".</p>;
       return null;
     };
     return {
@@ -409,9 +409,9 @@ const IssueForm = ({
       </Field>
       <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
       {issueNumber !== null && fieldError === null && (
-        <div className="grid gap-1 rounded-md border bg-muted p-3 text-sm">
-          <p className="font-semibold">The first prompt asks for:</p>
-          <p className="font-mono text-xs">a branch ticket/{issueNumber}-… named after the title</p>
+        <div className="grid gap-1 rounded-md border bg-muted p-3 text-body">
+          <p className="font-label">The first prompt asks for:</p>
+          <p className="font-mono text-dense">a branch ticket/{issueNumber}-… named after the title</p>
           <p>a draft pull request that closes #{issueNumber}</p>
         </div>
       )}

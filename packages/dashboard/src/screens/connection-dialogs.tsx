@@ -44,7 +44,7 @@ export const GitHubDisconnectDialog = ({
             Turns on repositories of {installation?.accountLogin ?? "this account"} stop getting installation tokens and
             fall back to the secret set's GITHUB_TOKEN. Other connected accounts stay.
           </p>
-          <p className="font-semibold text-foreground">
+          <p className="font-label text-foreground">
             The App stays installed on GitHub. Uninstall it there to remove it:{" "}
             <a
               className="underline"

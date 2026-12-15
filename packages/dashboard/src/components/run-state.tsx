@@ -7,7 +7,7 @@ export const RunState = ({ run }: { run: Run }) => {
   return (
     <div className="grid justify-items-start gap-0.5">
       <Badge variant="destructive">Refused</Badge>
-      <span className="text-xs">{run.refused.refusal.detail}</span>
+      <span className="text-dense">{run.refused.refusal.detail}</span>
     </div>
   );
 };

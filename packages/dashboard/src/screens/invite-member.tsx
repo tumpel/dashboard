@@ -29,18 +29,18 @@ const fieldRefusal = (error: Error | null): string | null => {
 const InviteLink = ({ created, onDone }: { created: InvitationCreated; onDone: () => void }) => (
   <>
     <DialogTitle>Invite link for {created.invitation.email}</DialogTitle>
-    <p className="rounded-md border-2 border-foreground px-3 py-2 text-sm font-semibold">
+    <p className="rounded-md border-2 border-foreground px-3 py-2 text-body font-label">
       Shown once. No email is sent: copy the link now and send it to {created.invitation.email} yourself.
     </p>
     <div className="grid gap-2">
-      <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[13px] whitespace-pre-wrap break-all">
+      <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-dense whitespace-pre-wrap break-all">
         {created.acceptUrl}
       </pre>
       <span className="justify-self-start">
         <CopyButton text={created.acceptUrl} label="Copy invite link" />
       </span>
     </div>
-    <dl className="grid grid-cols-[6rem_1fr] gap-1 text-sm">
+    <dl className="grid grid-cols-[6rem_1fr] gap-1 text-body">
       <dt className="text-muted-foreground">Role</dt>
       <dd>{created.invitation.role}</dd>
       <dt className="text-muted-foreground">Expires</dt>
@@ -110,13 +110,13 @@ export const InviteMemberDialog = ({
               />
             </Field>
             <fieldset className="grid gap-2">
-              <legend className="mb-2 text-sm font-medium">Role</legend>
+              <legend className="mb-2 text-body font-label">Role</legend>
               <div className="flex flex-wrap gap-2">
                 {ROLES.map((option) => (
                   <label
                     key={option.role}
                     className={cn(
-                      "cursor-pointer rounded-full border px-3 py-1 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                      "cursor-pointer rounded-full border px-3 py-1 text-body has-focus-visible:ring-2 has-focus-visible:ring-ring",
                       role === option.role ? "border-primary bg-primary text-primary-foreground" : "bg-card",
                     )}
                   >
@@ -131,7 +131,7 @@ export const InviteMemberDialog = ({
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">{ROLES.find((option) => option.role === role)?.hint}</p>
+              <p className="text-dense text-muted-foreground">{ROLES.find((option) => option.role === role)?.hint}</p>
             </fieldset>
             {invite.isError && refusal === null && (
               <ProblemBlock error={invite.error} onRetry={() => invite.mutate({ email: email.trim(), role })} />

@@ -103,7 +103,7 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
         });
         const header = (key: Sort, label: string) => (
           <TableHead aria-sort={sort === key ? (key === "name" ? "ascending" : "descending") : "none"}>
-            <button type="button" className="font-medium hover:underline" onClick={() => setSort(key)}>
+            <button type="button" className="font-label hover:underline" onClick={() => setSort(key)}>
               {label}
               {sort === key ? (key === "name" ? " ↑" : " ↓") : ""}
             </button>
@@ -143,7 +143,7 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
                           to="/t/$tenantId/metrics/hosts/$hostId"
                           params={{ tenantId: view.tenantId, hostId: row.hostId }}
                           search={linkSearch(view.search, {})}
-                          className="font-medium underline underline-offset-2 hover:no-underline"
+                          className="font-label underline underline-offset-2 hover:no-underline"
                         >
                           {row.name}
                         </Link>
@@ -175,7 +175,7 @@ export const DroppedBanner = ({ scope }: { scope: CardScope }) => {
       .map((series) => series.group.hostId ?? "") ?? [];
   if (hostIds.length === 0) return null;
   return (
-    <Card role="status" className="flex items-start gap-2 border-2 border-warning p-3 text-sm">
+    <Card role="status" className="flex items-start gap-2 border-2 border-warning p-3 text-body">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
       <p>
         Some measurements from{" "}
@@ -186,7 +186,7 @@ export const DroppedBanner = ({ scope }: { scope: CardScope }) => {
               to="/t/$tenantId/metrics/hosts/$hostId"
               params={{ tenantId: view.tenantId, hostId }}
               search={linkSearch(view.search, {})}
-              className="font-medium underline underline-offset-2 hover:no-underline"
+              className="font-label underline underline-offset-2 hover:no-underline"
             >
               {hostNames(hostId)}
             </Link>

@@ -180,7 +180,7 @@ export const SecretSetDetailScreen = () => {
             <TableBody>
               {shown.map((key) => (
                 <TableRow key={key.name}>
-                  <TableCell data-mobile="primary" className="font-mono text-[13px]">
+                  <TableCell data-mobile="primary" className="font-mono text-dense">
                     {key.name}
                   </TableCell>
                   <TableCell data-label="Kind">{SECRET_KIND_NAMES[key.kind]}</TableCell>
@@ -192,21 +192,21 @@ export const SecretSetDetailScreen = () => {
             </TableBody>
           </Table>
         </div>
-        {set.keys.length === 0 && <p className="text-sm text-muted-foreground">This set holds no secrets yet.</p>}
+        {set.keys.length === 0 && <p className="text-body text-muted-foreground">This set holds no secrets yet.</p>}
         {shown.length < set.keys.length && (
-          <p className="text-sm">
+          <p className="text-body">
             {UNRECOGNISED_LABEL}: this set also holds a secret this dashboard does not recognise.
           </p>
         )}
         {personas.isError ? (
           <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />
         ) : (
-          <p className="text-sm">
+          <p className="text-body">
             Used by:{" "}
             {personas.isPending ? "..." : users.length === 0 ? "no persona" : users.map((user) => user.name).join(", ")}
           </p>
         )}
-        <p className="text-sm text-muted-foreground">Values are never shown. Edit to replace them.</p>
+        <p className="text-body text-muted-foreground">Values are never shown. Edit to replace them.</p>
       </div>
       <DeleteSecretSetDialog tenantId={tenantId} secretSet={set} />
     </>

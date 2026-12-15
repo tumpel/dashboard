@@ -75,19 +75,19 @@ const omitted = (plan: ConfigPlan): string[] =>
 const PlanList = ({ plan, title }: { plan: ConfigPlan; title: string }) => {
   const deletes = omitted(plan);
   return (
-    <div className="grid gap-2 text-sm">
-      <h4 className="font-semibold">{title}</h4>
+    <div className="grid gap-2 text-body">
+      <h4 className="font-label">{title}</h4>
       {deletes.length > 0 && (
-        <p className="font-bold">
+        <p className="font-label">
           The file leaves out {deletes.join(", ")}: applying it deletes {deletes.length === 1 ? "it" : "them"}.
         </p>
       )}
       {plan.changes.length === 0 ? (
         <p className="text-muted-foreground">No changes; the tenant matches the file.</p>
       ) : (
-        <ul className="grid gap-1 font-mono text-[13px]">
+        <ul className="grid gap-1 font-mono text-dense">
           {plan.changes.map((change) => (
-            <li key={change.description} className={cn(change.action === "Delete" && "font-bold")}>
+            <li key={change.description} className={cn(change.action === "Delete" && "font-label")}>
               {change.description}
             </li>
           ))}
@@ -165,7 +165,7 @@ const LoadedConfig = ({ tenantId, loaded, onAgain }: { tenantId: string; loaded:
   }
   return (
     <div className="grid gap-4">
-      <p className="text-sm">
+      <p className="text-body">
         {loaded.fileName} matches the TenantConfig schema. Enter each value it names; values stay in this page and
         travel only in the apply request.
       </p>
@@ -235,7 +235,7 @@ const LoadedConfig = ({ tenantId, loaded, onAgain }: { tenantId: string; loaded:
         <Button size="sm" variant="outline" onClick={onAgain}>
           Choose another file
         </Button>
-        {missing > 0 && <span className="text-sm text-muted-foreground">{missing} still missing</span>}
+        {missing > 0 && <span className="text-body text-muted-foreground">{missing} still missing</span>}
       </div>
     </div>
   );
@@ -287,7 +287,7 @@ export const ConfigImport = ({ tenantId }: { tenantId: string }) => (
       <CardTitle>Import a tenant config</CardTitle>
     </CardHeader>
     <CardContent className="grid gap-3">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         Apply a TenantConfig file to create and update personas and secret sets in one plan.
       </p>
       <ImportConfig tenantId={tenantId} />

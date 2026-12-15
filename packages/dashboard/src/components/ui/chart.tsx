@@ -11,7 +11,7 @@ export const ChartContainer = ({
 }: { height: number; children: ReactElementChild } & Omit<ComponentProps<"div">, "children">) => (
   <div
     className={cn(
-      "w-full touch-pan-y text-xs select-none [&_.recharts-surface]:overflow-visible [&_.recharts-wrapper]:outline-none [&_svg:focus-visible]:rounded-md [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring",
+      "w-full touch-pan-y text-dense select-none [&_.recharts-surface]:overflow-visible [&_.recharts-wrapper]:outline-none [&_svg:focus-visible]:rounded-md [&_svg:focus-visible]:outline-2 [&_svg:focus-visible]:outline-ring",
       className,
     )}
     style={{ height }}
@@ -61,13 +61,13 @@ const Label = ({ entry }: { entry: ChartEntry }) => (
 );
 
 export const ChartTooltipBox = ({ title, rows }: { title: string; rows: { entry: ChartEntry; value: string }[] }) => (
-  <div className="grid max-w-72 gap-1 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
-    <div className="font-medium">{title}</div>
+  <div className="grid max-w-72 gap-1 rounded-md border bg-popover px-3 py-2 text-dense text-popover-foreground shadow-md">
+    <div className="font-label">{title}</div>
     <ul className="grid gap-0.5">
       {rows.map(({ entry, value }) => (
         <li key={entry.key} className="flex items-center gap-2">
           <Swatch entry={entry} />
-          <span className="font-semibold tabular-nums">{value}</span>
+          <span className="font-label tabular-nums">{value}</span>
           <span className="min-w-0 text-muted-foreground">
             <Label entry={entry} />
           </span>
@@ -91,7 +91,7 @@ export const ChartLegend = ({
   <ul
     aria-label="Legend"
     className={cn(
-      "flex flex-wrap gap-x-3 gap-y-1 text-xs",
+      "flex flex-wrap gap-x-3 gap-y-1 text-dense",
       entries.length > 8 && "max-h-24 overflow-y-auto pr-1",
       className,
     )}
@@ -104,7 +104,7 @@ export const ChartLegend = ({
           onClick={() => onPick(entry.key)}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-accent",
-            selected === entry.key && "bg-accent font-semibold",
+            selected === entry.key && "bg-accent font-label",
           )}
         >
           <Swatch entry={entry} />
@@ -116,5 +116,5 @@ export const ChartLegend = ({
 );
 
 export const ChartCaption = ({ children }: { children: ReactNode }) => (
-  <p className="text-xs text-muted-foreground">{children}</p>
+  <p className="text-dense text-muted-foreground">{children}</p>
 );

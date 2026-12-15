@@ -31,7 +31,7 @@ const ConnectionCard = ({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span
           aria-hidden
-          className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted text-[11px] font-semibold"
+          className="grid size-9 shrink-0 place-items-center rounded-md border bg-muted text-dense font-label"
         >
           {mark}
         </span>
@@ -40,7 +40,7 @@ const ConnectionCard = ({
       </div>
       {action}
     </CardHeader>
-    <CardContent className="grid gap-1 text-sm">{children}</CardContent>
+    <CardContent className="grid gap-1 text-body">{children}</CardContent>
   </Card>
 );
 
@@ -136,7 +136,7 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
     if (summary.state === "Connected") {
       return (
         <p>
-          OPENROUTER_API_KEY in: <span className="font-medium wrap-anywhere">{summary.account}</span>.
+          OPENROUTER_API_KEY in: <span className="font-label wrap-anywhere">{summary.account}</span>.
         </p>
       );
     }
@@ -196,7 +196,7 @@ export const ConnectionsScreen = () => {
         )}
         {openRouter !== undefined && (
           <section className="grid gap-3" aria-labelledby="model-providers">
-            <h2 id="model-providers" className="font-semibold">
+            <h2 id="model-providers" className="font-label">
               Model providers
             </h2>
             <OpenRouterCard tenantId={tenantId} summary={openRouter} />

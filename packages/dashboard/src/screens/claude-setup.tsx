@@ -139,12 +139,12 @@ const Countdown = ({
   if (Date.parse(dueAt) <= now) {
     return (
       <>
-        <p className="text-sm font-semibold">This step ran out of time. Check again to see the setup.</p>
+        <p className="text-body font-label">This step ran out of time. Check again to see the setup.</p>
         <CheckAgain read={read} />
       </>
     );
   }
-  return <p className="text-sm text-muted-foreground">{children(timeLeft(dueAt, now))}</p>;
+  return <p className="text-body text-muted-foreground">{children(timeLeft(dueAt, now))}</p>;
 };
 
 const CodeForm = ({
@@ -183,7 +183,7 @@ const CodeForm = ({
   const sending = submit.isPending || submit.isSuccess;
   return (
     <>
-      <p className="text-sm">Sign in, then paste the code in the field below.</p>
+      <p className="text-body">Sign in, then paste the code in the field below.</p>
       <CopyBlock text={status.signInUrl} label="Copy URL" noun="sign-in URL" />
       <Button
         variant="outline"
@@ -235,25 +235,25 @@ const DeviceCode = ({
     );
   return (
     <>
-      <p className="text-sm">Open this link and sign in with your ChatGPT account.</p>
+      <p className="text-body">Open this link and sign in with your ChatGPT account.</p>
       <a
         href={status.signInUrl}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex items-center gap-1 justify-self-start text-sm font-medium break-all underline"
+        className="inline-flex items-center gap-1 justify-self-start text-body font-label break-all underline"
       >
         {status.signInUrl}
         <ExternalLinkIcon className="size-4 shrink-0" aria-hidden />
       </a>
-      <p className="text-sm">Then enter this code.</p>
+      <p className="text-body">Then enter this code.</p>
       <div className="flex flex-col gap-2 rounded-md border bg-muted p-4 sm:flex-row sm:items-center">
-        <code className="flex-1 font-mono text-3xl font-semibold tracking-widest">{code}</code>
+        <code className="flex-1 font-mono text-3xl font-label tracking-widest">{code}</code>
         <Button variant="outline" className="max-sm:h-12 max-sm:w-full" onClick={copy}>
           <CopyIcon aria-hidden />
           {copied === true ? "Copied" : "Copy code"}
         </Button>
       </div>
-      <p aria-live="polite" className={copied === false ? "text-sm" : "sr-only"}>
+      <p aria-live="polite" className={copied === false ? "text-body" : "sr-only"}>
         {copied === true && "Copied"}
         {copied === false && "The browser blocked the copy. Copy the code by hand."}
       </p>

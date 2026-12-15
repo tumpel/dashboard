@@ -179,7 +179,7 @@ const ColdWarmCard = ({ scope }: { scope: CardScope }) => {
 const SplitControl = ({ split }: { split: string }) => {
   const set = useSetSearch();
   return (
-    <div className="flex items-center gap-2 text-sm">
+    <div className="flex items-center gap-2 text-body">
       <label htmlFor="metrics-split">Split by</label>
       <NativeSelect
         id="metrics-split"

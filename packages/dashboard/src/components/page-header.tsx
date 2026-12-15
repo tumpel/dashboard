@@ -13,8 +13,8 @@ export const PageHeader = ({
 }) => (
   <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
     <div>
-      {crumb !== undefined && <div className="text-[13px] text-muted-foreground">{crumb}</div>}
-      <h1 tabIndex={-1} className="text-xl font-semibold tracking-tight wrap-anywhere">
+      {crumb !== undefined && <div className="text-dense text-muted-foreground">{crumb}</div>}
+      <h1 tabIndex={-1} className="text-xl font-label tracking-tight wrap-anywhere">
         {title}
       </h1>
       {detail}

@@ -68,7 +68,7 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
                 <TableRow>
                   {PERSONA_SORTS.map((key) => (
                     <TableHead key={key} aria-sort={ariaSort(sort, key)}>
-                      <button type="button" className="font-medium hover:underline" onClick={() => setSort(key)}>
+                      <button type="button" className="font-label hover:underline" onClick={() => setSort(key)}>
                         {COLUMNS[key].label}
                         {sort === key && key !== "name" ? " ↓" : ""}
                       </button>
@@ -81,13 +81,13 @@ const PersonasTable = ({ scope }: { scope: CardScope }) => {
                   <TableRow key={row.personaId}>
                     <TableCell data-mobile="primary" className="whitespace-nowrap">
                       {row.aggregate ? (
-                        <span className="font-medium">{row.name}</span>
+                        <span className="font-label">{row.name}</span>
                       ) : (
                         <Link
                           to="/t/$tenantId/sessions"
                           params={{ tenantId: view.tenantId }}
                           search={{ state: [], hostId: [], trigger: [], personaId: [row.personaId], q: [] }}
-                          className="font-medium underline underline-offset-2 hover:no-underline"
+                          className="font-label underline underline-offset-2 hover:no-underline"
                         >
                           {row.name}
                         </Link>

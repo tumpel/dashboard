@@ -139,7 +139,7 @@ const MemberRow = ({
           aria-invalid={error !== null}
           onChange={(event) => onChange({ ...draft, name: event.target.value.toUpperCase() })}
         />
-        {error !== null && <p className="text-xs font-semibold text-destructive">{error}</p>}
+        {error !== null && <p className="text-dense font-label text-destructive">{error}</p>}
       </div>
       <div className="grid gap-1">
         <label htmlFor={ids.kind} className="sr-only">
@@ -161,7 +161,7 @@ const MemberRow = ({
         </NativeSelect>
         {"expires" in draft && (
           <>
-            <label htmlFor={ids.expires} className="text-xs text-muted-foreground">
+            <label htmlFor={ids.expires} className="text-dense text-muted-foreground">
               Expires
             </label>
             <Input
@@ -275,7 +275,7 @@ const SecretSetEditor = ({
           />
         </Field>
       </div>
-      <div className="hidden gap-2 px-3 text-xs font-semibold text-muted-foreground md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_2.25rem]">
+      <div className="hidden gap-2 px-3 text-dense font-label text-muted-foreground md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)_2.25rem]">
         <span>Name</span>
         <span>Kind</span>
         <span>Provider</span>
@@ -312,7 +312,7 @@ const SecretSetEditor = ({
       </div>
       {save.isError && <ProblemBlock error={save.error} />}
       {blockers.length > 0 && dirty && (
-        <ul className="grid gap-0.5 text-sm text-muted-foreground">
+        <ul className="grid gap-0.5 text-body text-muted-foreground">
           {blockers.map((blocker) => (
             <li key={blocker}>{blocker}</li>
           ))}

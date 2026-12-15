@@ -118,7 +118,7 @@ const TemplateStepLink = ({
 );
 
 const Facts = ({ facts }: { facts: ReadonlyArray<readonly [string, ReactNode]> }) => (
-  <dl className="grid gap-1 text-sm sm:grid-cols-[8rem_1fr]">
+  <dl className="grid gap-1 text-body sm:grid-cols-[8rem_1fr]">
     {facts.map(([name, value]) => (
       <div key={name} className="contents">
         <dt className="text-muted-foreground">{name}</dt>
@@ -128,7 +128,7 @@ const Facts = ({ facts }: { facts: ReadonlyArray<readonly [string, ReactNode]> }
   </dl>
 );
 
-const mono = (text: string) => <span className="font-mono text-[13px]">{text}</span>;
+const mono = (text: string) => <span className="font-mono text-dense">{text}</span>;
 
 const FailurePanel = ({ tenantId, prebuild }: { tenantId: string; prebuild: Prebuild }) => {
   const failure = usePrebuildFailure(tenantId, prebuild.prebuildId);
@@ -178,7 +178,7 @@ const LatestPanel = ({
     return (
       <div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-semibold wrap-anywhere">{repositoryName(prebuild.repository)}</h2>
+          <h2 className="font-label wrap-anywhere">{repositoryName(prebuild.repository)}</h2>
           <PrebuildStateBadge state="Done" />
           <span className="flex-1" />
           <RebuildLink />
@@ -199,7 +199,7 @@ const LatestPanel = ({
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold wrap-anywhere">{repositoryName(prebuild.repository)}</h2>
+        <h2 className="font-label wrap-anywhere">{repositoryName(prebuild.repository)}</h2>
         <PrebuildStateBadge state={status.state} />
         <span className="flex-1" />
         <Button size="sm" variant="outline" onClick={onRefresh}>
@@ -207,7 +207,7 @@ const LatestPanel = ({
         </Button>
         <LogLink tenantId={tenantId} prebuild={prebuild} />
       </div>
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="text-body text-muted-foreground">
         {status.state === "Unrecognised" ? UNRECOGNISED_LABEL : status.state} since {started}. The row re-reads when the
         control plane reports a change, and on Refresh.
       </p>
@@ -217,7 +217,7 @@ const LatestPanel = ({
 };
 
 const DefaultConfigNote = ({ tenantId, prebuild }: { tenantId: string; prebuild: Prebuild }) => (
-  <div role="note" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+  <div role="note" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3 text-body">
     <p className="min-w-0 flex-1">
       Built with the default setup. A new build needs a devcontainer.json: pick a template to add one in a pull request.
     </p>
@@ -240,8 +240,8 @@ const SelectedPanel = ({ tenantId, repository }: { tenantId: string; repository:
     if (latest === undefined) {
       return (
         <div className="grid justify-items-start gap-2">
-          <h2 className="font-semibold wrap-anywhere">{repositoryName(repository)}</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="font-label wrap-anywhere">{repositoryName(repository)}</h2>
+          <p className="text-body text-muted-foreground">
             No prebuild yet. Boxes start from the image alone until a prebuild is Done.
           </p>
           <TemplateStepLink tenantId={tenantId} repository={repository} personaId={null} label="Set up a prebuild" />
@@ -282,7 +282,7 @@ const columnsFor = (onSelect: (repository: string) => void) => [
     cell: ({ row }) => (
       <button
         type="button"
-        className="text-left font-medium wrap-anywhere hover:underline"
+        className="text-left font-label wrap-anywhere hover:underline"
         onClick={() => onSelect(row.original.repository)}
       >
         {repositoryName(row.original.repository)}
@@ -296,7 +296,7 @@ const columnsFor = (onSelect: (repository: string) => void) => [
       <span className="grid justify-items-start gap-1">
         <PrebuildStateBadge state={row.original.status.state} />
         {row.original.status.state === "Failed" && (
-          <span className="text-xs font-semibold text-destructive">Failed in {row.original.status.phase}</span>
+          <span className="text-dense font-label text-destructive">Failed in {row.original.status.phase}</span>
         )}
       </span>
     ),
@@ -355,7 +355,7 @@ const PrebuildTable = ({
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {prebuilds.length} {prebuilds.length === 1 ? "repository" : "repositories"}
         </span>
         <ColumnsMenu table={table} />
@@ -443,7 +443,7 @@ export const PrebuildsScreen = () => {
     if (visible.length === 0) {
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          <p className="font-medium">No repository's latest prebuild matches this filter</p>
+          <p className="font-label">No repository's latest prebuild matches this filter</p>
         </div>
       );
     }
@@ -469,7 +469,7 @@ export const PrebuildsScreen = () => {
               aria-pressed={on}
               onClick={() => toggleState(state)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
+                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-body",
                 on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
               )}
             >

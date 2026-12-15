@@ -103,7 +103,7 @@ const PanelBody = ({
     if (turns.isPending) return <TableSkeleton rows={5} />;
     if (turns.isError) return <ProblemBlock error={turns.error} onRetry={() => void turns.refetch()} />;
     if (points.length === 0) {
-      return <p className="text-sm text-muted-foreground">No turns in this bucket match the filters.</p>;
+      return <p className="text-body text-muted-foreground">No turns in this bucket match the filters.</p>;
     }
     return (
       <div className="grid gap-3">
@@ -113,17 +113,17 @@ const PanelBody = ({
             {points.map((item) => {
               const waterfall = bars.get(item.turnId);
               return (
-                <li key={`${item.turnId}-${item.at}`} className="grid gap-1 p-3 text-sm">
+                <li key={`${item.turnId}-${item.at}`} className="grid gap-1 p-3 text-body">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-[13px] text-muted-foreground">
+                    <span className="font-mono text-dense text-muted-foreground">
                       {item.at.slice(0, 19).replace("T", " ")}
                     </span>
-                    <span className="font-semibold tabular-nums">{formatValue(item.value, unit, "Mean")}</span>
+                    <span className="font-label tabular-nums">{formatValue(item.value, unit, "Mean")}</span>
                   </div>
                   {startup && waterfall !== undefined && (
                     <PhaseBars bars={waterfall.bars} totalSeconds={waterfall.totalSeconds} thin />
                   )}
-                  <div className="text-xs text-muted-foreground">
+                  <div className="text-dense text-muted-foreground">
                     {DIMENSION_COLUMNS.flatMap((dimension) => {
                       const value = item.dimensions[dimension];
                       return value === undefined ? [] : [dimension === "hostId" ? hostNames(value) : value];
@@ -133,14 +133,14 @@ const PanelBody = ({
                     to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
                     params={{ tenantId, sessionId: item.sessionId, turnId: item.turnId }}
                     search={{ compact: [], tab: [] }}
-                    className="font-mono text-[13px] underline underline-offset-2 hover:no-underline"
+                    className="font-mono text-dense underline underline-offset-2 hover:no-underline"
                   >
                     {item.turnId}
                   </Link>
                   <Link
                     to="/t/$tenantId/sessions/$sessionId"
                     params={{ tenantId, sessionId: item.sessionId }}
-                    className="font-mono text-xs text-muted-foreground hover:underline"
+                    className="font-mono text-dense text-muted-foreground hover:underline"
                   >
                     {item.sessionId}
                   </Link>
@@ -149,7 +149,7 @@ const PanelBody = ({
             })}
           </ul>
         </Card>
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-body text-muted-foreground">
           <span>
             {formatValue(points.length, "{turn}", "Count")}
             {point === undefined ? " turns" : ` of ${formatValue(point.count, "{turn}", "Count")} turns`}
@@ -171,21 +171,21 @@ const PanelBody = ({
   return (
     <>
       <div className="grid gap-1 pr-8">
-        <SheetTitle className="text-[17px] font-semibold">{metric}</SheetTitle>
-        <SheetDescription className="text-sm text-muted-foreground">
+        <SheetTitle className="text-body font-label">{metric}</SheetTitle>
+        <SheetDescription className="text-body text-muted-foreground">
           {bucketSpanLabel(Date.parse(bucketStart), bucket, view.offsetMinutes)}
           {Object.keys(group).length > 0 && `, ${groupLabel(names)}`}
         </SheetDescription>
         {point !== undefined && (
-          <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
+          <dl className="mt-2 grid grid-cols-3 gap-2 text-body">
             {[
               ["Count", formatValue(point.count, "{turn}", "Count")],
               ["p50", formatValue(point.p50, unit, "p50")],
               ["p90", formatValue(point.p90, unit, "p90")],
             ].map(([label, value]) => (
               <div key={label} className="rounded-md border bg-muted p-2">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="font-semibold tabular-nums">{value}</dd>
+                <dt className="text-dense text-muted-foreground">{label}</dt>
+                <dd className="font-label tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>

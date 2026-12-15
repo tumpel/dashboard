@@ -93,9 +93,9 @@ const FileMeter = ({ total }: { total: number }) => {
   const over = total > PERSONA_BYTES;
   return (
     <div className="grid gap-1">
-      <div className="flex justify-between text-xs">
-        <span className="font-semibold">Files</span>
-        <span className={cn(over && "font-semibold text-destructive")}>
+      <div className="flex justify-between text-dense">
+        <span className="font-label">Files</span>
+        <span className={cn(over && "font-label text-destructive")}>
           {formatKib(total)} of {formatKib(PERSONA_BYTES)}
         </span>
       </div>
@@ -135,7 +135,7 @@ const FileEditor = ({
   if (upload !== null) {
     return (
       <div
-        className="flex min-h-64 items-center justify-center gap-2 rounded-md border bg-card p-4 text-sm wrap-anywhere"
+        className="flex min-h-64 items-center justify-center gap-2 rounded-md border bg-card p-4 text-body wrap-anywhere"
         aria-live="polite"
       >
         <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
@@ -145,18 +145,18 @@ const FileEditor = ({
   }
   return (
     <div className="grid gap-2">
-      <label htmlFor={editorId} className="font-mono text-xs font-semibold wrap-anywhere">
+      <label htmlFor={editorId} className="font-mono text-dense font-label wrap-anywhere">
         {path}
       </label>
       {draft?.kind === "Stored" && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-dense text-muted-foreground">
           Stored, {formatKib(draft.sizeBytes)}, sha256 <span className="font-mono">{draft.digest.slice(0, 12)}</span>.
           The API does not return a stored file's contents. Type below or upload a file to replace it.
         </p>
       )}
       <Textarea
         id={editorId}
-        className="min-h-64 p-3 font-mono text-[13px]"
+        className="min-h-64 p-3 font-mono text-dense"
         value={draft?.kind === "Changed" ? draft.text : ""}
         placeholder={draft?.kind === "Stored" ? "Type to replace the stored file" : "Type the file, or upload one"}
         onChange={(event) => onChange(event.target.value === "" ? undefined : changed(event.target.value))}
@@ -434,8 +434,8 @@ const PersonaEditor = ({
                 }}
               />
             </Field>
-            <fieldset className="grid gap-1 text-sm">
-              <legend className="mb-1 font-medium">Connectors</legend>
+            <fieldset className="grid gap-1 text-body">
+              <legend className="mb-1 font-label">Connectors</legend>
               {connectors.map((connector) => (
                 <label key={connector.connectorId} className="flex items-center gap-2">
                   <input
@@ -454,11 +454,11 @@ const PersonaEditor = ({
                   />
                   <span className="truncate">{connector.name}</span>
                   {connector.status.state !== "Connected" && (
-                    <span className="text-xs text-muted-foreground">not connected</span>
+                    <span className="text-dense text-muted-foreground">not connected</span>
                   )}
                 </label>
               ))}
-              <p className="text-xs text-muted-foreground">
+              <p className="text-dense text-muted-foreground">
                 {connectors.length === 0
                   ? "No connectors yet. An Owner adds them under Connectors."
                   : "Sessions on this persona can call these MCP servers."}
@@ -490,8 +490,8 @@ const PersonaEditor = ({
                             marked && "border-2 border-destructive",
                           )}
                         >
-                          <span className="truncate font-mono text-xs font-semibold">{path}</span>
-                          <span className={cn("text-[11px] text-muted-foreground", marked && "font-semibold")}>
+                          <span className="truncate font-mono text-dense font-label">{path}</span>
+                          <span className={cn("text-dense text-muted-foreground", marked && "font-label")}>
                             {catalogPaths.includes(path)
                               ? fileStatus(draft, upload, path, marked)
                               : "Not in the catalog; clear it"}
@@ -501,7 +501,7 @@ const PersonaEditor = ({
                     );
                   })}
                 </ul>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-dense text-muted-foreground">
                   {entry === undefined
                     ? `The catalog lists no version of ${HARNESS_LABELS[harness]}.`
                     : catalogPaths.length === 0
@@ -544,7 +544,7 @@ const PersonaEditor = ({
         )}
         {save.isError && <ProblemBlock error={save.error} onRetry={transient ? () => save.mutate() : undefined} />}
         {missing.length > 0 && dirty && (
-          <p className="text-sm text-muted-foreground">Save needs {missing.join(", ")}.</p>
+          <p className="text-body text-muted-foreground">Save needs {missing.join(", ")}.</p>
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Button

@@ -139,7 +139,7 @@ const TokenForm = ({
       {save.isError && <ProblemBlock error={save.error} />}
       <Defaults tenantId={tenantId} persona={persona} secretSet={secretSet} />
       {refused !== null && (
-        <p className="text-sm font-semibold">
+        <p className="text-body font-label">
           {refused.detail}. {refused.fix}.
         </p>
       )}
@@ -187,7 +187,7 @@ const TokenForm = ({
             to="/t/$tenantId/setup/$step"
             params={{ tenantId, step: "github" }}
             search={{ from: [] }}
-            className="justify-self-start text-sm underline underline-offset-4"
+            className="justify-self-start text-body underline underline-offset-4"
           >
             Install the GitHub App instead
           </Link>
@@ -205,7 +205,7 @@ const TokenForm = ({
           />
         </Field>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Expires {expires}
           {expires === oneYearFromToday() ? ", one year from today" : ""}.{" "}
           <Button
@@ -265,7 +265,7 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
           <Link
             to="/t/$tenantId/secrets/$secretSetId"
             params={{ tenantId, secretSetId: ready.secretSet.secretSetId }}
-            className="text-sm underline underline-offset-4"
+            className="text-body underline underline-offset-4"
           >
             Replace the token on the Secret sets page
           </Link>
@@ -277,7 +277,7 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
       persona === undefined ? undefined : sets.data.find((set) => set.secretSetId === persona.secretSetId);
     if (persona === undefined || secretSet === undefined || persona.harness !== "ClaudeCode") {
       return (
-        <p className="text-sm">
+        <p className="text-body">
           Your tenant has no Claude Code persona with a secret set to fill here. Set one up on the{" "}
           <Link to="/t/$tenantId/personas" params={{ tenantId }} className="underline underline-offset-4">
             Personas page
@@ -340,7 +340,7 @@ const KeepOthers = ({
   }
   return (
     <div className="grid gap-3">
-      <p className="text-sm">
+      <p className="text-body">
         The secret set {secretSet.name} also holds {others.join(", ")}. Saving here would remove{" "}
         {others.length === 1 ? "it" : "them"}, so add the Claude token on the{" "}
         <Link
@@ -353,7 +353,7 @@ const KeepOthers = ({
         </Link>
         .
       </p>
-      <p className="text-sm">Set up Claude Code adds the token and keeps the other members.</p>
+      <p className="text-body">Set up Claude Code adds the token and keeps the other members.</p>
       <ClaudeSetupButton flow={flow} />
     </div>
   );

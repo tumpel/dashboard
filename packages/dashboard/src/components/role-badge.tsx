@@ -10,7 +10,7 @@ const ROLE_TINT: Partial<Record<Member["role"], string>> = {
 export const RoleBadge = ({ role }: { role: Member["role"] }) => (
   <span
     className={cn(
-      "tint inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium",
+      "tint inline-flex items-center rounded-md px-2 py-0.5 text-dense font-label",
       ROLE_TINT[role] ?? "[--c:var(--fabric-warn)]",
     )}
   >

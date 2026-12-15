@@ -83,14 +83,14 @@ export const sameWhen = (left: When, right: When): boolean => {
 const CronPreview = ({ expression, timeZone, now }: { expression: string; timeZone: string; now: Date }) => {
   const preview = cronPreview(expression, timeZone, now);
   if (!preview.ok)
-    return <p className="text-sm text-destructive">This cron expression has no runs: {preview.reason}</p>;
+    return <p className="text-body text-destructive">This cron expression has no runs: {preview.reason}</p>;
   return (
     <section className="grid gap-3 rounded-md bg-muted p-4" aria-label="Schedule preview">
       <div>
-        <h2 className="text-sm font-medium">{preview.description}</h2>
-        <p className="text-xs text-muted-foreground">Next runs in {timeZone}</p>
+        <h2 className="text-body font-label">{preview.description}</h2>
+        <p className="text-dense text-muted-foreground">Next runs in {timeZone}</p>
       </div>
-      <ol className="grid gap-2 text-sm sm:grid-cols-3">
+      <ol className="grid gap-2 text-body sm:grid-cols-3">
         {preview.runs.map((run) => (
           <li key={run.at} className="rounded-md border bg-card px-3 py-2">
             <time dateTime={run.at}>{run.text}</time>
@@ -172,7 +172,7 @@ export const ScheduleFields = ({
   return (
     <>
       <fieldset className="grid gap-4 rounded-lg border bg-card p-4">
-        <legend className="px-1 text-sm font-medium">When to run</legend>
+        <legend className="px-1 text-body font-label">When to run</legend>
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"

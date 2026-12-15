@@ -58,7 +58,7 @@ type StateBadgeProps<S extends string> = {
 const StateBadge = <S extends string>({ state, tint, fallback, icon, labels }: StateBadgeProps<S>) => (
   <span
     className={cn(
-      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium",
+      "tint inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-dense font-label",
       tint[state] ?? fallback,
     )}
   >

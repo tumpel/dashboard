@@ -43,7 +43,7 @@ export const ClaudeStep = ({ tenantId, reads }: { tenantId: string; reads: Setup
         )}
         {grants.isSuccess && !started && (
           <>
-            <ol className="grid list-decimal gap-1 pl-5 text-sm">
+            <ol className="grid list-decimal gap-1 pl-5 text-body">
               <li>In claude.ai, open Settings, then Connectors.</li>
               <li>Choose Add custom connector and paste the URL. Leave the client ID and secret empty.</li>
               <li>Choose Connect and approve Tumpel's sign-in page.</li>

@@ -13,16 +13,16 @@ export const Field = ({
   hint: string | null;
   children: ReactNode;
 }) => (
-  <div className="grid gap-1 text-sm">
-    <label htmlFor={id} className="font-medium">
+  <div className="grid gap-1 text-body">
+    <label htmlFor={id} className="font-label">
       {label}
     </label>
     {children}
     {error !== null && (
-      <p id={`${id}-error`} className="text-xs font-semibold text-destructive">
+      <p id={`${id}-error`} className="text-dense font-label text-destructive">
         {error}
       </p>
     )}
-    {error === null && hint !== null && <p className="text-xs text-muted-foreground">{hint}</p>}
+    {error === null && hint !== null && <p className="text-dense text-muted-foreground">{hint}</p>}
   </div>
 );

@@ -27,7 +27,7 @@ const TileLink = ({ tenantId, tile }: { tenantId: string; tile: MetricTile }) =>
     to={TILE_ROUTES[tile.dashboard]}
     params={{ tenantId }}
     search={EMPTY_SEARCH}
-    className="text-sm text-primary hover:underline"
+    className="text-body text-primary hover:underline"
   >
     Open dashboard
   </Link>
@@ -46,21 +46,21 @@ const TileBody = ({ tenantId, tile }: { tenantId: string; tile: MetricTile }) =>
   );
   if (catalog.isPending) return <Skeleton className="h-16 w-full" />;
   if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
-  if (entry === undefined) return <p className="text-sm text-muted-foreground">{tile.empty}</p>;
+  if (entry === undefined) return <p className="text-body text-muted-foreground">{tile.empty}</p>;
   if (series.isPending) return <Skeleton className="h-16 w-full" />;
   if (series.isError) return <ProblemBlock error={series.error} onRetry={() => void series.refetch()} />;
   const latest = latestByGroup(series.data);
   return (
     <div className="grid gap-2">
       {latest.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tile.empty}</p>
+        <p className="text-body text-muted-foreground">{tile.empty}</p>
       ) : (
-        <table className="w-full text-sm">
+        <table className="w-full text-body">
           <thead>
-            <tr className="text-xs text-muted-foreground">
-              <th className="text-left font-medium">{tile.groupBy}</th>
+            <tr className="text-dense text-muted-foreground">
+              <th className="text-left font-label">{tile.groupBy}</th>
               {tile.stats.map((stat) => (
-                <th key={stat} className="text-right font-medium">
+                <th key={stat} className="text-right font-label">
                   {stat}
                 </th>
               ))}
@@ -69,9 +69,9 @@ const TileBody = ({ tenantId, tile }: { tenantId: string; tile: MetricTile }) =>
           <tbody>
             {latest.map(({ group, point }) => (
               <tr key={groupLabel(group)}>
-                <td className="font-mono text-[13px]">{groupLabel(group)}</td>
+                <td className="font-mono text-dense">{groupLabel(group)}</td>
                 {tile.stats.map((stat) => (
-                  <td key={stat} className="text-right font-semibold tabular-nums">
+                  <td key={stat} className="text-right font-label tabular-nums">
                     {formatValue(statOf(point, stat), series.data.unit, stat)}
                   </td>
                 ))}

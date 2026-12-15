@@ -22,13 +22,13 @@ export const ResumeSetup = ({ tenantId }: { tenantId: string }) => {
     <Card className="mb-6 border-2 border-primary">
       <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
         <div className="grid min-w-0 flex-1 gap-1">
-          <h2 className="text-[17px] font-semibold">Finish setting up your tenant</h2>
-          <p className="text-sm">
+          <h2 className="text-body font-label">Finish setting up your tenant</h2>
+          <p className="text-body">
             {done.length} of {CHECKED_STEPS.length} done.
             {left.length > 0 && ` Left: ${left.map((step) => STEP_TITLES[step]).join(", ")}.`}
           </p>
           {failed.length > 0 && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               {failed.length === 1 ? "One step" : `${failed.length} steps`} did not load.{" "}
               <Button variant="link" className="h-auto p-0" onClick={retry}>
                 Retry

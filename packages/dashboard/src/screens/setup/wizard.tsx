@@ -45,8 +45,8 @@ const SignedOutBand = () => {
     <div role="alert" className="border-b-2 border-destructive bg-card px-4 py-3">
       <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">You are signed out of this tenant.</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="font-label">You are signed out of this tenant.</h2>
+          <p className="text-body text-muted-foreground">
             Your sign-in expired or a device was revoked. Nothing below is current.
           </p>
         </div>
@@ -78,8 +78,8 @@ const StepMark = ({ index, state, current }: { index: number; state: StepState; 
   return (
     <span
       className={cn(
-        "grid size-7 place-items-center rounded-full border bg-card text-xs",
-        current ? "border-2 border-foreground font-semibold" : "text-muted-foreground",
+        "grid size-7 place-items-center rounded-full border bg-card text-dense",
+        current ? "border-2 border-foreground font-label" : "text-muted-foreground",
       )}
     >
       {state.kind === "Loading" ? <Skeleton className="size-3 rounded-full" /> : index + 1}
@@ -113,21 +113,21 @@ const Stepper = ({ tenantId, reads, step }: { tenantId: string; reads: SetupRead
                 params={{ tenantId, step: each }}
                 search={NO_SEARCH}
                 aria-current={current ? "step" : undefined}
-                className="grid justify-items-center gap-1 rounded-md px-1 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="grid justify-items-center gap-1 rounded-md px-1 text-dense focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <StepMark index={index} state={state} current={current} />
-                <span className={cn(current ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                <span className={cn(current ? "font-label text-foreground" : "text-muted-foreground")}>
                   {STEP_LABELS[each]}
                   {isDone(state) && <span className="sr-only">, done</span>}
                 </span>
-                {skipped && <span className="text-[11px] text-muted-foreground">not done</span>}
+                {skipped && <span className="text-dense text-muted-foreground">not done</span>}
               </Link>
             </li>
           );
         })}
       </ol>
       <div className="grid gap-2 sm:hidden">
-        <div className="flex justify-between text-xs text-muted-foreground">
+        <div className="flex justify-between text-dense text-muted-foreground">
           <span>
             Step {currentIndex + 1} of {SETUP_STEPS.length}
           </span>
@@ -176,15 +176,15 @@ const Frame = ({
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
         <img src={logoSrc} alt="" width={24} height={24} />
-        <span className="font-semibold">Tumpel</span>
+        <span className="font-label">Tumpel</span>
         <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
-        <span className="hidden min-w-0 truncate text-sm text-muted-foreground sm:block">
-          Set up <span className="font-semibold text-foreground">{tenantName}</span>
+        <span className="hidden min-w-0 truncate text-body text-muted-foreground sm:block">
+          Set up <span className="font-label text-foreground">{tenantName}</span>
         </span>
         <Link
           to="/t/$tenantId/overview"
           params={{ tenantId }}
-          className="ml-auto text-sm text-foreground underline underline-offset-4"
+          className="ml-auto text-body text-foreground underline underline-offset-4"
         >
           Exit setup
         </Link>
@@ -242,8 +242,8 @@ export const StepCard = ({
     <section className="rounded-lg border bg-card">
       <div className="grid gap-4 p-4 sm:p-8" aria-busy={busy}>
         <div className="grid gap-1">
-          {kicker !== undefined && <p className="text-xs text-muted-foreground">{kicker}</p>}
-          <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight focus:outline-none">
+          {kicker !== undefined && <p className="text-dense text-muted-foreground">{kicker}</p>}
+          <h2 ref={heading} tabIndex={-1} className="text-xl font-label tracking-tight focus:outline-none">
             {title}
           </h2>
           {lead !== undefined && <p className="text-muted-foreground">{lead}</p>}
@@ -279,7 +279,7 @@ export const StepCard = ({
 };
 
 export const StillLoading = ({ pending }: { pending: boolean }) =>
-  useStillLoading(pending) ? <p className="text-sm text-muted-foreground">Still loading.</p> : null;
+  useStillLoading(pending) ? <p className="text-body text-muted-foreground">Still loading.</p> : null;
 
 export const StepSkeleton = ({ pending }: { pending: boolean }) => (
   <div className="grid gap-3">
@@ -326,7 +326,7 @@ export const SetupIndexScreen = () => {
   return (
     <Frame tenantId={tenantId} reads={reads} step="tenant">
       <section className="rounded-lg border bg-card p-4 sm:p-8" aria-busy>
-        <h2 className="mb-4 text-xl font-semibold tracking-tight">Setting up</h2>
+        <h2 className="mb-4 text-xl font-label tracking-tight">Setting up</h2>
         <StepSkeleton pending />
       </section>
     </Frame>

@@ -15,10 +15,10 @@ const CostText = ({ tally }: { tally: CostTally | undefined }) => {
   return (
     <span className="grid justify-items-end">
       {(tally.billed > 0 || tally.notBilled === 0) && (
-        <span className="font-semibold tabular-nums">{dollars(tally.billed)}</span>
+        <span className="font-label tabular-nums">{dollars(tally.billed)}</span>
       )}
       {tally.notBilled > 0 && (
-        <span className="text-xs text-muted-foreground tabular-nums">{dollars(tally.notBilled)} not billed</span>
+        <span className="text-dense text-muted-foreground tabular-nums">{dollars(tally.notBilled)} not billed</span>
       )}
     </span>
   );
@@ -26,8 +26,8 @@ const CostText = ({ tally }: { tally: CostTally | undefined }) => {
 
 const Total = ({ label, value }: { label: string; value: string }) => (
   <div className="grid gap-0.5 rounded-lg border bg-card p-3">
-    <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
-    <span className="text-xl font-semibold tabular-nums">{value}</span>
+    <span className="text-dense font-label tracking-wide text-muted-foreground uppercase">{label}</span>
+    <span className="text-xl font-label tabular-nums">{value}</span>
   </div>
 );
 
@@ -41,7 +41,7 @@ export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string;
   if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
   if (!reported) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         No cost reported for this session. Hosts report cost when a turn ends, for harnesses that report it.
       </p>
     );

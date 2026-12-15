@@ -33,18 +33,18 @@ const TokenShown = ({
   return (
     <>
       <DialogTitle>Run this on the new host</DialogTitle>
-      <p className="rounded-md border-2 border-foreground px-3 py-2 text-sm font-semibold">
+      <p className="rounded-md border-2 border-foreground px-3 py-2 text-body font-label">
         Shown once. Copy it now: closing this dialog discards it.
       </p>
       <div className="grid gap-2">
-        <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-[13px] whitespace-pre-wrap break-all">
+        <pre className="overflow-x-auto rounded-md bg-muted p-3 font-mono text-dense whitespace-pre-wrap break-all">
           {command}
         </pre>
         <span className="justify-self-start">
           <CopyButton text={command} label="Copy command" />
         </span>
       </div>
-      <dl className="grid grid-cols-[6rem_1fr] gap-1 text-sm">
+      <dl className="grid grid-cols-[6rem_1fr] gap-1 text-body">
         <dt className="text-muted-foreground">Expires</dt>
         <dd>{formatTime(Date.parse(minted.enrolmentToken.expiresAt))}</dd>
         <dt className="text-muted-foreground">Token</dt>
@@ -92,7 +92,7 @@ export const EnrolHostDialog = ({ tenantId }: { tenantId: string }) => {
           <>
             <TokenShown minted={mint.data} onCheck={refreshHosts} onDone={close} />
             {discarding && (
-              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-body">
                 <span className="flex-1">Close and discard the token? It is never shown again.</span>
                 <Button size="sm" variant="outline" onClick={() => setDiscarding(false)}>
                   Keep it
@@ -111,13 +111,13 @@ export const EnrolHostDialog = ({ tenantId }: { tenantId: string }) => {
               enrols the host: run it on a Linux machine with KVM as a user who can use sudo.
             </DialogDescription>
             <fieldset className="grid gap-2">
-              <legend className="mb-2 text-sm font-semibold">Token expires in</legend>
+              <legend className="mb-2 text-body font-label">Token expires in</legend>
               <div className="flex flex-wrap gap-2">
                 {EXPIRIES.map(({ seconds, label }) => (
                   <label
                     key={seconds}
                     className={cn(
-                      "cursor-pointer rounded-full border px-3 py-1 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                      "cursor-pointer rounded-full border px-3 py-1 text-body has-focus-visible:ring-2 has-focus-visible:ring-ring",
                       expiry === seconds ? "border-primary bg-primary text-primary-foreground" : "bg-card",
                     )}
                   >
@@ -132,7 +132,7 @@ export const EnrolHostDialog = ({ tenantId }: { tenantId: string }) => {
                   </label>
                 ))}
               </div>
-              <p className="text-sm text-muted-foreground">One token enrols one host. It is shown once.</p>
+              <p className="text-body text-muted-foreground">One token enrols one host. It is shown once.</p>
             </fieldset>
             {mint.isError && <ProblemBlock error={mint.error} onRetry={() => mint.mutate(expiry)} />}
             <DialogFooter>

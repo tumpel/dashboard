@@ -42,7 +42,7 @@ const columnsFor = (tenantId: string) => [
         to="/t/$tenantId/personas/$personaId"
         params={{ tenantId, personaId: row.original.persona.personaId }}
         search={{ file: [] }}
-        className="font-medium wrap-anywhere hover:underline"
+        className="font-label wrap-anywhere hover:underline"
       >
         {row.original.persona.name}
       </Link>
@@ -96,7 +96,7 @@ const PersonaTable = ({ tenantId, rows }: { tenantId: string; rows: PersonaRow[]
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {rows.length} {rows.length === 1 ? "persona" : "personas"}
         </span>
         <ColumnsMenu table={table} />

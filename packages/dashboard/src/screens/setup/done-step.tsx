@@ -105,7 +105,7 @@ export const DoneStep = ({ tenantId, reads }: { tenantId: string; reads: SetupRe
       )}
       <Rows rows={CHECKED_STEPS.map((step) => [STEP_LABELS[step], rowValue(tenantId, reads, step)] as const)} />
       {isOpen(reads.states.persona) && (
-        <p className="text-sm text-muted-foreground">Sessions need step 5: a persona with a Claude token.</p>
+        <p className="text-body text-muted-foreground">Sessions need step 5: a persona with a Claude token.</p>
       )}
     </StepCard>
   );

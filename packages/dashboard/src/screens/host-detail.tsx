@@ -22,7 +22,7 @@ import { keys, useHost, useHostUsage } from "../queries";
 const GIB = 1024 ** 3;
 
 const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
-  <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 text-sm">
+  <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 text-body">
     {rows.map(([term, value]) => (
       <div key={term} className="contents">
         <dt className="text-muted-foreground">{term}</dt>
@@ -46,11 +46,11 @@ const diskFreeValue = (diskFree: ReportedHostUsage["diskFree"]): ReactNode => {
 };
 
 const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | undefined }) => {
-  if (host.state === "Revoked") return <p className="text-sm text-muted-foreground">Revoked hosts report nothing.</p>;
+  if (host.state === "Revoked") return <p className="text-body text-muted-foreground">Revoked hosts report nothing.</p>;
   if (usage === undefined) {
     return (
-      <div className="grid gap-1 text-sm">
-        <p className="font-semibold">No report yet.</p>
+      <div className="grid gap-1 text-body">
+        <p className="font-label">No report yet.</p>
         <p>The supervisor has not connected since it enrolled.</p>
         <p className="text-muted-foreground">Check that the service runs on the machine.</p>
       </div>
@@ -66,8 +66,8 @@ const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | un
       <div className="grid grid-cols-3 gap-2">
         {slots.map(([label, value]) => (
           <div key={label} className="rounded-md border bg-muted p-2 text-center">
-            <div className="text-lg font-semibold">{value}</div>
-            <div className="text-xs text-muted-foreground">{label}</div>
+            <div className="text-lg font-label">{value}</div>
+            <div className="text-dense text-muted-foreground">{label}</div>
           </div>
         ))}
       </div>
@@ -79,7 +79,7 @@ const UsagePanel = ({ host, usage }: { host: Host; usage: ReportedHostUsage | un
           ["Last report", formatTime(usage.updatedAt)],
         ]}
       />
-      <p className="text-xs text-muted-foreground">Refreshes on window focus and after each action.</p>
+      <p className="text-dense text-muted-foreground">Refreshes on window focus and after each action.</p>
     </div>
   );
 };
@@ -124,7 +124,7 @@ export const AdmissionPanel = ({ host }: { host: Host }) => {
     return (
       <div className="grid gap-3">
         <Facts rows={[memoryPercent, diskPercent]} />
-        <p className="text-sm text-muted-foreground">Admission budgets show while the host is online.</p>
+        <p className="text-body text-muted-foreground">Admission budgets show while the host is online.</p>
       </div>
     );
   }
@@ -132,7 +132,7 @@ export const AdmissionPanel = ({ host }: { host: Host }) => {
   const { memory, disk } = admissionBudgets(host);
   return (
     <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">{reportLine(host)}</p>
+      <p className="text-body text-muted-foreground">{reportLine(host)}</p>
       <Facts
         rows={[
           memoryPercent,
@@ -214,19 +214,19 @@ const UpdatePanel = ({ host }: { host: Host }) => {
   const step = host.supervisorUpdateStep;
   const failure = host.supervisorUpdateFailure;
   if (step.state === "NotReported" && failure.state === "NotReported") {
-    return <p className="text-sm text-muted-foreground">No update reported yet.</p>;
+    return <p className="text-body text-muted-foreground">No update reported yet.</p>;
   }
   return (
-    <div className="grid gap-3 text-sm">
+    <div className="grid gap-3 text-body">
       {step.state === "Reported" ? <p>{STEP_WORDS[step.step.phase](step.step)}</p> : null}
       {failure.state === "Reported" ? (
         <div className="grid gap-1">
-          <p className="font-semibold">
+          <p className="font-label">
             Last failure, {formatTime(Date.parse(failure.failure.failedAt))}: {FAILURE_WORDS[failure.failure.reason]}
           </p>
           <p className="text-muted-foreground">{failure.failure.detail}</p>
           {failure.failure.outputTail.length === 0 ? null : (
-            <pre className="overflow-x-auto rounded-md border bg-muted p-2 text-xs">
+            <pre className="overflow-x-auto rounded-md border bg-muted p-2 text-dense">
               {failure.failure.outputTail.join("\n")}
             </pre>
           )}
@@ -361,7 +361,7 @@ export const HostDetailScreen = () => {
                   "State",
                   <span key="state" className="flex items-center gap-2">
                     <HostStateBadge state={data.state} />
-                    <span className="font-mono text-[13px] text-muted-foreground">{data.supervisorVersion}</span>
+                    <span className="font-mono text-dense text-muted-foreground">{data.supervisorVersion}</span>
                   </span>,
                 ],
                 ["Architecture", data.architecture],
@@ -370,7 +370,7 @@ export const HostDetailScreen = () => {
                 ["Enrolled", formatTime(data.createdAt)],
                 [
                   "Host id",
-                  <span key="id" className="font-mono text-[13px]">
+                  <span key="id" className="font-mono text-dense">
                     {data.hostId}
                   </span>,
                 ],
@@ -415,7 +415,7 @@ export const HostDetailScreen = () => {
         </CardHeader>
         <CardContent className="flex flex-wrap gap-1">
           {data.labels.length === 0 ? (
-            <span className="text-sm text-muted-foreground">No labels.</span>
+            <span className="text-body text-muted-foreground">No labels.</span>
           ) : (
             data.labels.map((label) => (
               <Badge key={label} className="max-w-full whitespace-normal break-all">

@@ -62,7 +62,7 @@ const RemoveMemberDialog = ({
       description={
         <>
           <p>They leave this tenant, and every device and token they signed in here is signed out at once.</p>
-          {you && <p className="font-semibold">That is you: this browser is signed out of this tenant too.</p>}
+          {you && <p className="font-label">That is you: this browser is signed out of this tenant too.</p>}
         </>
       }
       cancelLabel="Cancel"
@@ -146,7 +146,7 @@ const ListTable = <T,>({
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">{count}</span>
+        <span className="text-body text-muted-foreground">{count}</span>
         <ColumnsMenu table={table} />
       </div>
       <div
@@ -202,9 +202,9 @@ const memberColumnsFor = (yourId: string, owner: boolean, onRemove: (member: Mem
     header: "Email",
     enableHiding: false,
     cell: ({ row }) => (
-      <span className="font-medium wrap-anywhere">
+      <span className="font-label wrap-anywhere">
         {row.original.email}
-        {row.original.principalId === yourId && <span className="font-normal text-muted-foreground"> (you)</span>}
+        {row.original.principalId === yourId && <span className="font-body text-muted-foreground"> (you)</span>}
       </span>
     ),
   }),
@@ -242,7 +242,7 @@ const invitationColumnsFor = (owner: boolean, onRevoke: (invitation: Invitation)
     id: "email",
     header: "Invited email",
     enableHiding: false,
-    cell: ({ row }) => <span className="font-medium wrap-anywhere">{row.original.email}</span>,
+    cell: ({ row }) => <span className="font-label wrap-anywhere">{row.original.email}</span>,
   }),
   invitationColumn.display({
     id: "role",
@@ -317,7 +317,7 @@ export const MembersScreen = () => {
     if (invitations.isError) {
       return <ProblemBlock error={invitations.error} onRetry={() => void invitations.refetch()} />;
     }
-    if (invitations.data.length === 0) return <p className="text-sm text-muted-foreground">No open invites.</p>;
+    if (invitations.data.length === 0) return <p className="text-body text-muted-foreground">No open invites.</p>;
     const count = `${invitations.data.length} ${invitations.data.length === 1 ? "open invite" : "open invites"}`;
     return (
       <ListTable
@@ -339,15 +339,15 @@ export const MembersScreen = () => {
       <div className="grid gap-6">
         {memberList()}
         <section className="grid gap-3" aria-labelledby="open-invites">
-          <h2 id="open-invites" className="font-semibold">
+          <h2 id="open-invites" className="font-label">
             Open invites
           </h2>
           {invitationList()}
-          <p className="text-sm text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             An invite stays open until the person accepts it, an Owner revokes it, or it expires after seven days.
           </p>
           {whoami.isSuccess && !owner && (
-            <p className="text-sm">Only an Owner invites and removes members. Owners are listed above.</p>
+            <p className="text-body">Only an Owner invites and removes members. Owners are listed above.</p>
           )}
         </section>
       </div>

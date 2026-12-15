@@ -110,13 +110,13 @@ const Webhook = ({ connector, owner }: { connector: Connector; owner: boolean })
       ) : (
         <>
           <Badge variant="destructive">Registration failed {formatDate(webhook.updatedAt)}</Badge>
-          <span className="text-sm wrap-anywhere">{webhook.detail}</span>
-          <span className="text-sm text-muted-foreground">{owner ? retry : "Ask an Owner to connect it again."}</span>
+          <span className="text-body wrap-anywhere">{webhook.detail}</span>
+          <span className="text-body text-muted-foreground">{owner ? retry : "Ask an Owner to connect it again."}</span>
         </>
       )}
       <ul aria-label={`Events of ${connector.name}`} className="flex max-w-full flex-wrap gap-1 sm:max-w-80">
         {webhook.events.map((event) => (
-          <li key={event} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
+          <li key={event} className="rounded bg-muted px-1.5 py-0.5 font-mono text-dense break-all">
             {event}
           </li>
         ))}
@@ -281,7 +281,7 @@ const AddConnectorDialog = ({
           )}
           {add.isError && <ProblemBlock error={add.error} />}
           {add.isError && created !== null && (
-            <p className="text-sm">{created.name} was added without its token. Add saves the token to it.</p>
+            <p className="text-body">{created.name} was added without its token. Add saves the token to it.</p>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={dismiss}>
@@ -500,7 +500,7 @@ const DeleteDialog = ({
         <>
           <p>The connector and its credential are deleted. Sessions that already have it run later turns without it.</p>
           {usedBy.length > 0 && (
-            <p className="font-semibold text-foreground">
+            <p className="font-label text-foreground">
               {usedBy.map((persona) => persona.name).join(", ")} still {usedBy.length === 1 ? "lists" : "list"} it.
               Remove it from {usedBy.length === 1 ? "that persona" : "those personas"} first.
             </p>
@@ -597,12 +597,12 @@ const ConnectorRows = ({
             return (
               <Fragment key={connector.connectorId}>
                 <TableRow>
-                  <TableCell data-mobile="primary" className="font-medium">
+                  <TableCell data-mobile="primary" className="font-label">
                     {connector.name}
                   </TableCell>
                   <TableCell
                     data-label="Server address"
-                    className="font-mono text-[13px] sm:max-w-72 sm:truncate"
+                    className="font-mono text-dense sm:max-w-72 sm:truncate"
                     title={connector.url}
                   >
                     {connector.url}
@@ -635,7 +635,7 @@ const ConnectorRows = ({
                 </TableRow>
                 {waiting && (
                   <TableRow>
-                    <TableCell data-mobile="full" colSpan={columns} className="text-sm">
+                    <TableCell data-mobile="full" colSpan={columns} className="text-body">
                       Approve access on the provider's page in the other tab. This row updates once you do.{" "}
                       <a
                         className="text-primary underline"
@@ -651,8 +651,8 @@ const ConnectorRows = ({
                 {!waiting && status.state === "AuthorizationFailed" && (
                   <TableRow>
                     <TableCell data-mobile="full" colSpan={columns}>
-                      <div role="alert" className="grid gap-0.5 text-sm">
-                        <span className="font-semibold text-destructive">
+                      <div role="alert" className="grid gap-0.5 text-body">
+                        <span className="font-label text-destructive">
                           {FAILURES[status.reason].title} {day(status.failedAt)}
                         </span>
                         <span>{status.detail}</span>
@@ -708,7 +708,7 @@ export const ConnectorsScreen = () => {
         <EmptyState
           title="No connectors yet"
           detail="A connector is a remote MCP server, such as an issue tracker or a docs search. Sessions on a persona that lists it can call its tools."
-          action={add("Add a connector") ?? <p className="text-sm">{OWNER_ONLY}</p>}
+          action={add("Add a connector") ?? <p className="text-body">{OWNER_ONLY}</p>}
         />
       );
     }
@@ -724,10 +724,10 @@ export const ConnectorsScreen = () => {
           onAction={setAction}
           onAuthorize={authorize}
         />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Tokens and grants are never shown. Connectors are shared by everyone in this tenant.
         </p>
-        {whoami.isSuccess && !owner && <p className="text-sm">{OWNER_ONLY}</p>}
+        {whoami.isSuccess && !owner && <p className="text-body">{OWNER_ONLY}</p>}
       </div>
     );
   };

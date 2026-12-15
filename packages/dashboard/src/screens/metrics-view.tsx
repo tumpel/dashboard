@@ -157,15 +157,15 @@ const CustomRange = ({ view, onApply }: { view: MetricsView; onApply: () => void
         onApply();
       }}
     >
-      <div className="grid gap-1 text-sm">
+      <div className="grid gap-1 text-body">
         <label htmlFor="metrics-from">From</label>
         <Input id="metrics-from" type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} />
       </div>
-      <div className="grid gap-1 text-sm">
+      <div className="grid gap-1 text-body">
         <label htmlFor="metrics-to">To</label>
         <Input id="metrics-to" type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} />
       </div>
-      <p className={valid ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{CUSTOM_RANGE_RULE}</p>
+      <p className={valid ? "text-dense text-muted-foreground" : "text-dense text-destructive"}>{CUSTOM_RANGE_RULE}</p>
       <Button type="submit" size="sm" disabled={!valid}>
         Apply
       </Button>
@@ -197,7 +197,7 @@ const RangeControl = ({ view }: { view: MetricsView }) => {
               <button
                 type="button"
                 aria-pressed={!view.custom && view.range === option}
-                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm hover:bg-accent"
+                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-body hover:bg-accent"
                 onClick={() => {
                   set({ range: [option], from: [], to: [], bucket: [], back: [] });
                   setOpen(false);
@@ -214,7 +214,7 @@ const RangeControl = ({ view }: { view: MetricsView }) => {
         ) : (
           <button
             type="button"
-            className="mt-1 flex w-full items-center justify-between rounded-md border-t px-3 py-2 text-left text-sm hover:bg-accent"
+            className="mt-1 flex w-full items-center justify-between rounded-md border-t px-3 py-2 text-left text-body hover:bg-accent"
             onClick={() => setCustom(true)}
           >
             Custom range
@@ -232,7 +232,7 @@ export const FilterRow = ({ view, children }: { view: MetricsView; children?: Re
     <div className="mb-4 grid gap-3">
       <div className="flex flex-wrap items-center justify-start gap-3">
         <RangeControl view={view} />
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex items-center gap-2 text-body">
           <label htmlFor="metrics-resolution">Resolution</label>
           <NativeSelect
             id="metrics-resolution"
@@ -250,7 +250,7 @@ export const FilterRow = ({ view, children }: { view: MetricsView; children?: Re
           </NativeSelect>
         </div>
         <ZoomControls view={view} />
-        <span className="ml-auto text-xs text-muted-foreground">
+        <span className="ml-auto text-dense text-muted-foreground">
           Times in {offsetLabel(view.offsetMinutes)}
           {!view.custom && <> · Updated {zoned(view.updatedAt, view.offsetMinutes).slice(11, 16)}</>}
         </span>

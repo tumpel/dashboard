@@ -51,7 +51,7 @@ const columnsFor = (tenantId: string, now: number) => [
       <Link
         to="/t/$tenantId/secrets/$secretSetId"
         params={{ tenantId, secretSetId: row.original.secretSet.secretSetId }}
-        className="font-medium wrap-anywhere hover:underline"
+        className="font-label wrap-anywhere hover:underline"
       >
         {row.original.secretSet.name}
       </Link>
@@ -68,7 +68,7 @@ const columnsFor = (tenantId: string, now: number) => [
     cell: ({ row }) => {
       const credentials = row.original.secretSet.keys.filter((key) => key.kind !== "Variable");
       if (credentials.length === 0) return <span className="text-muted-foreground">none</span>;
-      return <span className="text-xs wrap-anywhere">{credentials.map(credentialLabel).join(", ")}</span>;
+      return <span className="text-dense wrap-anywhere">{credentials.map(credentialLabel).join(", ")}</span>;
     },
   }),
   column.display({
@@ -108,7 +108,7 @@ const SecretSetTable = ({ tenantId, rows, now }: { tenantId: string; rows: Secre
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {rows.length} {rows.length === 1 ? "secret set" : "secret sets"}
         </span>
         <ColumnsMenu table={table} />
@@ -182,7 +182,7 @@ export const SecretSetsListScreen = () => {
       <div className="grid gap-3">
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
         <SecretSetTable tenantId={tenantId} rows={rows} now={now} />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Values are never shown. The API returns names, kinds, providers and expiries only.
         </p>
       </div>

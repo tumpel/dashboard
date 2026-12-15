@@ -22,7 +22,7 @@ export const ConnectSection = ({
 }) => (
   <section className="grid gap-2 rounded-lg border bg-card p-4" aria-label={label}>
     <div className="flex flex-wrap items-center gap-2">
-      <h2 className="font-semibold">{label}</h2>
+      <h2 className="font-label">{label}</h2>
       <Badge
         variant={state === "Failed" ? "destructive" : "outline"}
         className={state === "Connected" ? "tint [--c:var(--fabric-good)]" : undefined}

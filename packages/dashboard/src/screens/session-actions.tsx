@@ -202,8 +202,8 @@ export const ArchiveSessionsDialog = ({
         </DialogDescription>
         {run.error !== null && <ProblemBlock error={run.error} />}
         {refused.length > 0 && (
-          <div role="alert" className="grid gap-2 rounded-lg border-2 border-destructive bg-card p-4 text-sm">
-            <p className="font-semibold">
+          <div role="alert" className="grid gap-2 rounded-lg border-2 border-destructive bg-card p-4 text-body">
+            <p className="font-label">
               {refused.length} of {sessions.length} sessions were not archived
             </p>
             <ul className="grid gap-1">
@@ -211,7 +211,7 @@ export const ArchiveSessionsDialog = ({
                 const wording = wordingOf(failureOf(failure));
                 return (
                   <li key={session.sessionId}>
-                    <span className="font-medium">{repositoryLabel(session.repository)}</span>: {wording.detail}.{" "}
+                    <span className="font-label">{repositoryLabel(session.repository)}</span>: {wording.detail}.{" "}
                     {wording.fix}
                   </li>
                 );

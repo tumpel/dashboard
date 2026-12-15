@@ -105,7 +105,7 @@ export const ChartCard = ({
 }) => {
   const set = useSetSearch();
   const body = () => {
-    if (missing !== undefined) return <p className="text-sm text-muted-foreground">{missing}</p>;
+    if (missing !== undefined) return <p className="text-body text-muted-foreground">{missing}</p>;
     const failed = queries.find((query) => query.isError);
     if (failed !== undefined) {
       return <ProblemBlock error={failed.error} onRetry={() => void failed.refetch()} />;
@@ -115,7 +115,7 @@ export const ChartCard = ({
     if (sets.every(isEmptySet)) {
       return (
         <div className="grid justify-items-start gap-2">
-          <p className="text-sm text-muted-foreground">{emptyText}</p>
+          <p className="text-body text-muted-foreground">{emptyText}</p>
           {filter.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => set({ filter: [] })}>
               Clear filters
@@ -129,7 +129,7 @@ export const ChartCard = ({
   return (
     <Card className={cn("min-w-0", className)}>
       <CardHeader className="flex-wrap">
-        <CardTitle className="text-[15px]">{title}</CardTitle>
+        <CardTitle className="text-body">{title}</CardTitle>
         {actions}
       </CardHeader>
       <CardContent
@@ -420,7 +420,7 @@ export const FacetChips = ({
         if (values.length === 0) return null;
         return (
           <fieldset key={dimension} className="flex flex-wrap items-center gap-2">
-            <legend className="mb-1 text-xs font-medium text-muted-foreground">
+            <legend className="mb-1 text-dense font-label text-muted-foreground">
               {labels?.[dimension] ?? dimension}
             </legend>
             {values.map((value) => {
@@ -432,7 +432,7 @@ export const FacetChips = ({
                   aria-pressed={on}
                   onClick={() => set({ filter: toggleFilter(filter, dimension, value), back: scope.view.search.back })}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
+                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-body",
                     on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
                   )}
                 >

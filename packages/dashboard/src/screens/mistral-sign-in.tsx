@@ -16,7 +16,7 @@ const button = "justify-self-start max-sm:h-12 max-sm:w-full";
 
 const FinishWithin = ({ expiresAt }: { expiresAt: string }) => {
   const now = useNow();
-  return <p className="text-sm text-muted-foreground">Finish within {timeLeft(expiresAt, now)}.</p>;
+  return <p className="text-body text-muted-foreground">Finish within {timeLeft(expiresAt, now)}.</p>;
 };
 
 export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; secretSet: KnownSecretSet }) => {
@@ -58,8 +58,8 @@ export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; s
     if (start.isPending || status === undefined) {
       return (
         <>
-          <p className="text-sm">Sign in with your Mistral account. Your key is stored here as {MISTRAL_KEY_NAME}.</p>
-          {holdsKey && <p className="text-sm">Replaces the {MISTRAL_KEY_NAME} this set holds.</p>}
+          <p className="text-body">Sign in with your Mistral account. Your key is stored here as {MISTRAL_KEY_NAME}.</p>
+          {holdsKey && <p className="text-body">Replaces the {MISTRAL_KEY_NAME} this set holds.</p>}
           {start.isError && <ProblemBlock error={start.error} />}
           <Button className={button} disabled={start.isPending} aria-busy={start.isPending} onClick={begin}>
             {start.isPending ? "Starting the sign-in..." : "Sign in to Mistral Vibe"}
@@ -73,7 +73,7 @@ export const MistralSignInStep = ({ tenantId, secretSet }: { tenantId: string; s
     if (status.state === "AwaitingSignIn") {
       return (
         <>
-          <p className="text-sm">Open this link and approve the sign-in. This page updates by itself.</p>
+          <p className="text-body">Open this link and approve the sign-in. This page updates by itself.</p>
           <Button
             variant="outline"
             className={button}

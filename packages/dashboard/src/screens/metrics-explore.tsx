@@ -42,8 +42,8 @@ const Choice = ({
   options: readonly (readonly [string, string])[];
   onChange: (value: string) => void;
 }) => (
-  <div className="grid gap-1 text-sm">
-    <label htmlFor={id} className="font-medium">
+  <div className="grid gap-1 text-body">
+    <label htmlFor={id} className="font-label">
       {label}
     </label>
     <NativeSelect id={id} value={value} onChange={(event) => onChange(event.target.value)}>
@@ -75,7 +75,7 @@ const ResultTable = ({
   const narrowed = result.series.map((series) => narrowTo(filter, series.group));
   return (
     <div className="grid gap-2">
-      {drillable && <p className="text-sm text-muted-foreground">Pick a value to list the turns behind it.</p>}
+      {drillable && <p className="text-body text-muted-foreground">Pick a value to list the turns behind it.</p>}
       <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
         <Table>
           <TableHeader>
@@ -109,7 +109,7 @@ const ResultTable = ({
           <TableBody>
             {rows.map((row) => (
               <TableRow key={row.bucketStart}>
-                <TableCell data-mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
+                <TableCell data-mobile="primary" className="font-mono text-dense whitespace-nowrap">
                   {bucketLabel(row.bucketStart, result.bucket)}
                 </TableCell>
                 {row.cells.map((point, column) => {
@@ -267,11 +267,11 @@ const ExploreBody = ({ scope }: { scope: CardScope }) => {
   const query = useSeries(scope, entry.metric, groupBy, filter);
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         {entry.description} Unit: {unitLabel(entry.unit)}.
       </p>
       {missing !== null && (
-        <p className="text-sm">
+        <p className="text-body">
           {missing} has no points in this range, so this shows {entry.metric}.
         </p>
       )}

@@ -134,7 +134,7 @@ const HostEditor = ({ tenantId, host }: { tenantId: string; host: Host }) => {
                 edit("disk", text, wholeNumberOf(text, DISK_PERCENT) === host.diskOversubscriptionPercent)
               }
             />
-            <p className="text-sm text-muted-foreground">A change applies to boxes placed after you save.</p>
+            <p className="text-body text-muted-foreground">A change applies to boxes placed after you save.</p>
           </CardContent>
         </Card>
         <Card>

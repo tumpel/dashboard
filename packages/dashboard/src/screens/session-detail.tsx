@@ -157,7 +157,7 @@ const TurnsColumn = ({
   compact: ("0" | "1")[];
 }) => (
   <nav aria-label="Turns" className="grid content-start gap-1 rounded-lg border bg-muted p-2">
-    <h2 className="px-2 pt-1 text-sm font-semibold tracking-wide text-muted-foreground uppercase">Turns</h2>
+    <h2 className="px-2 pt-1 text-body font-label tracking-wide text-muted-foreground uppercase">Turns</h2>
     {turns.map((turn, index) => (
       <Link
         key={turn.turnId}
@@ -166,13 +166,13 @@ const TurnsColumn = ({
         search={{ compact, tab: [] }}
         aria-current={turn.turnId === turnId ? "page" : undefined}
         className={cn(
-          "grid rounded-md px-2 py-1.5 text-sm hover:bg-accent",
-          turn.turnId === turnId && "bg-accent font-semibold",
+          "grid rounded-md px-2 py-1.5 text-body hover:bg-accent",
+          turn.turnId === turnId && "bg-accent font-label",
         )}
       >
         <span>Turn {index + 1}</span>
         <span
-          className={cn("text-sm text-muted-foreground", turn.state === "Failed" && "font-semibold text-destructive")}
+          className={cn("text-body text-muted-foreground", turn.state === "Failed" && "font-label text-destructive")}
         >
           {turnStateLabel(turn.state)}, {turn.lineCount} lines
         </span>
@@ -182,10 +182,10 @@ const TurnsColumn = ({
 );
 
 const TranscriptLines = ({ prompt, lines }: { prompt: string; lines: TranscriptText[] }) => (
-  <ol className="grid gap-1.5 font-mono text-sm">
+  <ol className="grid gap-1.5 font-mono text-body">
     <li className="grid grid-cols-[4rem_1fr] gap-2">
-      <span className="text-sm text-muted-foreground">prompt</span>
-      <span className="font-semibold whitespace-pre-wrap">{prompt}</span>
+      <span className="text-body text-muted-foreground">prompt</span>
+      <span className="font-label whitespace-pre-wrap">{prompt}</span>
     </li>
     {lines.map(({ lineSeq, text }) => (
       <li key={lineSeq} className="grid grid-cols-[4rem_1fr] gap-2">
@@ -241,8 +241,8 @@ const TranscriptPanel = ({
     if (element !== null) element.scrollTop = element.scrollHeight;
   };
   const footer = (): ReactNode => {
-    if (signedOut) return <span className="font-semibold">Reads stopped: signed out.</span>;
-    if (transcript.isError) return <span className="font-semibold">Reads paused at line {view?.cursor ?? 0}.</span>;
+    if (signedOut) return <span className="font-label">Reads stopped: signed out.</span>;
+    if (transcript.isError) return <span className="font-label">Reads paused at line {view?.cursor ?? 0}.</span>;
     if (finished && session.state === "Stopping") {
       return (
         <span className="flex items-center gap-2">
@@ -265,10 +265,10 @@ const TranscriptPanel = ({
     }
     if (finished) return <span className="text-muted-foreground">Finished.</span>;
     if (view?.unrecognised) {
-      return <span className="font-semibold">Reads stopped: reload the page to update the dashboard.</span>;
+      return <span className="font-label">Reads stopped: reload the page to update the dashboard.</span>;
     }
     return (
-      <span className="flex items-center gap-2 font-semibold">
+      <span className="flex items-center gap-2 font-label">
         <span className="size-2 rounded-full bg-primary" aria-hidden />
         Reading live
       </span>
@@ -279,13 +279,13 @@ const TranscriptPanel = ({
       <section aria-label={`${label} transcript`} className="grid rounded-lg border bg-card">
         <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
           <div className="flex items-baseline gap-2">
-            <h2 className="font-semibold">{label}</h2>
-            <span role="status" className="text-sm text-muted-foreground">
+            <h2 className="font-label">{label}</h2>
+            <span role="status" className="text-body text-muted-foreground">
               {turnStateLabel(turn.state)}, {lineCount} lines shown
             </span>
           </div>
           {compactable && (
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-body">
               <input type="checkbox" checked={compact} onChange={(event) => onCompact(event.target.checked)} />
               Compact
             </label>
@@ -309,7 +309,7 @@ const TranscriptPanel = ({
             <TranscriptLines prompt={turn.prompt} lines={view?.lines ?? []} />
           )}
         </div>
-        <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-sm">
+        <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-body">
           {footer()}
           <div className="flex flex-wrap justify-end gap-2">
             {(!finished || transcript.isError) && !signedOut && (
@@ -341,8 +341,8 @@ const QueuedNote = ({ label, turn }: { label: string; turn: Turn }) => {
   if (turn.state === "Failed") return <TurnFailureBlock label={label} turn={turn} fix="Start a new session." />;
   return (
     <div className="rounded-lg border bg-muted p-3">
-      <p className="font-semibold">Queued. No host has room for this session yet.</p>
-      <p className="text-sm">It starts on its own as soon as a host has room.</p>
+      <p className="font-label">Queued. No host has room for this session yet.</p>
+      <p className="text-body">It starts on its own as soon as a host has room.</p>
     </div>
   );
 };
@@ -414,7 +414,7 @@ const Composer = ({
           }}
         />
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-muted-foreground">{composerHint(session)}</span>
+          <span className="text-dense text-muted-foreground">{composerHint(session)}</span>
           <div className="flex gap-2">
             {running?.state === "Running" && (
               <Button
@@ -436,7 +436,7 @@ const Composer = ({
       {send.isError && <ProblemBlock error={send.error} />}
       {steer.isError && <ProblemBlock error={steer.error} />}
       {steer.isSuccess && (
-        <p className="text-xs text-muted-foreground">The running turn reads your steer after its next step.</p>
+        <p className="text-dense text-muted-foreground">The running turn reads your steer after its next step.</p>
       )}
     </div>
   );
@@ -459,20 +459,20 @@ const BootNote = ({ session }: { session: Session }) => {
     session.lastTurnImage && imageText(session.lastTurnImage),
   ].filter((line) => line !== undefined);
   if (lines.length === 0) return null;
-  return <p className="mb-4 text-sm text-muted-foreground">{lines.join(" ")}</p>;
+  return <p className="mb-4 text-body text-muted-foreground">{lines.join(" ")}</p>;
 };
 
 const ArchivedNote = () => (
   <div className="rounded-lg border bg-muted p-3">
-    <p className="font-semibold">Archived. The transcript stays readable; sends are refused.</p>
-    <p className="text-sm">Start a new session on the same repository to continue.</p>
+    <p className="font-label">Archived. The transcript stays readable; sends are refused.</p>
+    <p className="text-body">Start a new session on the same repository to continue.</p>
   </div>
 );
 
 const UnrecognisedStateNote = () => (
   <div className="rounded-lg border bg-muted p-3">
-    <p className="font-semibold">This session is in a state this dashboard does not recognise.</p>
-    <p className="text-sm">The transcript stays readable. Reload the page to update the dashboard.</p>
+    <p className="font-label">This session is in a state this dashboard does not recognise.</p>
+    <p className="text-body">The transcript stays readable. Reload the page to update the dashboard.</p>
   </div>
 );
 
@@ -488,7 +488,7 @@ const SnapshotsTab = ({ tenantId, sessionId, turns }: { tenantId: string; sessio
   return (
     <TabPanel query={snapshots}>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           No snapshots yet. A turn's box is snapshotted when the turn ends.
         </p>
       ) : (
@@ -512,7 +512,7 @@ const SnapshotsTab = ({ tenantId, sessionId, turns }: { tenantId: string; sessio
                     <span className="flex flex-wrap items-center gap-2">
                       <SnapshotOutcomeBadge state={snapshot.outcome.state} />
                       {snapshot.outcome.state === "Failed" && (
-                        <span className="text-sm">
+                        <span className="text-body">
                           {snapshot.outcome.reason}: {snapshot.outcome.detail}
                         </span>
                       )}
@@ -550,7 +550,7 @@ const HandoversTab = ({
   return (
     <TabPanel query={handovers}>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No credential handovers yet.</p>
+        <p className="text-body text-muted-foreground">No credential handovers yet.</p>
       ) : (
         <div className="grid gap-2">
           <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
@@ -568,7 +568,7 @@ const HandoversTab = ({
                 {rows.map((handover) => (
                   <TableRow key={handover.credentialHandoverId}>
                     <TableCell data-mobile="primary">{turnLabel(turns, handover.turnId)}</TableCell>
-                    <TableCell data-label="Variables handed over" className="font-mono text-[13px]">
+                    <TableCell data-label="Variables handed over" className="font-mono text-dense">
                       {handover.variableNames.join(", ")}
                     </TableCell>
                     <TableCell data-mobile="summary">{handover.repositoryCredentialSource}</TableCell>
@@ -579,7 +579,7 @@ const HandoversTab = ({
               </TableBody>
             </Table>
           </div>
-          <p className="text-xs text-muted-foreground">Names only. Values are never recorded or shown.</p>
+          <p className="text-dense text-muted-foreground">Names only. Values are never recorded or shown.</p>
         </div>
       )}
     </TabPanel>
@@ -592,7 +592,7 @@ const StopFailuresTab = ({ tenantId, sessionId }: { tenantId: string; sessionId:
   return (
     <TabPanel query={failures}>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No stop failures.</p>
+        <p className="text-body text-muted-foreground">No stop failures.</p>
       ) : (
         <div className="grid gap-2">
           <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
@@ -617,7 +617,7 @@ const StopFailuresTab = ({ tenantId, sessionId }: { tenantId: string; sessionId:
               </TableBody>
             </Table>
           </div>
-          <p className="text-sm">A failed stop returns the session to Idle. Stop again once the host is Online.</p>
+          <p className="text-body">A failed stop returns the session to Idle. Stop again once the host is Online.</p>
         </div>
       )}
     </TabPanel>
@@ -634,8 +634,8 @@ const SessionTabs = ({ tab, onPick }: { tab: SessionTab; onPick: (tab: SessionTa
         aria-selected={tab === value}
         onClick={() => onPick(value)}
         className={cn(
-          "-mb-px border-b-2 px-1 py-2 text-sm whitespace-nowrap sm:px-3",
-          tab === value ? "border-primary font-semibold" : "border-transparent text-muted-foreground",
+          "-mb-px border-b-2 px-1 py-2 text-body whitespace-nowrap sm:px-3",
+          tab === value ? "border-primary font-label" : "border-transparent text-muted-foreground",
         )}
       >
         {label}
@@ -766,7 +766,7 @@ export const SessionDetailScreen = () => {
   return (
     <>
       <PageHeader title={sessionLabel(data)} crumb={crumb} detail={<SessionId session={data} />} actions={actions} />
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-body text-muted-foreground">
         <SessionStateBadge state={data.state} />
         <span className="min-w-0 wrap-anywhere">
           {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}

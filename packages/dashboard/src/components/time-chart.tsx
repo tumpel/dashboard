@@ -81,7 +81,7 @@ const SeriesTable = ({ grid, bucket, offsetMinutes, series, format }: TimeChartP
             const at = grid[index] ?? 0;
             return (
               <TableRow key={at}>
-                <TableCell data-mobile="primary" className="font-mono text-[13px] whitespace-nowrap">
+                <TableCell data-mobile="primary" className="font-mono text-dense whitespace-nowrap">
                   {bucketTitle(at, bucket, offsetMinutes)}
                 </TableCell>
                 {series.map((item) => {

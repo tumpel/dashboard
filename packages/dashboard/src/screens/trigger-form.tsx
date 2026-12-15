@@ -141,18 +141,18 @@ const ConditionRow = ({
   return (
     <li className="grid gap-2 rounded-md border bg-card p-2 sm:grid-cols-[12rem_1fr_auto]">
       <div className="grid content-start gap-1" title={row.field}>
-        <span className="text-sm font-medium">{label}</span>
+        <span className="text-body font-label">{label}</span>
         {row.custom ? (
           <Input
             aria-label="Field path"
             placeholder="pull_request.base.ref"
-            className="font-mono text-base sm:text-xs"
+            className="font-mono text-body sm:text-dense"
             value={row.field}
             disabled={readOnly}
             onChange={(change) => onChange({ ...row, field: change.target.value })}
           />
         ) : (
-          <span className="font-mono text-xs text-muted-foreground">{row.field}</span>
+          <span className="font-mono text-dense text-muted-foreground">{row.field}</span>
         )}
       </div>
       <div className="flex flex-wrap items-start gap-2">
@@ -160,7 +160,7 @@ const ConditionRow = ({
           <Input
             key={value.key}
             aria-label={`${label} value`}
-            className="w-48 text-base sm:text-sm"
+            className="w-48 text-body"
             list={listId}
             value={value.text}
             disabled={readOnly}
@@ -203,12 +203,12 @@ const TestResult = ({ source, result }: { source: SourceEvent; result: TriggerTe
   const failing = result.conditions.filter((condition) => !condition.holds).length;
   return (
     <div className="grid gap-3" aria-live="polite">
-      <p className="font-medium">
+      <p className="font-label">
         {result.matched
           ? "Match. A delivery of this payload starts a session."
           : `No match. ${failing} of ${result.conditions.length} conditions ${failing === 1 ? "fails" : "fail"}.`}
       </p>
-      <ul className="grid gap-1 text-sm">
+      <ul className="grid gap-1 text-body">
         {result.conditions.map((condition) => (
           <li
             key={`${condition.field}=${condition.values.join(",")}`}
@@ -219,8 +219,8 @@ const TestResult = ({ source, result }: { source: SourceEvent; result: TriggerTe
             ) : (
               <XIcon className="size-4 text-destructive" aria-label="fails" />
             )}
-            <span className="font-medium">{conditionLabel(source, condition.field)}</span>
-            <span className="hidden font-mono text-xs text-muted-foreground sm:inline">{condition.field}</span>
+            <span className="font-label">{conditionLabel(source, condition.field)}</span>
+            <span className="hidden font-mono text-dense text-muted-foreground sm:inline">{condition.field}</span>
             <span className={cn(!condition.holds && "text-destructive")}>
               {condition.actual.length === 0 ? "This payload has no such field" : condition.actual.join(", ")}
               {!condition.holds && ` · wanted ${condition.values.join(" or ")}`}
@@ -229,13 +229,15 @@ const TestResult = ({ source, result }: { source: SourceEvent; result: TriggerTe
         ))}
       </ul>
       {result.missingFields.map((field) => (
-        <p key={field} className="text-sm font-semibold text-destructive">
+        <p key={field} className="text-body font-label text-destructive">
           A start fails: the payload has no <code>{field}</code>.
         </p>
       ))}
       <div className="grid gap-1">
-        <p className="text-sm font-medium">Prompt the session would get</p>
-        <pre className="rounded-md border bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere">{result.prompt}</pre>
+        <p className="text-body font-label">Prompt the session would get</p>
+        <pre className="rounded-md border bg-muted p-3 text-dense whitespace-pre-wrap wrap-anywhere">
+          {result.prompt}
+        </pre>
       </div>
     </div>
   );
@@ -269,7 +271,7 @@ const TestPanel = ({ tenantId, draft }: { tenantId: string; draft: TriggerDraft 
         >
           <Textarea
             id={payloadId}
-            className="min-h-40 font-mono text-xs"
+            className="min-h-40 font-mono text-dense"
             spellCheck={false}
             placeholder={'{ "action": "closed", "pull_request": { "merged": true } }'}
             value={text}
@@ -511,7 +513,7 @@ const TriggerEditor = ({
 
   return (
     <>
-      {readOnly && <p className="mb-4 text-sm text-muted-foreground">{OWNER_ONLY}</p>}
+      {readOnly && <p className="mb-4 text-body text-muted-foreground">{OWNER_ONLY}</p>}
       <div className="grid max-w-4xl gap-6">
         <Card>
           <CardHeader>
@@ -526,7 +528,7 @@ const TriggerEditor = ({
             >
               <Input
                 id={ids.name}
-                className="text-base sm:text-sm"
+                className="text-body"
                 value={name}
                 disabled={readOnly}
                 onChange={(change) => edit(() => setName(change.target.value))}
@@ -595,7 +597,7 @@ const TriggerEditor = ({
             </CardHeader>
             <CardContent className="grid gap-2">
               {rows.length === 0 && (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-body text-muted-foreground">
                   No condition: every {picked.event} event starts a session.
                 </p>
               )}
@@ -629,7 +631,7 @@ const TriggerEditor = ({
                       {unused.map((item) => (
                         <DropdownMenuItem key={item.field} title={item.field} onClick={() => addRow(item.field, false)}>
                           {item.label}
-                          <span className="ml-auto font-mono text-xs text-muted-foreground">{item.field}</span>
+                          <span className="ml-auto font-mono text-dense text-muted-foreground">{item.field}</span>
                         </DropdownMenuItem>
                       ))}
                       <DropdownMenuSeparator />
@@ -638,7 +640,7 @@ const TriggerEditor = ({
                   </DropdownMenu>
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">
+              <p className="text-dense text-muted-foreground">
                 A condition holds when the payload's value at its field equals one of its values. A field that crosses a
                 list, such as pull_request.labels.name, holds when any element matches.
               </p>
@@ -701,7 +703,7 @@ const TriggerEditor = ({
                 >
                   <Input
                     id={ids.model}
-                    className="text-base sm:text-sm"
+                    className="text-body"
                     value={model}
                     disabled={readOnly}
                     onChange={(change) => edit(() => setModel(change.target.value))}
@@ -722,7 +724,7 @@ const TriggerEditor = ({
               <Textarea
                 ref={prompt}
                 id={ids.prompt}
-                className="min-h-32 font-mono text-[13px]"
+                className="min-h-32 font-mono text-dense"
                 value={promptText}
                 disabled={readOnly}
                 onChange={(change) => edit(() => setPromptText(change.target.value))}
@@ -736,7 +738,7 @@ const TriggerEditor = ({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     {fields.map((field) => (
-                      <DropdownMenuItem key={field} className="font-mono text-xs" onClick={() => insertField(field)}>
+                      <DropdownMenuItem key={field} className="font-mono text-dense" onClick={() => insertField(field)}>
                         {field}
                       </DropdownMenuItem>
                     ))}
@@ -750,7 +752,7 @@ const TriggerEditor = ({
         <div className="grid gap-3">
           {save.isError && placed === null && <ProblemBlock error={save.error} />}
           {missing.length > 0 && dirty && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               {trigger === null ? "Create" : "Save"} needs {missing.join(", ")}.
             </p>
           )}

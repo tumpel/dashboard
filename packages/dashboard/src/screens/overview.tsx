@@ -29,7 +29,7 @@ import { ResumeSetup } from "./resume-setup";
 const Tile = ({ label, children, busy }: { label: string; children: ReactNode; busy: boolean }) => (
   <Card aria-busy={busy} className="min-h-28">
     <CardContent className="grid gap-1">
-      <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</span>
+      <span className="text-dense font-label tracking-wide text-muted-foreground uppercase">{label}</span>
       {children}
     </CardContent>
   </Card>
@@ -51,11 +51,11 @@ const HostsTile = ({ tenantId, hosts }: { tenantId: string; hosts: Host[] }) => 
         to="/t/$tenantId/hosts"
         params={{ tenantId }}
         search={{ state: ["Online"] }}
-        className="text-2xl font-semibold hover:underline"
+        className="text-2xl font-label hover:underline"
       >
         {counts.get("Online") ?? 0} of {live} up
       </Link>
-      <span className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
+      <span className="flex flex-wrap gap-x-3 text-dense text-muted-foreground">
         {HOST_STATES.map((state) => (
           <Link
             key={state}
@@ -80,14 +80,14 @@ const SlotsTile = ({ tenantId, usage }: { tenantId: string; usage: ReportedHostU
         to="/t/$tenantId/hosts"
         params={{ tenantId }}
         search={{ state: [] }}
-        className="text-2xl font-semibold hover:underline"
+        className="text-2xl font-label hover:underline"
       >
         {totals.free} free
       </Link>
-      <span className="text-[13px] text-muted-foreground">
+      <span className="text-dense text-muted-foreground">
         of {totals.capacity}, {totals.running} running
       </span>
-      <span className="text-[13px] text-muted-foreground">over {totals.reporting} reporting hosts</span>
+      <span className="text-dense text-muted-foreground">over {totals.reporting} reporting hosts</span>
     </>
   );
 };
@@ -97,10 +97,10 @@ const SessionsTile = ({ sessions, hasMore }: { sessions: Session[]; hasMore: boo
   const open = sessions.filter(isOpenSession).length;
   return (
     <>
-      <span className="text-2xl font-semibold">
+      <span className="text-2xl font-label">
         {open} open{hasMore ? " in loaded sessions" : ""}
       </span>
-      <span className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
+      <span className="flex flex-wrap gap-x-3 text-dense text-muted-foreground">
         {SESSION_STATES.filter((state) => counts.has(state)).map((state) => (
           <span key={state}>
             {state} {counts.get(state)}
@@ -143,7 +143,7 @@ const HostSlotsTable = ({
                   <Link
                     to="/t/$tenantId/hosts/$hostId"
                     params={{ tenantId, hostId: host.hostId }}
-                    className="font-medium hover:underline"
+                    className="font-label hover:underline"
                   >
                     {host.name}
                   </Link>
@@ -157,7 +157,7 @@ const HostSlotsTable = ({
                   </TableCell>
                 ) : (
                   <>
-                    <TableCell data-label="Slots cap / run / free" className="font-mono text-[13px]">
+                    <TableCell data-label="Slots cap / run / free" className="font-mono text-dense">
                       {row.boxCapacity} / {row.boxesRunning} / {freeSlots(row)}
                     </TableCell>
                     <TableCell data-label="Load">{row.loadAverage.toFixed(2)}</TableCell>
@@ -181,13 +181,13 @@ const Breakdown = ({ title, counts }: { title: string; counts: Map<string, numbe
     </CardHeader>
     <CardContent>
       {counts.size === 0 ? (
-        <p className="text-sm text-muted-foreground">No sessions yet. Start one once a host is Online.</p>
+        <p className="text-body text-muted-foreground">No sessions yet. Start one once a host is Online.</p>
       ) : (
-        <ul className="grid gap-1 text-sm">
+        <ul className="grid gap-1 text-body">
           {[...counts].map(([name, count]) => (
             <li key={name} className="flex justify-between gap-2">
-              <span className="font-mono text-[13px]">{name}</span>
-              <span className="font-semibold">{count}</span>
+              <span className="font-mono text-dense">{name}</span>
+              <span className="font-label">{count}</span>
             </li>
           ))}
         </ul>
@@ -258,9 +258,9 @@ export const OverviewScreen = () => {
           )}
         </Tile>
       </div>
-      <h2 className="mt-8 mb-3 text-[17px] font-semibold">Metrics</h2>
+      <h2 className="mt-8 mb-3 text-body font-label">Metrics</h2>
       <MetricTiles tenantId={tenantId} />
-      <h2 className="mt-8 mb-3 text-[17px] font-semibold">Hosts and box slots</h2>
+      <h2 className="mt-8 mb-3 text-body font-label">Hosts and box slots</h2>
       {hosts.isPending || usage.isPending ? (
         <Skeleton className="h-40 w-full" />
       ) : hosts.isError ? (

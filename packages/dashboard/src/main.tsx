@@ -13,11 +13,11 @@ import "./styles.css";
 
 const StartupFailure = ({ wording }: { wording: Wording }) => (
   <div role="alert" className="m-6 max-w-2xl rounded-lg border-2 border-destructive bg-card p-4">
-    <h1 className="font-semibold">{wording.title}</h1>
-    <p className="text-sm">{wording.detail}</p>
-    <p className="text-sm text-muted-foreground">{wording.fix}</p>
+    <h1 className="font-label">{wording.title}</h1>
+    <p className="text-body">{wording.detail}</p>
+    <p className="text-body text-muted-foreground">{wording.fix}</p>
     <a
-      className="mt-2 inline-block text-sm text-primary underline-offset-4 hover:underline"
+      className="mt-2 inline-block text-body text-primary underline-offset-4 hover:underline"
       href={reportLink(SHARED_LINKS.report, wording)}
       target="_blank"
       rel="noreferrer"

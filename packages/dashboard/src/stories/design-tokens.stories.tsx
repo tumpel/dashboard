@@ -110,8 +110,8 @@ export const Type390Px: Story = {
           Body text at 15px on a 1.7 line height with a touch of tracking. It wraps naturally on a narrow phone screen.
         </p>
         <p className="text-dense text-muted-foreground">Dense 13px text for tables and meta rows.</p>
-        <p className="text-xs font-label tracking-label text-faint uppercase">Label, small caps tracking</p>
-        <code className="font-mono text-sm">Mono, JetBrains Mono</code>
+        <p className="text-dense font-label tracking-label text-faint uppercase">Label, small caps tracking</p>
+        <code className="font-mono text-body">Mono, JetBrains Mono</code>
       </div>
     </Tokens>
   ),
@@ -123,7 +123,7 @@ export const RadiusAndShadow390Px: Story = {
     <Tokens>
       <div className="flex flex-wrap gap-3">
         {["rounded-md", "rounded-lg", "rounded-xl", "rounded-2xl"].map((radius) => (
-          <div key={radius} className={`grid size-20 place-content-center bg-card text-xs shadow-soft ${radius}`}>
+          <div key={radius} className={`grid size-20 place-content-center bg-card text-dense shadow-soft ${radius}`}>
             {radius}
           </div>
         ))}
@@ -160,7 +160,7 @@ export const Card390Px: Story = {
           </Badge>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">Card content sits on the surface colour with a soft border.</p>
+          <p className="text-body text-muted-foreground">Card content sits on the surface colour with a soft border.</p>
         </CardContent>
       </Card>
     </Tokens>

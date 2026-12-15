@@ -46,8 +46,8 @@ export const SwitchingNotice = ({ switching, onRetry }: { switching: Switching; 
     return <ProblemBlock error={new ApiFailure(switching.failure)} onRetry={onRetry} retryLabel="Sign in again" />;
   }
   return (
-    <div role="status" aria-live="polite" className="rounded-lg border bg-card p-4 text-sm">
-      <p className="font-semibold">Signing in to {switching.target.name} through Cloudflare Access...</p>
+    <div role="status" aria-live="polite" className="rounded-lg border bg-card p-4 text-body">
+      <p className="font-label">Signing in to {switching.target.name} through Cloudflare Access...</p>
       <p className="text-muted-foreground">
         A sign-in acts in one tenant. Choose {switching.target.name} on the consent page; this page moves on by itself.
       </p>

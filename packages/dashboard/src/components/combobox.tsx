@@ -49,7 +49,7 @@ const movedTo = (key: string, current: number, last: number): number | null => {
 };
 
 const rowClass = (active: boolean) =>
-  cn("flex min-h-13 w-full items-center gap-3 rounded-md px-3 text-left text-sm sm:min-h-10", active && "bg-accent");
+  cn("flex min-h-13 w-full items-center gap-3 rounded-md px-3 text-left text-body sm:min-h-10", active && "bg-accent");
 
 interface PanelProps<O> {
   searchLabel: string;
@@ -115,7 +115,7 @@ const ComboboxPanel = <O,>({ searchLabel, searchPlaceholder, view, onChoose, onL
           setActive(null);
         }}
         onKeyDown={onKeyDown}
-        className="flex h-10 w-full rounded-md border bg-input px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm"
+        className="flex h-10 w-full rounded-md border bg-input px-3 text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
       />
       {shown.loading ? (
         <div aria-busy className="grid gap-1 p-1">
@@ -141,7 +141,7 @@ const ComboboxPanel = <O,>({ searchLabel, searchPlaceholder, view, onChoose, onL
             {shown.groups.map((group, groupAt) => (
               <div key={group.key} className={cn(group.divided && "border-t")}>
                 {group.heading !== null && (
-                  <div aria-hidden className="flex h-6.5 items-center px-3 text-xs font-semibold text-muted-foreground">
+                  <div aria-hidden className="flex h-6.5 items-center px-3 text-dense font-label text-muted-foreground">
                     {group.heading}
                   </div>
                 )}
@@ -280,7 +280,7 @@ export const Combobox = <O,>({
           openPicker();
         }
       }}
-      className="flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-input px-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive disabled:opacity-60"
+      className="flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-input px-3 text-left text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive disabled:opacity-60"
     >
       <span className={cn("truncate", value === null && "text-muted-foreground")}>{value ?? placeholder}</span>
       <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -320,7 +320,7 @@ export const Combobox = <O,>({
               <DialogPrimitive.Close className="rounded-md p-1" aria-label="Close">
                 <XIcon className="size-5" />
               </DialogPrimitive.Close>
-              <DialogPrimitive.Title className="text-[17px] font-semibold">{title}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="text-body font-label">{title}</DialogPrimitive.Title>
             </div>
             {panel}
           </DialogPrimitive.Content>

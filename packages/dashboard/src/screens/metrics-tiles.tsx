@@ -30,7 +30,7 @@ export const StatTiles = ({ scope }: { scope: CardScope }) => {
         {([set]) =>
           set === undefined ? null : (
             <div className="grid gap-1">
-              <div className="text-2xl font-semibold tabular-nums">
+              <div className="text-2xl font-label tabular-nums">
                 {formatValue(
                   set.series.reduce(
                     (total, series) => total + series.points.reduce((sum, point) => sum + point.count, 0),
@@ -51,9 +51,9 @@ export const StatTiles = ({ scope }: { scope: CardScope }) => {
           const { failed, share } = failureShare(set);
           return (
             <div className="grid gap-1">
-              <div className="text-2xl font-semibold tabular-nums">
+              <div className="text-2xl font-label tabular-nums">
                 {percent(share)}{" "}
-                <span className="text-base font-normal text-muted-foreground">
+                <span className="text-body font-body text-muted-foreground">
                   ({formatValue(failed, "{turn}", "Count")})
                 </span>
               </div>
@@ -82,10 +82,10 @@ export const StatTiles = ({ scope }: { scope: CardScope }) => {
           return (
             <div className="grid gap-1">
               <div className="flex flex-wrap items-baseline gap-x-3">
-                <span className="text-2xl font-semibold tabular-nums">p50 {formatValue(latest.p50, "s", "p50")}</span>
-                <span className="text-base tabular-nums">p90 {formatValue(latest.p90, "s", "p90")}</span>
+                <span className="text-2xl font-label tabular-nums">p50 {formatValue(latest.p50, "s", "p50")}</span>
+                <span className="text-body tabular-nums">p90 {formatValue(latest.p90, "s", "p90")}</span>
               </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-dense text-muted-foreground">
                 {bucketSpanLabel(Date.parse(latest.bucketStart), view.bucket, view.offsetMinutes)}
               </div>
               <Sparkline values={sumByBucket(grid, set.series, "p50")} />
@@ -102,8 +102,8 @@ export const StatTiles = ({ scope }: { scope: CardScope }) => {
               .reduce((total, series) => total + series.points.reduce((acc, point) => acc + point.sum, 0), 0);
           return (
             <div className="grid gap-1">
-              <div className="text-2xl font-semibold tabular-nums">{amount(sum())}</div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-2xl font-label tabular-nums">{amount(sum())}</div>
+              <div className="text-dense text-muted-foreground">
                 Billed {amount(sum("Billed"))} · Not billed {amount(sum("NotBilled"))}
               </div>
               <Sparkline values={sumByBucket(grid, set.series, "Sum")} />

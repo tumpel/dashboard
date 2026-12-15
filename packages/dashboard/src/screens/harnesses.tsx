@@ -129,13 +129,13 @@ const CatalogTable = ({
             return (
               <Fragment key={`${entry.harness}-${entry.harnessVersion}`}>
                 <TableRow className={cn(isPinned && "bg-accent/40")}>
-                  <TableCell data-mobile="primary" className="font-medium">
+                  <TableCell data-mobile="primary" className="font-label">
                     <span className={cn(!first && "sm:hidden")}>{HARNESS_LABELS[entry.harness]}</span>
                   </TableCell>
-                  <TableCell data-mobile="summary" className="font-mono text-[13px]">
+                  <TableCell data-mobile="summary" className="font-mono text-dense">
                     {entry.harnessVersion}
                   </TableCell>
-                  <TableCell data-label="Credentials" className="text-xs">
+                  <TableCell data-label="Credentials" className="text-dense">
                     {entry.credentials.map(({ kind, provider }) => `${provider} ${kind}`).join(", ")}
                   </TableCell>
                   <TableCell data-label="Current release">
@@ -242,7 +242,7 @@ export const HarnessesScreen = () => {
     return (
       <div className="grid gap-3">
         {release.isError && (
-          <ProblemBlock error={release.error} onRetry={() => void release.refetch()} className="text-sm" />
+          <ProblemBlock error={release.error} onRetry={() => void release.refetch()} className="text-body" />
         )}
         <CatalogTable
           entries={entries}
@@ -255,7 +255,7 @@ export const HarnessesScreen = () => {
           }}
         />
         {release.isSuccess && (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-dense text-muted-foreground">
             Current release {release.data.releaseVersion}. A version it carries no image of cannot start sessions.
           </p>
         )}
@@ -265,7 +265,7 @@ export const HarnessesScreen = () => {
   return (
     <>
       <PageHeader title="Harnesses" />
-      <p className="mb-3 text-sm text-muted-foreground">
+      <p className="mb-3 text-body text-muted-foreground">
         A pin sets the version new sessions of that harness run. Running sessions keep theirs.
       </p>
       {harnesses.length > 1 && (
@@ -280,7 +280,7 @@ export const HarnessesScreen = () => {
                 aria-pressed={on}
                 onClick={() => toggle(harness)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
+                  "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-body",
                   on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
                 )}
               >

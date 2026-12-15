@@ -88,8 +88,8 @@ const MORE_SECTIONS = [
 ] as const;
 const MORE_HASH = "more";
 
-const TAB_CLASS = "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs text-muted-foreground";
-const TAB_ACTIVE = { className: "font-semibold text-foreground" };
+const TAB_CLASS = "flex flex-1 flex-col items-center gap-0.5 py-2 text-dense text-muted-foreground";
+const TAB_ACTIVE = { className: "font-label text-foreground" };
 
 const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
   const sheet = useHashDialog();
@@ -141,8 +141,8 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
                 key={to}
                 to={to}
                 params={{ tenantId }}
-                className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm"
-                activeProps={{ className: "font-semibold text-foreground" }}
+                className="flex items-center gap-3 rounded-md border px-3 py-2 text-body"
+                activeProps={{ className: "font-label text-foreground" }}
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
@@ -189,7 +189,7 @@ const TenantSwitcher = ({
   const failed = tenants.isError ? wordingOf(failureOf(tenants.error)) : null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2 font-semibold" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2 font-label" />}>
         <span className="truncate">{tenantName}</span>
         <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
       </DropdownMenuTrigger>
@@ -199,18 +199,18 @@ const TenantSwitcher = ({
           {listed.map((tenant) => (
             <DropdownMenuItem key={tenant.tenantId} onClick={() => switchTo(tenant)}>
               <span className="grid flex-1">
-                <span className="font-medium">{tenant.name}</span>
-                <span className="text-xs text-muted-foreground">{tenant.status}</span>
+                <span className="font-label">{tenant.name}</span>
+                <span className="text-dense text-muted-foreground">{tenant.status}</span>
               </span>
               {tenant.tenantId === tenantId && <CheckIcon aria-label="current" />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
-        {tenants.isPending && <p className="px-2 py-1.5 text-xs text-muted-foreground">Loading your tenants...</p>}
+        {tenants.isPending && <p className="px-2 py-1.5 text-dense text-muted-foreground">Loading your tenants...</p>}
         {failed !== null && (
           <>
-            <div role="alert" className="grid max-w-64 gap-0.5 px-2 py-1.5 text-xs">
-              <span className="font-semibold text-destructive">{failed.title}</span>
+            <div role="alert" className="grid max-w-64 gap-0.5 px-2 py-1.5 text-dense">
+              <span className="font-label text-destructive">{failed.title}</span>
               <span>{failed.detail}</span>
               <span className="text-muted-foreground">{failed.fix}</span>
             </div>
@@ -239,7 +239,7 @@ const AccountMenu = ({ tenantId, email, role }: { tenantId: string; email: strin
       <DropdownMenuContent align="end">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="normal-case tracking-normal">
-            <span className="block text-sm text-foreground">{email}</span>
+            <span className="block text-body text-foreground">{email}</span>
             <span className="block">{role}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
@@ -261,8 +261,8 @@ const SignedOutNotice = () => {
     <div role="alert" className="border-b-2 border-destructive bg-card px-4 py-3 lg:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">You are signed out</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="font-label">You are signed out</h2>
+          <p className="text-body text-muted-foreground">
             The sign-in for this tenant ended or was revoked. Nothing on this page updates until you sign in again.
           </p>
         </div>
@@ -296,8 +296,8 @@ export const AppShell = () => {
               key={to}
               to={to}
               params={{ tenantId }}
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent"
-              activeProps={{ className: "bg-sidebar-accent font-semibold text-foreground" }}
+              className="flex items-center gap-2 rounded-md px-3 py-2 text-body hover:bg-sidebar-accent"
+              activeProps={{ className: "bg-sidebar-accent font-label text-foreground" }}
             >
               <Icon className="size-4" aria-hidden />
               {label}
@@ -307,8 +307,8 @@ export const AppShell = () => {
         <Link
           to={ACCOUNT.to}
           params={{ tenantId }}
-          className="mt-auto flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent"
-          activeProps={{ className: "bg-sidebar-accent font-semibold text-foreground" }}
+          className="mt-auto flex items-center gap-2 rounded-md px-3 py-2 text-body hover:bg-sidebar-accent"
+          activeProps={{ className: "bg-sidebar-accent font-label text-foreground" }}
         >
           <ACCOUNT.icon className="size-4" aria-hidden />
           {ACCOUNT.label}
@@ -325,7 +325,10 @@ export const AppShell = () => {
         </header>
         {signedOut && <SignedOutNotice />}
         {!signedOut && liveFailure !== null && (
-          <div role="status" className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm">
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-body"
+          >
             <span>Live updates stopped</span>
             {liveFailure.reconnect !== undefined && (
               <Button size="sm" variant="outline" onClick={liveFailure.reconnect}>

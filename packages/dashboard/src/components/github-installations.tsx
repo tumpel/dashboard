@@ -91,7 +91,7 @@ export const GitHubInstallations = ({
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-2"
           >
             <a
-              className="inline-flex min-w-0 items-center gap-1 font-medium wrap-anywhere underline-offset-4 hover:underline"
+              className="inline-flex min-w-0 items-center gap-1 font-label wrap-anywhere underline-offset-4 hover:underline"
               href={installationSettingsUrl(installation)}
               target="_blank"
               rel="noreferrer"

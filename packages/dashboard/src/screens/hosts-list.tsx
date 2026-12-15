@@ -59,7 +59,7 @@ const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host:
       title="Remove host?"
       description={
         <>
-          <p className="font-medium text-foreground wrap-anywhere">{host.name}</p>
+          <p className="font-label text-foreground wrap-anywhere">{host.name}</p>
           {host.state !== "Revoked" && <p>It is revoked first: its connection closes and its running turns fail.</p>}
           <p>Its record, labels and usage are deleted, and it leaves this list.</p>
           <p>The machine must enrol again with a new token to come back.</p>
@@ -86,7 +86,7 @@ const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Hos
       <Link
         to="/t/$tenantId/hosts/$hostId"
         params={{ tenantId, hostId: row.original.host.hostId }}
-        className="font-medium wrap-anywhere hover:underline"
+        className="font-label wrap-anywhere hover:underline"
       >
         {row.original.host.name}
       </Link>
@@ -170,7 +170,7 @@ const HostTable = ({
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
+        <span className="text-body text-muted-foreground">
           {rows.length} {rows.length === 1 ? "host" : "hosts"}
         </span>
         <ColumnsMenu table={table} />
@@ -253,7 +253,7 @@ export const HostsListScreen = () => {
     if (rows.length === 0) {
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          <p className="font-medium">No {chosen.join(" or ")} hosts</p>
+          <p className="font-label">No {chosen.join(" or ")} hosts</p>
         </div>
       );
     }
@@ -278,7 +278,7 @@ export const HostsListScreen = () => {
               aria-pressed={on}
               onClick={() => toggle(state)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
+                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-body",
                 on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
               )}
             >
