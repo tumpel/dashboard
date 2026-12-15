@@ -124,6 +124,7 @@ test("a draft percentage changes how many boxes fit in what the host holds", () 
 
 test("a session search matches a name part in any case or a piece of the ID, and an unnamed session by ID", () => {
   const named = { sessionId: "b7b0a2d1-e289-4871-bf74-580468420203", name: "wise owl" };
+  const capitalized = { sessionId: "b7b0a2d1-e289-4871-bf74-580468420203", name: "Wise Owl" };
   const unnamed = { sessionId: "0f3c9e10-1d2a-4b5c-8d7e-6f5a4b3c2d1e" };
   assert.deepEqual(
     ["", "  ", "OWL", "Wise Owl", "e289", "B7B0A2D1", "heron", "0f3c"].map((query) => [
@@ -140,6 +141,10 @@ test("a session search matches a name part in any case or a piece of the ID, and
       [false, false],
       [false, true],
     ],
+  );
+  assert.deepEqual(
+    ["owl", "OWL", "wise", "WISE OWL"].map((query) => matchesSessionSearch(capitalized, query)),
+    [true, true, true, true],
   );
 });
 

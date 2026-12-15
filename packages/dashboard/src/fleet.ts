@@ -213,7 +213,11 @@ export const sessionLabel = (session: Pick<Session, "sessionId" | "name">): stri
 
 export const matchesSessionSearch = (session: Pick<Session, "sessionId" | "name">, query: string): boolean => {
   const needle = query.trim().toLowerCase();
-  return needle === "" || session.sessionId.toLowerCase().includes(needle) || (session.name ?? "").includes(needle);
+  return (
+    needle === "" ||
+    session.sessionId.toLowerCase().includes(needle) ||
+    (session.name ?? "").toLowerCase().includes(needle)
+  );
 };
 
 export type PersonaReadiness =
