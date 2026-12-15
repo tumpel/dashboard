@@ -9,17 +9,19 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/connections");
 
-export const Connected: Story = {
-  args: {
-    path,
-    api: fakeApi({
-      getGitHubConnection: async () => GITHUB_READY,
-      listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
-    }),
-  },
+const githubReady = {
+  listConnections: async () => summaries("Connected"),
+  getGitHubConnection: async () => GITHUB_READY,
+  listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
 };
+
+export const Connected: Story = { args: { path, api: fakeApi(githubReady) } };
+
+export const Connected390Px: Story = { args: Connected.args, globals: MOBILE };
 
 export const NotConnected: Story = {
   args: {
@@ -32,6 +34,8 @@ export const NotConnected: Story = {
   },
 };
 
+export const NotConnected390Px: Story = { args: NotConnected.args, globals: MOBILE };
+
 export const NotConfigured: Story = {
   args: {
     path,
@@ -43,16 +47,13 @@ export const NotConfigured: Story = {
   },
 };
 
+export const NotConfigured390Px: Story = { args: NotConfigured.args, globals: MOBILE };
+
 export const MemberView: Story = {
-  args: {
-    path,
-    api: fakeApi({
-      whoami: memberWhoami,
-      getGitHubConnection: async () => GITHUB_READY,
-      listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
-    }),
-  },
+  args: { path, api: fakeApi({ ...githubReady, whoami: memberWhoami }) },
 };
+
+export const MemberView390Px: Story = { args: MemberView.args, globals: MOBILE };
 
 export const Loading: Story = {
   args: {
@@ -64,6 +65,8 @@ export const Loading: Story = {
     }),
   },
 };
+
+export const Loading390Px: Story = { args: Loading.args, globals: MOBILE };
 
 const ListError: Story = {
   args: {
@@ -85,12 +88,6 @@ export { ListError as Error };
 
 export const SignedOut: Story = {
   args: { path, api: fakeApi({ listConnections: () => Promise.reject(signedOutFailure) }) },
-};
-
-const githubReady = {
-  listConnections: async () => summaries("Connected"),
-  getGitHubConnection: async () => GITHUB_READY,
-  listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
 };
 
 const startedWith: (number | null)[] = [];
@@ -172,4 +169,18 @@ export const InstallationsError: Story = {
         ),
     }),
   },
+};
+
+const LONG_LOGIN = "an-organization-with-a-very-long-account-name-that-keeps-going-and-going";
+
+export const LongAccountLogin390Px: Story = {
+  args: {
+    path,
+    api: fakeApi({
+      ...githubReady,
+      listGitHubInstallations: async () =>
+        GITHUB_INSTALLATIONS.map((row, index) => (index === 0 ? { ...row, accountLogin: LONG_LOGIN } : row)),
+    }),
+  },
+  globals: MOBILE,
 };
