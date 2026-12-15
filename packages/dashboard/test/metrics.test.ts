@@ -398,7 +398,9 @@ test("a persona folded out of a query shows that column unavailable, and cache n
   const rows = personaRows([
     {
       query: queryFor("hours"),
-      set: setOf("turn.duration", [{ group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] }]),
+      set: setOf("turn.duration", [
+        { group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] },
+      ]),
     },
     {
       query: queryFor("cacheTokens", "tokenKind:CacheRead"),
