@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
 import { keys } from "../queries";
-import { sessionListsKey } from "../session-list-queries";
+import { sessionListKey } from "../session-list";
 
 export const STOPPABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Idle"]);
 export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idle", "Suspended", "Stopped", "Failed"]);
@@ -50,7 +50,7 @@ const SessionActionDialog = ({
     mutationFn: run,
     onSuccess: (session) => {
       const deleted = session.state === "Queued";
-      void queryClient.invalidateQueries({ queryKey: sessionListsKey(tenantId) });
+      void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
       notify(deleted ? QUEUED_TOAST : toast);
       action.reset();
       if (deleted) {
@@ -160,7 +160,7 @@ export const ArchiveSessionsDialog = ({
   const run = useMutation({
     mutationFn: async (): Promise<{ session: Session; failure: ApiFailure }[]> => {
       const settled = await Promise.allSettled(sessions.map((session) => api.archiveSession(session.sessionId)));
-      void queryClient.invalidateQueries({ queryKey: sessionListsKey(tenantId) });
+      void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
       const fault = settled.find((outcome) => outcome.status === "rejected" && !refusedAlone(outcome.reason));
       if (fault?.status === "rejected") throw fault.reason;
       return settled.flatMap((outcome, index) => {

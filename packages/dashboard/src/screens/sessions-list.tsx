@@ -3,12 +3,10 @@ import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
-  type SortingState,
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
@@ -35,6 +33,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
+import type { SessionListState } from "../session-list";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
@@ -116,7 +115,6 @@ const SessionTable = ({
   selectAll,
   onPick,
 }: SessionTableProps) => {
-  const [sorting, setSorting] = useState<SortingState>([{ id: "updated", desc: true }]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const isSelected = useCallback((sessionId: string): boolean => selectedRef.current.has(sessionId), [selectedRef]);
   const allPicked = selectable.length > 0 && selectable.every((session) => isSelected(session.sessionId));
@@ -194,7 +192,6 @@ const SessionTable = ({
         id: "updated",
         header: "Updated",
         cell: ({ row }) => formatTime(row.original.updatedAt),
-        sortingFn: "basic",
       }),
       column.display({
         id: "actions",
@@ -207,15 +204,10 @@ const SessionTable = ({
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, columnVisibility },
-    onSortingChange: setSorting,
+    state: { columnVisibility },
     onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
-  const sortLabel = sorting[0]?.id === "updated" && !sorting[0].desc ? "Oldest first" : "Newest first";
-  const toggleUpdated = (): void =>
-    setSorting([{ id: "updated", desc: !(sorting[0]?.id === "updated" && sorting[0].desc) }]);
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -234,15 +226,6 @@ const SessionTable = ({
         <span className="text-sm text-muted-foreground">
           {rows.length} {rows.length === 1 ? "session" : "sessions"}
         </span>
-        <Button
-          variant="outline"
-          size="sm"
-          className="sm:hidden"
-          aria-label={`Sort sessions, currently ${sortLabel.toLowerCase()}`}
-          onClick={toggleUpdated}
-        >
-          {sortLabel}
-        </Button>
         <ColumnsMenu table={table} />
       </div>
       <div
@@ -255,19 +238,7 @@ const SessionTable = ({
               <TableRow key={group.id}>
                 {group.headers.map((header) => (
                   <TableHead key={header.id}>
-                    {header.id === "updated" ? (
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 max-sm:hidden"
-                        onClick={toggleUpdated}
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        {header.column.getIsSorted() === "asc" && <ArrowUpIcon className="size-3.5" aria-hidden />}
-                        {header.column.getIsSorted() === "desc" && <ArrowDownIcon className="size-3.5" aria-hidden />}
-                      </button>
-                    ) : (
-                      flexRender(header.column.columnDef.header, header.getContext())
-                    )}
+                    {flexRender(header.column.columnDef.header, header.getContext())}
                   </TableHead>
                 ))}
               </TableRow>
@@ -310,7 +281,7 @@ export const SessionsListScreen = () => {
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
   const sessions = useSessions(tenantId, {
-    states: chosen,
+    state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,
     triggerId: triggerId === "" ? null : triggerId,
     personaId: personaId === "" ? null : personaId,
@@ -340,13 +311,8 @@ export const SessionsListScreen = () => {
         q: [],
       },
     });
-  const toggle = (state: (typeof chosen)[number]) =>
-    setSearch(
-      chosen.includes(state) ? chosen.filter((item) => item !== state) : [...chosen, state],
-      hostId,
-      triggerId,
-      personaId,
-    );
+  const toggle = (state: SessionListState) =>
+    setSearch(chosen[0] === state ? [] : [state], hostId, triggerId, personaId);
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
@@ -389,7 +355,7 @@ export const SessionsListScreen = () => {
     }
     if (rows.length === 0) {
       const detail = [
-        chosen.length === 0 ? "No sessions" : `No ${chosen.join(" or ")} sessions`,
+        chosen.length === 0 ? "No sessions" : `No ${chosen[0]} sessions`,
         hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`,
         triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`,
         personaId === "" ? "" : ` of persona ${personaNameOf(personaId)}`,
@@ -468,7 +434,7 @@ export const SessionsListScreen = () => {
           <fieldset className="flex flex-wrap items-center gap-2">
             <legend className="sr-only">Filter by state</legend>
             {SESSION_STATES.map((state) => {
-              const on = chosen.includes(state);
+              const on = chosen[0] === state;
               return (
                 <button
                   key={state}
