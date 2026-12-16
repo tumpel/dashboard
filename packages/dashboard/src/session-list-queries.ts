@@ -45,6 +45,25 @@ export const matchesSessionListFilters = (session: Session, filters: SessionList
     (session.startedBy.kind === "Trigger" && session.startedBy.triggerId === filters.triggerId)) &&
   (filters.personaId === null || session.personaId === filters.personaId);
 
+const LIST_READ_WINDOW_MS = 1_000;
+const LIST_READ_BUDGET_PER_WINDOW = 2;
+
+const listReadTimesByClient = new WeakMap<QueryClient, number[]>();
+
+const paceListRead = async (client: QueryClient): Promise<void> => {
+  const readTimes = listReadTimesByClient.get(client) ?? [];
+  listReadTimesByClient.set(client, readTimes);
+  for (;;) {
+    const now = Date.now();
+    while (readTimes.length > 0 && now - (readTimes[0] ?? now) >= LIST_READ_WINDOW_MS) readTimes.shift();
+    if (readTimes.length < LIST_READ_BUDGET_PER_WINDOW) {
+      readTimes.push(now);
+      return;
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, LIST_READ_WINDOW_MS - (now - (readTimes[0] ?? now))));
+  }
+};
+
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
   tenantId: string,
@@ -55,20 +74,25 @@ export const sessionListOptions = (
   return infiniteQueryOptions({
     queryKey: [...sessionListsKey(tenantId), filters],
     initialPageParam: undefined as SessionListPageParam,
-    queryFn: async ({ pageParam }): Promise<SessionPage> => {
-      const pages = await Promise.all(
-        states.map((state, index) => {
-          const cursor = pageParam?.[index];
-          if (cursor === null) return Promise.resolve([] as Session[]);
-          return api.listSessions({
+    queryFn: async ({ pageParam, client }): Promise<SessionPage> => {
+      const pages: Session[][] = [];
+      for (const [index, state] of states.entries()) {
+        const cursor = pageParam?.[index];
+        if (cursor === null) {
+          pages.push([]);
+          continue;
+        }
+        await paceListRead(client);
+        pages.push(
+          await api.listSessions({
             ...(state === null ? {} : { state }),
             ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
             ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
             ...(filters.personaId === null ? {} : { personaId: filters.personaId }),
             ...(cursor === undefined ? {} : { after: cursor }),
-          });
-        }),
-      );
+          }),
+        );
+      }
       return {
         sessions: pages.flat(),
         after: pages.map((rows) => (rows.length === SESSION_PAGE_SIZE ? (rows.at(-1)?.sessionId ?? null) : null)),

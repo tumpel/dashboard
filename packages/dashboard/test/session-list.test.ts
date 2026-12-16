@@ -270,3 +270,56 @@ test("the session list sends each chosen state as its own filter and pages each 
   assert.equal(observer.getCurrentResult().data?.length, 70);
   assert.equal(observer.getCurrentResult().hasNextPage, false);
 });
+
+test("the session list paces per-state reads to two sessions.list requests per second", async (t) => {
+  const requests: string[] = [];
+  const arrivals: { count: number; resolve: () => void }[] = [];
+  const waitForRequests = (count: number): Promise<void> => {
+    if (requests.length >= count) return Promise.resolve();
+    return new Promise((resolve) => arrivals.push({ count, resolve }));
+  };
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    for (const arrival of arrivals.splice(0)) {
+      if (requests.length >= arrival.count) arrival.resolve();
+      else arrivals.push(arrival);
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify([]));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const options = sessionListOptions(api, "tenant-a", { states: ["Stopped", "Suspended", "Failed"] });
+  const observer = new InfiniteQueryObserver(client, options);
+  const firstPage = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) firstPage.reject(error);
+    if (data !== undefined) firstPage.resolve();
+  });
+  t.after(() => unsubscribe());
+
+  await waitForRequests(2);
+  assert.deepEqual(
+    requests.map((request) => new URL(request, "http://127.0.0.1").searchParams.get("state")),
+    ["Stopped", "Suspended"],
+  );
+  t.mock.timers.tick(READ_WINDOW_MS);
+  await waitForRequests(3);
+  assert.deepEqual(
+    requests.map((request) => new URL(request, "http://127.0.0.1").searchParams.get("state")),
+    ["Stopped", "Suspended", "Failed"],
+  );
+  await firstPage.promise;
+});
