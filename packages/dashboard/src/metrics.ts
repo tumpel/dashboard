@@ -552,8 +552,20 @@ export interface PersonaQuery {
 const sumOf = (point: MetricPoint): number => point.sum;
 
 export const PERSONA_QUERIES: readonly PersonaQuery[] = [
-  { metric: "turn.tokens", filter: ["tokenKind:Input"], groupBy: ["personaId", "model"], column: "inputTokens", read: sumOf },
-  { metric: "turn.tokens", filter: ["tokenKind:Output"], groupBy: ["personaId", "model"], column: "outputTokens", read: sumOf },
+  {
+    metric: "turn.tokens",
+    filter: ["tokenKind:Input"],
+    groupBy: ["personaId", "model"],
+    column: "inputTokens",
+    read: sumOf,
+  },
+  {
+    metric: "turn.tokens",
+    filter: ["tokenKind:Output"],
+    groupBy: ["personaId", "model"],
+    column: "outputTokens",
+    read: sumOf,
+  },
   {
     metric: "turn.tokens",
     filter: ["tokenKind:CacheRead"],
@@ -575,8 +587,20 @@ export const PERSONA_QUERIES: readonly PersonaQuery[] = [
     column: "hours",
     read: (point) => point.sum / 3600,
   },
-  { metric: "change.lines", filter: ["lineKind:Code"], groupBy: ["personaId", "model"], column: "codeLines", read: sumOf },
-  { metric: "change.lines", filter: ["lineKind:Text"], groupBy: ["personaId", "model"], column: "textLines", read: sumOf },
+  {
+    metric: "change.lines",
+    filter: ["lineKind:Code"],
+    groupBy: ["personaId", "model"],
+    column: "codeLines",
+    read: sumOf,
+  },
+  {
+    metric: "change.lines",
+    filter: ["lineKind:Text"],
+    groupBy: ["personaId", "model"],
+    column: "textLines",
+    read: sumOf,
+  },
   {
     metric: "change.merged",
     filter: [],
@@ -658,8 +682,7 @@ const summarizeGroups = <T>(
       const picked = pick(series.group);
       if (picked === null) continue;
       present.add(picked.key);
-      const draft =
-        drafts.get(picked.key) ?? { ...picked, name: picked.name ?? picked.key, sums: {}, seen: {} };
+      const draft = drafts.get(picked.key) ?? { ...picked, name: picked.name ?? picked.key, sums: {}, seen: {} };
       if (!picked.aggregate) {
         if (picked.name !== undefined) draft.name = picked.name;
         draft.sums[query.column] =
@@ -712,9 +735,7 @@ export const personaModelRows = (
     ...draft.values,
   }));
 
-export const modelRows = (
-  results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[],
-): ModelRow[] =>
+export const modelRows = (results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[]): ModelRow[] =>
   summarizeGroups(results, (group) => {
     const model = group.model;
     if (model === undefined || model === "") return null;
@@ -726,10 +747,7 @@ export const modelRows = (
     ...draft.values,
   }));
 
-export const sortValueRows = <T extends PersonaValues & { name: string }>(
-  rows: readonly T[],
-  sort: PersonaSort,
-): T[] =>
+export const sortValueRows = <T extends PersonaValues & { name: string }>(rows: readonly T[], sort: PersonaSort): T[] =>
   [...rows].sort((left, right) => {
     if (sort === "name") return left.name.localeCompare(right.name);
     return (

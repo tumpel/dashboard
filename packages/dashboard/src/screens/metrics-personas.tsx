@@ -176,10 +176,7 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
         emptyText={EMPTY_TEXT}
       >
         {(sets) => {
-          const rows = sortValueRows(
-            modelRows(present.map((query, index) => ({ query, set: sets[index] }))),
-            sort,
-          );
+          const rows = sortValueRows(modelRows(present.map((query, index) => ({ query, set: sets[index] }))), sort);
           return (
             <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
               <Table aria-label="Models">
