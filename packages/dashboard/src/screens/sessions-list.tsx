@@ -6,7 +6,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { XIcon } from "lucide-react";
+import { TagIcon, XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
@@ -18,6 +18,7 @@ import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -33,7 +34,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
-import type { SessionListState } from "../session-list";
+import { appliedTags, type SessionListState, tagFilterCorrection } from "../session-list";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
@@ -270,7 +271,9 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds } = useSearch({ from: ROUTE });
+  const search = useSearch({ from: ROUTE });
+  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, tag: urlTags } = search;
+  const tags = appliedTags(urlTags);
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
   const hosts = useHosts(tenantId);
@@ -280,11 +283,15 @@ export const SessionsListScreen = () => {
   const hostId = hostIds[0] ?? "";
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
+  const [tagDraft, setTagDraft] = useState("");
+  const draft = tagDraft.trim();
+  const tagCorrection = tagFilterCorrection(draft === "" || tags.includes(draft) ? tags : [...tags, draft]);
   const sessions = useSessions(tenantId, {
     state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,
     triggerId: triggerId === "" ? null : triggerId,
     personaId: personaId === "" ? null : personaId,
+    tag: tags,
   });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -301,18 +308,17 @@ export const SessionsListScreen = () => {
       return next;
     });
   }, []);
-  const setSearch = (state: typeof chosen, host: string, trigger: string, persona: string) =>
-    void navigate({
-      search: {
-        state,
-        hostId: host === "" ? [] : [host],
-        trigger: trigger === "" ? [] : [trigger],
-        personaId: persona === "" ? [] : [persona],
-        q: [],
-      },
-    });
-  const toggle = (state: SessionListState) =>
-    setSearch(chosen[0] === state ? [] : [state], hostId, triggerId, personaId);
+  const setSearch = (patch: Partial<typeof search>) =>
+    void navigate({ search: (current) => ({ ...current, ...patch }) });
+  const toggle = (state: SessionListState) => setSearch({ state: chosen[0] === state ? [] : [state] });
+  const addTag = () => {
+    const value = tagDraft.trim();
+    if (value !== "" && !tags.includes(value) && tagFilterCorrection([...tags, value]) === null) {
+      setSearch({ tag: [...tags, value] });
+    }
+    setTagDraft("");
+  };
+  const removeTag = (tag: string) => setSearch({ tag: tags.filter((item) => item !== tag) });
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
@@ -344,7 +350,14 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && chosen.length === 0 && hostId === "" && triggerId === "" && personaId === "") {
+    if (
+      sessions.data.length === 0 &&
+      chosen.length === 0 &&
+      hostId === "" &&
+      triggerId === "" &&
+      personaId === "" &&
+      tags.length === 0
+    ) {
       return (
         <EmptyState
           title="No sessions yet"
@@ -359,11 +372,16 @@ export const SessionsListScreen = () => {
         hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`,
         triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`,
         personaId === "" ? "" : ` of persona ${personaNameOf(personaId)}`,
+        tags.length === 0 ? "" : ` tagged ${tags.join(" and ")}`,
       ].join("");
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
           <p className="font-medium">{detail}</p>
-          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "")}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSearch({ state: [], hostId: [], trigger: [], personaId: [], tag: [] })}
+          >
             Clear filter
           </Button>
         </div>
@@ -456,7 +474,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by host"
             className="w-full sm:w-44"
             value={hostId}
-            onChange={(event) => setSearch(chosen, event.target.value, triggerId, personaId)}
+            onChange={(event) => setSearch({ hostId: event.target.value === "" ? [] : [event.target.value] })}
           >
             <option value="">Any host</option>
             {(hosts.data ?? []).map((host) => (
@@ -469,7 +487,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by trigger"
             className="w-full sm:w-44"
             value={triggerId}
-            onChange={(event) => setSearch(chosen, hostId, event.target.value, personaId)}
+            onChange={(event) => setSearch({ trigger: event.target.value === "" ? [] : [event.target.value] })}
           >
             <option value="">Any trigger or none</option>
             {(triggers.data ?? []).map((trigger) => (
@@ -482,7 +500,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by persona"
             className="w-full sm:w-44"
             value={personaId}
-            onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
+            onChange={(event) => setSearch({ personaId: event.target.value === "" ? [] : [event.target.value] })}
           >
             <option value="">Any persona</option>
             {(personas.data ?? []).map((persona) => (
@@ -491,6 +509,46 @@ export const SessionsListScreen = () => {
               </option>
             ))}
           </NativeSelect>
+          {tags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              aria-pressed="true"
+              onClick={() => removeTag(tag)}
+              className="tint inline-flex items-center gap-1 rounded-md border border-transparent px-3 py-1 text-sm [--c:var(--fabric-accent)]"
+            >
+              {tag}
+              <XIcon className="size-3" aria-hidden />
+            </button>
+          ))}
+          <div className="grid w-full max-w-xs gap-1 sm:w-44">
+            <div className="relative">
+              <TagIcon
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="text"
+                aria-label="Add a tag filter"
+                placeholder="Tag, Enter to add"
+                className="pl-9"
+                value={tagDraft}
+                aria-invalid={tagCorrection !== null}
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTag();
+                  }
+                }}
+              />
+            </div>
+            {tagCorrection !== null && (
+              <p role="alert" className="text-xs font-semibold text-destructive">
+                {tagCorrection}
+              </p>
+            )}
+          </div>
         </div>
       )}
       <div className="grid gap-3">

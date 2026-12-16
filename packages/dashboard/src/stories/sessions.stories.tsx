@@ -98,6 +98,31 @@ export const Queued390Px: Story = {
   globals: MOBILE,
 };
 
+const TAGGED = SESSIONS.map((session, index) =>
+  index === 0
+    ? { ...session, tags: ["release"] }
+    : index === 1
+      ? { ...session, tags: ["release", "nightly"] }
+      : session,
+);
+
+export const FilteredByTag: Story = {
+  args: {
+    path: tenantPath("/sessions?tag=release"),
+    api: fakeApi({
+      listSessions: async (query) => {
+        const wanted = query.tag ?? [];
+        return TAGGED.filter((session) => wanted.every((tag) => session.tags.includes(tag)));
+      },
+    }),
+  },
+};
+
+export const FilteredByTag390Px: Story = {
+  args: FilteredByTag.args,
+  globals: MOBILE,
+};
+
 export const ArchiveMixedSelection: Story = {
   args: {
     path: tenantPath("/sessions"),

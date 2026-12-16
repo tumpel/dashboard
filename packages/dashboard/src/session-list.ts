@@ -1,4 +1,5 @@
 import { type InfiniteData, infiniteQueryOptions } from "@tanstack/react-query";
+import { SessionTagsSchema } from "@tumpel/schemas";
 import { SESSION_PAGE_SIZE, type Session, type SessionListQuery, type TumpelApi } from "./api/port.ts";
 
 export type SessionListState = NonNullable<SessionListQuery["state"]>;
@@ -8,6 +9,7 @@ export interface SessionListFilterInput {
   hostId?: string | null;
   triggerId?: string | null;
   personaId?: string | null;
+  tag?: readonly string[] | null;
 }
 
 export interface SessionListFilters {
@@ -15,13 +17,28 @@ export interface SessionListFilters {
   hostId: string | null;
   triggerId: string | null;
   personaId: string | null;
+  tag: readonly string[];
 }
+
+const tagListSchema = SessionTagsSchema.shape.tags;
+
+export const tagFilterCorrection = (tags: readonly string[]): string | null => {
+  if (tagListSchema.safeParse([...tags]).success) return null;
+  return "Tags start with a lowercase letter or digit, then use lowercase letters, digits and : . _ -, up to 63 characters, and at most 16 tags.";
+};
+
+export const appliedTags = (tags: readonly string[]): readonly string[] => {
+  const unique = [...new Set(tags)];
+  const valid = unique.filter((tag) => tagFilterCorrection([tag]) === null);
+  return tagFilterCorrection(valid) === null ? valid : [];
+};
 
 export const sessionListFilters = (input: SessionListFilterInput = {}): SessionListFilters => ({
   state: input.state ?? null,
   hostId: input.hostId ?? null,
   triggerId: input.triggerId ?? null,
   personaId: input.personaId ?? null,
+  tag: [...appliedTags(input.tag ?? [])].sort(),
 });
 
 export const sessionListKey = (tenantId: string) => [tenantId, "sessions", "list"] as const;
@@ -54,6 +71,7 @@ export const sessionListOptions = (
         ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
         ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
         ...(filters.personaId === null ? {} : { personaId: filters.personaId }),
+        ...(filters.tag.length === 0 ? {} : { tag: [...filters.tag] }),
         ...(pageParam === undefined ? {} : { after: pageParam }),
       }),
     getNextPageParam: (lastPage) =>
