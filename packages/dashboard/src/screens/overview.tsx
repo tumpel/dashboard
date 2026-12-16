@@ -208,7 +208,7 @@ export const OverviewScreen = () => {
       <ResumeSetup tenantId={tenantId} />
     </>
   );
-  if (hosts.data?.length === 0 && sessions.data?.length === 0) {
+  if (hosts.data?.length === 0 && sessions.data?.length === 0 && !sessions.hasNextPage) {
     return (
       <>
         {header}
@@ -252,11 +252,15 @@ export const OverviewScreen = () => {
         <Skeleton className="h-40 w-full" />
       ) : sessions.data === undefined ? (
         <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
-      ) : sessions.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No sessions yet.</p>
       ) : (
         <>
-          <SessionsTable tenantId={tenantId} sessions={sessions.data} hosts={hosts.data ?? []} />
+          {sessions.data.length === 0 ? (
+            sessions.hasNextPage ? null : (
+              <p className="text-sm text-muted-foreground">No sessions yet.</p>
+            )
+          ) : (
+            <SessionsTable tenantId={tenantId} sessions={sessions.data} hosts={hosts.data ?? []} />
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <SessionListPagination sessions={sessions} />
             <span className="text-xs text-muted-foreground">Newest first.</span>
