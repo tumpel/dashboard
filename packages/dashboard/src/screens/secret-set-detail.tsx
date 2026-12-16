@@ -13,7 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { useTenantApi } from "../context";
 import { credentialExpiry, expiryDate, formatTime, SECRET_KIND_NAMES } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { keys, usePersonas, useSecretSet } from "../queries";
+import { usePersonas, useSecretSet } from "../queries";
+import { secretSetKeys } from "../secret-set-queries";
 import { OpenRouterSection } from "./openrouter-connect";
 
 const isExpired = (key: SecretKey, now: number): boolean =>
@@ -39,8 +40,8 @@ const DeleteSecretSetDialog = ({ tenantId, secretSet }: { tenantId: string; secr
   const remove = useMutation({
     mutationFn: () => api.deleteSecretSet(secretSet.secretSetId),
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: keys.secretSet(tenantId, secretSet.secretSetId) });
-      void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
+      queryClient.removeQueries({ queryKey: secretSetKeys.detail(tenantId, secretSet.secretSetId) });
+      void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) });
       toast(`${secretSet.name} deleted with its stored values.`);
       void navigate({ to: "/t/$tenantId/secrets", params: { tenantId } });
     },

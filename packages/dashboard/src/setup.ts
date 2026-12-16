@@ -5,6 +5,7 @@ import type { GitHubInstallation, HarnessCatalogEntry, Host, OAuthGrant, Persona
 import { useTenantApi } from "./context";
 import { activeHost, readyPersona } from "./fleet";
 import { keys } from "./queries";
+import { secretSetKeys } from "./secret-set-queries";
 
 export const SETUP_STEPS = ["tenant", "github", "host", "claude", "persona", "done"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
@@ -115,7 +116,7 @@ export const useSetupReads = (tenantId: string): SetupReads => {
   const hosts = useQuery({ queryKey: keys.hosts(tenantId), queryFn: () => api.listHosts() });
   const grants = useQuery({ queryKey: keys.oauthGrants(tenantId), queryFn: () => api.listOAuthGrants() });
   const personas = useQuery({ queryKey: keys.personas(tenantId), queryFn: () => api.listPersonas() });
-  const sets = useQuery({ queryKey: keys.secretSets(tenantId), queryFn: () => api.listSecretSets() });
+  const sets = useQuery({ queryKey: secretSetKeys.all(tenantId), queryFn: () => api.listSecretSets() });
   const catalog = useQuery({
     queryKey: keys.harnessCatalog(tenantId),
     queryFn: () => api.listHarnessCatalog(),

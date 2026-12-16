@@ -25,7 +25,8 @@ import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
 import { knownSecretSet, SECRET_KIND_NAMES, toLocalInput } from "../fleet";
 import { cn } from "../lib";
-import { keys, useSecretSet } from "../queries";
+import { useSecretSet } from "../queries";
+import { secretSetKeys } from "../secret-set-queries";
 
 type TokenValue = Extract<SecretValue, { kind: "SubscriptionToken" | "CredentialFile" }>;
 
@@ -238,8 +239,8 @@ const SecretSetEditor = ({
       api.updateSecretSet(secretSet.secretSetId, { name: name.trim(), secrets: drafts.map(memberUpdateOf) }),
     onSuccess: (saved) => {
       guard.release();
-      queryClient.setQueryData(keys.secretSet(tenantId, saved.secretSetId), saved);
-      void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
+      queryClient.setQueryData(secretSetKeys.detail(tenantId, saved.secretSetId), saved);
+      void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) });
       toast(`${saved.name} saved.`);
       void navigate({ to: "/t/$tenantId/secrets/$secretSetId", params: { tenantId, secretSetId: saved.secretSetId } });
     },
