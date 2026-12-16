@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { QueryClient } from "@tanstack/react-query";
 import type { Root } from "react-dom/client";
 import { createServer as createViteServer } from "vite";
+import type { DashboardPorts } from "../src/api/port";
 
 const nodeNetwork = {
   fetch,
@@ -34,14 +36,66 @@ const { createHttpApi } = (await vite.ssrLoadModule("/src/api/http.ts")) as type
 const { notifyUpdate } = (await vite.ssrLoadModule(
   "/src/shell/app-shell.tsx",
 )) as typeof import("../src/shell/app-shell.tsx");
+const { DashboardProvider, createQueryClient, createSignedOutStore } = (await vite.ssrLoadModule(
+  "/src/context.tsx",
+)) as typeof import("../src/context.tsx");
+const { createDashboardRouter } = (await vite.ssrLoadModule("/src/router.tsx")) as typeof import("../src/router.tsx");
+const { QueryClientProvider } = (await vite.ssrLoadModule(
+  "@tanstack/react-query",
+)) as typeof import("@tanstack/react-query");
+const { RouterProvider, createMemoryHistory } = (await vite.ssrLoadModule(
+  "@tanstack/react-router",
+)) as typeof import("@tanstack/react-router");
 await vite.close();
 Object.assign(globalThis, domTimers);
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { createMemoryHistory } = await import("@tanstack/react-router");
 
 export const { fireEvent, screen, waitFor, within } = await import("@testing-library/dom");
 export { notifyUpdate };
+
+export interface RenderedApp {
+  root: Root;
+  client: QueryClient;
+}
+
+const portsOf = (api: ReturnType<typeof createHttpApi>, apiOrigin: string): DashboardPorts => ({
+  apiFor: () => api,
+  apiOrigin,
+  auth: {
+    signIn: () => assert.fail("signIn"),
+    finishSignIn: () => assert.fail("finishSignIn"),
+    signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+    signOut: async () => null,
+  },
+  reportIssueUrl: "https://example.com/issues",
+  now: Date.now,
+});
+
+export const renderAppWithClient = (
+  apiOrigin: string,
+  path: string,
+  onUnrecognised: (unrecognised: unknown[]) => void = (unrecognised) => assert.deepEqual(unrecognised, []),
+): RenderedApp => {
+  const api = createHttpApi(apiOrigin, "tnt_a", async () => ({ kind: "Token", token: "token" }), onUnrecognised);
+  const signedOut = createSignedOutStore();
+  const client = createQueryClient(signedOut);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  root.render(
+    createElement(DashboardProvider, {
+      value: { ports: portsOf(api, apiOrigin), signedOut },
+      children: createElement(QueryClientProvider, {
+        client,
+        children: createElement(RouterProvider, {
+          router: createDashboardRouter(createMemoryHistory({ initialEntries: [path] })),
+        }),
+      }),
+    }),
+  );
+  return { root, client };
+};
 
 export const renderApp = (
   apiOrigin: string,
@@ -54,18 +108,7 @@ export const renderApp = (
   const root = createRoot(container);
   root.render(
     createElement(App, {
-      ports: {
-        apiFor: () => api,
-        apiOrigin,
-        auth: {
-          signIn: () => assert.fail("signIn"),
-          finishSignIn: () => assert.fail("finishSignIn"),
-          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
-          signOut: async () => null,
-        },
-        reportIssueUrl: "https://example.com/issues",
-        now: Date.now,
-      },
+      ports: portsOf(api, apiOrigin),
       history: createMemoryHistory({ initialEntries: [path] }),
     }),
   );

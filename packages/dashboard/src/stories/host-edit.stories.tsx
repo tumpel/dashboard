@@ -16,7 +16,11 @@ const onlineHost = (): Extract<Host, { presence: "Online" }> => {
 
 const LONG_NAME = "build-runner-".padEnd(100, "x");
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/hosts/hst_placeholder01/edit") } };
+
+export const Default390Px: Story = { args: { path: tenantPath("/hosts/hst_placeholder01/edit") }, globals: MOBILE };
 
 export const DraftPercentages: Story = {
   args: {

@@ -6,7 +6,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/hosts/hst_placeholder01") } };
+
+export const Default390Px: Story = { args: { path: tenantPath("/hosts/hst_placeholder01") }, globals: MOBILE };
 
 export const UpdateFailed: Story = { args: { path: tenantPath("/hosts/hst_placeholder02") } };
 
