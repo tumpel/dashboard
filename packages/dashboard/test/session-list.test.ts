@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
-import type { Session } from "../src/api/port.ts";
+import type { EventListener, Session } from "../src/api/port.ts";
+import { followLiveQueries } from "../src/live-queries.ts";
 import { reachedToday, sessionListOptions, startOfToday } from "../src/session-list.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -167,4 +168,88 @@ test("startOfToday is midnight local and reachedToday compares session start tim
   assert.equal(reachedToday(old, now), false);
   assert.equal(reachedToday(fresh, now), true);
   assert.equal(reachedToday([], now), false);
+});
+
+test("a session event refreshes the loaded session list pages without per-session reads", { timeout: 15000 }, async (t) => {
+  const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+  const requests: string[] = [];
+  const arrivals: { count: number; resolve: () => void }[] = [];
+  const waitForRequests = (count: number): Promise<void> => {
+    if (requests.length >= count) return Promise.resolve();
+    return new Promise((resolve) => arrivals.push({ count, resolve }));
+  };
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    for (const arrival of arrivals.splice(0)) {
+      if (requests.length >= arrival.count) arrival.resolve();
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    const limit = Number(url.searchParams.get("limit"));
+    const after = url.searchParams.get("after");
+    const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
+    response.end(JSON.stringify(tenantSessions.slice(start, start + limit).map((id) => session(id, 1))));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const api = createHttpApi(
+    `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const options = sessionListOptions(api, "tenant-a");
+  const observer = new InfiniteQueryObserver(client, options);
+  const firstPage = Promise.withResolvers<void>();
+  const unsubscribe = observer.subscribe(({ data, error }) => {
+    if (error !== null) firstPage.reject(error);
+    if (data !== undefined) firstPage.resolve();
+  });
+  t.after(() => unsubscribe());
+  await firstPage.promise;
+  assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
+
+  await observer.fetchNextPage();
+  assert.deepEqual(requests.at(-1), "/v1/sessions?limit=50&after=ses_049");
+
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    {},
+    () => assert.fail("live session read failed"),
+  );
+  t.after(() => {
+    stop();
+    focusManager.setFocused(undefined);
+  });
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  events.onReady();
+  events.onEvent({
+    event: "SessionArchived",
+    eventId: 1,
+    tenantId: "tenant-a",
+    sessionId: "ses_060",
+    createdAt: 3,
+  });
+  await waitForRequests(4);
+  assert.deepEqual(requests, [
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+  ]);
+  assert.equal(
+    requests.some((request) => request.startsWith("/v1/sessions/ses_")),
+    false,
+  );
 });

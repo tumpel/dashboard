@@ -7,6 +7,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const filled = tenantPath(
   `/sessions/new?source=prompt&persona=prs_placeholder01&repo=owner/repo-name&model=model-name`,
 );
@@ -36,6 +38,8 @@ const submitIssue = async ({ canvasElement }: { canvasElement: HTMLElement }) =>
 };
 
 export const FromIssue: Story = { args: { path: issueFilled } };
+
+export const FromIssue390Px: Story = { args: FromIssue.args, globals: MOBILE };
 
 export const Loading: Story = { args: { path: tenantPath("/sessions/new"), api: fakeApi({ listPersonas: never }) } };
 
@@ -109,6 +113,8 @@ export const NoPersona: Story = {
 };
 
 export const WritePrompt: Story = { args: { path: filled } };
+
+export const WritePrompt390Px: Story = { args: WritePrompt.args, globals: MOBILE };
 
 export const Submitting: Story = { args: { path: filled, api: fakeApi({ startSession: never }) }, play: submit };
 
