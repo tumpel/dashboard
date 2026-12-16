@@ -365,7 +365,7 @@ export const AppShell = () => {
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-background/70 px-4 backdrop-blur-md md:px-10">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 px-4 md:px-10">
             <span className="md:hidden">
               <LogoMark size={24} />
             </span>
