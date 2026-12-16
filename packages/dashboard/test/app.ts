@@ -40,10 +40,14 @@ const { DashboardProvider, createQueryClient, createSignedOutStore } = (await vi
   "/src/context.tsx",
 )) as typeof import("../src/context.tsx");
 const { createDashboardRouter } = (await vite.ssrLoadModule("/src/router.tsx")) as typeof import("../src/router.tsx");
+const { QueryClientProvider } = (await vite.ssrLoadModule(
+  "@tanstack/react-query",
+)) as typeof import("@tanstack/react-query");
+const { RouterProvider, createMemoryHistory } = (await vite.ssrLoadModule(
+  "@tanstack/react-router",
+)) as typeof import("@tanstack/react-router");
 await vite.close();
 Object.assign(globalThis, domTimers);
-const { QueryClientProvider } = await import("@tanstack/react-query");
-const { RouterProvider, createMemoryHistory } = await import("@tanstack/react-router");
 const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
