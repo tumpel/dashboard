@@ -27,16 +27,16 @@ import {
   type TenantEvent,
   type TumpelApi,
   type Turn,
-} from "./api/port";
-import { nextSetupReadIn } from "./claude-setup-reads";
-import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors";
-import { useTenantApi } from "./context";
-import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
-import { turnsQuery } from "./metrics";
-import { pushSupported, thisDevice } from "./push";
-import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries";
+} from "./api/port.ts";
+import { nextSetupReadIn } from "./claude-setup-reads.ts";
+import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
+import { useTenantApi } from "./context.tsx";
+import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
+import { turnsQuery } from "./metrics.ts";
+import { pushSupported, thisDevice } from "./push.ts";
+import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries.ts";
 import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
-import { isRefusal, readRefusedStarts } from "./triggers";
+import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
 const POLL_MS = 2_000;
 const TAB_POLL_MS = 5_000;
