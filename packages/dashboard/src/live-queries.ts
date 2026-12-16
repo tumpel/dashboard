@@ -1,7 +1,7 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { TenantEvent, TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
-import { isSessionList, sessionListsKey } from "./session-list-queries.ts";
+import { sessionListKey } from "./session-list.ts";
 
 export interface LiveEventsFailure {
   reconnect?: () => void;
@@ -26,6 +26,9 @@ export const followLiveQueries = (
   const readTimes: number[] = [];
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
   let listsPending = false;
+  let listRefreshQueued = false;
+  const activeListQueries = () =>
+    client.getQueryCache().findAll({ queryKey: sessionListKey(tenantId), type: "active" });
   const enqueueResets = (filters: InvalidateQueryFilters): void => {
     if (!focusManager.isFocused()) return;
     for (const query of client.getQueryCache().findAll({ ...filters, type: "active" })) {
@@ -48,11 +51,13 @@ export const followLiveQueries = (
       if (!watchedResets.has(event.query.queryKey)) return;
       if (event.type === "removed") {
         watchedResets.delete(event.query.queryKey);
+        settleListRefresh();
         return;
       }
       if (event.type === "updated" && event.query.state.fetchStatus !== "fetching") {
         watchedResets.delete(event.query.queryKey);
         drainPendingResets();
+        settleListRefresh();
       }
     });
   };
@@ -74,9 +79,27 @@ export const followLiveQueries = (
       scheduleDrain(now);
       return;
     }
+    const fetching = activeListQueries().filter((query) => query.state.fetchStatus === "fetching");
+    if (fetching.length > 0) {
+      listsPending = false;
+      listRefreshQueued = true;
+      for (const query of fetching) {
+        if (!watchedResets.has(query.queryKey)) {
+          watchedResets.add(query.queryKey);
+          ensureResetWatch();
+        }
+      }
+      return;
+    }
     listsPending = false;
     spendBudget(now);
-    void client.invalidateQueries({ queryKey: sessionListsKey(tenantId) });
+    void client.invalidateQueries({ queryKey: sessionListKey(tenantId) });
+  };
+  const settleListRefresh = (): void => {
+    if (!listRefreshQueued) return;
+    if (activeListQueries().some((query) => query.state.fetchStatus === "fetching")) return;
+    listRefreshQueued = false;
+    refreshLists();
   };
   const drainPendingResets = (): void => {
     if (!focusManager.isFocused()) return;
@@ -109,6 +132,7 @@ export const followLiveQueries = (
   const drainPending = (): void => {
     if (listsPending) refreshLists();
     drainPendingResets();
+    settleListRefresh();
   };
   const scheduleDrain = (now: number): void => {
     if (drainTimer !== undefined) return;
@@ -121,7 +145,7 @@ export const followLiveQueries = (
     );
   };
   const recoverQuery = (query: Parameters<typeof notMistralSignIn>[0]): boolean =>
-    notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
+    notMistralSignIn(query) && query.queryKey[1] !== "sessions";
   const runReset = (): void => {
     refreshLists();
     enqueueResets({ type: "active", predicate: recoverQuery });
@@ -174,6 +198,7 @@ export const followLiveQueries = (
   });
   return () => {
     pendingResets.length = 0;
+    listRefreshQueued = false;
     watchedResets.clear();
     if (watchResets !== undefined) {
       watchResets();
