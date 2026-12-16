@@ -80,17 +80,15 @@ test("the persona table sorts, expands a persona into one row per model and list
   });
   root = renderApp(apiOrigin, "/t/tnt_a/metrics/personas");
 
-  const personasTable = () => within(screen.getByRole("table", { name: "Personas" }));
-  const modelsTable = () => within(screen.getByRole("table", { name: "Models" }));
-  const firstCells = (table: ReturnType<typeof within>) =>
-    table
+  const firstCellsOf = (name: string) =>
+    within(screen.getByRole("table", { name }))
       .getAllByRole("row")
       .slice(1)
       .map((row) => row.querySelector("td")?.textContent);
 
   await screen.findByRole("link", { name: "Builder" }, { timeout: 60_000 });
-  assert.deepEqual(firstCells(personasTable()), ["Writer", "Builder", "Deleted persona"]);
-  assert.deepEqual(firstCells(modelsTable()), ["model-x", "model-y"]);
+  assert.deepEqual(firstCellsOf("Personas"), ["Writer", "Builder", "Deleted persona"]);
+  assert.deepEqual(firstCellsOf("Models"), ["model-x", "model-y"]);
   assert.equal(screen.getByRole("link", { name: "Builder" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_a");
   assert.equal(screen.getByRole("link", { name: "Writer" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_b");
   assert.equal(
@@ -102,13 +100,13 @@ test("the persona table sorts, expands a persona into one row per model and list
     fireEvent.click(screen.getByRole("button", { name: "Show models for Builder" }));
   });
   await waitFor(() =>
-    assert.deepEqual(firstCells(personasTable()), ["Writer", "Builder", "model-x", "model-y", "Deleted persona"]),
+    assert.deepEqual(firstCellsOf("Personas"), ["Writer", "Builder", "model-x", "model-y", "Deleted persona"]),
   );
 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Persona" }));
   });
   await waitFor(() =>
-    assert.deepEqual(firstCells(personasTable()), ["Builder", "model-x", "model-y", "Deleted persona", "Writer"]),
+    assert.deepEqual(firstCellsOf("Personas"), ["Builder", "model-x", "model-y", "Deleted persona", "Writer"]),
   );
 });
