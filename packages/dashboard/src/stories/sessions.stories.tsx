@@ -106,15 +106,15 @@ const TAGGED = SESSIONS.map((session, index) =>
       : session,
 );
 
-const byTag = async (query: { tag?: string[] }) => {
-  const wanted = query.tag ?? [];
-  return TAGGED.filter((session) => wanted.every((tag) => session.tags.includes(tag)));
-};
-
 export const FilteredByTag: Story = {
   args: {
     path: tenantPath("/sessions?tag=release"),
-    api: fakeApi({ listSessions: byTag }),
+    api: fakeApi({
+      listSessions: async (query) => {
+        const wanted = query.tag ?? [];
+        return TAGGED.filter((session) => wanted.every((tag) => session.tags.includes(tag)));
+      },
+    }),
   },
 };
 

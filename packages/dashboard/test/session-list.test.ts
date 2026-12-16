@@ -6,7 +6,7 @@ import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/reac
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener, Session } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
-import { reachedToday, sessionListOptions, startOfToday } from "../src/session-list.ts";
+import { reachedToday, sessionListOptions, startOfToday, tagFilterCorrection } from "../src/session-list.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -166,6 +166,16 @@ test("the session list pages forward until the loaded list includes today's sess
   const data = observer.getCurrentResult().data ?? [];
   assert.equal(data[0]?.sessionId, "ses_today");
   assert.equal(reachedToday(data, now), true);
+});
+
+test("tagFilterCorrection accepts valid tags and rejects bad syntax or more than 16 tags", () => {
+  assert.equal(tagFilterCorrection([]), null);
+  assert.equal(tagFilterCorrection(["release", "crew:docs", "a.b-c_d"]), null);
+  assert.notEqual(tagFilterCorrection(["HasUppercase"]), null);
+  assert.notEqual(tagFilterCorrection(["-leading"]), null);
+  assert.notEqual(tagFilterCorrection(["x".repeat(64)]), null);
+  assert.notEqual(tagFilterCorrection(Array.from({ length: 17 }, (_, index) => `tag-${index}`)), null);
+  assert.equal(tagFilterCorrection(Array.from({ length: 16 }, (_, index) => `tag-${index}`)), null);
 });
 
 test("startOfToday is midnight local and reachedToday compares session start times against it", () => {

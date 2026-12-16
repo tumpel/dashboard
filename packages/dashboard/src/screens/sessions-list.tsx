@@ -34,7 +34,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
-import type { SessionListState } from "../session-list";
+import { type SessionListState, tagFilterCorrection } from "../session-list";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
@@ -271,15 +271,8 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const {
-    state: chosen,
-    hostId: hostIds,
-    trigger: triggerIds,
-    personaId: personaIds,
-    tag: tags,
-  } = useSearch({
-    from: ROUTE,
-  });
+  const search = useSearch({ from: ROUTE });
+  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, tag: tags } = search;
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
   const hosts = useHosts(tenantId);
@@ -289,12 +282,15 @@ export const SessionsListScreen = () => {
   const hostId = hostIds[0] ?? "";
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
+  const tagCorrection = tagFilterCorrection(tags);
+  const lastValidTags = useRef<readonly string[]>(tagCorrection === null ? tags : []);
+  if (tagCorrection === null) lastValidTags.current = tags;
   const sessions = useSessions(tenantId, {
     state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,
     triggerId: triggerId === "" ? null : triggerId,
     personaId: personaId === "" ? null : personaId,
-    tag: tags,
+    tag: tagCorrection === null ? tags : lastValidTags.current,
   });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -311,39 +307,16 @@ export const SessionsListScreen = () => {
       return next;
     });
   }, []);
-  const setSearch = (
-    state: typeof chosen,
-    host: string,
-    trigger: string,
-    persona: string,
-    tag: readonly string[] = tags,
-  ) =>
-    void navigate({
-      search: {
-        state,
-        hostId: host === "" ? [] : [host],
-        trigger: trigger === "" ? [] : [trigger],
-        personaId: persona === "" ? [] : [persona],
-        tag: [...tag],
-        q: [],
-      },
-    });
-  const toggle = (state: SessionListState) =>
-    setSearch(chosen[0] === state ? [] : [state], hostId, triggerId, personaId);
+  const setSearch = (patch: Partial<typeof search>) =>
+    void navigate({ search: (current) => ({ ...current, ...patch }) });
+  const toggle = (state: SessionListState) => setSearch({ state: chosen[0] === state ? [] : [state] });
   const [tagDraft, setTagDraft] = useState("");
   const addTag = () => {
     const value = tagDraft.trim();
-    if (value !== "" && !tags.includes(value)) setSearch(chosen, hostId, triggerId, personaId, [...tags, value]);
+    if (value !== "" && !tags.includes(value)) setSearch({ tag: [...tags, value] });
     setTagDraft("");
   };
-  const removeTag = (tag: string) =>
-    setSearch(
-      chosen,
-      hostId,
-      triggerId,
-      personaId,
-      tags.filter((item) => item !== tag),
-    );
+  const removeTag = (tag: string) => setSearch({ tag: tags.filter((item) => item !== tag) });
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
@@ -402,7 +375,11 @@ export const SessionsListScreen = () => {
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
           <p className="font-medium">{detail}</p>
-          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "", [])}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSearch({ state: [], hostId: [], trigger: [], personaId: [], tag: [] })}
+          >
             Clear filter
           </Button>
         </div>
@@ -495,7 +472,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by host"
             className="w-full sm:w-44"
             value={hostId}
-            onChange={(event) => setSearch(chosen, event.target.value, triggerId, personaId)}
+            onChange={(event) => setSearch({ hostId: event.target.value === "" ? [] : [event.target.value] })}
           >
             <option value="">Any host</option>
             {(hosts.data ?? []).map((host) => (
@@ -508,7 +485,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by trigger"
             className="w-full sm:w-44"
             value={triggerId}
-            onChange={(event) => setSearch(chosen, hostId, event.target.value, personaId)}
+            onChange={(event) => setSearch({ trigger: event.target.value === "" ? [] : [event.target.value] })}
           >
             <option value="">Any trigger or none</option>
             {(triggers.data ?? []).map((trigger) => (
@@ -521,7 +498,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by persona"
             className="w-full sm:w-44"
             value={personaId}
-            onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
+            onChange={(event) => setSearch({ personaId: event.target.value === "" ? [] : [event.target.value] })}
           >
             <option value="">Any persona</option>
             {(personas.data ?? []).map((persona) => (
@@ -542,25 +519,33 @@ export const SessionsListScreen = () => {
               <XIcon className="size-3" aria-hidden />
             </button>
           ))}
-          <div className="relative w-full max-w-xs sm:w-44">
-            <TagIcon
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="text"
-              aria-label="Add a tag filter"
-              placeholder="Tag, Enter to add"
-              className="pl-9"
-              value={tagDraft}
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  addTag();
-                }
-              }}
-            />
+          <div className="grid w-full max-w-xs gap-1 sm:w-44">
+            <div className="relative">
+              <TagIcon
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="text"
+                aria-label="Add a tag filter"
+                placeholder="Tag, Enter to add"
+                className="pl-9"
+                value={tagDraft}
+                aria-invalid={tagCorrection !== null}
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTag();
+                  }
+                }}
+              />
+            </div>
+            {tagCorrection !== null && (
+              <p role="alert" className="text-xs font-semibold text-destructive">
+                {tagCorrection}
+              </p>
+            )}
           </div>
         </div>
       )}

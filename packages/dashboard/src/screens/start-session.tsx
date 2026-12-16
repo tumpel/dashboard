@@ -23,7 +23,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker, useRepositoryListing } from "../components/repository-picker";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
@@ -380,9 +380,6 @@ const IssueForm = ({
   return (
     <form className="max-w-xl" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
       <Card>
-        <CardHeader>
-          <CardTitle>From an issue</CardTitle>
-        </CardHeader>
         <CardContent className="grid gap-4">
           <PersonaField personas={personas} personaId={personaId} onChange={(value) => set("persona", value)} />
           <RepositoryPicker
@@ -460,9 +457,6 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   return (
     <form className="max-w-xl" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
       <Card>
-        <CardHeader>
-          <CardTitle>Write a prompt</CardTitle>
-        </CardHeader>
         <CardContent className="grid gap-4">
           <PersonaField personas={personas} personaId={personaId} onChange={(value) => set("persona", value)} />
           <RepositoryPicker
@@ -518,9 +512,6 @@ export const StartSessionScreen = () => {
       return (
         <div className="max-w-xl" aria-busy>
           <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-32" />
-            </CardHeader>
             <CardContent className="grid gap-4">
               {[0, 1, 2, 3].map((row) => (
                 <div key={row} className="grid gap-1.5">
