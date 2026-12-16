@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,8 +13,8 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useDashboard, useTenantApi } from "../context";
 import { formatDate, formatTime, mcpUrl } from "../fleet";
-import { disablePush, enablePush, pushSupported } from "../push";
-import { memberKeys, useDevices, usePushDevice, useWhoami } from "../queries";
+import { disablePush, enablePush, pushSupported, thisDevice } from "../push";
+import { keys, memberKeys } from "../queries";
 import { CONNECTORS_URL } from "./setup/claude-step";
 import { CopyBlock } from "./setup/parts";
 
@@ -134,7 +134,10 @@ const McpServer = () => {
 const Notifications = ({ tenantId }: { tenantId: string }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const device = usePushDevice(tenantId);
+  const device = useQuery({
+    queryKey: memberKeys.push(tenantId),
+    queryFn: pushSupported() ? async () => thisDevice(await api.listPushSubscriptions()) : skipToken,
+  });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: memberKeys.push(tenantId) });
   const enable = useMutation({ mutationFn: () => enablePush(api), onSuccess: refresh });
   const disable = useMutation({
@@ -180,8 +183,13 @@ const Notifications = ({ tenantId }: { tenantId: string }) => {
 
 export const AccountScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/account" });
-  const whoami = useWhoami(tenantId);
-  const devices = useDevices(tenantId);
+  const api = useTenantApi(tenantId);
+  const whoami = useQuery({
+    queryKey: keys.whoami(tenantId),
+    queryFn: () => api.whoami(),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const devices = useQuery({ queryKey: memberKeys.devices(tenantId), queryFn: () => api.listDevices() });
   const [revoking, setRevoking] = useState<Device | null>(null);
 
   const principal = () => {

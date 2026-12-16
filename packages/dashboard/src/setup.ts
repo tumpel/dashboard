@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { GitHubInstallation, HarnessCatalogEntry, Host, OAuthGrant, Persona, SecretSet, Whoami } from "./api/port";
 import { useTenantApi } from "./context";
 import { activeHost, readyPersona } from "./fleet";
-import { keys, useHarnessCatalog, useHosts, useOAuthGrants, usePersonas, useSecretSets, useWhoami } from "./queries";
+import { keys } from "./queries";
 
 export const SETUP_STEPS = ["tenant", "github", "host", "claude", "persona", "done"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
@@ -105,13 +105,21 @@ export interface SetupReads {
 }
 
 export const useSetupReads = (tenantId: string): SetupReads => {
-  const whoami = useWhoami(tenantId);
+  const api = useTenantApi(tenantId);
+  const whoami = useQuery({
+    queryKey: keys.whoami(tenantId),
+    queryFn: () => api.whoami(),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
   const github = useGitHubStepRead(tenantId);
-  const hosts = useHosts(tenantId);
-  const grants = useOAuthGrants(tenantId);
-  const personas = usePersonas(tenantId);
-  const sets = useSecretSets(tenantId);
-  const catalog = useHarnessCatalog(tenantId);
+  const hosts = useQuery({ queryKey: keys.hosts(tenantId), queryFn: () => api.listHosts() });
+  const grants = useQuery({ queryKey: keys.oauthGrants(tenantId), queryFn: () => api.listOAuthGrants() });
+  const personas = useQuery({ queryKey: keys.personas(tenantId), queryFn: () => api.listPersonas() });
+  const sets = useQuery({ queryKey: keys.secretSets(tenantId), queryFn: () => api.listSecretSets() });
+  const catalog = useQuery({
+    queryKey: keys.harnessCatalog(tenantId),
+    queryFn: () => api.listHarnessCatalog(),
+  });
   const now = Date.now();
   return {
     whoami,

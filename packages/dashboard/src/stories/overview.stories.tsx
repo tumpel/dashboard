@@ -7,9 +7,13 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = tenantPath("/overview");
 
 export const Default: Story = { args: { path } };
+
+export const Default390Px: Story = { args: { path }, globals: MOBILE };
 
 export const Loading: Story = {
   args: { path, api: fakeApi({ listHosts: never, listHostUsage: never, listSessions: never }) },
@@ -20,6 +24,14 @@ export const Empty: Story = {
     path,
     api: fakeApi({ listHosts: async () => [], listHostUsage: async () => [], listSessions: async () => [] }),
   },
+};
+
+export const Empty390Px: Story = {
+  args: {
+    path,
+    api: fakeApi({ listHosts: async () => [], listHostUsage: async () => [], listSessions: async () => [] }),
+  },
+  globals: MOBILE,
 };
 
 export const TileError: Story = {

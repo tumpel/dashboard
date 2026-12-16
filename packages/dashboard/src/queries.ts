@@ -38,7 +38,6 @@ import {
   templatePreviewOptions,
   templatePullRequestOptions,
 } from "./prebuild-queries";
-import { pushSupported, thisDevice } from "./push";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries";
 import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
@@ -132,11 +131,6 @@ export const useClaudeSetup = (
   };
 };
 
-export const useOAuthGrants = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.oauthGrants(tenantId), queryFn: () => api.listOAuthGrants() });
-};
-
 export const useWhoami = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
@@ -216,11 +210,6 @@ export const useHarnessCatalog = (tenantId: string) => {
 export const useHarnessPins = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
-};
-
-export const useCurrentRelease = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.release(tenantId), queryFn: () => api.currentRelease() });
 };
 
 export const usePersonas = (tenantId: string) => {
@@ -369,19 +358,6 @@ export const useTenants = (tenantId: string) => {
     queryKey: memberKeys.tenants(tenantId),
     queryFn: () => api.listTenants(),
     staleTime: Number.POSITIVE_INFINITY,
-  });
-};
-
-export const useDevices = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: memberKeys.devices(tenantId), queryFn: () => api.listDevices() });
-};
-
-export const usePushDevice = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: memberKeys.push(tenantId),
-    queryFn: pushSupported() ? async () => thisDevice(await api.listPushSubscriptions()) : skipToken,
   });
 };
 

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CredentialProblem } from "@tumpel/api/credentials";
 import { type FormEvent, useId, useState } from "react";
@@ -12,7 +12,7 @@ import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
 import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
-import { keys, useClaudeSetup, useHarnessPins } from "../../queries";
+import { keys, useClaudeSetup } from "../../queries";
 import { secretSetKeys } from "../../secret-set-queries";
 import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
@@ -50,7 +50,8 @@ const DoneNext = ({ tenantId }: { tenantId: string }) => {
 };
 
 const Defaults = ({ tenantId, persona, secretSet }: { tenantId: string; persona: Persona; secretSet: SecretSet }) => {
-  const pins = useHarnessPins(tenantId);
+  const api = useTenantApi(tenantId);
+  const pins = useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
   const version = pins.data?.find((pin) => pin.harness === persona.harness)?.harnessVersion;
   return (
     <Rows

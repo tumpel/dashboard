@@ -6,9 +6,21 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Redirecting: Story = { args: { path: "/signin", auth: fakeAuth({ signedInTenants: () => [] }) } };
 
+export const Redirecting390Px: Story = {
+  args: { path: "/signin", auth: fakeAuth({ signedInTenants: () => [] }) },
+  globals: MOBILE,
+};
+
 export const Finishing: Story = { args: { path: "/auth/callback?code=placeholder&state=placeholder" } };
+
+export const Finishing390Px: Story = {
+  args: { path: "/auth/callback?code=placeholder&state=placeholder" },
+  globals: MOBILE,
+};
 
 export const Failed: Story = {
   args: {
@@ -31,3 +43,5 @@ export const Failed: Story = {
     }),
   },
 };
+
+export const Failed390Px: Story = { args: Failed.args, globals: MOBILE };
