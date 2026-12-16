@@ -41,6 +41,7 @@ import { isRefusal, readRefusedStarts } from "./triggers";
 const POLL_MS = 2_000;
 const TAB_POLL_MS = 5_000;
 const ACTIVE_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
+const TERMINAL_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Archived"]);
 const IN_FLIGHT_TURN_STATES: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
 
 export const keys = {
@@ -175,8 +176,11 @@ export const useSession = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.session(tenantId, sessionId),
     queryFn: () => api.getSession(sessionId),
-    refetchInterval: (query) =>
-      query.state.data !== undefined && ACTIVE_SESSION_STATES.has(query.state.data.state) ? POLL_MS : false,
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      if (state === undefined || TERMINAL_SESSION_STATES.has(state)) return false;
+      return ACTIVE_SESSION_STATES.has(state) ? POLL_MS : TAB_POLL_MS;
+    },
   });
 };
 
@@ -186,7 +190,7 @@ export const useTurns = (tenantId: string, sessionId: string) => {
     queryKey: keys.turns(tenantId, sessionId),
     queryFn: () => api.listTurns(sessionId),
     refetchInterval: (query) =>
-      (query.state.data ?? []).some((turn) => IN_FLIGHT_TURN_STATES.has(turn.state)) ? POLL_MS : false,
+      (query.state.data ?? []).some((turn) => IN_FLIGHT_TURN_STATES.has(turn.state)) ? POLL_MS : TAB_POLL_MS,
   });
 };
 

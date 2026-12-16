@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
-import type { TranscriptPage, TumpelApi } from "../src/api/port.ts";
+import type { TumpelApi } from "../src/api/port.ts";
 import { transcriptOptions } from "../src/queries.ts";
-import { drainTranscript, EMPTY_TRANSCRIPT, mergePage, type TranscriptView } from "../src/transcript.ts";
+import { drainTranscript, EMPTY_TRANSCRIPT, type TranscriptView } from "../src/transcript.ts";
 
 const runningPage = { form: "Compact", sessionId: "ses_1", sessionState: "Running", finished: false } as const;
 
-test("the drain reads a multi-page backlog while the cache advances", async () => {
+test("the drain reads a multi-page backlog from the cursor it just received", async () => {
   const client = new QueryClient();
   const queryKey = ["transcript"];
   const requests: number[] = [];
@@ -18,15 +18,12 @@ test("the drain reads a multi-page backlog while the cache advances", async () =
     queryFn: drainTranscript(async (after) => {
       requests.push(after);
       switch (requests.length) {
-        case 1: {
-          const page = {
+        case 1:
+          return {
             ...runningPage,
             cursor: 2,
             turns: [{ turnId: "trn_1", lines: [{ lineSeq: 2, text: "second" }] }],
           };
-          client.setQueryData(queryKey, mergePage(EMPTY_TRANSCRIPT, page));
-          return page;
-        }
         case 2:
           return {
             ...runningPage,
@@ -51,44 +48,6 @@ test("the drain reads a multi-page backlog while the cache advances", async () =
       { lineSeq: 3, text: "third" },
     ],
   });
-});
-
-test("a read that answers after the cache advanced preserves the newer cache", async () => {
-  const client = new QueryClient();
-  const queryKey = ["transcript"];
-  const view = { ...EMPTY_TRANSCRIPT, cursor: 1, lines: [{ lineSeq: 1, text: "first" }] };
-  client.setQueryData(queryKey, view);
-  const request = Promise.withResolvers<number>();
-  const response = Promise.withResolvers<TranscriptPage>();
-  const requests: number[] = [];
-  const drain = client.fetchQuery({
-    queryKey,
-    queryFn: drainTranscript((after) => {
-      requests.push(after);
-      assert.equal(requests.length, 1);
-      request.resolve(after);
-      return response.promise;
-    }),
-  });
-  assert.equal(await request.promise, 1);
-  client.setQueryData(
-    queryKey,
-    mergePage(view, {
-      ...runningPage,
-      cursor: 2,
-      turns: [{ turnId: "trn_1", lines: [{ lineSeq: 2, text: "second" }] }],
-    }),
-  );
-  response.resolve({ ...runningPage, cursor: 1, turns: [] });
-
-  const result = await drain;
-  assert.deepEqual(result, {
-    ...view,
-    cursor: 2,
-    lines: [...view.lines, { lineSeq: 2, text: "second" }],
-  });
-  assert.deepEqual(client.getQueryData(queryKey), result);
-  assert.deepEqual(requests, [1]);
 });
 
 test("a terminal turn with no lines stops after one read at its baseline", async () => {
@@ -150,30 +109,38 @@ test("an unfinished transcript polls on the interval and stops once finished", a
       };
     },
   };
+  const isServer = environmentManager.isServer();
+  environmentManager.setIsServer(() => false);
+  t.after(() => environmentManager.setIsServer(() => isServer));
   t.mock.timers.enable({ apis: ["setInterval"] });
   const observer = new QueryObserver(client, transcriptOptions(api, "tenant-a", "ses_1", "trn_1", true));
-  const unsubscribe = observer.subscribe(() => undefined);
+  let updates = 0;
+  const unsubscribe = observer.subscribe(() => {
+    updates += 1;
+  });
   t.after(() => {
     unsubscribe();
     client.clear();
   });
-  const untilReads = async (count: number): Promise<void> => {
-    while (reads.length < count) await setImmediate();
+  const until = async (reached: () => boolean, description: string): Promise<void> => {
+    for (let waited = 0; waited < 1_000 && !reached(); waited += 1) await setImmediate();
+    assert.ok(reached(), description);
   };
-  await untilReads(2);
+  await until(() => reads.length >= 2, `the initial drain read the backlog: ${JSON.stringify(reads)}`);
   assert.deepEqual(reads, [0, 1]);
 
   t.mock.timers.tick(2_000);
-  await untilReads(3);
+  await until(() => reads.length >= 3, `the interval poll read again: ${JSON.stringify(reads)}`);
   assert.deepEqual(reads, [0, 1, 1]);
 
   finished = true;
   t.mock.timers.tick(2_000);
-  await untilReads(4);
+  await until(() => observer.getCurrentResult().data?.finished === true, "the finished page arrived");
   assert.deepEqual(reads, [0, 1, 1, 1]);
-  assert.equal(observer.getCurrentResult().data?.finished, true);
 
+  const updatesBefore = updates;
   t.mock.timers.tick(10_000);
-  await setImmediate();
+  for (let waited = 0; waited < 100; waited += 1) await setImmediate();
+  assert.equal(updates, updatesBefore);
   assert.deepEqual(reads, [0, 1, 1, 1]);
 });

@@ -64,7 +64,10 @@ export const followLiveQueries = (
     readTimes.push(now);
   };
   const refreshLists = (): void => {
-    if (!focusManager.isFocused()) return;
+    if (!focusManager.isFocused()) {
+      listsPending = true;
+      return;
+    }
     const now = Date.now();
     if (!budgetLeft(now)) {
       listsPending = true;
@@ -73,7 +76,7 @@ export const followLiveQueries = (
     }
     listsPending = false;
     spendBudget(now);
-    void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
+    void client.invalidateQueries({ queryKey: sessionListsKey(tenantId) });
   };
   const drainPendingResets = (): void => {
     if (!focusManager.isFocused()) return;

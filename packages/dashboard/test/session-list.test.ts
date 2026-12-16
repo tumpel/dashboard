@@ -42,7 +42,7 @@ const session = (sessionId: string) => ({
   updatedAt: 2,
 });
 
-test("the session list loads one page per read and a session event resets the loaded pages without per-session reads", {
+test("the session list loads one page per read and a session event refreshes the loaded pages without per-session reads", {
   timeout: 15000,
 }, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
@@ -52,6 +52,7 @@ test("the session list loads one page per read and a session event resets the lo
     if (requests.length >= count) return Promise.resolve();
     return new Promise((resolve) => arrivals.push({ count, resolve }));
   };
+  let archived = false;
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(url.pathname + url.search);
@@ -60,19 +61,20 @@ test("the session list loads one page per read and a session event resets the lo
       else arrivals.push(arrival);
     }
     response.writeHead(200, { "content-type": "application/json" });
-    if (url.pathname.startsWith("/v1/sessions/ses_")) {
-      const sessionId = url.pathname.slice("/v1/sessions/".length);
-      response.end(
-        JSON.stringify(
-          sessionId === "ses_060" ? { ...session(sessionId), state: "Archived", updatedAt: 3 } : session(sessionId),
-        ),
-      );
-      return;
-    }
     const limit = Number(url.searchParams.get("limit"));
     const after = url.searchParams.get("after");
     const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
-    response.end(JSON.stringify(tenantSessions.slice(start, start + limit).map(session)));
+    response.end(
+      JSON.stringify(
+        tenantSessions
+          .slice(start, start + limit)
+          .map((sessionId) =>
+            archived && sessionId === "ses_060"
+              ? { ...session(sessionId), state: "Archived", updatedAt: 3 }
+              : session(sessionId),
+          ),
+      ),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -131,6 +133,7 @@ test("the session list loads one page per read and a session event resets the lo
   focusManager.setFocused(true);
   const events = await listener.promise;
   events.onReady();
+  archived = true;
   events.onEvent({
     event: "SessionArchived",
     eventId: 1,
