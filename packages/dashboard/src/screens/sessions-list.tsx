@@ -337,6 +337,7 @@ export const SessionsListScreen = () => {
         hostId: host === "" ? [] : [host],
         trigger: trigger === "" ? [] : [trigger],
         personaId: persona === "" ? [] : [persona],
+        q: [],
       },
     });
   const toggle = (state: (typeof chosen)[number]) =>
