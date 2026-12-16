@@ -80,17 +80,15 @@ export const renderAppWithClient = (
   document.body.append(container);
   const root = createRoot(container);
   root.render(
-    createElement(
-      DashboardProvider,
-      { value: { ports: portsOf(api, apiOrigin), signedOut } },
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(RouterProvider, {
+    createElement(DashboardProvider, {
+      value: { ports: portsOf(api, apiOrigin), signedOut },
+      children: createElement(QueryClientProvider, {
+        client,
+        children: createElement(RouterProvider, {
           router: createDashboardRouter(createMemoryHistory({ initialEntries: [path] })),
         }),
-      ),
-    ),
+      }),
+    }),
   );
   return { root, client };
 };
