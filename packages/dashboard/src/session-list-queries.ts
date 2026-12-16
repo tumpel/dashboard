@@ -1,5 +1,6 @@
-import { infiniteQueryOptions, type QueryKey } from "@tanstack/react-query";
+import { type InfiniteData, infiniteQueryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { SESSION_PAGE_SIZE, type Session, type SessionListQuery, type TumpelApi } from "./api/port.ts";
+import { sessionHostId } from "./fleet.ts";
 
 type SessionListState = NonNullable<SessionListQuery["state"]>;
 
@@ -36,6 +37,13 @@ export const sessionListFilters = (input: SessionListFilterInput): SessionListFi
   triggerId: input.triggerId ?? null,
   personaId: input.personaId ?? null,
 });
+
+export const matchesSessionListFilters = (session: Session, filters: SessionListFilters): boolean =>
+  (filters.states.length === 0 || filters.states.some((state) => state === session.state)) &&
+  (filters.hostId === null || sessionHostId(session) === filters.hostId) &&
+  (filters.triggerId === null ||
+    (session.startedBy.kind === "Trigger" && session.startedBy.triggerId === filters.triggerId)) &&
+  (filters.personaId === null || session.personaId === filters.personaId);
 
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
@@ -89,4 +97,56 @@ export const sessionListOptions = (
     },
     staleTime: Infinity,
   });
+};
+
+const isSessionListFilters = (value: unknown): value is SessionListFilters => {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    Array.isArray(candidate.states) &&
+    (candidate.hostId === null || typeof candidate.hostId === "string") &&
+    (candidate.triggerId === null || typeof candidate.triggerId === "string") &&
+    (candidate.personaId === null || typeof candidate.personaId === "string")
+  );
+};
+
+export const patchSessionLists = (
+  client: QueryClient,
+  tenantId: string,
+  sessionId: string,
+  session: Session | null,
+): void => {
+  for (const query of client.getQueryCache().findAll({ queryKey: sessionListsKey(tenantId) })) {
+    const filters = query.queryKey[2];
+    if (!isSessionListFilters(filters)) continue;
+    const keep = session !== null && matchesSessionListFilters(session, filters);
+    const patch = (): void => {
+      client.setQueryData<InfiniteData<SessionPage>>(query.queryKey, (data) => {
+        if (data === undefined) return undefined;
+        const present = data.pages.some((page) => page.sessions.some((row) => row.sessionId === sessionId));
+        if (!keep && !present) return data;
+        return {
+          ...data,
+          pages: data.pages.map((page, index) => ({
+            ...page,
+            sessions: present
+              ? page.sessions.flatMap((row) => {
+                  if (row.sessionId !== sessionId) return [row];
+                  if (session !== null && row.updatedAt > session.updatedAt) return [row];
+                  if (!keep || session === null) return [];
+                  return [session];
+                })
+              : index === 0 && keep && session !== null
+                ? [session, ...page.sessions]
+                : page.sessions,
+          })),
+        };
+      });
+    };
+    if (query.state.fetchStatus !== "idle" && query.promise !== undefined) {
+      void query.promise.then(patch, patch);
+    } else {
+      patch();
+    }
+  }
 };
