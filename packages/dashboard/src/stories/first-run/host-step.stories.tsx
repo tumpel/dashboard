@@ -9,6 +9,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = setupPath("host");
 
 const mintExpiring =
@@ -27,6 +29,8 @@ const showCommand = async () => {
 
 export const Idle: Story = { args: { path, api: nothingDone() } };
 
+export const Idle390Px: Story = { args: { path, api: nothingDone() }, globals: MOBILE };
+
 export const Minting: Story = { args: { path, api: nothingDone({ mintEnrolmentToken: never }) }, play: showCommand };
 
 export const Waiting: Story = {
@@ -35,6 +39,8 @@ export const Waiting: Story = {
 };
 
 export const Done: Story = { args: { path, api: allDone() } };
+
+export const Done390Px: Story = { args: { path, api: allDone() }, globals: MOBILE };
 
 export const DoneWhileOffline: Story = {
   args: { path, api: allDone({ listHosts: async () => HOSTS.filter((host) => host.state === "Offline") }) },

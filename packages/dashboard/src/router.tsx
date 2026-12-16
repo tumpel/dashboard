@@ -270,7 +270,6 @@ const turnRoute = createRoute({
 const harnessesRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/harnesses",
-  validateSearch: z.object({ harness: z.array(HarnessSchema).catch([]) }),
   component: HarnessesScreen,
 });
 

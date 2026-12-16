@@ -7,4 +7,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const StepsLeft: Story = { args: { path: tenantPath("/overview"), api: fakeApi(THREE_DONE) } };
+
+export const StepsLeft390Px: Story = {
+  args: { path: tenantPath("/overview"), api: fakeApi(THREE_DONE) },
+  globals: MOBILE,
+};
