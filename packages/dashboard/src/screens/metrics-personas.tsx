@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { recordedPersonaName } from "../fleet";
 import {
+  filterEntry,
   formatValue,
   metricMissing,
   modelRows,
@@ -11,7 +12,6 @@ import {
   PERSONA_SORTS,
   type PersonaSort,
   type PersonaValues,
-  personaModelRows,
   personaRows,
   seriesQuery,
   sortValueRows,
@@ -74,7 +74,7 @@ const ValueCells = ({ row }: { row: PersonaValues }) =>
 const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
   const { view, catalog } = scope;
   const [sort, setSort] = useState<PersonaSort>("hours");
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [expanded, setExpanded] = useState<string | null>(null);
   const personas = usePersonas(view.tenantId);
   const present = PERSONA_QUERIES.filter(({ metric }) => !metricMissing(catalog.metrics, metric));
   const queries = useMetricSeriesList(
@@ -84,13 +84,30 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
       query: seriesQuery(view.window, view.bucket, [...scope.filter, ...filter], groupBy),
     })),
   );
-  const toggle = (personaId: string) =>
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(personaId)) next.delete(personaId);
-      else next.add(personaId);
-      return next;
-    });
+  const modelQueries = useMetricSeriesList(
+    view.tenantId,
+    present.map(({ metric, filter }) => ({
+      metric,
+      query: seriesQuery(view.window, view.bucket, [...scope.filter, ...filter], ["model"]),
+    })),
+  );
+  const breakdownQueries = useMetricSeriesList(
+    view.tenantId,
+    present.map(({ metric, filter }) => ({
+      metric: expanded === null ? null : metric,
+      query: seriesQuery(
+        view.window,
+        view.bucket,
+        [...scope.filter, ...(expanded === null ? [] : [filterEntry("personaId", expanded)]), ...filter],
+        ["model"],
+      ),
+    })),
+  );
+  const toggle = (personaId: string) => setExpanded((current) => (current === personaId ? null : personaId));
+  const breakdownRows = sortValueRows(
+    modelRows(present.map((query, index) => ({ query, set: breakdownQueries[index]?.data }))),
+    sort,
+  );
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <ChartCard
@@ -101,12 +118,10 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
         emptyText={EMPTY_TEXT}
       >
         {(sets) => {
-          const results = present.map((query, index) => ({ query, set: sets[index] }));
-          const built = personaRows(results);
+          const built = personaRows(present.map((query, index) => ({ query, set: sets[index] })));
           const named = built.map((row) =>
             row.aggregate ? row : { ...row, name: recordedPersonaName(personas.data ?? [], row.personaId) },
           );
-          const models = personaModelRows(results);
           const rows = sortValueRows(named, sort);
           return (
             <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
@@ -123,12 +138,12 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
                             <span className="flex items-center gap-1">
                               <button
                                 type="button"
-                                aria-expanded={expanded.has(row.personaId)}
-                                aria-label={`${expanded.has(row.personaId) ? "Hide" : "Show"} models for ${row.name}`}
+                                aria-expanded={expanded === row.personaId}
+                                aria-label={`${expanded === row.personaId ? "Hide" : "Show"} models for ${row.name}`}
                                 onClick={() => toggle(row.personaId)}
                                 className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent"
                               >
-                                {expanded.has(row.personaId) ? (
+                                {expanded === row.personaId ? (
                                   <ChevronDownIcon className="size-4" aria-hidden />
                                 ) : (
                                   <ChevronRightIcon className="size-4" aria-hidden />
@@ -148,12 +163,9 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
                         <ValueCells row={row} />
                       </TableRow>
                       {!row.aggregate &&
-                        expanded.has(row.personaId) &&
-                        sortValueRows(
-                          models.filter((model) => model.personaId === row.personaId),
-                          sort,
-                        ).map((model) => (
-                          <TableRow key={`${row.personaId} ${model.model}`} className="bg-muted/50">
+                        expanded === row.personaId &&
+                        breakdownRows.map((model) => (
+                          <TableRow key={model.model} className="bg-muted/50">
                             <TableCell data-mobile="primary" className="whitespace-nowrap pl-8 text-muted-foreground">
                               {model.name}
                             </TableCell>
@@ -170,7 +182,7 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
       </ChartCard>
       <ChartCard
         title="Models"
-        queries={queries}
+        queries={modelQueries}
         missing={present.length === 0 ? EMPTY_TEXT : undefined}
         height={160}
         emptyText={EMPTY_TEXT}
