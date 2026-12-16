@@ -72,6 +72,21 @@ export const Personas: Story = { args: { path: tenantPath("/metrics/personas") }
 
 export const Personas390Px: Story = { args: Personas.args, globals: MOBILE };
 
+export const PersonasExpandedByModel: Story = {
+  args: { path: tenantPath("/metrics/personas") },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: "Ticket worker" });
+    await userEvent.click(canvas.getByRole("button", { name: "Show models for Ticket worker" }));
+  },
+};
+
+export const PersonasExpandedByModel390Px: Story = {
+  args: PersonasExpandedByModel.args,
+  globals: MOBILE,
+  play: PersonasExpandedByModel.play,
+};
+
 export const Explore: Story = { args: { path: tenantPath("/metrics/explore") } };
 
 export const Explore390Px: Story = { args: Explore.args, globals: MOBILE };

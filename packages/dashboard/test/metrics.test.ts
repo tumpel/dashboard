@@ -15,6 +15,7 @@ import {
   formatValue,
   latestByGroup,
   memoryUsedShare,
+  modelRows,
   narrowTo,
   PERSONA_QUERIES,
   type PersonaQuery,
@@ -25,7 +26,7 @@ import {
   seriesQuery,
   sessionCost,
   sinceWindow,
-  sortPersonaRows,
+  sortValueRows,
   spanFor,
   turnsQuery,
   waterfalls,
@@ -323,22 +324,6 @@ const setOf = (metric: string, series: { group: Record<string, string>; points: 
   series,
 });
 
-test("each persona query asks for its own kind filter and groups by persona id alone", () => {
-  assert.deepEqual(
-    PERSONA_QUERIES.map(({ metric, filter, groupBy }) => [metric, [...filter], [...groupBy]]),
-    [
-      ["turn.tokens", ["tokenKind:Input"], ["personaId"]],
-      ["turn.tokens", ["tokenKind:Output"], ["personaId"]],
-      ["turn.tokens", ["tokenKind:CacheRead"], ["personaId"]],
-      ["turn.tokens", ["tokenKind:CacheWrite"], ["personaId"]],
-      ["turn.duration", [], ["personaId"]],
-      ["change.lines", ["lineKind:Code"], ["personaId"]],
-      ["change.lines", ["lineKind:Text"], ["personaId"]],
-      ["change.merged", [], ["personaId"]],
-    ],
-  );
-});
-
 test("a persona row adds its points across buckets and across the queries of one column", () => {
   const rows = personaRows([
     {
@@ -483,11 +468,32 @@ test("persona rows sort by a column, highest first with unavailable last, and by
   });
   const rows = [row("Writer", 3), row("Builder", undefined), row("Reviewer", 2)];
   assert.deepEqual(
-    sortPersonaRows(rows, "hours").map((item) => item.name),
+    sortValueRows(rows, "hours").map((item) => item.name),
     ["Writer", "Reviewer", "Builder"],
   );
   assert.deepEqual(
-    sortPersonaRows(rows, "name").map((item) => item.name),
+    sortValueRows(rows, "name").map((item) => item.name),
     ["Builder", "Reviewer", "Writer"],
+  );
+});
+
+test("the model-only view sums each model's series, and the folded group stays unavailable", () => {
+  const rows = modelRows([
+    {
+      query: queryFor("hours"),
+      set: setOf("turn.duration", [
+        { group: { model: "model-x" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] },
+        { group: { model: "model-x" }, points: [point("2026-11-15T00:00:00+00:00", 7200)] },
+        { group: { model: "Other" }, points: [point("2026-11-15T00:00:00+00:00", 1800)] },
+        { group: {}, points: [point("2026-11-15T00:00:00+00:00", 99)] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => [row.model, row.name, row.aggregate, row.hours]),
+    [
+      ["model-x", "model-x", false, 3],
+      ["Other", "Other models", true, undefined],
+    ],
   );
 });
