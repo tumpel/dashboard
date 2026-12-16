@@ -48,10 +48,12 @@ const server = (
   t: import("node:test").TestContext,
   sessions: { sessionId: string; createdAt: number }[],
   requests: string[],
+  gate?: (url: URL) => Promise<void> | undefined,
 ) => {
-  const http = createServer((request, response) => {
+  const http = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(url.pathname + url.search);
+    await gate?.(url);
     response.writeHead(200, { "content-type": "application/json" });
     const state = url.searchParams.get("state");
     const rows = state === null ? sessions : sessions.filter(() => state === "Stopped");
@@ -173,51 +175,94 @@ test("startOfToday is midnight local and reachedToday compares session start tim
 test("a session event refreshes the loaded session list pages without per-session reads", {
   timeout: 15000,
 }, async (t) => {
-  const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
+  const now = Date.now();
+  const archived = { sessionId: "ses_060", createdAt: now - 60 * DAY_MS };
+  const sessions = Array.from({ length: 120 }, (_, index) => ({
+    sessionId: `ses_${String(index).padStart(3, "0")}`,
+    createdAt: now - (120 - index) * DAY_MS,
+  })).filter((row) => row.sessionId !== archived.sessionId);
   const requests: string[] = [];
-  const arrivals: { count: number; resolve: () => void }[] = [];
-  const waitForRequests = (count: number): Promise<void> => {
-    if (requests.length >= count) return Promise.resolve();
-    return new Promise((resolve) => arrivals.push({ count, resolve }));
-  };
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    requests.push(url.pathname + url.search);
-    for (const arrival of arrivals.splice(0)) {
-      if (requests.length >= arrival.count) arrival.resolve();
-      else arrivals.push(arrival);
-    }
-    response.writeHead(200, { "content-type": "application/json" });
-    const limit = Number(url.searchParams.get("limit"));
-    const after = url.searchParams.get("after");
-    const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
-    response.end(JSON.stringify(tenantSessions.slice(start, start + limit).map((id) => session(id, 1))));
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-  const api = createHttpApi(
-    `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    "tenant-a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
-
+  const api = apiAt(await server(t, sessions, requests));
   const client = new QueryClient();
   t.after(() => client.clear());
-  const options = sessionListOptions(api, "tenant-a");
-  const observer = new InfiniteQueryObserver(client, options);
-  const firstPage = Promise.withResolvers<void>();
-  const unsubscribe = observer.subscribe(({ data, error }) => {
-    if (error !== null) firstPage.reject(error);
-    if (data !== undefined) firstPage.resolve();
-  });
+
+  const { observer, unsubscribe } = await observe(client, sessionListOptions(api, "tenant-a"));
   t.after(() => unsubscribe());
-  await firstPage.promise;
+  await observer.fetchNextPage();
+  assert.equal(observer.getCurrentResult().data?.length, 99);
+
+  const archivedShown = Promise.withResolvers<void>();
+  const unsubscribeShown = observer.subscribe(({ data }) => {
+    if (data?.some((row) => row.sessionId === archived.sessionId)) archivedShown.resolve();
+  });
+  t.after(() => unsubscribeShown());
+
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    {},
+    () => assert.fail("live session read failed"),
+  );
+  t.after(() => {
+    stop();
+    focusManager.setFocused(undefined);
+  });
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  events.onReady();
+  sessions.splice(60, 0, archived);
+  events.onEvent({
+    event: "SessionArchived",
+    eventId: 1,
+    tenantId: "tenant-a",
+    sessionId: archived.sessionId,
+    createdAt: 3,
+  });
+  await archivedShown.promise;
+  assert.equal(observer.getCurrentResult().data?.length, 100);
+  assert.equal(
+    requests.some((request) => request.startsWith("/v1/sessions/ses_")),
+    false,
+  );
+});
+
+test("a session event arriving while the next page is in flight lets it finish before one refresh", {
+  timeout: 15000,
+}, async (t) => {
+  const now = Date.now();
+  const sessions = Array.from({ length: 120 }, (_, index) => ({
+    sessionId: `ses_${String(index).padStart(3, "0")}`,
+    createdAt: now - (120 - index) * DAY_MS,
+  }));
+  const requests: string[] = [];
+  let holdNextPage = true;
+  const releaseNextPage = Promise.withResolvers<void>();
+  const refreshed = Promise.withResolvers<void>();
+  t.after(() => releaseNextPage.resolve());
+  const api = apiAt(
+    await server(t, sessions, requests, (url) => {
+      if (requests.length >= 4) refreshed.resolve();
+      if (holdNextPage && url.searchParams.get("after") !== null) {
+        holdNextPage = false;
+        return releaseNextPage.promise;
+      }
+      return undefined;
+    }),
+  );
+  const client = new QueryClient();
+  t.after(() => client.clear());
+
+  const { observer, unsubscribe } = await observe(client, sessionListOptions(api, "tenant-a"));
+  t.after(() => unsubscribe());
   assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
 
-  await observer.fetchNextPage();
-  assert.deepEqual(requests.at(-1), "/v1/sessions?limit=50&after=ses_049");
-
+  const nextPage = observer.fetchNextPage();
   const listener = Promise.withResolvers<EventListener>();
   const stop = followLiveQueries(
     client,
@@ -244,7 +289,13 @@ test("a session event refreshes the loaded session list pages without per-sessio
     sessionId: "ses_060",
     createdAt: 3,
   });
-  await waitForRequests(4);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049"]);
+
+  releaseNextPage.resolve();
+  await nextPage;
+  assert.equal(observer.getCurrentResult().data?.length, 100);
+  await refreshed.promise;
   assert.deepEqual(requests, [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",

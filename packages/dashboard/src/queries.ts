@@ -162,9 +162,9 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
   const sessions = useInfiniteQuery(sessionListOptions(api, tenantId, filters));
   const today = reachedToday(sessions.data ?? [], Date.now());
   useEffect(() => {
-    if (today || !sessions.hasNextPage || sessions.isFetchingNextPage) return;
+    if (today || !sessions.hasNextPage || sessions.isFetching) return;
     void sessions.fetchNextPage();
-  }, [today, sessions.hasNextPage, sessions.isFetchingNextPage, sessions.fetchNextPage]);
+  }, [today, sessions.hasNextPage, sessions.isFetching, sessions.fetchNextPage]);
   return sessions;
 };
 
