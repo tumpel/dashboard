@@ -95,7 +95,11 @@ test("the overview keeps the load-more paging when every loaded session leaves t
     if (url.pathname === "/v1/secret-sets") return reply(200, []);
     if (url.pathname === "/v1/harnesses") return reply(200, []);
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
-    if (url.pathname === "/v1/sessions") return reply(200, ids.map((id, index) => queuedSession(id, index + 1)));
+    if (url.pathname === "/v1/sessions")
+      return reply(
+        200,
+        ids.map((id, index) => queuedSession(id, index + 1)),
+      );
     return reply(404, {
       type: "about:blank",
       title: "Not found",
