@@ -25,8 +25,8 @@ import {
   type PrebuildTemplateVersion,
   type Session,
   type TenantEvent,
-  type Turn,
   type TumpelApi,
+  type Turn,
 } from "./api/port";
 import { nextSetupReadIn } from "./claude-setup-reads";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors";
