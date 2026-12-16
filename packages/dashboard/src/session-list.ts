@@ -20,12 +20,24 @@ export interface SessionListFilters {
   tag: readonly string[];
 }
 
+const tagListSchema = SessionTagsSchema.shape.tags;
+
+export const tagFilterCorrection = (tags: readonly string[]): string | null => {
+  if (tagListSchema.safeParse([...tags]).success) return null;
+  return "Tags start with a lowercase letter or digit, then use lowercase letters, digits and : . _ -, up to 63 characters, and at most 16 tags.";
+};
+
+export const appliedTags = (tags: readonly string[]): readonly string[] => {
+  const valid = tags.filter((tag) => tagFilterCorrection([tag]) === null);
+  return tagFilterCorrection(valid) === null ? valid : [];
+};
+
 export const sessionListFilters = (input: SessionListFilterInput = {}): SessionListFilters => ({
   state: input.state ?? null,
   hostId: input.hostId ?? null,
   triggerId: input.triggerId ?? null,
   personaId: input.personaId ?? null,
-  tag: [...new Set(input.tag ?? [])].sort(),
+  tag: [...new Set(appliedTags(input.tag ?? []))].sort(),
 });
 
 export const sessionListKey = (tenantId: string) => [tenantId, "sessions", "list"] as const;
@@ -33,13 +45,6 @@ export const sessionListKey = (tenantId: string) => [tenantId, "sessions", "list
 export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId] as const;
 
 const filtersKey = (tenantId: string, filters: SessionListFilters) => [...sessionListKey(tenantId), filters] as const;
-
-const tagListSchema = SessionTagsSchema.shape.tags;
-
-export const tagFilterCorrection = (tags: readonly string[]): string | null => {
-  if (tagListSchema.safeParse([...tags]).success) return null;
-  return "Tags start with a lowercase letter or digit, then use lowercase letters, digits and : . _ -, up to 63 characters, and at most 16 tags.";
-};
 
 export const startOfToday = (now: number): number => {
   const day = new Date(now);

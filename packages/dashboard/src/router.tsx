@@ -223,7 +223,7 @@ const SessionsSearchSchema = z.object({
   hostId: z.array(z.string()).catch([]),
   trigger: z.array(z.string()).catch([]),
   personaId: z.array(z.string()).catch([]),
-  tag: z.array(z.string()).default([]),
+  tag: z.array(z.string()).catch([]).default([]),
   q: z.array(z.string()).catch([]),
 });
 

@@ -34,7 +34,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
-import { type SessionListState, tagFilterCorrection } from "../session-list";
+import { appliedTags, type SessionListState, tagFilterCorrection } from "../session-list";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
@@ -272,7 +272,8 @@ const SessionTable = ({
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, tag: tags } = search;
+  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, tag: urlTags } = search;
+  const tags = appliedTags(urlTags);
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
   const hosts = useHosts(tenantId);
@@ -284,7 +285,7 @@ export const SessionsListScreen = () => {
   const personaId = personaIds[0] ?? "";
   const [tagDraft, setTagDraft] = useState("");
   const draft = tagDraft.trim();
-  const tagCorrection = tagFilterCorrection(draft === "" || tags.includes(draft) ? tags : [...tags, draft]);
+  const tagCorrection = tagFilterCorrection(draft === "" || urlTags.includes(draft) ? urlTags : [...urlTags, draft]);
   const sessions = useSessions(tenantId, {
     state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,

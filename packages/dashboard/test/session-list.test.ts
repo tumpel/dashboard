@@ -168,7 +168,7 @@ test("the session list pages forward until the loaded list includes today's sess
   assert.equal(reachedToday(data, now), true);
 });
 
-test("invalid tag input leaves the applied URL and query intact", async (t) => {
+test("invalid tags from the URL are left out of the applied URL and the query stays intact", async (t) => {
   const now = Date.now();
   const sessions = [{ sessionId: "ses_000", createdAt: now }];
   const requests: string[] = [];
@@ -178,11 +178,11 @@ test("invalid tag input leaves the applied URL and query intact", async (t) => {
 
   const { observer, unsubscribe } = await observe(
     client,
-    sessionListOptions(api, "tenant-a", { tag: ["HasUppercase"] }),
+    sessionListOptions(api, "tenant-a", { tag: ["release", "HasUppercase"] }),
   );
   t.after(() => unsubscribe());
 
-  assert.deepEqual(requests, ["/v1/sessions?tag=HasUppercase&limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?tag=release&limit=50"]);
   assert.deepEqual(
     observer.getCurrentResult().data?.map((row) => row.sessionId),
     ["ses_000"],
