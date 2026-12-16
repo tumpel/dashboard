@@ -176,10 +176,43 @@ test("invalid tags from the URL are left out of the applied URL and the query st
   const client = new QueryClient();
   t.after(() => client.clear());
 
-  const { observer, unsubscribe } = await observe(
-    client,
-    sessionListOptions(api, "tenant-a", { tag: ["release", "HasUppercase"] }),
+  const options = sessionListOptions(api, "tenant-a", { tag: ["release", "HasUppercase"] });
+  assert.deepEqual(options.queryKey.at(-1), {
+    state: null,
+    hostId: null,
+    triggerId: null,
+    personaId: null,
+    tag: ["release"],
+  });
+
+  const { observer, unsubscribe } = await observe(client, options);
+  t.after(() => unsubscribe());
+
+  assert.deepEqual(requests, ["/v1/sessions?tag=release&limit=50"]);
+  assert.deepEqual(
+    observer.getCurrentResult().data?.map((row) => row.sessionId),
+    ["ses_000"],
   );
+});
+
+test("duplicate tags from the URL count once towards the tag limit", async (t) => {
+  const now = Date.now();
+  const sessions = [{ sessionId: "ses_000", createdAt: now }];
+  const requests: string[] = [];
+  const api = apiAt(await server(t, sessions, requests));
+  const client = new QueryClient();
+  t.after(() => client.clear());
+
+  const options = sessionListOptions(api, "tenant-a", { tag: Array.from({ length: 17 }, () => "release") });
+  assert.deepEqual(options.queryKey.at(-1), {
+    state: null,
+    hostId: null,
+    triggerId: null,
+    personaId: null,
+    tag: ["release"],
+  });
+
+  const { observer, unsubscribe } = await observe(client, options);
   t.after(() => unsubscribe());
 
   assert.deepEqual(requests, ["/v1/sessions?tag=release&limit=50"]);
