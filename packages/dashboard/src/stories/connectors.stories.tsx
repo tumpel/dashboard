@@ -8,7 +8,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Owner: Story = { args: { path: tenantPath("/connectors") } };
+
+export const Owner390Px: Story = { args: { path: tenantPath("/connectors") }, globals: MOBILE };
 
 export const Webhooks: Story = {
   args: {
@@ -19,10 +23,20 @@ export const Webhooks: Story = {
 
 export const Member: Story = { args: { path: tenantPath("/connectors"), api: fakeApi({ whoami: memberWhoami }) } };
 
+export const Member390Px: Story = {
+  args: { path: tenantPath("/connectors"), api: fakeApi({ whoami: memberWhoami }) },
+  globals: MOBILE,
+};
+
 export const Loading: Story = { args: { path: tenantPath("/connectors"), api: fakeApi({ listConnectors: never }) } };
 
 export const Empty: Story = {
   args: { path: tenantPath("/connectors"), api: fakeApi({ listConnectors: async () => [] }) },
+};
+
+export const Empty390Px: Story = {
+  args: { path: tenantPath("/connectors"), api: fakeApi({ listConnectors: async () => [] }) },
+  globals: MOBILE,
 };
 
 export const EmptyForMember: Story = {
