@@ -35,16 +35,7 @@ export const AccountList: Story = {
   },
 };
 
-export const AccountList390Px: Story = {
-  args: {
-    path: setupPath("github"),
-    api: nothingDone({
-      getGitHubConnection: async () => GITHUB_READY,
-      listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
-    }),
-  },
-  globals: MOBILE,
-};
+export const AccountList390Px: Story = { args: AccountList.args, globals: MOBILE };
 
 export const Refused: Story = {
   args: {

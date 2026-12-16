@@ -29,36 +29,12 @@ export const SignedOut: Story = {
   args: { path: setupPath("host"), api: nothingDone({ listOAuthGrants: () => Promise.reject(signedOutFailure) }) },
 };
 
-export const Loading390Px: Story = {
-  args: {
-    path: setupPath("github"),
-    api: nothingDone({
-      whoami: never,
-      getGitHubConnection: never,
-      listGitHubInstallations: never,
-      listHosts: never,
-      listOAuthGrants: never,
-      listPersonas: never,
-      listSecretSets: never,
-      listHarnessCatalog: never,
-    }),
-  },
-  globals: MOBILE,
-};
+export const Loading390Px: Story = { args: Loading.args, globals: MOBILE };
 
 export const Index390Px: Story = {
   args: {
     path: tenantPath("/setup"),
-    api: nothingDone({
-      whoami: never,
-      getGitHubConnection: never,
-      listGitHubInstallations: never,
-      listHosts: never,
-      listOAuthGrants: never,
-      listPersonas: never,
-      listSecretSets: never,
-      listHarnessCatalog: never,
-    }),
+    api: nothingDone({ whoami: never }),
   },
   globals: MOBILE,
 };
