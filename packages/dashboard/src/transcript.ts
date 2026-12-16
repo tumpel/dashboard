@@ -28,12 +28,6 @@ export const mergePage = (view: TranscriptView, page: TranscriptPage): Transcrip
   };
 };
 
-export const mergeFrame = (
-  view: TranscriptView,
-  frame: { after: number; page: TranscriptPage },
-): { view: TranscriptView; gap: boolean } =>
-  frame.after > view.cursor ? { view, gap: true } : { view: mergePage(view, frame.page), gap: false };
-
 export const drainTranscript =
   (readPage: (after: number, signal: AbortSignal) => Promise<TranscriptPage>): QueryFunction<TranscriptView> =>
   async ({ client, queryKey, signal }) => {

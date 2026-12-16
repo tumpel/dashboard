@@ -1,6 +1,7 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
+  queryOptions,
   skipToken,
   type UseMutationResult,
   type UseQueryResult,
@@ -22,7 +23,10 @@ import {
   type MetricWindow,
   type PrebuildPreview,
   type PrebuildTemplateVersion,
+  type Session,
   type TenantEvent,
+  type Turn,
+  type TumpelApi,
 } from "./api/port";
 import { nextSetupReadIn } from "./claude-setup-reads";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors";
@@ -31,8 +35,13 @@ import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries";
-import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
+import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
 import { isRefusal, readRefusedStarts } from "./triggers";
+
+const POLL_MS = 2_000;
+const TAB_POLL_MS = 5_000;
+const ACTIVE_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
+const IN_FLIGHT_TURN_STATES: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
 
 export const keys = {
   whoami: (tenantId: string) => [tenantId, "whoami"] as const,
@@ -48,7 +57,8 @@ export const keys = {
   secretSet: (tenantId: string, secretSetId: string) => [tenantId, "secretSets", secretSetId] as const,
   session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
-  transcript: transcriptKey,
+  transcript: (tenantId: string, sessionId: string, turnId: string, compact: boolean) =>
+    [tenantId, "sessions", sessionId, "transcript", turnId, compact] as const,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
   handovers: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "handovers"] as const,
   stopFailures: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "stopFailures"] as const,
@@ -165,6 +175,8 @@ export const useSession = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.session(tenantId, sessionId),
     queryFn: () => api.getSession(sessionId),
+    refetchInterval: (query) =>
+      query.state.data !== undefined && ACTIVE_SESSION_STATES.has(query.state.data.state) ? POLL_MS : false,
   });
 };
 
@@ -173,6 +185,8 @@ export const useTurns = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.turns(tenantId, sessionId),
     queryFn: () => api.listTurns(sessionId),
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some((turn) => IN_FLIGHT_TURN_STATES.has(turn.state)) ? POLL_MS : false,
   });
 };
 
@@ -181,6 +195,7 @@ export const useSnapshots = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.snapshots(tenantId, sessionId),
     queryFn: () => api.listSnapshots(sessionId),
+    refetchInterval: TAB_POLL_MS,
   });
 };
 
@@ -189,6 +204,7 @@ export const useCredentialHandovers = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.handovers(tenantId, sessionId),
     queryFn: () => api.listCredentialHandovers(sessionId),
+    refetchInterval: TAB_POLL_MS,
   });
 };
 
@@ -197,6 +213,7 @@ export const useStopFailures = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.stopFailures(tenantId, sessionId),
     queryFn: () => api.listStopFailures(sessionId),
+    refetchInterval: TAB_POLL_MS,
   });
 };
 
@@ -530,9 +547,7 @@ export const useSessionPoints = (
 
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
-  if ("sessionId" in event) {
-    return [{ queryKey: keys.session(tenantId, event.sessionId), predicate: notTranscript }];
-  }
+  if ("sessionId" in event) return [];
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [{ queryKey: prebuildKeys.all(tenantId) }];
 };
@@ -548,24 +563,37 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
       tenantId,
       (listener) => api.followEvents(listener),
       (event) => staleQueriesOf(tenantId, event),
-      { queryKey: [tenantId], predicate: notTranscript },
+      { queryKey: [tenantId] },
       setFailure,
-      api.getSession,
     );
   }, [api, queryClient, tenantId]);
   return failure;
 };
 
+export const transcriptOptions = (
+  api: Pick<TumpelApi, "readTranscript">,
+  tenantId: string,
+  sessionId: string,
+  turnId: string,
+  compact: boolean,
+) =>
+  queryOptions({
+    queryKey: keys.transcript(tenantId, sessionId, turnId, compact),
+    queryFn: drainTranscript((after, signal) =>
+      api.readTranscript(
+        sessionId,
+        { turnId, compact: compact ? true : undefined, after, maxBytes: TRANSCRIPT_PAGE_BYTES },
+        signal,
+      ),
+    ),
+    refetchInterval: (query) => {
+      const view = query.state.data;
+      return view === undefined || (!view.finished && !view.unrecognised) ? POLL_MS : false;
+    },
+    gcTime: 0,
+  });
+
 export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
   const api = useTenantApi(tenantId);
-  const client = useQueryClient();
-  const options = transcriptOptions(api, tenantId, sessionId, turnId, compact);
-  const transcript = useQuery(options);
-  return {
-    ...transcript,
-    resume: () => {
-      const query = client.getQueryCache().find({ queryKey: options.queryKey, exact: true });
-      if (query !== undefined) requestTranscriptDrain(client, query);
-    },
-  };
+  return useQuery(transcriptOptions(api, tenantId, sessionId, turnId, compact));
 };

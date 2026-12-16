@@ -4,18 +4,16 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, type TestContext, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { environmentManager, QueryClient, QueryObserver, type QueryObserverResult } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { TranscriptFollowSchema } from "@tumpel/schemas";
 import { pEvent, pEventMultiple } from "p-event";
 import { WorkerMessageSchema } from "../src/api/event-messages.ts";
 import { serveEventPorts } from "../src/api/event-worker-ports.ts";
 import { createHttpApi } from "../src/api/http.ts";
-import type { EventListener, TranscriptFollowPair, TranscriptPage, TumpelApi } from "../src/api/port.ts";
+import type { EventListener, TranscriptFollowPair, TumpelApi } from "../src/api/port.ts";
 import { createAuth } from "../src/auth/oauth.ts";
 import { writeSignIn } from "../src/auth/token-store.ts";
 import { followLiveQueries, type LiveEventsFailure } from "../src/live-queries.ts";
-import type { TranscriptView } from "../src/transcript.ts";
-import { transcriptKey, transcriptOptions } from "../src/transcript-queries.ts";
 
 Object.defineProperty(globalThis, "window", {
   configurable: true,
@@ -34,17 +32,9 @@ let server: Server;
 let origin: string;
 let slowRefresh: { started: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> } | undefined;
 let firstRefreshes = 0;
-let transcriptResponse: ((url: URL) => TranscriptPage | Promise<TranscriptPage>) | undefined;
 
 before(async () => {
   server = createServer(async (request, response) => {
-    if (request.method === "GET") {
-      assert.ok(transcriptResponse);
-      const page = await transcriptResponse(new URL(request.url ?? "/", origin));
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(page));
-      return;
-    }
     let body = "";
     for await (const chunk of request) body += String(chunk);
     const refresh = new URLSearchParams(body).get("refresh_token");
@@ -97,12 +87,6 @@ class Socket extends EventTarget {
     this.follows.emit("follow", sessions);
   }
 
-  nextFollow(): Promise<TranscriptFollowPair[]> {
-    return pEvent<"follow", TranscriptFollowPair[]>(this.follows, "follow", {
-      filter: (sessions) => sessions.length > 0,
-    });
-  }
-
   close(): void {
     this.closed = true;
     this.readyState = WebSocket.CLOSED;
@@ -145,42 +129,11 @@ const turnStarted = {
   turnId: "trn_1",
   createdAt: 1,
 };
-const turnCompleted = { ...turnStarted, event: "TurnCompleted", eventId: 3 };
-
-const compactPage = (cursor: number, lines: TranscriptView["lines"], finished = false): TranscriptPage => ({
-  form: "Compact",
-  sessionId: turnStarted.sessionId,
-  sessionState: finished ? "Idle" : "Running",
-  turns: [{ turnId: turnStarted.turnId, lines }],
-  cursor,
-  finished,
-});
-
-const observeTranscript = (t: TestContext, client: QueryClient, api: TumpelApi, compact = true) => {
-  const observer = new QueryObserver(
-    client,
-    transcriptOptions(api, signIn.tenantId, turnStarted.sessionId, turnStarted.turnId, compact),
-  );
-  const changes = new EventEmitter<{ view: [QueryObserverResult<TranscriptView>] }>();
-  t.after(observer.subscribe((state) => changes.emit("view", state)));
-  return {
-    until: (
-      matches: (state: QueryObserverResult<TranscriptView>) => boolean,
-    ): Promise<QueryObserverResult<TranscriptView>> => {
-      const state = observer.getCurrentResult();
-      return matches(state)
-        ? Promise.resolve(state)
-        : pEvent<"view", QueryObserverResult<TranscriptView>>(changes, "view", { filter: matches });
-    },
-  };
-};
-
 const tabsAndSockets = (t: TestContext) => {
   localStorage.clear();
   writeSignIn(signIn);
   firstRefreshes = 0;
   slowRefresh = undefined;
-  transcriptResponse = undefined;
   const scopes = new Map<string, WorkerBoundary>();
   const created: WorkerBoundary[] = [];
   const sockets: Socket[] = [];
@@ -547,7 +500,7 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   const lateFailure = Promise.withResolvers<() => void>();
   const ready = Promise.withResolvers<void>();
   const client = new QueryClient();
-  const api = tabs.watchQueries(client, (failure) => {
+  tabs.watchQueries(client, (failure) => {
     if (failure === null) return ready.resolve();
     assert.ok(failure.reconnect);
     lateFailure.resolve(failure.reconnect);
@@ -556,157 +509,10 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   assert.equal(tabs.sockets.length, 10);
   assert.equal(tabs.created.length, 1);
 
-  let reads = 0;
-  transcriptResponse = () => {
-    reads += 1;
-    return compactPage(1, [], true);
-  };
-  const view = observeTranscript(t, client, api);
-  const settled = await view.until(({ isFetching }) => !isFetching);
-  assert.deepEqual({ finished: settled.data?.finished, reads }, { finished: true, reads: 1 });
-
   const reopened = tabs.nextSocket();
   reconnect();
   (await reopened).receive({ event: "EventsReady", lastEventId: 0 });
   await ready.promise;
   assert.equal(tabs.sockets.length, 11);
   assert.equal(tabs.created.length, 1);
-});
-
-test("an open transcript reads only on drain triggers and applies live frames", async (t) => {
-  const tabs = tabsAndSockets(t);
-  const reads: number[] = [];
-  let finished = false;
-  transcriptResponse = (url) => {
-    const after = Number(url.searchParams.get("after"));
-    reads.push(after);
-    return after === 0 ? compactPage(1, [{ lineSeq: 1, text: "first" }]) : compactPage(after, [], finished);
-  };
-  const client = new QueryClient();
-  const opening = tabs.nextSocket();
-  const api = tabs.watchQueries(client);
-  const socket = await opening;
-  socket.receive({ event: "EventsReady", lastEventId: 1 });
-  const isServer = environmentManager.isServer();
-  environmentManager.setIsServer(() => false);
-  t.after(() => environmentManager.setIsServer(() => isServer));
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const following = socket.nextFollow();
-  const view = observeTranscript(t, client, api);
-  const sessions = await following;
-  assert.deepEqual(reads, []);
-  socket.receive({ event: "TranscriptFollowing", sessions });
-  await view.until(({ data, isFetching }) => data?.cursor === 1 && !isFetching);
-  assert.deepEqual(reads, [0, 1]);
-
-  socket.receive({
-    event: "TranscriptAppended",
-    sessionId: turnStarted.sessionId,
-    turnId: "trn_unopened",
-    after: 1,
-    page: compactPage(2, [{ lineSeq: 2, text: "unopened" }]),
-  });
-  socket.receive({
-    event: "TranscriptAppended",
-    sessionId: turnStarted.sessionId,
-    turnId: turnStarted.turnId,
-    after: 1,
-    page: compactPage(2, [{ lineSeq: 2, text: "second" }]),
-  });
-  const streamed = await view.until(({ data }) => data?.cursor === 2);
-  assert.deepEqual(
-    streamed.data?.lines.map(({ text }) => text),
-    ["first", "second"],
-  );
-  assert.equal(
-    client.getQueryData(transcriptKey(signIn.tenantId, turnStarted.sessionId, "trn_unopened", true)),
-    undefined,
-  );
-  t.mock.timers.tick(10_000);
-  await setImmediate();
-  assert.deepEqual(reads, [0, 1]);
-
-  finished = true;
-  socket.receive(turnCompleted);
-  await view.until(({ data }) => data?.finished === true);
-  assert.deepEqual(reads, [0, 1, 2]);
-});
-
-test("rapid follow changes drain only the views covered by each delayed acknowledgement", async (t) => {
-  const tabs = tabsAndSockets(t);
-  const reads: boolean[] = [];
-  transcriptResponse = (url) => {
-    const compact = url.searchParams.get("compact") === "true";
-    reads.push(compact);
-    return compact
-      ? compactPage(1, [])
-      : { form: "Raw", sessionState: "Running", cursor: 1, lines: [], finished: false };
-  };
-  const compactClient = new QueryClient();
-  const rawClient = new QueryClient();
-  const opening = tabs.nextSocket();
-  const compactApi = tabs.watchQueries(compactClient);
-  const socket = await opening;
-  const rawApi = tabs.watchQueries(rawClient);
-  socket.receive({ event: "EventsReady", lastEventId: 1 });
-
-  const firstFollow = socket.nextFollow();
-  const compact = observeTranscript(t, compactClient, compactApi);
-  const first = await firstFollow;
-  assert.deepEqual(first, [{ sessionId: "ses_1", compact: true }]);
-  const secondFollow = socket.nextFollow();
-  const raw = observeTranscript(t, rawClient, rawApi, false);
-  const second = await secondFollow;
-  assert.deepEqual(second, [...first, { sessionId: "ses_1", compact: false }]);
-  assert.deepEqual(reads, []);
-
-  socket.receive({ event: "TranscriptFollowing", sessions: first });
-  await compact.until(({ data, isFetching }) => data?.cursor === 1 && !isFetching);
-  assert.deepEqual(reads, [true, true]);
-  assert.equal(
-    rawClient.getQueryData<TranscriptView>(transcriptKey(signIn.tenantId, "ses_1", "trn_1", false))?.cursor,
-    0,
-  );
-
-  socket.receive({ event: "TranscriptFollowing", sessions: second });
-  await raw.until(({ data, isFetching }) => data?.cursor === 1 && !isFetching);
-  assert.equal(reads.filter((compactRead) => !compactRead).length, 2);
-});
-
-test("completion during a drain queues a final read and finishes the view", async (t) => {
-  const tabs = tabsAndSockets(t);
-  const started = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  t.after(() => release.resolve());
-  const reads: number[] = [];
-  transcriptResponse = async (url) => {
-    const after = Number(url.searchParams.get("after"));
-    reads.push(after);
-    if (reads.length === 1) {
-      started.resolve();
-      await release.promise;
-      return compactPage(after, []);
-    }
-    return compactPage(1, [{ lineSeq: 1, text: "last" }], true);
-  };
-  const client = new QueryClient();
-  const opening = tabs.nextSocket();
-  const api = tabs.watchQueries(client);
-  const socket = await opening;
-  socket.receive({ event: "EventsReady", lastEventId: 1 });
-  const following = socket.nextFollow();
-  const view = observeTranscript(t, client, api);
-  socket.receive({ event: "TranscriptFollowing", sessions: await following });
-  await started.promise;
-
-  socket.receive(turnCompleted);
-  await setImmediate();
-  assert.deepEqual(reads, [0]);
-  release.resolve();
-  const completed = await view.until(({ data }) => data?.finished === true);
-  assert.deepEqual(
-    completed.data?.lines.map(({ text }) => text),
-    ["last"],
-  );
-  assert.deepEqual(reads, [0, 0]);
 });

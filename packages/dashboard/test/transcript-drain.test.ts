@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
-import type { TranscriptPage } from "../src/api/port.ts";
-import { drainTranscript, EMPTY_TRANSCRIPT, mergeFrame, type TranscriptView } from "../src/transcript.ts";
+import type { TranscriptPage, TumpelApi } from "../src/api/port.ts";
+import { transcriptOptions } from "../src/queries.ts";
+import { drainTranscript, EMPTY_TRANSCRIPT, mergePage, type TranscriptView } from "../src/transcript.ts";
 
 const runningPage = { form: "Compact", sessionId: "ses_1", sessionState: "Running", finished: false } as const;
 
-test("the drain reads a multi-page backlog while frames move the cache", async () => {
+test("the drain reads a multi-page backlog while the cache advances", async () => {
   const client = new QueryClient();
   const queryKey = ["transcript"];
   const requests: number[] = [];
@@ -22,7 +24,7 @@ test("the drain reads a multi-page backlog while frames move the cache", async (
             cursor: 2,
             turns: [{ turnId: "trn_1", lines: [{ lineSeq: 2, text: "second" }] }],
           };
-          client.setQueryData(queryKey, mergeFrame(EMPTY_TRANSCRIPT, { after: 0, page }).view);
+          client.setQueryData(queryKey, mergePage(EMPTY_TRANSCRIPT, page));
           return page;
         }
         case 2:
@@ -51,7 +53,7 @@ test("the drain reads a multi-page backlog while frames move the cache", async (
   });
 });
 
-test("a read that answers after the last live frame preserves the frame in the cache", async () => {
+test("a read that answers after the cache advanced preserves the newer cache", async () => {
   const client = new QueryClient();
   const queryKey = ["transcript"];
   const view = { ...EMPTY_TRANSCRIPT, cursor: 1, lines: [{ lineSeq: 1, text: "first" }] };
@@ -71,10 +73,11 @@ test("a read that answers after the last live frame preserves the frame in the c
   assert.equal(await request.promise, 1);
   client.setQueryData(
     queryKey,
-    mergeFrame(view, {
-      after: 1,
-      page: { ...runningPage, cursor: 2, turns: [{ turnId: "trn_1", lines: [{ lineSeq: 2, text: "second" }] }] },
-    }).view,
+    mergePage(view, {
+      ...runningPage,
+      cursor: 2,
+      turns: [{ turnId: "trn_1", lines: [{ lineSeq: 2, text: "second" }] }],
+    }),
   );
   response.resolve({ ...runningPage, cursor: 1, turns: [] });
 
@@ -129,4 +132,48 @@ test("the last observer leaving aborts the transcript HTTP read", async (t) => {
   unsubscribe();
 
   assert.equal(signal.aborted, true);
+});
+
+test("an unfinished transcript polls on the interval and stops once finished", async (t) => {
+  const client = new QueryClient();
+  const reads: number[] = [];
+  let finished = false;
+  const api: Pick<TumpelApi, "readTranscript"> = {
+    readTranscript: async (_sessionId, query) => {
+      const after = query.after ?? 0;
+      reads.push(after);
+      return {
+        ...runningPage,
+        cursor: Math.max(after, 1),
+        turns: [{ turnId: "trn_1", lines: after === 0 ? [{ lineSeq: 1, text: "first" }] : [] }],
+        finished,
+      };
+    },
+  };
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const observer = new QueryObserver(client, transcriptOptions(api, "tenant-a", "ses_1", "trn_1", true));
+  const unsubscribe = observer.subscribe(() => undefined);
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+  });
+  const untilReads = async (count: number): Promise<void> => {
+    while (reads.length < count) await setImmediate();
+  };
+  await untilReads(2);
+  assert.deepEqual(reads, [0, 1]);
+
+  t.mock.timers.tick(2_000);
+  await untilReads(3);
+  assert.deepEqual(reads, [0, 1, 1]);
+
+  finished = true;
+  t.mock.timers.tick(2_000);
+  await untilReads(4);
+  assert.deepEqual(reads, [0, 1, 1, 1]);
+  assert.equal(observer.getCurrentResult().data?.finished, true);
+
+  t.mock.timers.tick(10_000);
+  await setImmediate();
+  assert.deepEqual(reads, [0, 1, 1, 1]);
 });
