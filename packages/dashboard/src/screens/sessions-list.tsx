@@ -19,9 +19,9 @@ import { SessionListPagination } from "../components/session-list-pagination";
 import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
+import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { NativeSelect } from "../components/ui/native-select";
-import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import {
   formatTime,
@@ -46,14 +46,6 @@ import {
 const ROUTE = "/t/$tenantId/sessions";
 
 const column = createColumnHelper<Session>();
-
-const TableSkeleton = () => (
-  <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
-    {[0, 1, 2, 3, 4].map((row) => (
-      <Skeleton key={row} className="h-7 w-full" />
-    ))}
-  </div>
-);
 
 const RowActions = ({ session, onPick }: { session: Session; onPick: (hash: string) => void }) => (
   <div className="flex justify-end gap-2">
@@ -375,7 +367,7 @@ export const SessionsListScreen = () => {
     [select, selectable],
   );
   const body = () => {
-    if (sessions.isPending) return <TableSkeleton />;
+    if (sessions.isPending) return <TableSkeleton rows={5} />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
     if (sessions.data.length === 0 && chosen.length === 0 && hostId === "" && triggerId === "" && personaId === "") {
@@ -476,8 +468,8 @@ export const SessionsListScreen = () => {
                   aria-pressed={on}
                   onClick={() => toggle(state)}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
-                    on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
+                    "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
+                    on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
                   )}
                 >
                   {state}

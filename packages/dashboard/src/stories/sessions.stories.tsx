@@ -17,10 +17,36 @@ export const Default390Px: Story = {
   globals: MOBILE,
 };
 
-export const SearchByName: Story = { args: { path: tenantPath("/sessions?q=owl") } };
+const byState = async (query: { state?: string }) =>
+  SESSIONS.filter((session) => query.state === undefined || session.state === query.state);
 
-export const SearchByName390Px: Story = {
-  args: { path: tenantPath("/sessions?q=owl") },
+export const FilteredByState: Story = {
+  args: {
+    path: tenantPath("/sessions?state=Running"),
+    api: fakeApi({ listSessions: byState }),
+  },
+};
+
+export const FilteredByState390Px: Story = {
+  args: {
+    path: tenantPath("/sessions?state=Running"),
+    api: fakeApi({ listSessions: byState }),
+  },
+  globals: MOBILE,
+};
+
+export const FilteredByStates: Story = {
+  args: {
+    path: tenantPath("/sessions?state=Stopped&state=Suspended"),
+    api: fakeApi({ listSessions: byState }),
+  },
+};
+
+export const FilteredByStates390Px: Story = {
+  args: {
+    path: tenantPath("/sessions?state=Stopped&state=Suspended"),
+    api: fakeApi({ listSessions: byState }),
+  },
   globals: MOBILE,
 };
 
