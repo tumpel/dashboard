@@ -313,13 +313,13 @@ test("the session list paces per-state reads to two sessions.list requests per s
   await waitForRequests(2);
   assert.deepEqual(
     requests.map((request) => new URL(request, "http://127.0.0.1").searchParams.get("state")),
-    ["Stopped", "Suspended"],
+    ["Failed", "Stopped"],
   );
   t.mock.timers.tick(READ_WINDOW_MS);
   await waitForRequests(3);
   assert.deepEqual(
     requests.map((request) => new URL(request, "http://127.0.0.1").searchParams.get("state")),
-    ["Stopped", "Suspended", "Failed"],
+    ["Failed", "Stopped", "Suspended"],
   );
   await firstPage.promise;
 });
