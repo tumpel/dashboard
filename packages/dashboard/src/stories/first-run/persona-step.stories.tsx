@@ -20,6 +20,8 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = setupPath("persona");
 
 const connected = {
@@ -34,6 +36,8 @@ const saveToken = async () => {
 };
 
 export const Idle: Story = { args: { path, api: nothingDone(connected) } };
+
+export const Idle390Px: Story = { args: { path, api: nothingDone(connected) }, globals: MOBILE };
 
 export const IdleWithGitHubToken: Story = { args: { path, api: nothingDone() } };
 

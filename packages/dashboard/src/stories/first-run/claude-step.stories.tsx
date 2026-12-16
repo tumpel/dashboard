@@ -8,9 +8,13 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 const path = setupPath("claude");
 
 export const Idle: Story = { args: { path, api: nothingDone() } };
+
+export const Idle390Px: Story = { args: { path, api: nothingDone() }, globals: MOBILE };
 
 export const Waiting: Story = {
   args: { path, api: nothingDone() },
@@ -20,6 +24,8 @@ export const Waiting: Story = {
 };
 
 export const Done: Story = { args: { path, api: allDone() } };
+
+export const Done390Px: Story = { args: { path, api: allDone() }, globals: MOBILE };
 
 export const ReadFailed: Story = {
   args: { path, api: nothingDone({ listOAuthGrants: () => Promise.reject(unreachable("OAuthGrants_list")) }) },

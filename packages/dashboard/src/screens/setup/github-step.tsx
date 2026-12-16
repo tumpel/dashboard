@@ -1,10 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
 import { GitHubInstallations } from "../../components/github-installations";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
+import { useTenantApi } from "../../context";
 import { gitHubReturnOf, gitHubReturnUrl } from "../../github-return";
-import { useGitHubConnection } from "../../queries";
+import { keys } from "../../queries";
 import { type SetupReads, STEP_TITLES } from "../../setup";
 import { StepCard, StepSkeleton } from "./wizard";
 
@@ -33,7 +35,8 @@ export const GitHubStep = ({ tenantId, reads }: { tenantId: string; reads: Setup
   const navigate = useNavigate();
   const search = useSearch({ from: "/t/$tenantId/setup/$step" });
   const returned = gitHubReturnOf(search);
-  const app = useGitHubConnection(tenantId);
+  const api = useTenantApi(tenantId);
+  const app = useQuery({ queryKey: keys.github(tenantId), queryFn: () => api.getGitHubConnection() });
   const owner = reads.whoami.data?.principal.role === "Owner";
   const connected = reads.github.data?.connected === true;
   const clear = () =>

@@ -1,6 +1,5 @@
-import { type UseQueryResult, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { XIcon } from "lucide-react";
+import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import type { EffectiveHarnessVersion, Harness, HarnessCatalogEntry, ReleaseManifest } from "../api/port";
@@ -14,7 +13,7 @@ import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
 import { cn } from "../lib";
-import { keys, useCurrentRelease, useHarnessCatalog, useHarnessPins } from "../queries";
+import { keys } from "../queries";
 
 type PinChange =
   | { action: "Pin"; harness: Harness; harnessVersion: string; replaces: string | null }
@@ -198,13 +197,14 @@ const CatalogTable = ({
 
 export const HarnessesScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/harnesses" });
-  const { harness: chosen } = useSearch({ from: "/t/$tenantId/harnesses" });
-  const navigate = useNavigate({ from: "/t/$tenantId/harnesses" });
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const catalog = useHarnessCatalog(tenantId);
-  const pins = useHarnessPins(tenantId);
-  const release = useCurrentRelease(tenantId);
+  const catalog = useQuery({
+    queryKey: keys.harnessCatalog(tenantId),
+    queryFn: () => api.listHarnessCatalog(),
+  });
+  const pins = useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
+  const release = useQuery({ queryKey: keys.release(tenantId), queryFn: () => api.currentRelease() });
   const [change, setChange] = useState<PinChange | null>(null);
   const save = useMutation({
     mutationFn: async (next: PinChange) => {
@@ -225,20 +225,11 @@ export const HarnessesScreen = () => {
     onSettled: () => setChange(null),
   });
   const refusal = save.isError && save.variables !== undefined ? { change: save.variables, error: save.error } : null;
-  const harnesses = [
-    ...new Set((catalog.data ?? []).map((entry) => entry.harness).filter((harness) => harness !== "Unrecognised")),
-  ];
-  const toggle = (harness: Harness) =>
-    void navigate({
-      search: { harness: chosen.includes(harness) ? chosen.filter((item) => item !== harness) : [...chosen, harness] },
-    });
   const body = () => {
     if (catalog.isPending || pins.isPending) return <TableSkeleton rows={5} />;
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
     if (pins.isError) return <ProblemBlock error={pins.error} onRetry={() => void pins.refetch()} />;
-    const entries = catalog.data.filter(
-      (entry) => chosen.length === 0 || chosen.some((harness) => harness === entry.harness),
-    );
+    const entries = catalog.data;
     return (
       <div className="grid gap-3">
         {release.isError && (
@@ -268,29 +259,6 @@ export const HarnessesScreen = () => {
       <p className="mb-3 text-sm text-muted-foreground">
         A pin sets the version new sessions of that harness run. Running sessions keep theirs.
       </p>
-      {harnesses.length > 1 && (
-        <fieldset className="mb-4 flex flex-wrap gap-2">
-          <legend className="sr-only">Filter by harness</legend>
-          {harnesses.map((harness) => {
-            const on = chosen.includes(harness);
-            return (
-              <button
-                key={harness}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggle(harness)}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
-                  on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
-                )}
-              >
-                {HARNESS_LABELS[harness]}
-                {on && <XIcon className="size-3" aria-hidden />}
-              </button>
-            );
-          })}
-        </fieldset>
-      )}
       {body()}
       {change !== null && (
         <PinDialog
