@@ -4,7 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
 import type { TumpelApi } from "../src/api/port.ts";
-import { transcriptOptions } from "../src/queries.ts";
+import { transcriptOptions } from "../src/transcript-queries.ts";
 import { drainTranscript, EMPTY_TRANSCRIPT, type TranscriptView } from "../src/transcript.ts";
 
 const runningPage = { form: "Compact", sessionId: "ses_1", sessionState: "Running", finished: false } as const;

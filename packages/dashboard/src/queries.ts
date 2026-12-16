@@ -1,7 +1,6 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
-  queryOptions,
   skipToken,
   type UseMutationResult,
   type UseQueryResult,
@@ -25,7 +24,6 @@ import {
   type PrebuildTemplateVersion,
   type Session,
   type TenantEvent,
-  type TumpelApi,
   type Turn,
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
@@ -35,7 +33,7 @@ import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { pushSupported, thisDevice } from "./push.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries.ts";
-import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
+import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
 const POLL_MS = 2_000;
@@ -58,8 +56,7 @@ export const keys = {
   secretSet: (tenantId: string, secretSetId: string) => [tenantId, "secretSets", secretSetId] as const,
   session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
-  transcript: (tenantId: string, sessionId: string, turnId: string, compact: boolean) =>
-    [tenantId, "sessions", sessionId, "transcript", turnId, compact] as const,
+  transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
   handovers: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "handovers"] as const,
   stopFailures: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "stopFailures"] as const,
@@ -573,29 +570,6 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
   }, [api, queryClient, tenantId]);
   return failure;
 };
-
-export const transcriptOptions = (
-  api: Pick<TumpelApi, "readTranscript">,
-  tenantId: string,
-  sessionId: string,
-  turnId: string,
-  compact: boolean,
-) =>
-  queryOptions({
-    queryKey: keys.transcript(tenantId, sessionId, turnId, compact),
-    queryFn: drainTranscript((after, signal) =>
-      api.readTranscript(
-        sessionId,
-        { turnId, compact: compact ? true : undefined, after, maxBytes: TRANSCRIPT_PAGE_BYTES },
-        signal,
-      ),
-    ),
-    refetchInterval: (query) => {
-      const view = query.state.data;
-      return view === undefined || (!view.finished && !view.unrecognised) ? POLL_MS : false;
-    },
-    gcTime: 0,
-  });
 
 export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
   const api = useTenantApi(tenantId);
