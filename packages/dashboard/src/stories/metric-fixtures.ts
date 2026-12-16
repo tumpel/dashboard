@@ -25,6 +25,8 @@ const HOST_FACETS = { hostId: HOST_IDS };
 
 const PERSONA_FACETS = {
   personaId: ["prs_placeholder01", "prs_placeholder02", "prs_placeholder03", "prs_placeholder04"],
+  personaName: ["Ticket worker", "Reviewer", "Writer", "Vibe worker"],
+  model: ["placeholder-model-a", "placeholder-model-b"],
 };
 
 const OUTCOME_COUNT: Record<string, number> = { Completed: 14, Withdrawn: 2, CloneFailed: 1, Failed: 1 };
@@ -66,7 +68,16 @@ export const METRIC_CATALOG: MetricCatalog = {
       ...TURN_FACETS,
       costBasis: [CostBasisSchema.enum.Billed, CostBasisSchema.enum.NotBilled],
     }),
+    entry("turn.tokens", "{token}", "Turn", "Tokens a turn used.", {
+      ...PERSONA_FACETS,
+      tokenKind: ["Input", "Output", "CacheRead", "CacheWrite"],
+    }),
     entry("turn.duration", "s", "Turn", "How long a turn ran from start to end.", PERSONA_FACETS),
+    entry("change.lines", "{line}", "Turn", "Lines a turn added.", {
+      ...PERSONA_FACETS,
+      lineKind: ["Code", "Text"],
+    }),
+    entry("change.merged", "{change}", "Sample", "Changes merged into a session's repository.", PERSONA_FACETS),
     entry("host.cpu.busy", "1", "Sample", "Share of CPU time the host spent busy.", HOST_FACETS),
     entry("host.memory.available", "MiB", "Sample", "Memory the host has free.", HOST_FACETS),
     entry("host.memory.total", "MiB", "Sample", "Memory the host has in total.", HOST_FACETS),
@@ -84,7 +95,10 @@ const BASE: Record<string, number> = {
   "turn.phase": 0.8,
   "turn.end": 1,
   "turn.cost": 180_000,
+  "turn.tokens": 120_000,
   "turn.duration": 3_600,
+  "change.lines": 42,
+  "change.merged": 1,
   "host.cpu.busy": 0.35,
   "host.memory.available": 24_000,
   "host.memory.total": 65_536,

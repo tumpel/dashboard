@@ -552,44 +552,41 @@ export interface PersonaQuery {
 const sumOf = (point: MetricPoint): number => point.sum;
 
 export const PERSONA_QUERIES: readonly PersonaQuery[] = [
-  { metric: "turn.tokens", filter: ["tokenKind:Input"], groupBy: ["personaId"], column: "inputTokens", read: sumOf },
-  { metric: "turn.tokens", filter: ["tokenKind:Output"], groupBy: ["personaId"], column: "outputTokens", read: sumOf },
+  { metric: "turn.tokens", filter: ["tokenKind:Input"], groupBy: ["personaId", "model"], column: "inputTokens", read: sumOf },
+  { metric: "turn.tokens", filter: ["tokenKind:Output"], groupBy: ["personaId", "model"], column: "outputTokens", read: sumOf },
   {
     metric: "turn.tokens",
     filter: ["tokenKind:CacheRead"],
-    groupBy: ["personaId"],
+    groupBy: ["personaId", "model"],
     column: "cacheTokens",
     read: sumOf,
   },
   {
     metric: "turn.tokens",
     filter: ["tokenKind:CacheWrite"],
-    groupBy: ["personaId"],
+    groupBy: ["personaId", "model"],
     column: "cacheTokens",
     read: sumOf,
   },
   {
     metric: "turn.duration",
     filter: [],
-    groupBy: ["personaId"],
+    groupBy: ["personaId", "model"],
     column: "hours",
     read: (point) => point.sum / 3600,
   },
-  { metric: "change.lines", filter: ["lineKind:Code"], groupBy: ["personaId"], column: "codeLines", read: sumOf },
-  { metric: "change.lines", filter: ["lineKind:Text"], groupBy: ["personaId"], column: "textLines", read: sumOf },
+  { metric: "change.lines", filter: ["lineKind:Code"], groupBy: ["personaId", "model"], column: "codeLines", read: sumOf },
+  { metric: "change.lines", filter: ["lineKind:Text"], groupBy: ["personaId", "model"], column: "textLines", read: sumOf },
   {
     metric: "change.merged",
     filter: [],
-    groupBy: ["personaId"],
+    groupBy: ["personaId", "model"],
     column: "merged",
     read: (point) => point.count,
   },
 ];
 
-export interface PersonaRow {
-  personaId: string;
-  name: string;
-  aggregate: boolean;
+export interface PersonaValues {
   merged: number | undefined;
   codeLines: number | undefined;
   textLines: number | undefined;
@@ -599,75 +596,140 @@ export interface PersonaRow {
   hours: number | undefined;
 }
 
-export const OTHER_PERSONAS = "Other personas";
-
-interface PersonaDraft {
+export interface PersonaRow extends PersonaValues {
   personaId: string;
+  name: string;
+  aggregate: boolean;
+}
+
+export interface PersonaModelRow extends PersonaValues {
+  personaId: string;
+  model: string;
+  name: string;
+  aggregate: boolean;
+}
+
+export interface ModelRow extends PersonaValues {
+  model: string;
+  name: string;
+  aggregate: boolean;
+}
+
+export const OTHER_PERSONAS = "Other personas";
+export const OTHER_MODELS = "Other models";
+
+interface GroupDraft {
+  key: string;
   name: string;
   aggregate: boolean;
   sums: Partial<Record<PersonaColumn, number>>;
   seen: Partial<Record<PersonaColumn, number>>;
 }
 
-const emptyDraft = (personaId: string, aggregate: boolean): PersonaDraft => ({
-  personaId,
-  name: aggregate ? OTHER_PERSONAS : personaId,
-  aggregate,
-  sums: {},
-  seen: {},
-});
+const valuesOf = (draft: GroupDraft, queriesPerColumn: ReadonlyMap<PersonaColumn, number>): PersonaValues => {
+  const values: PersonaValues = {
+    merged: undefined,
+    codeLines: undefined,
+    textLines: undefined,
+    inputTokens: undefined,
+    outputTokens: undefined,
+    cacheTokens: undefined,
+    hours: undefined,
+  };
+  for (const [column, count] of queriesPerColumn) {
+    if (!draft.aggregate && (draft.seen[column] ?? 0) === count) values[column] = draft.sums[column] ?? 0;
+  }
+  return values;
+};
 
-export const personaRows = (
+const summarizeGroups = <T>(
   results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[],
-): PersonaRow[] => {
+  pick: (group: Record<string, string>) => (T & { key: string; name?: string; aggregate: boolean }) | null,
+): (GroupDraft & T & { values: PersonaValues })[] => {
   const queriesPerColumn = new Map<PersonaColumn, number>();
   for (const { query } of results) {
     queriesPerColumn.set(query.column, (queriesPerColumn.get(query.column) ?? 0) + 1);
   }
-  const drafts = new Map<string, PersonaDraft>();
+  const drafts = new Map<string, GroupDraft & T>();
   for (const { query, set } of results) {
     if (set === undefined) continue;
     const present = new Set<string>();
     for (const series of set.series) {
-      const personaId = series.group.personaId;
-      if (personaId === undefined || personaId === "") continue;
-      present.add(personaId);
-      const aggregate = personaId === OTHER_GROUP;
-      const draft = drafts.get(personaId) ?? emptyDraft(personaId, aggregate);
-      if (!aggregate) {
-        draft.name = series.group.personaName ?? draft.name;
+      const picked = pick(series.group);
+      if (picked === null) continue;
+      present.add(picked.key);
+      const draft =
+        drafts.get(picked.key) ?? { ...picked, name: picked.name ?? picked.key, sums: {}, seen: {} };
+      if (!picked.aggregate) {
+        if (picked.name !== undefined) draft.name = picked.name;
         draft.sums[query.column] =
           (draft.sums[query.column] ?? 0) + series.points.reduce((total, point) => total + query.read(point), 0);
       }
-      drafts.set(personaId, draft);
+      drafts.set(picked.key, draft);
     }
-    for (const personaId of present) {
-      const draft = drafts.get(personaId);
+    for (const key of present) {
+      const draft = drafts.get(key);
       if (draft === undefined || draft.aggregate) continue;
       draft.seen[query.column] = (draft.seen[query.column] ?? 0) + 1;
     }
   }
-  return [...drafts.values()].map((draft) => {
-    const row: PersonaRow = {
-      personaId: draft.personaId,
-      name: draft.name,
-      aggregate: draft.aggregate,
-      merged: undefined,
-      codeLines: undefined,
-      textLines: undefined,
-      inputTokens: undefined,
-      outputTokens: undefined,
-      cacheTokens: undefined,
-      hours: undefined,
-    };
-    for (const [column, count] of queriesPerColumn) {
-      if (!draft.aggregate && (draft.seen[column] ?? 0) === count) row[column] = draft.sums[column] ?? 0;
-    }
-    return row;
-  });
+  return [...drafts.values()].map((draft) => ({ ...draft, values: valuesOf(draft, queriesPerColumn) }));
 };
 
-export const sortPersonaRows = (rows: readonly PersonaRow[], sort: PersonaSort): PersonaRow[] =>
+export const personaRows = (
+  results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[],
+): PersonaRow[] =>
+  summarizeGroups(results, (group) => {
+    const personaId = group.personaId;
+    if (personaId === undefined || personaId === "") return null;
+    return { key: personaId, name: group.personaName, aggregate: personaId === OTHER_GROUP };
+  }).map((draft) => ({
+    personaId: draft.key,
+    name: draft.aggregate ? OTHER_PERSONAS : draft.name,
+    aggregate: draft.aggregate,
+    ...draft.values,
+  }));
+
+export const personaModelRows = (
+  results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[],
+): PersonaModelRow[] =>
+  summarizeGroups(results, (group) => {
+    const personaId = group.personaId;
+    const model = group.model;
+    if (personaId === undefined || personaId === "" || model === undefined || model === "") return null;
+    return {
+      personaId,
+      model,
+      key: `${personaId} ${model}`,
+      name: model,
+      aggregate: personaId === OTHER_GROUP || model === OTHER_GROUP,
+    };
+  }).map((draft) => ({
+    personaId: draft.personaId,
+    model: draft.model,
+    name: draft.aggregate ? OTHER_MODELS : draft.name,
+    aggregate: draft.aggregate,
+    ...draft.values,
+  }));
+
+export const modelRows = (
+  results: readonly { query: PersonaQuery; set: MetricSeriesSet | undefined }[],
+): ModelRow[] =>
+  summarizeGroups(results, (group) => {
+    const model = group.model;
+    if (model === undefined || model === "") return null;
+    return { model, key: model, name: model, aggregate: model === OTHER_GROUP };
+  }).map((draft) => ({
+    model: draft.model,
+    name: draft.aggregate ? OTHER_MODELS : draft.name,
+    aggregate: draft.aggregate,
+    ...draft.values,
+  }));
+
+export const sortValueRows = <T extends PersonaValues & { name: string }>(
+  rows: readonly T[],
+  sort: PersonaSort,
+): T[] =>
   [...rows].sort((left, right) => {
     if (sort === "name") return left.name.localeCompare(right.name);
     return (

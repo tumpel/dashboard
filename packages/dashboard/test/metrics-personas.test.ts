@@ -3,11 +3,11 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { fireEvent, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
 
 const { act } = await import("react");
 
-test("the persona table sorts by the chosen column and links each persona to its sessions", async (t) => {
+test("the persona table sorts, expands a persona into one row per model and lists models beside it", async (t) => {
   const point = (sum: number, count: number) => ({
     bucketStart: "2026-12-14T00:00:00+00:00",
     count,
@@ -23,9 +23,10 @@ test("the persona table sorts by the chosen column and links each persona to its
     unit: "s",
     bucket: "Hour",
     series: [
-      { group: { personaId: "prs_a" }, points: [point(3600, 1)] },
-      { group: { personaId: "prs_b" }, points: [point(7200, 2)] },
-      { group: { personaId: "prs_c" }, points: [point(1800, 1)] },
+      { group: { personaId: "prs_a", model: "model-x" }, points: [point(3600, 1)] },
+      { group: { personaId: "prs_a", model: "model-y" }, points: [point(600, 1)] },
+      { group: { personaId: "prs_b", model: "model-x" }, points: [point(7200, 2)] },
+      { group: { personaId: "prs_c", model: "model-y" }, points: [point(1800, 1)] },
     ],
   };
   const persona = (personaId: string, name: string) => ({
@@ -79,14 +80,17 @@ test("the persona table sorts by the chosen column and links each persona to its
   });
   root = renderApp(apiOrigin, "/t/tnt_a/metrics/personas");
 
-  const personaOrder = () =>
-    screen
+  const personasTable = () => within(screen.getByRole("table", { name: "Personas" }));
+  const modelsTable = () => within(screen.getByRole("table", { name: "Models" }));
+  const firstCells = (table: ReturnType<typeof within>) =>
+    table
       .getAllByRole("row")
       .slice(1)
       .map((row) => row.querySelector("td")?.textContent);
 
   await screen.findByRole("link", { name: "Builder" }, { timeout: 60_000 });
-  assert.deepEqual(personaOrder(), ["Writer", "Builder", "Deleted persona"]);
+  assert.deepEqual(firstCells(personasTable()), ["Writer", "Builder", "Deleted persona"]);
+  assert.deepEqual(firstCells(modelsTable()), ["model-x", "model-y"]);
   assert.equal(screen.getByRole("link", { name: "Builder" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_a");
   assert.equal(screen.getByRole("link", { name: "Writer" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_b");
   assert.equal(
@@ -95,7 +99,16 @@ test("the persona table sorts by the chosen column and links each persona to its
   );
 
   await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Show models for Builder" }));
+  });
+  await waitFor(() =>
+    assert.deepEqual(firstCells(personasTable()), ["Writer", "Builder", "model-x", "model-y", "Deleted persona"]),
+  );
+
+  await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Persona" }));
   });
-  await waitFor(() => assert.deepEqual(personaOrder(), ["Builder", "Deleted persona", "Writer"]));
+  await waitFor(() =>
+    assert.deepEqual(firstCells(personasTable()), ["Builder", "model-x", "model-y", "Deleted persona", "Writer"]),
+  );
 });

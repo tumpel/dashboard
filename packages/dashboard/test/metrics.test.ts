@@ -18,6 +18,8 @@ import {
   narrowTo,
   PERSONA_QUERIES,
   type PersonaQuery,
+  modelRows,
+  personaModelRows,
   personaRows,
   phaseWindow,
   placeOnGrid,
@@ -25,7 +27,7 @@ import {
   seriesQuery,
   sessionCost,
   sinceWindow,
-  sortPersonaRows,
+  sortValueRows,
   spanFor,
   turnsQuery,
   waterfalls,
@@ -323,18 +325,18 @@ const setOf = (metric: string, series: { group: Record<string, string>; points: 
   series,
 });
 
-test("each persona query asks for its own kind filter and groups by persona id alone", () => {
+test("each persona query asks for its own kind filter and groups by persona id and model", () => {
   assert.deepEqual(
     PERSONA_QUERIES.map(({ metric, filter, groupBy }) => [metric, [...filter], [...groupBy]]),
     [
-      ["turn.tokens", ["tokenKind:Input"], ["personaId"]],
-      ["turn.tokens", ["tokenKind:Output"], ["personaId"]],
-      ["turn.tokens", ["tokenKind:CacheRead"], ["personaId"]],
-      ["turn.tokens", ["tokenKind:CacheWrite"], ["personaId"]],
-      ["turn.duration", [], ["personaId"]],
-      ["change.lines", ["lineKind:Code"], ["personaId"]],
-      ["change.lines", ["lineKind:Text"], ["personaId"]],
-      ["change.merged", [], ["personaId"]],
+      ["turn.tokens", ["tokenKind:Input"], ["personaId", "model"]],
+      ["turn.tokens", ["tokenKind:Output"], ["personaId", "model"]],
+      ["turn.tokens", ["tokenKind:CacheRead"], ["personaId", "model"]],
+      ["turn.tokens", ["tokenKind:CacheWrite"], ["personaId", "model"]],
+      ["turn.duration", [], ["personaId", "model"]],
+      ["change.lines", ["lineKind:Code"], ["personaId", "model"]],
+      ["change.lines", ["lineKind:Text"], ["personaId", "model"]],
+      ["change.merged", [], ["personaId", "model"]],
     ],
   );
 });
@@ -483,11 +485,54 @@ test("persona rows sort by a column, highest first with unavailable last, and by
   });
   const rows = [row("Writer", 3), row("Builder", undefined), row("Reviewer", 2)];
   assert.deepEqual(
-    sortPersonaRows(rows, "hours").map((item) => item.name),
+    sortValueRows(rows, "hours").map((item) => item.name),
     ["Writer", "Reviewer", "Builder"],
   );
   assert.deepEqual(
-    sortPersonaRows(rows, "name").map((item) => item.name),
+    sortValueRows(rows, "name").map((item) => item.name),
     ["Builder", "Reviewer", "Writer"],
+  );
+});
+
+test("a persona expands into one row per model, summed over that model's series", () => {
+  const rows = personaModelRows([
+    {
+      query: queryFor("hours"),
+      set: setOf("turn.duration", [
+        { group: { personaId: "prs_a", model: "model-x" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] },
+        { group: { personaId: "prs_a", model: "model-y" }, points: [point("2026-11-15T00:00:00+00:00", 600)] },
+        { group: { personaId: "prs_b", model: "model-x" }, points: [point("2026-11-15T00:00:00+00:00", 7200)] },
+        { group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 99)] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => [row.personaId, row.model, row.name, row.hours]),
+    [
+      ["prs_a", "model-x", "model-x", 1],
+      ["prs_a", "model-y", "model-y", 600 / 3600],
+      ["prs_b", "model-x", "model-x", 2],
+    ],
+  );
+});
+
+test("the model-only view sums each model across personas, and the folded group stays unavailable", () => {
+  const rows = modelRows([
+    {
+      query: queryFor("hours"),
+      set: setOf("turn.duration", [
+        { group: { personaId: "prs_a", model: "model-x" }, points: [point("2026-11-15T00:00:00+00:00", 3600)] },
+        { group: { personaId: "prs_b", model: "model-x" }, points: [point("2026-11-15T00:00:00+00:00", 7200)] },
+        { group: { personaId: "prs_c", model: "Other" }, points: [point("2026-11-15T00:00:00+00:00", 1800)] },
+        { group: { personaId: "prs_a" }, points: [point("2026-11-15T00:00:00+00:00", 99)] },
+      ]),
+    },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => [row.model, row.name, row.aggregate, row.hours]),
+    [
+      ["model-x", "model-x", false, 3],
+      ["Other", "Other models", true, undefined],
+    ],
   );
 });
