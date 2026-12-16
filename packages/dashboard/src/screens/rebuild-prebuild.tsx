@@ -12,9 +12,9 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { useHashDialog } from "../hash-dialog";
+import { prebuildKeys } from "../prebuild-queries";
 import { repositoryName } from "../prebuild-rows";
 import { NO_WIZARD_SEARCH } from "../prebuild-wizard";
-import { prebuildKeys } from "../queries";
 
 const ROUTE = "/t/$tenantId/prebuilds";
 

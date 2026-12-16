@@ -20,6 +20,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { formatTime } from "../fleet";
+import { prebuildKeys, templateKeys } from "../prebuild-queries";
 import {
   commandText,
   LIFECYCLE_STEPS,
@@ -32,8 +33,6 @@ import {
   type WizardSearch,
 } from "../prebuild-wizard";
 import {
-  prebuildKeys,
-  templateKeys,
   usePersonas,
   usePrebuildFailure,
   usePrebuilds,
@@ -80,12 +79,7 @@ const WizardFrame = ({
     <>
       <div className="mb-5">
         <div className="text-[13px] text-muted-foreground">
-          <Link
-            to="/t/$tenantId/prebuilds"
-            params={{ tenantId }}
-            search={{ state: [], repo: null }}
-            className="hover:underline"
-          >
+          <Link to="/t/$tenantId/prebuilds" params={{ tenantId }} search={{ repo: null }} className="hover:underline">
             Prebuilds /
           </Link>
         </div>
@@ -119,7 +113,7 @@ const CancelLink = ({
       <Link
         to="/t/$tenantId/prebuilds"
         params={{ tenantId }}
-        search={{ state: [], repo: repo === null ? null : repositoryUrlOf(repo) }}
+        search={{ repo: repo === null ? null : repositoryUrlOf(repo) }}
       />
     }
   >

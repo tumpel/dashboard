@@ -1,7 +1,5 @@
-import { PrebuildStateSchema } from "@tumpel/schemas";
 import type { Prebuild } from "./api/port";
 
-export const PREBUILD_STATES = PrebuildStateSchema.options;
 export const repositoryName = (repository: string): string => repository.replace(/^https:\/\/github\.com\//, "");
 
 export const standingFailure = (prebuilds: readonly Prebuild[]): Prebuild | undefined => {

@@ -6,7 +6,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ExternalLinkIcon, XIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import type { Prebuild } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -24,7 +24,6 @@ import { cn } from "../lib";
 import {
   finishedAtOf,
   formatBytes,
-  PREBUILD_STATES,
   repositoryName,
   sessionIdOfLogUrl,
   shortDigest,
@@ -415,18 +414,7 @@ export const PrebuildsScreen = () => {
   const selected = search.repo;
   const prebuilds = latest.data ?? [];
 
-  const toggleState = (state: (typeof search.state)[number]) =>
-    void navigate({
-      search: (prev) => ({
-        ...prev,
-        state: prev.state.includes(state) ? prev.state.filter((item) => item !== state) : [...prev.state, state],
-      }),
-    });
   const select = (repository: string) => void navigate({ search: (prev) => ({ ...prev, repo: repository }) });
-
-  const visible = prebuilds.filter(
-    (prebuild) => search.state.length === 0 || search.state.some((state) => state === prebuild.status.state),
-  );
 
   const body = () => {
     if (latest.isPending) return <TableSkeleton rows={4} />;
@@ -440,16 +428,9 @@ export const PrebuildsScreen = () => {
         />
       );
     }
-    if (visible.length === 0) {
-      return (
-        <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          <p className="font-medium">No repository's latest prebuild matches this filter</p>
-        </div>
-      );
-    }
     return (
       <>
-        <PrebuildTable prebuilds={visible} selected={selected} onSelect={select} />
+        <PrebuildTable prebuilds={prebuilds} selected={selected} onSelect={select} />
         {selected !== null && <SelectedPanel tenantId={tenantId} repository={selected} />}
       </>
     );
@@ -458,37 +439,6 @@ export const PrebuildsScreen = () => {
   return (
     <>
       <PageHeader title="Prebuilds" actions={<NewPrebuildLink tenantId={tenantId} />} />
-      <fieldset className="mb-3 flex flex-wrap items-center gap-2">
-        <legend className="sr-only">Filter by state</legend>
-        {PREBUILD_STATES.map((state) => {
-          const on = search.state.includes(state);
-          return (
-            <button
-              key={state}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggleState(state)}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
-                on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
-              )}
-            >
-              {state}
-              {on && <XIcon className="size-3" aria-hidden />}
-            </button>
-          );
-        })}
-        {search.state.length > 0 && (
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto px-1"
-            onClick={() => void navigate({ search: (prev) => ({ ...prev, state: [] }) })}
-          >
-            Clear filters
-          </Button>
-        )}
-      </fieldset>
       {body()}
       {selected !== null && prebuilds.length > 0 && (
         <RebuildPrebuildDialog
