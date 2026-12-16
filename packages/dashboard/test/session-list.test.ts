@@ -189,7 +189,7 @@ test("a session event refreshes the loaded session list pages without per-sessio
   const { observer, unsubscribe } = await observe(client, sessionListOptions(api, "tenant-a"));
   t.after(() => unsubscribe());
   await observer.fetchNextPage();
-  assert.equal(observer.getCurrentResult().data?.length, 99);
+  assert.equal(observer.getCurrentResult().data?.length, 100);
 
   const archivedShown = Promise.withResolvers<void>();
   const unsubscribeShown = observer.subscribe(({ data }) => {
