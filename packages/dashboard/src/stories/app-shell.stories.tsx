@@ -12,6 +12,16 @@ export const Desktop: Story = { args: { path: tenantPath("/overview") } };
 
 export const Phone390Px: Story = { args: { path: tenantPath("/overview") }, globals: MOBILE };
 
+export const DarkPhone390Px: Story = {
+  args: { path: tenantPath("/overview") },
+  globals: MOBILE,
+  render: (args) => (
+    <div data-theme="dark" className="wash min-h-dvh">
+      <StoryApp {...args} />
+    </div>
+  ),
+};
+
 export const SignedOut: Story = {
   args: {
     path: tenantPath("/hosts"),

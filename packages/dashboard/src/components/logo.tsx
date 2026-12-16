@@ -1,4 +1,4 @@
-import { MARK_SQUARE, MARK_STEMS, MARK_U, MARK_VIEW_BOX } from "@tumpel/pages";
+import { MARK_GLYPH_PATH, MARK_SQUARE, MARK_STEMS, MARK_U, MARK_VIEW_BOX } from "@tumpel/pages";
 import { useId } from "react";
 
 export const LogoMark = ({ size }: { size: number }) => {
@@ -16,6 +16,12 @@ export const LogoMark = ({ size }: { size: number }) => {
     </svg>
   );
 };
+
+export const FaviconMark = ({ size }: { size: number }) => (
+  <svg viewBox={MARK_VIEW_BOX} width={size} height={size} role="img" aria-label="Tumpel">
+    <path d={MARK_GLYPH_PATH} fill="#fff" fillRule="evenodd" />
+  </svg>
+);
 
 export const Logo = () => (
   <span className="flex items-center gap-2">

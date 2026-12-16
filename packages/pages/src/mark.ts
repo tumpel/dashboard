@@ -17,9 +17,14 @@ export const markMaskSvg = (id: string): string =>
 export const markSvg = (id: string, ink: string, size: number): string =>
   `<svg viewBox="${MARK_VIEW_BOX}" width="${size}" height="${size}" aria-hidden="true">${markMaskSvg(id)}<rect ${SQUARE_ATTRS} mask="url(#${id})" fill="${ink}"/></svg>`;
 
+const MARK_STEM_PATHS = MARK_STEMS.map(
+  (stem) => `M${stem.x} ${stem.y}h${stem.width}v${stem.height}h${-stem.width}Z`,
+).join(" ");
+
+export const MARK_GLYPH_PATH = `${MARK_U} ${MARK_STEM_PATHS}`;
+
 export const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEW_BOX}">
   <title>Tumpel</title>
-  ${markMaskSvg("m")}
-  <rect fill="#fff" ${SQUARE_ATTRS} mask="url(#m)"/>
+  <path d="${MARK_GLYPH_PATH}" fill="#fff" fill-rule="evenodd"/>
 </svg>
 `;
