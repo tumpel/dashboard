@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ConnectorUpdateSchema, StaticConnectorCreateSchema, StaticConnectorTokenWriteSchema } from "@tumpel/schemas";
 import { EllipsisIcon, ExternalLinkIcon } from "lucide-react";
@@ -24,11 +24,11 @@ import {
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { authorizationSettled, type PendingAuthorization } from "../connectors";
+import { authorizationSettled, connectorsOptions, type PendingAuthorization } from "../connectors";
 import { useTenantApi } from "../context";
 import { formatDate } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { keys, useConnectors, useOwner, usePersonas, useWhoami } from "../queries";
+import { keys } from "../queries";
 import { fieldErrors } from "./connection-dialogs";
 
 type Auth = Connector["auth"];
@@ -674,12 +674,17 @@ const ConnectorRows = ({
 
 export const ConnectorsScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/connectors" });
-  const whoami = useWhoami(tenantId);
-  const owner = useOwner(tenantId);
+  const api = useTenantApi(tenantId);
+  const whoami = useQuery({
+    queryKey: keys.whoami(tenantId),
+    queryFn: () => api.whoami(),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const owner = whoami.data?.principal.role === "Owner";
   const authorization = useAuthorization(tenantId);
   const { pending, settle } = authorization;
-  const connectors = useConnectors(tenantId, pending);
-  const personas = usePersonas(tenantId);
+  const connectors = useQuery(connectorsOptions(api, tenantId, pending));
+  const personas = useQuery({ queryKey: keys.personas(tenantId), queryFn: () => api.listPersonas() });
   const [action, setAction] = useState<Action | null>(null);
   const chosen = connectors.data?.find((connector) => connector.connectorId === action?.connectorId);
   const close = () => setAction(null);

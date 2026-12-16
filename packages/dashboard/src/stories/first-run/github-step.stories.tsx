@@ -8,7 +8,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Idle: Story = { args: { path: setupPath("github"), api: nothingDone() } };
+
+export const Idle390Px: Story = { args: { path: setupPath("github"), api: nothingDone() }, globals: MOBILE };
 
 export const Waiting: Story = { args: { path: setupPath("github", "?from=github"), api: nothingDone() } };
 
@@ -29,6 +33,17 @@ export const AccountList: Story = {
       listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
     }),
   },
+};
+
+export const AccountList390Px: Story = {
+  args: {
+    path: setupPath("github"),
+    api: nothingDone({
+      getGitHubConnection: async () => GITHUB_READY,
+      listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
+    }),
+  },
+  globals: MOBILE,
 };
 
 export const Refused: Story = {

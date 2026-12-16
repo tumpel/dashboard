@@ -6,7 +6,11 @@ export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
 export const Default: Story = { args: { path: tenantPath("/account") } };
+
+export const Default390Px: Story = { args: { path: tenantPath("/account") }, globals: MOBILE };
 
 export const Loading: Story = {
   args: { path: tenantPath("/account"), api: fakeApi({ whoami: never, listDevices: never }) },
@@ -14,6 +18,11 @@ export const Loading: Story = {
 
 export const NoDevices: Story = {
   args: { path: tenantPath("/account"), api: fakeApi({ listDevices: async () => [] }) },
+};
+
+export const NoDevices390Px: Story = {
+  args: { path: tenantPath("/account"), api: fakeApi({ listDevices: async () => [] }) },
+  globals: MOBILE,
 };
 
 const DevicesError: Story = {
