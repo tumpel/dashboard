@@ -5,9 +5,9 @@ import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { SessionListPagination } from "../components/session-list-pagination";
-import { HostStateBadge } from "../components/status-badge";
+import { HostStateBadge, SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import {
@@ -16,9 +16,8 @@ import {
   formatTime,
   freeSlots,
   HOST_STATES,
-  isOpenSession,
-  SESSION_STATES,
   sessionHostName,
+  sessionLabel,
   slotTotals,
   usageByHost,
 } from "../fleet";
@@ -92,24 +91,48 @@ const SlotsTile = ({ tenantId, usage }: { tenantId: string; usage: ReportedHostU
   );
 };
 
-const SessionsTile = ({ sessions, hasMore }: { sessions: Session[]; hasMore: boolean }) => {
-  const counts = countBy(sessions, (session) => session.state);
-  const open = sessions.filter(isOpenSession).length;
-  return (
-    <>
-      <span className="text-2xl font-semibold">
-        {open} open{hasMore ? " in loaded sessions" : ""}
-      </span>
-      <span className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
-        {SESSION_STATES.filter((state) => counts.has(state)).map((state) => (
-          <span key={state}>
-            {state} {counts.get(state)}
-          </span>
+const SessionsTable = ({
+  tenantId,
+  sessions,
+  hosts,
+}: {
+  tenantId: string;
+  sessions: Session[];
+  hosts: readonly Host[];
+}) => (
+  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Session</TableHead>
+          <TableHead>State</TableHead>
+          <TableHead>Host</TableHead>
+          <TableHead>Updated</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {sessions.map((session) => (
+          <TableRow key={session.sessionId}>
+            <TableCell data-mobile="primary">
+              <Link
+                to="/t/$tenantId/sessions/$sessionId"
+                params={{ tenantId, sessionId: session.sessionId }}
+                className="font-medium wrap-anywhere hover:underline"
+              >
+                {sessionLabel(session)}
+              </Link>
+            </TableCell>
+            <TableCell data-mobile="summary">
+              <SessionStateBadge state={session.state} />
+            </TableCell>
+            <TableCell data-label="Host">{sessionHostName(hosts, session)}</TableCell>
+            <TableCell data-label="Updated">{formatTime(session.updatedAt)}</TableCell>
+          </TableRow>
         ))}
-      </span>
-    </>
-  );
-};
+      </TableBody>
+    </Table>
+  </div>
+);
 
 const HostSlotsTable = ({
   tenantId,
@@ -174,28 +197,6 @@ const HostSlotsTable = ({
   );
 };
 
-const Breakdown = ({ title, counts }: { title: string; counts: Map<string, number> }) => (
-  <Card>
-    <CardHeader>
-      <CardTitle>{title}</CardTitle>
-    </CardHeader>
-    <CardContent>
-      {counts.size === 0 ? (
-        <p className="text-sm text-muted-foreground">No sessions yet. Start one once a host is Online.</p>
-      ) : (
-        <ul className="grid gap-1 text-sm">
-          {[...counts].map(([name, count]) => (
-            <li key={name} className="flex justify-between gap-2">
-              <span className="font-mono text-[13px]">{name}</span>
-              <span className="font-semibold">{count}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </CardContent>
-  </Card>
-);
-
 export const OverviewScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/overview" });
   const hosts = useHosts(tenantId);
@@ -226,7 +227,7 @@ export const OverviewScreen = () => {
   return (
     <>
       {header}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Tile label="Hosts" busy={hosts.isPending}>
           {hosts.isPending ? (
             <TileSkeleton />
@@ -245,19 +246,36 @@ export const OverviewScreen = () => {
             <SlotsTile tenantId={tenantId} usage={usage.data} />
           )}
         </Tile>
-        <Tile label="Sessions" busy={sessions.isPending}>
-          {sessions.isPending ? (
-            <TileSkeleton />
-          ) : sessions.data === undefined ? (
-            <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
-          ) : (
-            <>
-              <SessionsTile sessions={sessions.data} hasMore={sessions.hasNextPage} />
-              <SessionListPagination sessions={sessions} />
-            </>
-          )}
-        </Tile>
       </div>
+      <h2 className="mt-8 mb-3 text-[17px] font-semibold">Sessions</h2>
+      {sessions.isPending ? (
+        <Skeleton className="h-40 w-full" />
+      ) : sessions.data === undefined ? (
+        <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
+      ) : sessions.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No sessions yet.</p>
+      ) : (
+        <>
+          <SessionsTable tenantId={tenantId} sessions={sessions.data} hosts={hosts.data ?? []} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <SessionListPagination sessions={sessions} />
+            <span className="text-xs text-muted-foreground">Newest first.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              render={
+                <Link
+                  to="/t/$tenantId/sessions"
+                  params={{ tenantId }}
+                  search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+                />
+              }
+            >
+              Open all sessions
+            </Button>
+          </div>
+        </>
+      )}
       <h2 className="mt-8 mb-3 text-[17px] font-semibold">Metrics</h2>
       <MetricTiles tenantId={tenantId} />
       <h2 className="mt-8 mb-3 text-[17px] font-semibold">Hosts and box slots</h2>
@@ -267,18 +285,6 @@ export const OverviewScreen = () => {
         <ProblemBlock error={hosts.error} onRetry={() => void hosts.refetch()} />
       ) : (
         <HostSlotsTable tenantId={tenantId} hosts={hosts.data} usage={usage.data ?? []} />
-      )}
-      {sessions.data !== undefined && (
-        <div className="mt-8 grid gap-3 md:grid-cols-2">
-          <Breakdown
-            title={sessions.hasNextPage ? "Loaded sessions by host" : "Sessions by host"}
-            counts={countBy(sessions.data, (session) => sessionHostName(hosts.data ?? [], session))}
-          />
-          <Breakdown
-            title={sessions.hasNextPage ? "Loaded sessions by harness" : "Sessions by harness"}
-            counts={countBy(sessions.data, (session) => `${session.harness} ${session.harnessVersion}`)}
-          />
-        </div>
       )}
     </>
   );
