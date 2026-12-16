@@ -10,6 +10,7 @@ import { Input } from "../components/ui/input";
 import { useTenantApi } from "../context";
 import { cn } from "../lib";
 import { keys } from "../queries";
+import { secretSetKeys } from "../secret-set-queries";
 
 type Loaded = { kind: "Loaded"; fileName: string; config: TenantConfig };
 
@@ -139,7 +140,7 @@ const LoadedConfig = ({ tenantId, loaded, onAgain }: { tenantId: string; loaded:
       }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: keys.personas(tenantId) });
-      void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
+      void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) });
     },
   });
   const setValue = (env: string) => (event: ChangeEvent<HTMLInputElement>) => {

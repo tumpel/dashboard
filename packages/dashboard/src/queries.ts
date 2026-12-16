@@ -14,13 +14,11 @@ import { useEffect, useState } from "react";
 import {
   type ClaudeSetup,
   type ClaudeSetupHarness,
-  failureOf,
   type GitHubRepositoryPath,
   type MetricSeriesQuery,
   type MetricSeriesSet,
   type MetricTurnPoint,
   type MetricWindow,
-  type PrebuildPreview,
   type PrebuildTemplateVersion,
   type Session,
   type TenantEvent,
@@ -31,6 +29,18 @@ import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./c
 import { useTenantApi } from "./context.tsx";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
+import {
+  latestPrebuildsOptions,
+  prebuildFailureOptions,
+  prebuildKeys,
+  prebuildListOptions,
+  prebuildTemplateOptions,
+  prebuildTemplatesOptions,
+  repositoryConfigOptions,
+  templatePreviewOptions,
+  templatePullRequestOptions,
+} from "./prebuild-queries.ts";
+import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
@@ -51,8 +61,6 @@ export const keys = {
   release: (tenantId: string) => [tenantId, "release"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
-  secretSets: (tenantId: string) => [tenantId, "secretSets"] as const,
-  secretSet: (tenantId: string, secretSetId: string) => [tenantId, "secretSets", secretSetId] as const,
   session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   transcript: transcriptKey,
@@ -263,28 +271,8 @@ export const useConnectors = (tenantId: string, awaiting: PendingAuthorization |
   return useQuery(connectorsOptions(api, tenantId, awaiting));
 };
 
-export const useSecretSets = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.secretSets(tenantId), queryFn: () => api.listSecretSets() });
-};
-
-export const useSecretSet = (tenantId: string, secretSetId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: keys.secretSet(tenantId, secretSetId),
-    queryFn: () => api.getSecretSet(secretSetId),
-  });
-};
-
 export const connectionKeys = {
   list: (tenantId: string) => [tenantId, "connections"] as const,
-};
-
-export const prebuildKeys = {
-  all: (tenantId: string) => [tenantId, "prebuilds"] as const,
-  latest: (tenantId: string) => [tenantId, "prebuilds", "latest"] as const,
-  list: (tenantId: string, repository: string) => [tenantId, "prebuilds", "repository", repository] as const,
-  failure: (tenantId: string, prebuildId: string) => [tenantId, "prebuildFailures", prebuildId] as const,
 };
 
 export const useConnections = (tenantId: string) => {
@@ -292,75 +280,44 @@ export const useConnections = (tenantId: string) => {
   return useQuery({ queryKey: connectionKeys.list(tenantId), queryFn: () => api.listConnections() });
 };
 
+export const useSecretSets = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery(secretSetsOptions(api, tenantId));
+};
+
+export const useSecretSet = (tenantId: string, secretSetId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery(secretSetOptions(api, tenantId, secretSetId));
+};
+
 export const usePrebuildFailure = (tenantId: string, prebuildId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: prebuildKeys.failure(tenantId, prebuildId),
-    queryFn: () => api.getPrebuildFailure(prebuildId),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  return useQuery(prebuildFailureOptions(api, tenantId, prebuildId));
 };
 
 export const useLatestPrebuilds = (tenantId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: prebuildKeys.latest(tenantId), queryFn: () => api.listLatestPrebuilds() });
+  return useQuery(latestPrebuildsOptions(api, tenantId));
 };
 
 export const usePrebuilds = (tenantId: string, repository: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: prebuildKeys.list(tenantId, repository),
-    queryFn: () => api.listPrebuilds(repository),
-  });
-};
-
-export const templateKeys = {
-  list: (tenantId: string) => [tenantId, "prebuildTemplates"] as const,
-  version: (tenantId: string, prebuildTemplateId: string, prebuildTemplateVersion: number) =>
-    [tenantId, "prebuildTemplates", prebuildTemplateId, prebuildTemplateVersion] as const,
-  repositoryConfig: (tenantId: string, repository: string, personaId: string) =>
-    [tenantId, "prebuildPreviews", repository, personaId, "RepositoryFile"] as const,
-  preview: (tenantId: string, repository: string, personaId: string, digest: string) =>
-    [tenantId, "prebuildPreviews", repository, personaId, "Supplied", digest] as const,
-  pullRequest: (tenantId: string, repository: string) =>
-    [tenantId, "prebuildTemplatePullRequests", repository] as const,
+  return useQuery(prebuildListOptions(api, tenantId, repository));
 };
 
 export const usePrebuildTemplates = (tenantId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: templateKeys.list(tenantId), queryFn: () => api.listPrebuildTemplates() });
+  return useQuery(prebuildTemplatesOptions(api, tenantId));
 };
 
 export const usePrebuildTemplate = (tenantId: string, prebuildTemplateId: string, prebuildTemplateVersion: number) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: templateKeys.version(tenantId, prebuildTemplateId, prebuildTemplateVersion),
-    queryFn: () => api.getPrebuildTemplate(prebuildTemplateId, prebuildTemplateVersion),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  return useQuery(prebuildTemplateOptions(api, tenantId, prebuildTemplateId, prebuildTemplateVersion));
 };
-
-export type RepositoryConfig = { kind: "Present"; preview: PrebuildPreview } | { kind: "Missing" };
 
 export const useRepositoryConfig = (tenantId: string, repository: string, personaId: string | null) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: templateKeys.repositoryConfig(tenantId, repository, personaId ?? ""),
-    queryFn:
-      personaId === null
-        ? skipToken
-        : () =>
-            api
-              .previewPrebuild({ source: "RepositoryFile", repository, personaId })
-              .then((preview): RepositoryConfig => ({ kind: "Present", preview }))
-              .catch((error: unknown): RepositoryConfig => {
-                const failure = failureOf(error);
-                if (failure.kind === "Problem" && failure.problem.code === "DevcontainerMissing") {
-                  return { kind: "Missing" };
-                }
-                throw error;
-              }),
-  });
+  return useQuery(repositoryConfigOptions(api, tenantId, repository, personaId));
 };
 
 export const useTemplatePreview = (
@@ -370,21 +327,12 @@ export const useTemplatePreview = (
   template: PrebuildTemplateVersion | undefined,
 ) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: templateKeys.preview(tenantId, repository, personaId ?? "", template?.digest ?? ""),
-    queryFn:
-      personaId === null || template === undefined
-        ? skipToken
-        : () => api.previewPrebuild({ source: "Supplied", repository, personaId, devcontainer: template.devcontainer }),
-  });
+  return useQuery(templatePreviewOptions(api, tenantId, repository, personaId, template));
 };
 
 export const useTemplatePullRequest = (tenantId: string, repository: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: templateKeys.pullRequest(tenantId, repository),
-    queryFn: () => api.getTemplatePullRequest(repository),
-  });
+  return useQuery(templatePullRequestOptions(api, tenantId, repository));
 };
 
 export const triggerKeys = {
