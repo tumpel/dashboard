@@ -9,7 +9,7 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { TENANTLESS_DASHBOARD_PATHS } from "@tumpel/pages";
-import { HarnessSchema, HostStateSchema, SessionStateSchema } from "@tumpel/schemas";
+import { HarnessSchema, HostStateSchema } from "@tumpel/schemas";
 import { useLayoutEffect } from "react";
 import { z } from "zod";
 import { EmptyState } from "./components/empty-state";
@@ -56,6 +56,7 @@ import { TenantHome } from "./screens/tenant-home";
 import { TriggerScreen } from "./screens/trigger-detail";
 import { EditTriggerScreen, NewTriggerScreen } from "./screens/trigger-form";
 import { TriggersListScreen } from "./screens/triggers-list";
+import { SessionsSearchSchema } from "./sessions-search";
 import { AppShell } from "./shell/app-shell";
 
 const parseSearch = (search: string): Record<string, string[]> => {
@@ -216,15 +217,6 @@ const editHostRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/hosts/$hostId/edit",
   component: EditHostScreen,
-});
-
-const SessionsSearchSchema = z.object({
-  state: z.array(SessionStateSchema).catch([]),
-  hostId: z.array(z.string()).catch([]),
-  trigger: z.array(z.string()).catch([]),
-  personaId: z.array(z.string()).catch([]),
-  tag: z.array(z.string()).catch([]).default([]),
-  q: z.array(z.string()).catch([]),
 });
 
 const sessionsRoute = createRoute({

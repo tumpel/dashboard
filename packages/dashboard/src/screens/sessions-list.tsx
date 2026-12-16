@@ -285,7 +285,7 @@ export const SessionsListScreen = () => {
   const personaId = personaIds[0] ?? "";
   const [tagDraft, setTagDraft] = useState("");
   const draft = tagDraft.trim();
-  const tagCorrection = tagFilterCorrection(draft === "" || urlTags.includes(draft) ? urlTags : [...urlTags, draft]);
+  const tagCorrection = tagFilterCorrection(draft === "" || tags.includes(draft) ? tags : [...tags, draft]);
   const sessions = useSessions(tenantId, {
     state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,

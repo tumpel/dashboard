@@ -28,7 +28,8 @@ export const tagFilterCorrection = (tags: readonly string[]): string | null => {
 };
 
 export const appliedTags = (tags: readonly string[]): readonly string[] => {
-  const valid = tags.filter((tag) => tagFilterCorrection([tag]) === null);
+  const unique = [...new Set(tags)];
+  const valid = unique.filter((tag) => tagFilterCorrection([tag]) === null);
   return tagFilterCorrection(valid) === null ? valid : [];
 };
 
@@ -37,7 +38,7 @@ export const sessionListFilters = (input: SessionListFilterInput = {}): SessionL
   hostId: input.hostId ?? null,
   triggerId: input.triggerId ?? null,
   personaId: input.personaId ?? null,
-  tag: [...new Set(appliedTags(input.tag ?? []))].sort(),
+  tag: [...appliedTags(input.tag ?? [])].sort(),
 });
 
 export const sessionListKey = (tenantId: string) => [tenantId, "sessions", "list"] as const;

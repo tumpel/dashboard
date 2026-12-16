@@ -6,7 +6,8 @@ import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/reac
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener, Session } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
-import { reachedToday, sessionListOptions, startOfToday } from "../src/session-list.ts";
+import { appliedTags, reachedToday, sessionListOptions, startOfToday } from "../src/session-list.ts";
+import { SessionsSearchSchema } from "../src/sessions-search.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -168,25 +169,24 @@ test("the session list pages forward until the loaded list includes today's sess
   assert.equal(reachedToday(data, now), true);
 });
 
-test("invalid tags from the URL are left out of the applied URL and the query stays intact", async (t) => {
-  const now = Date.now();
-  const sessions = [{ sessionId: "ses_000", createdAt: now }];
-  const requests: string[] = [];
-  const api = apiAt(await server(t, sessions, requests));
-  const client = new QueryClient();
-  t.after(() => client.clear());
+test("the sessions route search defaults an omitted tag and falls back to an empty list on a malformed one", () => {
+  assert.deepEqual(SessionsSearchSchema.parse({}), {
+    state: [],
+    hostId: [],
+    trigger: [],
+    personaId: [],
+    tag: [],
+    q: [],
+  });
+  assert.deepEqual(SessionsSearchSchema.parse({ tag: "release" }).tag, []);
+  assert.deepEqual(SessionsSearchSchema.parse({ tag: ["release", "nightly"] }).tag, ["release", "nightly"]);
+});
 
-  const { observer, unsubscribe } = await observe(
-    client,
-    sessionListOptions(api, "tenant-a", { tag: ["release", "HasUppercase"] }),
-  );
-  t.after(() => unsubscribe());
-
-  assert.deepEqual(requests, ["/v1/sessions?tag=release&limit=50"]);
-  assert.deepEqual(
-    observer.getCurrentResult().data?.map((row) => row.sessionId),
-    ["ses_000"],
-  );
+test("appliedTags dedupes before the 16 tag limit and drops invalid tags", () => {
+  const sixteen = Array.from({ length: 16 }, (_, index) => `tag-${index}`);
+  assert.deepEqual(appliedTags([...sixteen, "tag-0"]), sixteen);
+  assert.deepEqual(appliedTags(Array.from({ length: 17 }, (_, index) => `tag-${index}`)), []);
+  assert.deepEqual(appliedTags(["release", "HasUppercase"]), ["release"]);
 });
 
 test("startOfToday is midnight local and reachedToday compares session start times against it", () => {
