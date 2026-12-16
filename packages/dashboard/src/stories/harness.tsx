@@ -11,6 +11,7 @@ import {
   type Problem,
   type ReleaseManifest,
   type ReportedHostUsage,
+  SESSION_PAGE_SIZE,
   type SecretMemberUpdate,
   type SecretSet,
   type Session,
@@ -731,7 +732,10 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       installCommand:
         "curl -fL https://api.example.com/v1/releases/supervisor/Amd64 -o tumpel-supervisor && chmod +x tumpel-supervisor && ./tumpel-supervisor install --endpoint https://api.example.com --token-file -",
     }),
-    listSessions: async () => SESSIONS,
+    listSessions: async ({ after }) => {
+      const start = after === undefined ? 0 : SESSIONS.findIndex((row) => row.sessionId === after) + 1;
+      return SESSIONS.slice(start, start + SESSION_PAGE_SIZE);
+    },
     ...sessionFakes(SESSIONS, PERSONAS, NOW),
     listHarnessCatalog: async () => CATALOG,
     listHarnessPins: async () => PINS,

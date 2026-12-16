@@ -1,7 +1,7 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { failureOf, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
-import { isSessionList, patchSessionLists, sessionKey, sessionListsKey } from "./session-list-queries.ts";
+import { sessionKey, sessionListKey } from "./session-list.ts";
 import { notTranscript, transcriptEvents } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
@@ -79,7 +79,7 @@ export const followLiveQueries = (
     }
     listsPending = false;
     spendBudget(now);
-    void client.resetQueries({ queryKey: sessionListsKey(tenantId) });
+    void client.resetQueries({ queryKey: sessionListKey(tenantId) });
   };
   const drainPendingResets = (): void => {
     if (!focusManager.isFocused()) return;
@@ -139,13 +139,13 @@ export const followLiveQueries = (
       .fetchQuery({ queryKey: sessionKey(tenantId, sessionId), queryFn: () => getSession(sessionId), staleTime: 0 })
       .then(
         (session) => {
-          if (!stopped) patchSessionLists(client, tenantId, sessionId, session);
+          if (!stopped) client.setQueryData(sessionKey(tenantId, sessionId), session);
         },
         (error: unknown) => {
           if (stopped) return;
           const failure = failureOf(error);
           if ("status" in failure && failure.status === 404) {
-            patchSessionLists(client, tenantId, sessionId, null);
+            client.removeQueries({ queryKey: sessionKey(tenantId, sessionId) });
             return;
           }
           onFailure({
@@ -170,7 +170,7 @@ export const followLiveQueries = (
     drainPendingResets();
   };
   const recoverQuery = (query: Parameters<typeof notTranscript>[0]): boolean =>
-    notTranscript(query) && notMistralSignIn(query) && !isSessionList(query) && query.queryKey[1] !== "sessions";
+    notTranscript(query) && notMistralSignIn(query) && query.queryKey[1] !== "sessions";
   const runReset = (): void => {
     refreshLists();
     enqueueResets({ type: "active", predicate: recoverQuery });
@@ -197,7 +197,7 @@ export const followLiveQueries = (
         getSession !== undefined &&
         "sessionId" in event &&
         (event.event.startsWith("Session") || event.event.startsWith("Turn")) &&
-        client.getQueryCache().find({ queryKey: sessionListsKey(tenantId), exact: false }) !== undefined
+        client.getQueryCache().find({ queryKey: sessionListKey(tenantId), exact: false }) !== undefined
       ) {
         const { sessionId } = event;
         pendingSessions.add(sessionId);

@@ -30,7 +30,13 @@ import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries";
+import {
+  reachedToday,
+  type SessionListFilterInput,
+  sessionKey,
+  sessionListKey,
+  sessionListOptions,
+} from "./session-list";
 import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
@@ -157,7 +163,13 @@ export const useHostUsage = (tenantId: string) => {
 
 export const useSessions = (tenantId: string, filters: SessionListFilterInput = {}) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery(sessionListOptions(api, tenantId, filters));
+  const sessions = useInfiniteQuery(sessionListOptions(api, tenantId, filters));
+  const today = reachedToday(sessions.data ?? [], Date.now());
+  useEffect(() => {
+    if (today || !sessions.hasNextPage || sessions.isFetchingNextPage) return;
+    void sessions.fetchNextPage();
+  }, [today, sessions.hasNextPage, sessions.isFetchingNextPage, sessions.fetchNextPage]);
+  return sessions;
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {
@@ -531,7 +543,10 @@ export const useSessionPoints = (
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
   if ("sessionId" in event) {
-    return [{ queryKey: keys.session(tenantId, event.sessionId), predicate: notTranscript }];
+    return [
+      { queryKey: sessionListKey(tenantId) },
+      { queryKey: keys.session(tenantId, event.sessionId), predicate: notTranscript },
+    ];
   }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [{ queryKey: prebuildKeys.all(tenantId) }];

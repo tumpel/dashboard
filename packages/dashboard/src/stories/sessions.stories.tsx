@@ -17,10 +17,36 @@ export const Default390Px: Story = {
   globals: MOBILE,
 };
 
-export const SearchByName: Story = { args: { path: tenantPath("/sessions?q=owl") } };
+const OLD = Array.from({ length: 60 }, (_, index) =>
+  Object.assign({}, QUEUED, {
+    sessionId: `ses_old_${index}`,
+    name: `Old session ${index}`,
+    createdAt: Date.parse("2026-11-10T10:00:00+01:00") + index * 60_000,
+    updatedAt: Date.parse("2026-11-10T10:00:00+01:00") + index * 60_000,
+  }),
+);
+const TODAY = Object.assign({}, QUEUED, {
+  sessionId: "ses_today",
+  name: "today's fix",
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+});
 
-export const SearchByName390Px: Story = {
-  args: { path: tenantPath("/sessions?q=owl") },
+export const TodaysSessions: Story = {
+  args: {
+    path: tenantPath("/sessions"),
+    api: fakeApi({
+      listSessions: async ({ after }) => {
+        const all = [...OLD, TODAY];
+        const start = after === undefined ? 0 : all.findIndex((row) => row.sessionId === after) + 1;
+        return all.slice(start, start + 50);
+      },
+    }),
+  },
+};
+
+export const TodaysSessions390Px: Story = {
+  args: TodaysSessions.args,
   globals: MOBILE,
 };
 
