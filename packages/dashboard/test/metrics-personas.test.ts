@@ -125,7 +125,9 @@ test("the persona table sorts, expands a persona into one row per model and list
     ["model-y", "0.67 h"],
   ]);
   assert.ok(seriesRequests.some((request) => request.groupBy.includes("personaId")));
-  assert.ok(seriesRequests.some((request) => request.groupBy.includes("model") && !request.groupBy.includes("personaId")));
+  assert.ok(
+    seriesRequests.some((request) => request.groupBy.includes("model") && !request.groupBy.includes("personaId")),
+  );
   assert.equal(screen.getByRole("link", { name: "Builder" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_a");
   assert.equal(screen.getByRole("link", { name: "Writer" }).getAttribute("href"), "/t/tnt_a/sessions?personaId=prs_b");
   assert.equal(
