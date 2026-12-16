@@ -282,15 +282,15 @@ export const SessionsListScreen = () => {
   const hostId = hostIds[0] ?? "";
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
-  const tagCorrection = tagFilterCorrection(tags);
-  const lastValidTags = useRef<readonly string[]>(tagCorrection === null ? tags : []);
-  if (tagCorrection === null) lastValidTags.current = tags;
+  const [tagDraft, setTagDraft] = useState("");
+  const draft = tagDraft.trim();
+  const tagCorrection = tagFilterCorrection(draft === "" || tags.includes(draft) ? tags : [...tags, draft]);
   const sessions = useSessions(tenantId, {
     state: chosen[0] ?? null,
     hostId: hostId === "" ? null : hostId,
     triggerId: triggerId === "" ? null : triggerId,
     personaId: personaId === "" ? null : personaId,
-    tag: tagCorrection === null ? tags : lastValidTags.current,
+    tag: tags,
   });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -310,10 +310,11 @@ export const SessionsListScreen = () => {
   const setSearch = (patch: Partial<typeof search>) =>
     void navigate({ search: (current) => ({ ...current, ...patch }) });
   const toggle = (state: SessionListState) => setSearch({ state: chosen[0] === state ? [] : [state] });
-  const [tagDraft, setTagDraft] = useState("");
   const addTag = () => {
     const value = tagDraft.trim();
-    if (value !== "" && !tags.includes(value)) setSearch({ tag: [...tags, value] });
+    if (value !== "" && !tags.includes(value) && tagFilterCorrection([...tags, value]) === null) {
+      setSearch({ tag: [...tags, value] });
+    }
     setTagDraft("");
   };
   const removeTag = (tag: string) => setSearch({ tag: tags.filter((item) => item !== tag) });

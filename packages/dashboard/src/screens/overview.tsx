@@ -271,7 +271,7 @@ export const OverviewScreen = () => {
                 <Link
                   to="/t/$tenantId/sessions"
                   params={{ tenantId }}
-                  search={{ state: [], hostId: [], trigger: [], personaId: [], tag: [], q: [] }}
+                  search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
                 />
               }
             >
