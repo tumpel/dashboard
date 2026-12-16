@@ -185,6 +185,7 @@ test("a session event refreshes the loaded session list pages without per-sessio
     requests.push(url.pathname + url.search);
     for (const arrival of arrivals.splice(0)) {
       if (requests.length >= arrival.count) arrival.resolve();
+      else arrivals.push(arrival);
     }
     response.writeHead(200, { "content-type": "application/json" });
     const limit = Number(url.searchParams.get("limit"));
