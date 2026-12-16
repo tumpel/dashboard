@@ -15,7 +15,8 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { knownSecretSet } from "../fleet";
-import { keys, useClaudeSetup, useHarnessCatalog, useSecretSet } from "../queries";
+import { useClaudeSetup, useHarnessCatalog, useSecretSet } from "../queries";
+import { secretSetKeys } from "../secret-set-queries";
 import {
   type CredentialKind,
   catalogKinds,
@@ -79,8 +80,8 @@ export const NewSecretSetScreen = () => {
   const create = useMutation({
     mutationFn: () => api.createSecretSet({ name: name.trim(), secrets: [] }),
     onSuccess: (saved) => {
-      queryClient.setQueryData(keys.secretSet(tenantId, saved.secretSetId), saved);
-      void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
+      queryClient.setQueryData(secretSetKeys.detail(tenantId, saved.secretSetId), saved);
+      void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) });
       void navigate({
         to: "/t/$tenantId/secrets/$secretSetId/add",
         params: { tenantId, secretSetId: saved.secretSetId },
@@ -145,8 +146,8 @@ const useAddSecret = (tenantId: string, secretSet: KnownSecretSet) => {
     mutationFn: (added: SecretValue) =>
       api.updateSecretSet(secretSet.secretSetId, { name: secretSet.name, secrets: withSecret(secretSet.keys, added) }),
     onSuccess: (saved, added) => {
-      queryClient.setQueryData(keys.secretSet(tenantId, saved.secretSetId), saved);
-      void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
+      queryClient.setQueryData(secretSetKeys.detail(tenantId, saved.secretSetId), saved);
+      void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) });
       toast(`${added.name} added to ${saved.name}.`);
       void navigate({ to: "/t/$tenantId/secrets/$secretSetId", params: { tenantId, secretSetId: saved.secretSetId } });
     },

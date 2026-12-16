@@ -13,6 +13,7 @@ import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
 import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
 import { keys, useClaudeSetup, useHarnessPins } from "../../queries";
+import { secretSetKeys } from "../../secret-set-queries";
 import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
 import { toOffsetIso } from "../secret-set-form";
@@ -39,7 +40,7 @@ const DoneNext = ({ tenantId }: { tenantId: string }) => {
           to="/t/$tenantId/setup/$step"
           params={{ tenantId, step: "done" }}
           search={{ from: [] }}
-          onClick={() => void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) })}
+          onClick={() => void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) })}
         />
       }
     >
@@ -110,7 +111,7 @@ const TokenForm = ({
     },
     onSuccess: () => {
       guard.release();
-      void queryClient.invalidateQueries({ queryKey: keys.secretSets(tenantId) });
+      void queryClient.invalidateQueries({ queryKey: secretSetKeys.all(tenantId) });
     },
   });
   const guard = useUnsavedGuard(token !== "" && !save.isSuccess);

@@ -9,7 +9,7 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { TENANTLESS_DASHBOARD_PATHS } from "@tumpel/pages";
-import { HarnessSchema, HostStateSchema, PrebuildStateSchema, SessionStateSchema } from "@tumpel/schemas";
+import { HarnessSchema, HostStateSchema, SessionStateSchema } from "@tumpel/schemas";
 import { useLayoutEffect } from "react";
 import { z } from "zod";
 import { EmptyState } from "./components/empty-state";
@@ -381,10 +381,7 @@ const single = <T,>(schema: z.ZodType<T>, value: unknown): T | null => {
   return parsed.success ? parsed.data : null;
 };
 
-const PrebuildStatesSchema = z.array(PrebuildStateSchema).catch([]);
-
 const prebuildsSearch = (search: Record<string, unknown>) => ({
-  state: PrebuildStatesSchema.parse(search.state),
   repo: single(z.string().min(1), search.repo),
 });
 
