@@ -170,7 +170,9 @@ test("startOfToday is midnight local and reachedToday compares session start tim
   assert.equal(reachedToday([], now), false);
 });
 
-test("a session event refreshes the loaded session list pages without per-session reads", { timeout: 15000 }, async (t) => {
+test("a session event refreshes the loaded session list pages without per-session reads", {
+  timeout: 15000,
+}, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
   const requests: string[] = [];
   const arrivals: { count: number; resolve: () => void }[] = [];
