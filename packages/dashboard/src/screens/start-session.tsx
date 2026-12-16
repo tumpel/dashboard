@@ -158,7 +158,7 @@ const SessionsLink = ({ tenantId, label }: { tenantId: string; label: string }) 
       <Link
         to="/t/$tenantId/sessions"
         params={{ tenantId }}
-        search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+        search={{ state: [], hostId: [], trigger: [], personaId: [], tag: [], q: [] }}
       />
     }
   >
@@ -219,7 +219,7 @@ const SubmitRow = ({ tenantId, pending, ready }: { tenantId: string; pending: bo
           <Link
             to="/t/$tenantId/sessions"
             params={{ tenantId }}
-            search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+            search={{ state: [], hostId: [], trigger: [], personaId: [], tag: [], q: [] }}
           />
         }
       >
@@ -507,7 +507,7 @@ export const StartSessionScreen = () => {
     <Link
       to="/t/$tenantId/sessions"
       params={{ tenantId }}
-      search={{ state: [], hostId: [], trigger: [], personaId: [], q: [] }}
+      search={{ state: [], hostId: [], trigger: [], personaId: [], tag: [], q: [] }}
       className="hover:underline"
     >
       Sessions /

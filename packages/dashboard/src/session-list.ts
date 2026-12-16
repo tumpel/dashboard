@@ -8,6 +8,7 @@ export interface SessionListFilterInput {
   hostId?: string | null;
   triggerId?: string | null;
   personaId?: string | null;
+  tag?: readonly string[] | null;
 }
 
 export interface SessionListFilters {
@@ -15,6 +16,7 @@ export interface SessionListFilters {
   hostId: string | null;
   triggerId: string | null;
   personaId: string | null;
+  tag: readonly string[];
 }
 
 export const sessionListFilters = (input: SessionListFilterInput = {}): SessionListFilters => ({
@@ -22,6 +24,7 @@ export const sessionListFilters = (input: SessionListFilterInput = {}): SessionL
   hostId: input.hostId ?? null,
   triggerId: input.triggerId ?? null,
   personaId: input.personaId ?? null,
+  tag: [...new Set(input.tag ?? [])].sort(),
 });
 
 export const sessionListKey = (tenantId: string) => [tenantId, "sessions", "list"] as const;
@@ -54,6 +57,7 @@ export const sessionListOptions = (
         ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
         ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
         ...(filters.personaId === null ? {} : { personaId: filters.personaId }),
+        ...(filters.tag.length === 0 ? {} : { tag: [...filters.tag] }),
         ...(pageParam === undefined ? {} : { after: pageParam }),
       }),
     getNextPageParam: (lastPage) =>

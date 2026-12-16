@@ -6,7 +6,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { XIcon } from "lucide-react";
+import { TagIcon, XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
@@ -18,6 +18,7 @@ import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -270,7 +271,15 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds } = useSearch({ from: ROUTE });
+  const {
+    state: chosen,
+    hostId: hostIds,
+    trigger: triggerIds,
+    personaId: personaIds,
+    tag: tags,
+  } = useSearch({
+    from: ROUTE,
+  });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
   const hosts = useHosts(tenantId);
@@ -285,6 +294,7 @@ export const SessionsListScreen = () => {
     hostId: hostId === "" ? null : hostId,
     triggerId: triggerId === "" ? null : triggerId,
     personaId: personaId === "" ? null : personaId,
+    tag: tags,
   });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -301,18 +311,39 @@ export const SessionsListScreen = () => {
       return next;
     });
   }, []);
-  const setSearch = (state: typeof chosen, host: string, trigger: string, persona: string) =>
+  const setSearch = (
+    state: typeof chosen,
+    host: string,
+    trigger: string,
+    persona: string,
+    tag: readonly string[] = tags,
+  ) =>
     void navigate({
       search: {
         state,
         hostId: host === "" ? [] : [host],
         trigger: trigger === "" ? [] : [trigger],
         personaId: persona === "" ? [] : [persona],
+        tag: [...tag],
         q: [],
       },
     });
   const toggle = (state: SessionListState) =>
     setSearch(chosen[0] === state ? [] : [state], hostId, triggerId, personaId);
+  const [tagDraft, setTagDraft] = useState("");
+  const addTag = () => {
+    const value = tagDraft.trim();
+    if (value !== "" && !tags.includes(value)) setSearch(chosen, hostId, triggerId, personaId, [...tags, value]);
+    setTagDraft("");
+  };
+  const removeTag = (tag: string) =>
+    setSearch(
+      chosen,
+      hostId,
+      triggerId,
+      personaId,
+      tags.filter((item) => item !== tag),
+    );
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
   const pick = useCallback((next: string) => void navigate({ search: (search) => search, hash: next }), [navigate]);
@@ -344,7 +375,14 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && chosen.length === 0 && hostId === "" && triggerId === "" && personaId === "") {
+    if (
+      sessions.data.length === 0 &&
+      chosen.length === 0 &&
+      hostId === "" &&
+      triggerId === "" &&
+      personaId === "" &&
+      tags.length === 0
+    ) {
       return (
         <EmptyState
           title="No sessions yet"
@@ -359,11 +397,12 @@ export const SessionsListScreen = () => {
         hostId === "" ? "" : ` on ${hostName(hosts.data ?? [], hostId)}`,
         triggerId === "" ? "" : ` started by trigger ${triggerNameOf(triggerId)}`,
         personaId === "" ? "" : ` of persona ${personaNameOf(personaId)}`,
+        tags.length === 0 ? "" : ` tagged ${tags.join(" and ")}`,
       ].join("");
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
           <p className="font-medium">{detail}</p>
-          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "")}>
+          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "", [])}>
             Clear filter
           </Button>
         </div>
@@ -491,6 +530,38 @@ export const SessionsListScreen = () => {
               </option>
             ))}
           </NativeSelect>
+          {tags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              aria-pressed="true"
+              onClick={() => removeTag(tag)}
+              className="tint inline-flex items-center gap-1 rounded-md border border-transparent px-3 py-1 text-sm [--c:var(--fabric-accent)]"
+            >
+              {tag}
+              <XIcon className="size-3" aria-hidden />
+            </button>
+          ))}
+          <div className="relative w-full max-w-xs sm:w-44">
+            <TagIcon
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="text"
+              aria-label="Add a tag filter"
+              placeholder="Tag, Enter to add"
+              className="pl-9"
+              value={tagDraft}
+              onChange={(event) => setTagDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addTag();
+                }
+              }}
+            />
+          </div>
         </div>
       )}
       <div className="grid gap-3">

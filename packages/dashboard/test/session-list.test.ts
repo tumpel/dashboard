@@ -102,11 +102,17 @@ test("the session list sends the chosen filters as sessions.list parameters, one
 
   const { observer, unsubscribe } = await observe(
     client,
-    sessionListOptions(api, "tenant-a", { state: "Stopped", hostId: "hst_1", triggerId: null, personaId: null }),
+    sessionListOptions(api, "tenant-a", {
+      state: "Stopped",
+      hostId: "hst_1",
+      triggerId: null,
+      personaId: null,
+      tag: ["zeta", "alpha", "zeta"],
+    }),
   );
   t.after(() => unsubscribe());
 
-  assert.deepEqual(requests, ["/v1/sessions?state=Stopped&hostId=hst_1&limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50"]);
   assert.deepEqual(
     observer.getCurrentResult().data?.map((row) => row.sessionId),
     sessions
@@ -116,7 +122,10 @@ test("the session list sends the chosen filters as sessions.list parameters, one
   );
 
   await observer.fetchNextPage();
-  assert.deepEqual(requests.at(-1), "/v1/sessions?state=Stopped&hostId=hst_1&limit=50&after=ses_049");
+  assert.deepEqual(
+    requests.at(-1),
+    "/v1/sessions?state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50&after=ses_049",
+  );
   assert.equal(observer.getCurrentResult().data?.length, 100);
   assert.equal(observer.getCurrentResult().data?.[0]?.sessionId, "ses_099");
   assert.equal(observer.getCurrentResult().hasNextPage, true);
