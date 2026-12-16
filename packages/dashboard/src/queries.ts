@@ -30,7 +30,7 @@ import { useTenantApi } from "./context";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries";
 import { turnsQuery } from "./metrics";
 import { pushSupported, thisDevice } from "./push";
-import { sessionKey, sessionListOptions } from "./session-list-queries";
+import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list-queries";
 import { notTranscript, requestTranscriptDrain, transcriptKey, transcriptOptions } from "./transcript-queries";
 import { isRefusal, readRefusedStarts } from "./triggers";
 
@@ -155,9 +155,9 @@ export const useHostUsage = (tenantId: string) => {
   return useQuery({ queryKey: keys.hostUsage(tenantId), queryFn: () => api.listHostUsage() });
 };
 
-export const useSessions = (tenantId: string, triggerId: string | null = null, personaId: string | null = null) => {
+export const useSessions = (tenantId: string, filters: SessionListFilterInput = {}) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery(sessionListOptions(api, tenantId, triggerId, personaId));
+  return useInfiniteQuery(sessionListOptions(api, tenantId, filters));
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {

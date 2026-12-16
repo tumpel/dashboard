@@ -230,15 +230,6 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
 
 export const sessionLabel = (session: Pick<Session, "sessionId" | "name">): string => session.name ?? session.sessionId;
 
-export const matchesSessionSearch = (session: Pick<Session, "sessionId" | "name">, query: string): boolean => {
-  const needle = query.trim().toLowerCase();
-  return (
-    needle === "" ||
-    session.sessionId.toLowerCase().includes(needle) ||
-    (session.name ?? "").toLowerCase().includes(needle)
-  );
-};
-
 export type PersonaReadiness =
   | { kind: "Ready"; persona: Persona; secretSet: SecretSet; expiresAt: string | null }
   | { kind: "Refused"; persona: Persona; secretSet: SecretSet; problem: CredentialProblem }

@@ -113,7 +113,7 @@ export const TriggerScreen = () => {
   const trigger = useTrigger(tenantId, triggerId);
   const personas = usePersonas(tenantId);
   const connectors = useConnectors(tenantId);
-  const sessions = useSessions(tenantId, triggerId);
+  const sessions = useSessions(tenantId, { triggerId });
   const refused = useRefusedStarts(tenantId, triggerId);
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();

@@ -8,7 +8,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDownIcon, ArrowUpIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import type { Host, Session } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
@@ -20,18 +20,15 @@ import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
 import { SessionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import {
   formatTime,
   hostName,
-  matchesSessionSearch,
   personaName,
   repositoryLabel,
   SESSION_STATES,
-  sessionHostId,
   sessionHostName,
   sessionLabel,
 } from "../fleet";
@@ -94,6 +91,7 @@ interface SessionTableProps {
   onPick: (hash: string) => void;
 }
 
+const NO_ROWS: Session[] = [];
 const NO_HOSTS: readonly Host[] = [];
 const NO_PERSONAS: NonNullable<SessionTableProps["personas"]> = [];
 const NO_MEMBERS: NonNullable<SessionTableProps["members"]> = [];
@@ -301,10 +299,9 @@ const SessionTable = ({
 
 export const SessionsListScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
-  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds, q } = useSearch({ from: ROUTE });
+  const { state: chosen, hostId: hostIds, trigger: triggerIds, personaId: personaIds } = useSearch({ from: ROUTE });
   const dialog = useHashDialog();
   const navigate = useNavigate({ from: ROUTE });
-  const sessions = useSessions(tenantId, triggerIds[0] ?? null, personaIds[0] ?? null);
   const hosts = useHosts(tenantId);
   const personas = usePersonas(tenantId);
   const members = useMembers(tenantId);
@@ -312,7 +309,12 @@ export const SessionsListScreen = () => {
   const hostId = hostIds[0] ?? "";
   const triggerId = triggerIds[0] ?? "";
   const personaId = personaIds[0] ?? "";
-  const query = q[0] ?? "";
+  const sessions = useSessions(tenantId, {
+    states: chosen,
+    hostId: hostId === "" ? null : hostId,
+    triggerId: triggerId === "" ? null : triggerId,
+    personaId: personaId === "" ? null : personaId,
+  });
   const pending = pendingAction(dialog.hash);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const selectedRef = useRef(selected);
@@ -328,16 +330,15 @@ export const SessionsListScreen = () => {
       return next;
     });
   }, []);
-  const setSearch = (state: typeof chosen, host: string, trigger: string, persona: string, text: string) =>
+  const setSearch = (state: typeof chosen, host: string, trigger: string, persona: string) =>
     void navigate({
       search: {
         state,
         hostId: host === "" ? [] : [host],
         trigger: trigger === "" ? [] : [trigger],
         personaId: persona === "" ? [] : [persona],
-        q: text === "" ? [] : [text],
+        q: [],
       },
-      replace: text !== query,
     });
   const toggle = (state: (typeof chosen)[number]) =>
     setSearch(
@@ -345,7 +346,6 @@ export const SessionsListScreen = () => {
       hostId,
       triggerId,
       personaId,
-      query,
     );
   const triggerNameOf = (id: string): string => triggers.data?.find((trigger) => trigger.triggerId === id)?.name ?? id;
   const personaNameOf = (id: string): string => personaName(personas.data ?? [], id);
@@ -363,13 +363,7 @@ export const SessionsListScreen = () => {
       Start session
     </Button>
   );
-  const rows = useMemo(() => {
-    if (sessions.data === undefined) return [];
-    return sessions.data
-      .filter((session) => chosen.length === 0 || chosen.some((state) => state === session.state))
-      .filter((session) => hostId === "" || sessionHostId(session) === hostId)
-      .filter((session) => matchesSessionSearch(session, query));
-  }, [sessions.data, chosen, hostId, query]);
+  const rows = sessions.data ?? NO_ROWS;
   const selectable = useMemo(() => rows.filter((session) => ARCHIVABLE.has(session.state)), [rows]);
   const picked = useMemo(() => selectable.filter((session) => selected.has(session.sessionId)), [selectable, selected]);
   const selectAll = useCallback(
@@ -384,7 +378,7 @@ export const SessionsListScreen = () => {
     if (sessions.isPending) return <TableSkeleton />;
     if (sessions.data === undefined)
       return <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />;
-    if (sessions.data.length === 0 && triggerId === "" && personaId === "") {
+    if (sessions.data.length === 0 && chosen.length === 0 && hostId === "" && triggerId === "" && personaId === "") {
       return (
         <EmptyState
           title="No sessions yet"
@@ -402,12 +396,8 @@ export const SessionsListScreen = () => {
       ].join("");
       return (
         <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          {query === "" ? (
-            <p className="font-medium">{detail}</p>
-          ) : (
-            <p className="font-medium">No matching sessions.</p>
-          )}
-          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "", "")}>
+          <p className="font-medium">{detail}</p>
+          <Button variant="outline" size="sm" onClick={() => setSearch([], "", "", "")}>
             Clear filter
           </Button>
         </div>
@@ -496,25 +486,11 @@ export const SessionsListScreen = () => {
               );
             })}
           </fieldset>
-          <div className="relative w-full max-w-xs sm:w-44">
-            <SearchIcon
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              aria-label="Find a session by name or ID"
-              placeholder="Name or ID"
-              className="pl-9"
-              value={query}
-              onChange={(event) => setSearch(chosen, hostId, triggerId, personaId, event.target.value)}
-            />
-          </div>
           <NativeSelect
             aria-label="Filter by host"
             className="w-full sm:w-44"
             value={hostId}
-            onChange={(event) => setSearch(chosen, event.target.value, triggerId, personaId, query)}
+            onChange={(event) => setSearch(chosen, event.target.value, triggerId, personaId)}
           >
             <option value="">Any host</option>
             {(hosts.data ?? []).map((host) => (
@@ -527,7 +503,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by trigger"
             className="w-full sm:w-44"
             value={triggerId}
-            onChange={(event) => setSearch(chosen, hostId, event.target.value, personaId, query)}
+            onChange={(event) => setSearch(chosen, hostId, event.target.value, personaId)}
           >
             <option value="">Any trigger or none</option>
             {(triggers.data ?? []).map((trigger) => (
@@ -540,7 +516,7 @@ export const SessionsListScreen = () => {
             aria-label="Filter by persona"
             className="w-full sm:w-44"
             value={personaId}
-            onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value, query)}
+            onChange={(event) => setSearch(chosen, hostId, triggerId, event.target.value)}
           >
             <option value="">Any persona</option>
             {(personas.data ?? []).map((persona) => (
