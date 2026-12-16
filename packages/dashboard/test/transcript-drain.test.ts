@@ -122,9 +122,12 @@ test("an unfinished transcript polls on the interval and stops once finished", a
     unsubscribe();
     client.clear();
   });
-  const until = async (reached: () => boolean, description: string): Promise<void> => {
-    for (let waited = 0; waited < 1_000 && !reached(); waited += 1) await setImmediate();
-    assert.ok(reached(), description);
+  const until = async (settled: () => boolean, description: string): Promise<void> => {
+    for (let waited = 0; waited < 1_000; waited += 1) {
+      if (settled() && !observer.getCurrentResult().isFetching) return;
+      await setImmediate();
+    }
+    assert.ok(settled() && !observer.getCurrentResult().isFetching, description);
   };
   await until(() => reads.length >= 2, `the initial drain read the backlog: ${JSON.stringify(reads)}`);
   assert.deepEqual(reads, [0, 1]);
