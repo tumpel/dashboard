@@ -23,6 +23,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker, useRepositoryListing } from "../components/repository-picker";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
@@ -64,7 +65,11 @@ const problemCode = (error: unknown): Problem["code"] | null => {
 };
 
 const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: StartSource) => void }) => (
-  <div role="tablist" aria-label="Start from" className="mb-5 flex gap-1 border-b">
+  <div
+    role="tablist"
+    aria-label="Start from"
+    className="mb-5 inline-flex w-full gap-1 rounded-lg border bg-muted p-1 sm:w-auto"
+  >
     {(
       [
         ["issue", "From an issue"],
@@ -78,8 +83,8 @@ const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: 
         aria-selected={source === value}
         onClick={() => onPick(value)}
         className={cn(
-          "-mb-px border-b-2 px-3 py-2 text-sm",
-          source === value ? "border-primary font-semibold" : "border-transparent text-muted-foreground",
+          "flex-1 rounded-md px-3 py-1.5 text-sm whitespace-nowrap sm:flex-none",
+          source === value ? "tint [--c:var(--fabric-accent)]" : "text-muted-foreground hover:bg-card",
         )}
       >
         {label}
@@ -196,8 +201,8 @@ const StartRefusal = ({ tenantId, error }: { tenantId: string; error: unknown })
 };
 
 const SubmitRow = ({ tenantId, pending, ready }: { tenantId: string; pending: boolean; ready: boolean }) => (
-  <div className="flex items-center justify-between gap-3">
-    <div className="flex items-center gap-3">
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <Button type="submit" disabled={!ready || pending}>
         {pending ? "Starting..." : "Start session"}
       </Button>
@@ -373,50 +378,59 @@ const IssueForm = ({
     };
   };
   return (
-    <form className="grid max-w-xl gap-4" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
-      <PersonaField personas={personas} personaId={personaId} onChange={(value) => set("persona", value)} />
-      <RepositoryPicker
-        tenantId={tenantId}
-        id={repositoryId}
-        selected={target}
-        acceptsTyped={false}
-        nextFocusId={issueId}
-        onPick={pick}
-      />
-      <Field
-        id={issueId}
-        label="Issue"
-        error={fieldError}
-        hint="Open issues only. The control plane reads the issue and writes the first prompt."
-      >
-        <Combobox
-          id={issueId}
-          value={issueNumber === null ? null : issue === null ? `#${issueNumber}` : `#${issueNumber} ${issue.title}`}
-          placeholder={target === null ? "Pick a repository first" : "Pick an open issue"}
-          disabled={notConnected || target === null}
-          invalid={fieldError !== null}
-          describedBy={fieldError === null ? null : `${issueId}-error`}
-          nextFocusId={modelId}
-          title="Pick an open issue"
-          searchLabel="Search open issues"
-          searchPlaceholder="Search open issues"
-          view={issueView}
-          onChoose={(picked) => {
-            pickIssue(picked);
-            return "Picked";
-          }}
-        />
-      </Field>
-      <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
-      {issueNumber !== null && fieldError === null && (
-        <div className="grid gap-1 rounded-md border bg-muted p-3 text-sm">
-          <p className="font-semibold">The first prompt asks for:</p>
-          <p className="font-mono text-xs">a branch ticket/{issueNumber}-… named after the title</p>
-          <p>a draft pull request that closes #{issueNumber}</p>
-        </div>
-      )}
-      {start.isError && fieldError === null && <StartRefusal tenantId={tenantId} error={start.error} />}
-      <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} />
+    <form className="max-w-xl" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
+      <Card>
+        <CardHeader>
+          <CardTitle>From an issue</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <PersonaField personas={personas} personaId={personaId} onChange={(value) => set("persona", value)} />
+          <RepositoryPicker
+            tenantId={tenantId}
+            id={repositoryId}
+            selected={target}
+            acceptsTyped={false}
+            nextFocusId={issueId}
+            onPick={pick}
+          />
+          <Field
+            id={issueId}
+            label="Issue"
+            error={fieldError}
+            hint="Open issues only. The control plane reads the issue and writes the first prompt."
+          >
+            <Combobox
+              id={issueId}
+              value={
+                issueNumber === null ? null : issue === null ? `#${issueNumber}` : `#${issueNumber} ${issue.title}`
+              }
+              placeholder={target === null ? "Pick a repository first" : "Pick an open issue"}
+              disabled={notConnected || target === null}
+              invalid={fieldError !== null}
+              describedBy={fieldError === null ? null : `${issueId}-error`}
+              nextFocusId={modelId}
+              title="Pick an open issue"
+              searchLabel="Search open issues"
+              searchPlaceholder="Search open issues"
+              view={issueView}
+              onChoose={(picked) => {
+                pickIssue(picked);
+                return "Picked";
+              }}
+            />
+          </Field>
+          <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          {issueNumber !== null && fieldError === null && (
+            <div className="grid gap-1 rounded-lg border bg-muted/50 p-3 text-sm">
+              <p className="font-semibold">The first prompt asks for:</p>
+              <p className="font-mono text-xs wrap-anywhere">a branch ticket/{issueNumber}-… named after the title</p>
+              <p>a draft pull request that closes #{issueNumber}</p>
+            </div>
+          )}
+          {start.isError && fieldError === null && <StartRefusal tenantId={tenantId} error={start.error} />}
+          <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} />
+        </CardContent>
+      </Card>
     </form>
   );
 };
@@ -444,31 +458,38 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   };
   const ready = personaId !== "" && choice !== null && model.trim() !== "" && prompt.trim() !== "";
   return (
-    <form className="grid max-w-xl gap-4" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
-      <PersonaField personas={personas} personaId={personaId} onChange={(value) => set("persona", value)} />
-      <RepositoryPicker
-        tenantId={tenantId}
-        id={repositoryId}
-        selected={target}
-        acceptsTyped
-        nextFocusId={modelId}
-        onPick={pick}
-      />
-      <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
-      <Field id={promptId} label="Prompt" error={null} hint={null}>
-        <Textarea
-          id={promptId}
-          rows={6}
-          placeholder="Describe the work..."
-          value={prompt}
-          onChange={(event) => {
-            start.reset();
-            setPrompt(event.target.value);
-          }}
-        />
-      </Field>
-      {start.isError && <StartRefusal tenantId={tenantId} error={start.error} />}
-      <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} />
+    <form className="max-w-xl" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
+      <Card>
+        <CardHeader>
+          <CardTitle>Write a prompt</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <PersonaField personas={personas} personaId={personaId} onChange={(value) => set("persona", value)} />
+          <RepositoryPicker
+            tenantId={tenantId}
+            id={repositoryId}
+            selected={target}
+            acceptsTyped
+            nextFocusId={modelId}
+            onPick={pick}
+          />
+          <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          <Field id={promptId} label="Prompt" error={null} hint={null}>
+            <Textarea
+              id={promptId}
+              rows={6}
+              placeholder="Describe the work..."
+              value={prompt}
+              onChange={(event) => {
+                start.reset();
+                setPrompt(event.target.value);
+              }}
+            />
+          </Field>
+          {start.isError && <StartRefusal tenantId={tenantId} error={start.error} />}
+          <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} />
+        </CardContent>
+      </Card>
     </form>
   );
 };
@@ -495,13 +516,20 @@ export const StartSessionScreen = () => {
   const body = () => {
     if (personas.isPending) {
       return (
-        <div aria-busy className="grid max-w-xl gap-4">
-          {[0, 1, 2, 3].map((row) => (
-            <div key={row} className="grid gap-1.5">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-9 w-full" />
-            </div>
-          ))}
+        <div className="max-w-xl" aria-busy>
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-6 w-32" />
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="grid gap-1.5">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         </div>
       );
     }
