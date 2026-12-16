@@ -313,7 +313,7 @@ const TranscriptPanel = ({
           {footer()}
           <div className="flex flex-wrap justify-end gap-2">
             {(!finished || transcript.isError) && !signedOut && (
-              <Button size="sm" variant="outline" onClick={transcript.resume}>
+              <Button size="sm" variant="outline" onClick={() => void transcript.refetch()}>
                 Resume
               </Button>
             )}

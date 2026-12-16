@@ -42,9 +42,7 @@ const session = (sessionId: string) => ({
   updatedAt: 2,
 });
 
-const READ_WINDOW_MS = 1_000;
-
-test("the session list loads one page per read and live events stay inside the per-tab read budget", {
+test("the session list loads one page per read and a session event refreshes the loaded pages without per-session reads", {
   timeout: 15000,
 }, async (t) => {
   const tenantSessions = Array.from({ length: 120 }, (_, index) => `ses_${String(index).padStart(3, "0")}`);
@@ -54,6 +52,7 @@ test("the session list loads one page per read and live events stay inside the p
     if (requests.length >= count) return Promise.resolve();
     return new Promise((resolve) => arrivals.push({ count, resolve }));
   };
+  let archived = false;
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     requests.push(url.pathname + url.search);
@@ -62,19 +61,20 @@ test("the session list loads one page per read and live events stay inside the p
       else arrivals.push(arrival);
     }
     response.writeHead(200, { "content-type": "application/json" });
-    if (url.pathname.startsWith("/v1/sessions/ses_")) {
-      const sessionId = url.pathname.slice("/v1/sessions/".length);
-      response.end(
-        JSON.stringify(
-          sessionId === "ses_060" ? { ...session(sessionId), state: "Archived", updatedAt: 3 } : session(sessionId),
-        ),
-      );
-      return;
-    }
     const limit = Number(url.searchParams.get("limit"));
     const after = url.searchParams.get("after");
     const start = after === null ? 0 : tenantSessions.indexOf(after) + 1;
-    response.end(JSON.stringify(tenantSessions.slice(start, start + limit).map(session)));
+    response.end(
+      JSON.stringify(
+        tenantSessions
+          .slice(start, start + limit)
+          .map((sessionId) =>
+            archived && sessionId === "ses_060"
+              ? { ...session(sessionId), state: "Archived", updatedAt: 3 }
+              : session(sessionId),
+          ),
+      ),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
@@ -90,12 +90,12 @@ test("the session list loads one page per read and live events stay inside the p
   const options = sessionListOptions(api, "tenant-a");
   const observer = new InfiniteQueryObserver(client, options);
   const firstPage = Promise.withResolvers<void>();
-  const patched = Promise.withResolvers<void>();
+  const refetched = Promise.withResolvers<void>();
   const unsubscribe = observer.subscribe(({ data, error }) => {
     if (error !== null) firstPage.reject(error);
     if (data === undefined) return;
     firstPage.resolve();
-    if (data.find((row) => row.sessionId === "ses_060")?.state === "Archived") patched.resolve();
+    if (data.find((row) => row.sessionId === "ses_060")?.state === "Archived") refetched.resolve();
   });
   t.after(() => {
     unsubscribe();
@@ -125,7 +125,6 @@ test("the session list loads one page per read and live events stay inside the p
     () => [],
     {},
     () => assert.fail("live session read failed"),
-    api.getSession,
   );
   t.after(() => {
     stop();
@@ -134,6 +133,7 @@ test("the session list loads one page per read and live events stay inside the p
   focusManager.setFocused(true);
   const events = await listener.promise;
   events.onReady();
+  archived = true;
   events.onEvent({
     event: "SessionArchived",
     eventId: 1,
@@ -141,79 +141,18 @@ test("the session list loads one page per read and live events stay inside the p
     sessionId: "ses_060",
     createdAt: 3,
   });
-  await patched.promise;
-  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049", "/v1/sessions/ses_060"]);
-
-  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + READ_WINDOW_MS });
-  const sessionReads = (): string[] =>
-    requests.filter((request) => request.startsWith("/v1/sessions/ses_") && request !== "/v1/sessions/ses_060");
-  const burst = (firstEventId: number, count: number): void => {
-    for (let index = 0; index < count; index++) {
-      events.onEvent({
-        event: "SessionIdle",
-        eventId: firstEventId + index,
-        tenantId: "tenant-a",
-        sessionId: `ses_${String(firstEventId + index - 1).padStart(3, "0")}`,
-        turnId: "trn_1",
-        createdAt: Date.now(),
-      });
-    }
-  };
-
-  burst(10, 5);
-  await waitForRequests(5);
-  assert.deepEqual(sessionReads(), ["/v1/sessions/ses_009", "/v1/sessions/ses_010"]);
-
-  t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(7);
-  assert.deepEqual(sessionReads(), [
-    "/v1/sessions/ses_009",
-    "/v1/sessions/ses_010",
-    "/v1/sessions/ses_011",
-    "/v1/sessions/ses_012",
-  ]);
-
-  t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(8);
-  assert.equal(sessionReads().length, 5);
-
-  focusManager.setFocused(false);
-  events.onReady();
-  events.onReset();
-  burst(20, 3);
-  t.mock.timers.tick(2 * READ_WINDOW_MS);
-  await waitForRequests(8);
+  await waitForRequests(4);
+  await refetched.promise;
   assert.deepEqual(requests, [
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
-    "/v1/sessions/ses_060",
-    "/v1/sessions/ses_009",
-    "/v1/sessions/ses_010",
-    "/v1/sessions/ses_011",
-    "/v1/sessions/ses_012",
-    "/v1/sessions/ses_013",
-  ]);
-
-  t.mock.timers.tick(READ_WINDOW_MS);
-  focusManager.setFocused(true);
-  await waitForRequests(10);
-  t.mock.timers.tick(READ_WINDOW_MS);
-  await waitForRequests(12);
-  const expected = [
-    "/v1/sessions?limit=50",
     "/v1/sessions?limit=50",
     "/v1/sessions?limit=50&after=ses_049",
-    "/v1/sessions/ses_009",
-    "/v1/sessions/ses_010",
-    "/v1/sessions/ses_011",
-    "/v1/sessions/ses_012",
-    "/v1/sessions/ses_013",
-    "/v1/sessions/ses_019",
-    "/v1/sessions/ses_020",
-    "/v1/sessions/ses_021",
-    "/v1/sessions/ses_060",
-  ];
-  assert.deepEqual([...requests].sort(), [...expected].sort());
+  ]);
+  assert.equal(
+    requests.some((request) => request.startsWith("/v1/sessions/ses_")),
+    false,
+  );
   stop();
   focusManager.setFocused(undefined);
 });

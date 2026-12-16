@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
-import { type DashboardPorts, isSignedOut, type TumpelApi } from "./api/port";
+import { type DashboardPorts, isSignedOut, type TumpelApi } from "./api/port.ts";
 
 export interface SignedOutStore {
   get(): boolean;
