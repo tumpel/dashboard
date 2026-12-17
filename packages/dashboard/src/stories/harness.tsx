@@ -797,6 +797,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       principalId: "prn_placeholder01",
       endpoint: created.endpoint,
       events: created.events,
+      status: { delivery: "Delivering" },
       createdAt: NOW,
     }),
     deletePushSubscription: async () => undefined,
