@@ -41,7 +41,7 @@ import {
   templatePullRequestOptions,
 } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { reachedToday, type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
+import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -167,13 +167,7 @@ export const useHostUsage = (tenantId: string) => {
 
 export const useSessions = (tenantId: string, filters: SessionListFilterInput = {}) => {
   const api = useTenantApi(tenantId);
-  const sessions = useInfiniteQuery(sessionListOptions(api, tenantId, filters));
-  const today = reachedToday(sessions.data ?? [], Date.now());
-  useEffect(() => {
-    if (today || !sessions.hasNextPage || sessions.isFetching) return;
-    void sessions.fetchNextPage();
-  }, [today, sessions.hasNextPage, sessions.isFetching, sessions.fetchNextPage]);
-  return sessions;
+  return useInfiniteQuery(sessionListOptions(api, tenantId, filters));
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {
