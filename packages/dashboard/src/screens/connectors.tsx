@@ -586,7 +586,7 @@ const ConnectorRows = ({
             <TableHead>Status</TableHead>
             <TableHead>Used by</TableHead>
             <TableHead>Webhook</TableHead>
-            {owner && <TableHead className="text-right">Actions</TableHead>}
+            {owner && <TableHead className="text-right sm:sticky sm:right-0 sm:bg-card">Actions</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -600,12 +600,8 @@ const ConnectorRows = ({
                   <TableCell data-mobile="primary" className="font-medium">
                     {connector.name}
                   </TableCell>
-                  <TableCell
-                    data-label="Server address"
-                    className="font-mono text-[13px] sm:max-w-72 sm:truncate"
-                    title={connector.url}
-                  >
-                    {connector.url}
+                  <TableCell data-label="Server address" className="font-mono text-[13px]" title={connector.url}>
+                    <span className="sm:block sm:max-w-72 sm:truncate">{connector.url}</span>
                   </TableCell>
                   <TableCell data-label="Sign-in">{AUTH_LABELS[connector.auth]}</TableCell>
                   <TableCell data-mobile="summary">
@@ -624,7 +620,7 @@ const ConnectorRows = ({
                     <Webhook connector={connector} owner={owner} />
                   </TableCell>
                   {owner && (
-                    <TableCell data-mobile="action">
+                    <TableCell data-mobile="action" className="sm:sticky sm:right-0 sm:bg-card">
                       <RowActions
                         connector={connector}
                         onAction={(kind) => onAction({ kind, connectorId: connector.connectorId })}

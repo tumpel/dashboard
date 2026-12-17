@@ -201,7 +201,7 @@ export const OverviewScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/overview" });
   const hosts = useHosts(tenantId);
   const usage = useHostUsage(tenantId);
-  const sessions = useSessions(tenantId);
+  const sessions = useSessions(tenantId, { state: "Running" });
   const header = (
     <>
       <PageHeader title="Overview" />
@@ -247,7 +247,7 @@ export const OverviewScreen = () => {
           )}
         </Tile>
       </div>
-      <h2 className="mt-8 mb-3 text-[17px] font-semibold">Sessions</h2>
+      <h2 className="mt-8 mb-3 text-[17px] font-semibold">Running sessions</h2>
       {sessions.isPending ? (
         <Skeleton className="h-40 w-full" />
       ) : sessions.data === undefined ? (
@@ -256,7 +256,7 @@ export const OverviewScreen = () => {
         <>
           {sessions.data.length === 0 ? (
             sessions.hasNextPage ? null : (
-              <p className="text-sm text-muted-foreground">No sessions yet.</p>
+              <p className="text-sm text-muted-foreground">No sessions running.</p>
             )
           ) : (
             <SessionsTable tenantId={tenantId} sessions={sessions.data} hosts={hosts.data ?? []} />
