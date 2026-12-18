@@ -2,7 +2,9 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   ApiFailure,
+  type Arbiter,
   type AuthPort,
+  type Crew,
   type EffectiveHarnessVersion,
   type HarnessCatalogEntry,
   type Host,
@@ -638,6 +640,35 @@ export const PERSONAS: Persona[] = [
   ]),
 ];
 
+export const ARBITERS: Arbiter[] = [
+  {
+    arbiterId: "arb_placeholder01",
+    tenantId: TENANT_ID,
+    name: "Judge",
+    provider: "OpenRouter",
+    model: "claude-sonnet-5-5",
+    secretSetId: "sst_placeholder01",
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+];
+
+export const CREWS: Crew[] = [
+  {
+    crewId: "crw_placeholder01",
+    tenantId: TENANT_ID,
+    name: "Ticket crew",
+    foremanPersonaId: "prs_placeholder01",
+    members: [
+      { personaId: "prs_placeholder01", model: "claude-sonnet-5-5", description: "Works the tickets" },
+      { personaId: "prs_placeholder02", model: "claude-sonnet-5-5", description: "Reviews the work" },
+    ],
+    picker: { kind: "Arbiter", arbiterId: "arb_placeholder01" },
+    createdAt: NOW,
+    updatedAt: NOW,
+  },
+];
+
 const filesOf = (writes: PersonaFileWrite[]): Persona["files"] =>
   writes.map((write) =>
     write.source === "Stored"
@@ -679,6 +710,18 @@ const findPersona = (personaId: string): Persona => {
 const findSecretSet = (secretSetId: string): SecretSet => {
   const found = SECRET_SETS.find((item) => item.secretSetId === secretSetId);
   if (found === undefined) throw notFound("secret set", secretSetId, "Open Secret sets and pick one");
+  return found;
+};
+
+const findCrew = (crewId: string): Crew => {
+  const found = CREWS.find((item) => item.crewId === crewId);
+  if (found === undefined) throw notFound("crew", crewId, "Open Crews and pick one");
+  return found;
+};
+
+const findArbiter = (arbiterId: string): Arbiter => {
+  const found = ARBITERS.find((item) => item.arbiterId === arbiterId);
+  if (found === undefined) throw notFound("arbiter", arbiterId, "Open Arbiters and pick one");
   return found;
 };
 
@@ -762,6 +805,28 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       uploadExpiresAt: "2026-11-15T14:17:11+01:00",
     }),
     putPersonaFile: async () => undefined,
+    listCrews: async () => CREWS,
+    getCrew: async (crewId) => findCrew(crewId),
+    createCrew: async (created) => ({
+      crewId: "crw_placeholder09",
+      tenantId: TENANT_ID,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...created,
+    }),
+    updateCrew: async (crewId, updated) => ({ ...findCrew(crewId), ...updated, updatedAt: NOW }),
+    deleteCrew: async () => undefined,
+    listArbiters: async () => ARBITERS,
+    getArbiter: async (arbiterId) => findArbiter(arbiterId),
+    createArbiter: async (created) => ({
+      arbiterId: "arb_placeholder09",
+      tenantId: TENANT_ID,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...created,
+    }),
+    updateArbiter: async (arbiterId, updated) => ({ ...findArbiter(arbiterId), ...updated, updatedAt: NOW }),
+    deleteArbiter: async () => undefined,
     listSecretSets: async () => SECRET_SETS,
     getSecretSet: async (secretSetId) => findSecretSet(secretSetId),
     createSecretSet: async (created) => ({

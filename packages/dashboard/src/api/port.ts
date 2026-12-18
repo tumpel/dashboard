@@ -1,6 +1,12 @@
 import type {
+  ArbiterCreateSchema,
+  ArbiterSchema,
+  ArbiterUpdateSchema,
   ClaudeSetupHarnessSchema,
   ConnectorUpdateSchema,
+  CrewCreateSchema,
+  CrewSchema,
+  CrewUpdateSchema,
   CostBasisSchema,
   decode,
   EventQuerySchema,
@@ -115,6 +121,15 @@ export type Harness = HarnessPinCreate["harness"];
 export type ReleaseManifest = Decoded<"ReleaseManifestSchema">;
 export type PersonaCreate = z.infer<typeof PersonaCreateSchema>;
 export type PersonaUpdate = z.infer<typeof PersonaUpdateSchema>;
+export type Crew = Decoded<"CrewSchema">;
+export type CrewMember = Crew["members"][number];
+export type CrewPicker = Crew["picker"];
+export type CrewCreate = z.infer<typeof CrewCreateSchema>;
+export type CrewUpdate = z.infer<typeof CrewUpdateSchema>;
+export type Arbiter = Decoded<"ArbiterSchema">;
+export type ArbiterProvider = ArbiterCreate["provider"];
+export type ArbiterCreate = z.infer<typeof ArbiterCreateSchema>;
+export type ArbiterUpdate = z.infer<typeof ArbiterUpdateSchema>;
 export type PersonaFileWrite = NonNullable<PersonaCreate["files"]>[number];
 export type PersonaFileUpload = Decoded<"PersonaFileUploadSchema">;
 export type SecretSet = Decoded<"SecretSetSchema">;
@@ -259,6 +274,16 @@ export interface TumpelApi {
   deletePersona(personaId: string): Promise<void>;
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
   putPersonaFile(upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  listCrews(): Promise<Crew[]>;
+  getCrew(crewId: string): Promise<Crew>;
+  createCrew(crew: CrewCreate): Promise<Crew>;
+  updateCrew(crewId: string, crew: CrewUpdate): Promise<Crew>;
+  deleteCrew(crewId: string): Promise<void>;
+  listArbiters(): Promise<Arbiter[]>;
+  getArbiter(arbiterId: string): Promise<Arbiter>;
+  createArbiter(arbiter: ArbiterCreate): Promise<Arbiter>;
+  updateArbiter(arbiterId: string, arbiter: ArbiterUpdate): Promise<Arbiter>;
+  deleteArbiter(arbiterId: string): Promise<void>;
   listSecretSets(): Promise<SecretSet[]>;
   getSecretSet(secretSetId: string): Promise<SecretSet>;
   createSecretSet(secretSet: SecretSetCreate): Promise<SecretSet>;

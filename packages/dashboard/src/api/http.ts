@@ -296,6 +296,38 @@ export const createHttpApi = (
         client.POST("/v1/personas/file-uploads", { body: { digest, sizeBytes } }),
       ),
     putPersonaFile: putBytes,
+    listCrews: () => settleList("Crews_list", "CrewSchema", client.GET("/v1/crews")),
+    getCrew: (crewId) =>
+      settle("Crews_get", "CrewSchema", client.GET("/v1/crews/{crewId}", { params: { path: { crewId } } })),
+    createCrew: (crew) => settle("Crews_create", "CrewSchema", client.POST("/v1/crews", { body: crew })),
+    updateCrew: (crewId, crew) =>
+      settle(
+        "Crews_update",
+        "CrewSchema",
+        client.PUT("/v1/crews/{crewId}", { params: { path: { crewId } }, body: crew }),
+      ),
+    deleteCrew: (crewId) =>
+      settleEmpty("Crews_delete", client.DELETE("/v1/crews/{crewId}", { params: { path: { crewId } } })),
+    listArbiters: () => settleList("Arbiters_list", "ArbiterSchema", client.GET("/v1/arbiters")),
+    getArbiter: (arbiterId) =>
+      settle(
+        "Arbiters_get",
+        "ArbiterSchema",
+        client.GET("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } } }),
+      ),
+    createArbiter: (arbiter) =>
+      settle("Arbiters_create", "ArbiterSchema", client.POST("/v1/arbiters", { body: arbiter })),
+    updateArbiter: (arbiterId, arbiter) =>
+      settle(
+        "Arbiters_update",
+        "ArbiterSchema",
+        client.PUT("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } }, body: arbiter }),
+      ),
+    deleteArbiter: (arbiterId) =>
+      settleEmpty(
+        "Arbiters_delete",
+        client.DELETE("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } } }),
+      ),
     listSecretSets: () => settleList("SecretSets_list", "SecretSetSchema", client.GET("/v1/secret-sets")),
     getSecretSet: (secretSetId) =>
       settle(

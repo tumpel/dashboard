@@ -61,6 +61,10 @@ export const keys = {
   release: (tenantId: string) => [tenantId, "release"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
+  crews: (tenantId: string) => [tenantId, "crews"] as const,
+  crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
+  arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
+  arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   transcript: transcriptKey,
@@ -264,6 +268,26 @@ export const usePersona = (tenantId: string, personaId: string) => {
     queryKey: keys.persona(tenantId, personaId),
     queryFn: () => api.getPersona(personaId),
   });
+};
+
+export const useCrews = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.crews(tenantId), queryFn: () => api.listCrews() });
+};
+
+export const useCrew = (tenantId: string, crewId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
+};
+
+export const useArbiters = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.arbiters(tenantId), queryFn: () => api.listArbiters() });
+};
+
+export const useArbiter = (tenantId: string, arbiterId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.arbiter(tenantId, arbiterId), queryFn: () => api.getArbiter(arbiterId) });
 };
 
 export const useConnectors = (tenantId: string, awaiting: PendingAuthorization | null = null) => {

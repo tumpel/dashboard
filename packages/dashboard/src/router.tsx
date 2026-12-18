@@ -28,6 +28,9 @@ import {
   RepositoryStepScreen,
   TemplateStepScreen,
 } from "./screens/create-prebuild";
+import { ArbiterScreen, NewArbiterScreen } from "./screens/arbiter-form";
+import { ArbitersListScreen } from "./screens/arbiters-list";
+import { CrewScreen, CrewsListScreen, NewCrewScreen } from "./screens/crew-form";
 import { HarnessesScreen } from "./screens/harnesses";
 import { HostDetailScreen } from "./screens/host-detail";
 import { EditHostScreen } from "./screens/host-edit";
@@ -266,6 +269,24 @@ const harnessesRoute = createRoute({
   component: HarnessesScreen,
 });
 
+const arbitersRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/harnesses/arbiters",
+  component: ArbitersListScreen,
+});
+
+const newArbiterRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/harnesses/arbiters/new",
+  component: NewArbiterScreen,
+});
+
+const arbiterRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/harnesses/arbiters/$arbiterId",
+  component: ArbiterScreen,
+});
+
 const personasRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/personas",
@@ -284,6 +305,24 @@ const personaRoute = createRoute({
   path: "/personas/$personaId",
   validateSearch: z.object({ file: z.array(z.string()).catch([]) }),
   component: PersonaScreen,
+});
+
+const crewsRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/personas/crews",
+  component: CrewsListScreen,
+});
+
+const newCrewRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/personas/crews/new",
+  component: NewCrewScreen,
+});
+
+const crewRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/personas/crews/$crewId",
+  component: CrewScreen,
 });
 
 const triggersRoute = createRoute({
@@ -473,9 +512,15 @@ const routeTree = rootRoute.addChildren([
     sessionRoute,
     turnRoute,
     harnessesRoute,
+    arbitersRoute,
+    newArbiterRoute,
+    arbiterRoute,
     personasRoute,
     newPersonaRoute,
     personaRoute,
+    crewsRoute,
+    newCrewRoute,
+    crewRoute,
     triggersRoute,
     newTriggerRoute,
     triggerRoute,
