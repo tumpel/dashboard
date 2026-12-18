@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { fireEvent, renderApp, screen, unregisterDom } from "./app.ts";
 
 const { act } = await import("react");
 
@@ -76,7 +76,7 @@ const session = (index: number) => {
     harness: "ClaudeCode",
     harnessVersion: "2.1.4",
     model: "claude-opus-5-5",
-    state: "Stopped",
+    state: "Archived",
     lastTurnId: `trn_${sessionId}`,
     lastTurnState: "Completed",
     lastTurnAt: "2026-12-01T12:00:00Z",
@@ -98,7 +98,7 @@ const session = (index: number) => {
 };
 
 test("the sessions screen loads one page at a time and fetches the next page only when Load more is clicked", async (t) => {
-  const all = Array.from({ length: 120 }, (_, index) => session(index));
+  const all = Array.from({ length: 51 }, (_, index) => session(index));
   const requests: string[] = [];
   const controlPlane: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -138,15 +138,13 @@ test("the sessions screen loads one page at a time and fetches the next page onl
   });
   root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
-  const listRequests = () => requests.filter((request) => request.startsWith("/v1/sessions?"));
-  await screen.findByRole("link", { name: "old session 49" }, { timeout: 60_000 });
-  assert.deepEqual(listRequests(), ["/v1/sessions?limit=50"]);
+  await screen.findByText("50 sessions", undefined, { timeout: 8_000 });
+  const loadMore = screen.getByText("Load more", { selector: "button" });
+  assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
+  assert.equal(screen.queryByText("old session 50", { selector: "a" }), null);
 
-  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-  await waitFor(
-    () => assert.deepEqual(listRequests(), ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049"]),
-    { timeout: 10_000 },
-  );
-  await screen.findByRole("link", { name: "old session 99" }, { timeout: 10_000 });
-  assert.equal(listRequests().length, 2);
+  fireEvent.click(loadMore);
+  await screen.findByText("old session 50", { selector: "a" }, { timeout: 8_000 });
+  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049"]);
+  assert.equal(screen.queryByText("Load more", { selector: "button" }), null);
 });
