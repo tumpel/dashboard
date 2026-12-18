@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
+import { expect, within } from "storybook/test";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -205,6 +206,45 @@ export const Table390Px: Story = {
       </div>
     </Tokens>
   ),
+};
+
+const LONG_TRIGGER_NAME = "nightly-review-of-every-pull-request-in-a-particularly-long-monorepo-organisation-name";
+
+export const TableLongTriggerName390Px: Story = {
+  globals: MOBILE,
+  render: () => (
+    <Tokens>
+      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Trigger</TableHead>
+              <TableHead>State</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell data-label="Trigger" data-mobile="primary">
+                {LONG_TRIGGER_NAME}
+              </TableCell>
+              <TableCell data-label="State" data-mobile="summary">
+                <Badge variant="outline" className="tint [--c:var(--fabric-good)]">
+                  Active
+                </Badge>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    </Tokens>
+  ),
+  play: async ({ canvasElement }) => {
+    const card = canvasElement.querySelector<HTMLElement>("[data-mobile-table='true']");
+    if (card === null) throw new Error("mobile table card is missing");
+    const cell = within(canvasElement).getByText(LONG_TRIGGER_NAME);
+    expect(getComputedStyle(cell).whiteSpace).toBe("normal");
+    expect(cell.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+  },
 };
 
 export const Overlays390Px: Story = {
