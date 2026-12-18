@@ -18,10 +18,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
+import { SaveFeedback } from "../components/uncertain-save";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { WizardFrame } from "../components/wizard-frame";
 import { useTenantApi } from "../context";
-import { personaName } from "../fleet";
+import { formatTime, personaName } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { keys, useArbiters, useCrew, usePersonas } from "../queries";
 
@@ -171,10 +172,12 @@ const useCrewSave = (
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const [unknownSave, setUnknownSave] = useState(false);
+  const submitted = useRef({ name: "", updatedAt: crew?.updatedAt ?? 0 });
   const save = useMutation({
     mutationFn: (): Promise<Crew> => {
       const parsed = parsedRef.current;
       if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join(" "));
+      submitted.current = { name: parsed.data.name, updatedAt: crew?.updatedAt ?? 0 };
       return crew === null ? api.createCrew(parsed.data) : api.updateCrew(crew.crewId, parsed.data);
     },
     onSuccess: (saved) => {
@@ -188,19 +191,25 @@ const useCrewSave = (
       if (failureOf(error).kind !== "Problem") setUnknownSave(true);
     },
   });
-  const checkStored = async () => {
-    if (crew === null) await queryClient.refetchQueries({ queryKey: keys.crews(tenantId) });
-    else await queryClient.refetchQueries({ queryKey: keys.crew(tenantId, crew.crewId) });
-    setUnknownSave(false);
-  };
-  return { save, busy: save.isPending, unknownSave, checkStored };
-};
-
-const MAY_HAVE_LANDED = {
-  title: "The save may have landed",
-  detail:
-    "The control plane did not answer after the save was sent, so the stored record may already hold these changes.",
-  fix: "Check the stored record before sending again.",
+  const check = useMutation({
+    mutationFn: async (): Promise<string> => {
+      const { name, updatedAt } = submitted.current;
+      if (crew === null) {
+        const stored = await api.listCrews();
+        queryClient.setQueryData(keys.crews(tenantId), stored);
+        return stored.some((item) => item.name === name)
+          ? `A crew named ${name} is stored, so the save landed. Creating it again makes a second one.`
+          : `No crew named ${name} is stored, so the save did not land. You can create it again.`;
+      }
+      const stored = await api.getCrew(crew.crewId);
+      queryClient.setQueryData(keys.crew(tenantId, crew.crewId), stored);
+      return stored.updatedAt === updatedAt
+        ? "The stored crew is unchanged, so the save did not land. You can save again."
+        : `The stored crew changed at ${formatTime(stored.updatedAt)}, so the save may have landed. Check it before saving again.`;
+    },
+    onSuccess: () => setUnknownSave(false),
+  });
+  return { save, busy: save.isPending, unknownSave, check };
 };
 
 const DeleteCrewDialog = ({ tenantId, crew }: { tenantId: string; crew: Crew }) => {
@@ -471,29 +480,6 @@ const CrewFields = ({
   );
 };
 
-const SaveFeedback = ({
-  save,
-  checkStored,
-  noun,
-}: {
-  save: { isError: boolean; error: unknown };
-  checkStored: () => Promise<void>;
-  noun: string;
-}) => {
-  if (!save.isError) return null;
-  if (failureOf(save.error).kind === "Problem") return <ProblemBlock error={save.error} />;
-  return (
-    <>
-      <ProblemCard wording={MAY_HAVE_LANDED} />
-      <div>
-        <Button variant="outline" size="sm" onClick={() => void checkStored()}>
-          Check the stored {noun}
-        </Button>
-      </div>
-    </>
-  );
-};
-
 const CrewEditor = ({
   tenantId,
   crew,
@@ -515,15 +501,17 @@ const CrewEditor = ({
   const { parsed, errors } = useMemo(() => validateDraft(draft, arbiters), [draft, arbiters]);
   const parsedRef = useRef(parsed);
   parsedRef.current = parsed;
-  const { save, busy, unknownSave, checkStored } = useCrewSave(tenantId, crew, parsedRef, (saved) => {
+  const { save, busy, unknownSave, check } = useCrewSave(tenantId, crew, parsedRef, (saved) => {
     setDirty(false);
     guard.release();
     onSaved(saved);
   });
   const repeated = duplicateMember(draft.members);
   const invalid = hasCrewErrors(errors) || repeated;
+  const storedUnknown = crew !== null && crew.picker.kind !== "Foreman" && crew.picker.kind !== "Arbiter";
   return (
     <>
+      {storedUnknown && <ProblemCard wording={UNRECOGNISED_EDIT} />}
       <CrewFields
         draft={draft}
         errors={errors}
@@ -548,9 +536,9 @@ const CrewEditor = ({
             }}
           />
         )}
-        <SaveFeedback save={save} checkStored={checkStored} noun="crew" />
+        <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="crew" />
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
+          <Button disabled={busy || unknownSave || invalid || storedUnknown} onClick={() => save.mutate()}>
             {busy ? "Saving..." : crew === null ? "Create crew" : "Save"}
           </Button>
           <Button variant="outline" onClick={onCancel}>
@@ -755,7 +743,7 @@ const NewCrewWizard = ({
   const { parsed, errors } = useMemo(() => validateDraft(draft, arbiters), [draft, arbiters]);
   const parsedRef = useRef(parsed);
   parsedRef.current = parsed;
-  const { save, busy, unknownSave, checkStored } = useCrewSave(tenantId, null, parsedRef, (saved) => {
+  const { save, busy, unknownSave, check } = useCrewSave(tenantId, null, parsedRef, (saved) => {
     setDirty(false);
     guard.release();
     void navigate({
@@ -814,7 +802,7 @@ const NewCrewWizard = ({
                 }}
               />
             )}
-            <SaveFeedback save={save} checkStored={checkStored} noun="crew" />
+            <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="crew" />
             <div className="flex flex-wrap items-center gap-2">
               <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
                 {busy ? "Creating..." : "Create crew"}
@@ -835,9 +823,9 @@ export const NewCrewScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/personas/crews/new" });
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
-  if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
-  if (arbiters.isError) return <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />;
-  if (personas.isPending || arbiters.isPending) {
+  if (personas.data === undefined || arbiters.data === undefined) {
+    if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
+    if (arbiters.isError) return <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />;
     return (
       <WizardFrame
         title="New crew"
@@ -853,7 +841,13 @@ export const NewCrewScreen = () => {
       </WizardFrame>
     );
   }
-  return <NewCrewWizard tenantId={tenantId} personas={personas.data} arbiters={arbiters.data} />;
+  return (
+    <>
+      {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
+      {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}
+      <NewCrewWizard tenantId={tenantId} personas={personas.data} arbiters={arbiters.data} />
+    </>
+  );
 };
 
 export const EditCrewScreen = () => {
@@ -863,7 +857,10 @@ export const EditCrewScreen = () => {
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
   const picker = crew.data?.picker;
-  if (crew.data === undefined || picker === undefined) {
+  const [editPicker, setEditPicker] = useState<KnownCrewPicker | null>(null);
+  if (editPicker === null && picker !== undefined && (picker.kind === "Foreman" || picker.kind === "Arbiter"))
+    setEditPicker(picker);
+  if (crew.data === undefined) {
     return (
       <>
         <PageHeader title="Crew" crumb={crewCrumb(tenantId)} />
@@ -871,7 +868,7 @@ export const EditCrewScreen = () => {
       </>
     );
   }
-  if (picker.kind !== "Foreman" && picker.kind !== "Arbiter") {
+  if (editPicker === null) {
     return (
       <>
         <PageHeader title={crew.data.name} crumb={crewCrumb(tenantId)} />
@@ -892,7 +889,7 @@ export const EditCrewScreen = () => {
             key={crew.data.crewId}
             tenantId={tenantId}
             crew={crew.data}
-            initialPicker={picker}
+            initialPicker={editPicker}
             personas={personas.data ?? []}
             arbiters={arbiters.data ?? []}
             onSaved={(saved) =>

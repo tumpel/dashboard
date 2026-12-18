@@ -14,9 +14,11 @@ import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet";
 import { Skeleton } from "../components/ui/skeleton";
-import { useUnsavedGuard } from "../components/unsaved-guard";
+import { SaveFeedback } from "../components/uncertain-save";
+import { type Leaves, useUnsavedGuard } from "../components/unsaved-guard";
 import { WizardFrame } from "../components/wizard-frame";
 import { useTenantApi } from "../context";
+import { formatTime } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { keys, useArbiter, useSecretSets } from "../queries";
 
@@ -26,6 +28,9 @@ const PROVIDER_LABELS: Record<ArbiterProvider, string> = {
   OpenRouter: "OpenRouter",
   TypeSafe: "TypeSafe",
 };
+
+const closesOrSwitchesPanel: Leaves = (current, next) =>
+  current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search);
 
 const DISPLAY_NAME_LIMIT = 100;
 const MODEL_NAME_LIMIT = 200;
@@ -80,7 +85,12 @@ const validateDraft = (draft: ArbiterDraft): ArbiterValidation => {
 const hasArbiterErrors = (errors: ArbiterErrors): boolean =>
   errors.name !== null || errors.model !== null || errors.secretSet !== null;
 
-const useArbiterDraft = (arbiter: Arbiter | null, initialProvider: ArbiterProvider, secretSets: SecretSet[]) => {
+const useArbiterDraft = (
+  arbiter: Arbiter | null,
+  initialProvider: ArbiterProvider,
+  secretSets: SecretSet[],
+  leaves?: Leaves,
+) => {
   const [draft, setDraft] = useState<ArbiterDraft>(() => ({
     name: arbiter?.name ?? "",
     provider: initialProvider,
@@ -88,7 +98,7 @@ const useArbiterDraft = (arbiter: Arbiter | null, initialProvider: ArbiterProvid
     secretSetId: arbiter?.secretSetId ?? secretSets[0]?.secretSetId ?? "",
   }));
   const [dirty, setDirty] = useState(false);
-  const guard = useUnsavedGuard(dirty);
+  const guard = useUnsavedGuard(dirty, leaves);
   const edit = (apply: (current: ArbiterDraft) => ArbiterDraft) => {
     setDraft(apply);
     setDirty(true);
@@ -105,10 +115,12 @@ const useArbiterSave = (
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const [unknownSave, setUnknownSave] = useState(false);
+  const submitted = useRef({ name: "", updatedAt: arbiter?.updatedAt ?? 0 });
   const save = useMutation({
     mutationFn: (): Promise<Arbiter> => {
       const parsed = parsedRef.current;
       if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join(" "));
+      submitted.current = { name: parsed.data.name, updatedAt: arbiter?.updatedAt ?? 0 };
       return arbiter === null ? api.createArbiter(parsed.data) : api.updateArbiter(arbiter.arbiterId, parsed.data);
     },
     onSuccess: (saved) => {
@@ -122,42 +134,25 @@ const useArbiterSave = (
       if (failureOf(error).kind !== "Problem") setUnknownSave(true);
     },
   });
-  const checkStored = async () => {
-    if (arbiter === null) await queryClient.refetchQueries({ queryKey: keys.arbiters(tenantId) });
-    else await queryClient.refetchQueries({ queryKey: keys.arbiter(tenantId, arbiter.arbiterId) });
-    setUnknownSave(false);
-  };
-  return { save, busy: save.isPending, unknownSave, checkStored };
-};
-
-const MAY_HAVE_LANDED = {
-  title: "The save may have landed",
-  detail:
-    "The control plane did not answer after the save was sent, so the stored record may already hold these changes.",
-  fix: "Check the stored record before sending again.",
-};
-
-const SaveFeedback = ({
-  save,
-  checkStored,
-  noun,
-}: {
-  save: { isError: boolean; error: unknown };
-  checkStored: () => Promise<void>;
-  noun: string;
-}) => {
-  if (!save.isError) return null;
-  if (failureOf(save.error).kind === "Problem") return <ProblemBlock error={save.error} />;
-  return (
-    <>
-      <ProblemCard wording={MAY_HAVE_LANDED} />
-      <div>
-        <Button variant="outline" size="sm" onClick={() => void checkStored()}>
-          Check the stored {noun}
-        </Button>
-      </div>
-    </>
-  );
+  const check = useMutation({
+    mutationFn: async (): Promise<string> => {
+      const { name, updatedAt } = submitted.current;
+      if (arbiter === null) {
+        const stored = await api.listArbiters();
+        queryClient.setQueryData(keys.arbiters(tenantId), stored);
+        return stored.some((item) => item.name === name)
+          ? `An arbiter named ${name} is stored, so the save landed. Creating it again makes a second one.`
+          : `No arbiter named ${name} is stored, so the save did not land. You can create it again.`;
+      }
+      const stored = await api.getArbiter(arbiter.arbiterId);
+      queryClient.setQueryData(keys.arbiter(tenantId, arbiter.arbiterId), stored);
+      return stored.updatedAt === updatedAt
+        ? "The stored arbiter is unchanged, so the save did not land. You can save again."
+        : `The stored arbiter changed at ${formatTime(stored.updatedAt)}, so the save may have landed. Check it before saving again.`;
+    },
+    onSuccess: () => setUnknownSave(false),
+  });
+  return { save, busy: save.isPending, unknownSave, check };
 };
 
 const DeleteArbiterDialog = ({
@@ -310,18 +305,25 @@ const ArbiterEditor = ({
   onCancel: () => void;
   createLabel?: string;
 }) => {
-  const { draft, edit, dirty, setDirty, guard } = useArbiterDraft(arbiter, initialProvider, secretSets);
+  const { draft, edit, dirty, setDirty, guard } = useArbiterDraft(
+    arbiter,
+    initialProvider,
+    secretSets,
+    closesOrSwitchesPanel,
+  );
   const { parsed, errors } = useMemo(() => validateDraft(draft), [draft]);
   const parsedRef = useRef(parsed);
   parsedRef.current = parsed;
-  const { save, busy, unknownSave, checkStored } = useArbiterSave(tenantId, arbiter, parsedRef, (saved) => {
+  const { save, busy, unknownSave, check } = useArbiterSave(tenantId, arbiter, parsedRef, (saved) => {
     setDirty(false);
     guard.release();
     onSaved(saved);
   });
   const invalid = hasArbiterErrors(errors);
+  const storedUnknown = arbiter?.provider === "Unrecognised";
   return (
     <>
+      {storedUnknown && <ProblemCard wording={UNRECOGNISED_EDIT} />}
       <ArbiterFields
         draft={draft}
         errors={errors}
@@ -334,12 +336,12 @@ const ArbiterEditor = ({
         }}
       />
       <div className="grid gap-3">
-        <SaveFeedback save={save} checkStored={checkStored} noun="arbiter" />
+        <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="arbiter" />
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
+          <Button disabled={busy || unknownSave || invalid || storedUnknown} onClick={() => save.mutate()}>
             {busy ? "Saving..." : (createLabel ?? (arbiter === null ? "Create arbiter" : "Save"))}
           </Button>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" onClick={() => guard.leave(onCancel)}>
             Cancel
           </Button>
         </div>
@@ -422,7 +424,7 @@ const NewArbiterWizard = ({ tenantId, secretSets }: { tenantId: string; secretSe
   const { parsed, errors } = useMemo(() => validateDraft(draft), [draft]);
   const parsedRef = useRef(parsed);
   parsedRef.current = parsed;
-  const { save, busy, unknownSave, checkStored } = useArbiterSave(tenantId, null, parsedRef, (saved) => {
+  const { save, busy, unknownSave, check } = useArbiterSave(tenantId, null, parsedRef, (saved) => {
     setDirty(false);
     guard.release();
     void navigate({
@@ -477,7 +479,7 @@ const NewArbiterWizard = ({ tenantId, secretSets }: { tenantId: string; secretSe
         <>
           <ArbiterReview draft={draft} secretSets={secretSets} />
           <div className="grid gap-3">
-            <SaveFeedback save={save} checkStored={checkStored} noun="arbiter" />
+            <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="arbiter" />
             <div className="flex flex-wrap items-center gap-2">
               <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
                 {busy ? "Creating..." : "Create arbiter"}
@@ -497,8 +499,8 @@ const NewArbiterWizard = ({ tenantId, secretSets }: { tenantId: string; secretSe
 export const NewArbiterScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/harnesses/arbiters/new" });
   const secretSets = useSecretSets(tenantId);
-  if (secretSets.isError) return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
-  if (secretSets.isPending) {
+  if (secretSets.data === undefined) {
+    if (secretSets.isError) return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
     return (
       <WizardFrame
         title="New arbiter"
@@ -519,7 +521,12 @@ export const NewArbiterScreen = () => {
       </WizardFrame>
     );
   }
-  return <NewArbiterWizard tenantId={tenantId} secretSets={secretSets.data} />;
+  return (
+    <>
+      {secretSets.isError && <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />}
+      <NewArbiterWizard tenantId={tenantId} secretSets={secretSets.data} />
+    </>
+  );
 };
 
 export const ArbiterPanel = ({
@@ -537,6 +544,7 @@ export const ArbiterPanel = ({
   const data = arbiter.data;
   const provider = data?.provider;
   const known = data !== undefined && provider !== undefined && provider !== "Unrecognised";
+  const [editProvider, setEditProvider] = useState<ArbiterProvider | null>(null);
   const secretSetName =
     secretSets.data?.find((set) => set.secretSetId === data?.secretSetId)?.name ?? data?.secretSetId ?? "";
   return (
@@ -548,12 +556,18 @@ export const ArbiterPanel = ({
         </div>
         {arbiter.isError && <ProblemBlock error={arbiter.error} onRetry={() => void arbiter.refetch()} />}
         {data === undefined && !arbiter.isError && <FormSkeleton />}
-        {data !== undefined && provider === "Unrecognised" && <ProblemCard wording={UNRECOGNISED_EDIT} />}
+        {data !== undefined && provider === "Unrecognised" && !editing && <ProblemCard wording={UNRECOGNISED_EDIT} />}
         {known && secretSets.data !== undefined && !editing && data !== undefined && provider !== undefined && (
           <>
             <ArbiterData arbiter={data} secretSetName={secretSetName} />
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setEditing(true)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEditProvider(provider);
+                  setEditing(true);
+                }}
+              >
                 Edit
               </Button>
               <Button variant="destructive" render={<Link to="." hash="delete" search={(search) => search} />}>
@@ -563,12 +577,12 @@ export const ArbiterPanel = ({
             <DeleteArbiterDialog tenantId={tenantId} arbiter={data} onDeleted={onClose} />
           </>
         )}
-        {known && secretSets.data !== undefined && editing && data !== undefined && provider !== undefined && (
+        {editing && editProvider !== null && secretSets.data !== undefined && data !== undefined && (
           <ArbiterEditor
             key={data.arbiterId}
             tenantId={tenantId}
             arbiter={data}
-            initialProvider={provider}
+            initialProvider={editProvider}
             secretSets={secretSets.data}
             onSaved={() => setEditing(false)}
             onCancel={() => setEditing(false)}
