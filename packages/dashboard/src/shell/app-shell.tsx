@@ -373,13 +373,7 @@ export const AppShell = () => {
                 <Fragment key={link.to}>
                   <SideLink {...link} collapsed={collapsed} tenantId={tenantId} />
                   {children.map((child) => (
-                    <SideLink
-                      key={child.to}
-                      {...child}
-                      collapsed={collapsed}
-                      indent={!collapsed}
-                      tenantId={tenantId}
-                    />
+                    <SideLink key={child.to} {...child} collapsed={collapsed} indent={!collapsed} tenantId={tenantId} />
                   ))}
                 </Fragment>
               );

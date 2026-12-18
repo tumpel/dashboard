@@ -74,9 +74,7 @@ const columnsFor = (tenantId: string) => [
   column.display({
     id: "picker",
     header: "Picks between",
-    cell: ({ row }) => (
-      <Badge className="max-w-full whitespace-normal break-all">{row.original.pickerLabel}</Badge>
-    ),
+    cell: ({ row }) => <Badge className="max-w-full whitespace-normal break-all">{row.original.pickerLabel}</Badge>,
   }),
   column.display({
     id: "updated",
@@ -151,11 +149,10 @@ export const CrewsListScreen = () => {
     <Button render={<Link to="/t/$tenantId/personas/crews/new" params={{ tenantId }} />}>{label}</Button>
   );
   const pickerLabel = (crew: Crew): string => {
-    if (crew.picker.kind === "Foreman") return "Foreman";
-    if (crew.picker.kind !== "Arbiter") return UNRECOGNISED_LABEL;
-    return (
-      arbiters.data?.find((arbiter) => arbiter.arbiterId === crew.picker.arbiterId)?.name ?? crew.picker.arbiterId
-    );
+    const picker = crew.picker;
+    if (picker.kind === "Foreman") return "Foreman";
+    if (picker.kind !== "Arbiter") return UNRECOGNISED_LABEL;
+    return arbiters.data?.find((arbiter) => arbiter.arbiterId === picker.arbiterId)?.name ?? picker.arbiterId;
   };
   const rows = (crews.data ?? []).map((crew) => ({
     crew,

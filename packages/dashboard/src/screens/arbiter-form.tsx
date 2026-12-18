@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Arbiter, type ArbiterProvider, failureOf, type SecretSet } from "../api/port";
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
@@ -185,10 +185,7 @@ const ArbiterEditor = ({
           <Button disabled={busy || missing.length > 0} onClick={() => save.mutate()}>
             {busy ? "Saving..." : arbiter === null ? "Create arbiter" : "Save"}
           </Button>
-          <Button
-            variant="outline"
-            render={<Link to="/t/$tenantId/harnesses/arbiters" params={{ tenantId }} />}
-          >
+          <Button variant="outline" render={<Link to="/t/$tenantId/harnesses/arbiters" params={{ tenantId }} />}>
             Cancel
           </Button>
           <div className="flex-1" />
@@ -242,15 +239,7 @@ const ArbiterFrame = ({ tenantId, title, children }: { tenantId: string; title: 
   </>
 );
 
-const ArbiterPage = ({
-  tenantId,
-  title,
-  arbiter,
-}: {
-  tenantId: string;
-  title: string;
-  arbiter: Arbiter | null;
-}) => {
+const ArbiterPage = ({ tenantId, title, arbiter }: { tenantId: string; title: string; arbiter: Arbiter | null }) => {
   const secretSets = useSecretSets(tenantId);
   const body = (): ReactNode => {
     if (secretSets.isError) {

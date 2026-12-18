@@ -57,9 +57,7 @@ const columnsFor = (tenantId: string) => [
     id: "provider",
     header: "Provider",
     cell: ({ row }) => (
-      <Badge className="max-w-full whitespace-normal break-all">
-        {PROVIDER_LABELS[row.original.arbiter.provider]}
-      </Badge>
+      <Badge className="max-w-full whitespace-normal break-all">{PROVIDER_LABELS[row.original.arbiter.provider]}</Badge>
     ),
   }),
   column.display({

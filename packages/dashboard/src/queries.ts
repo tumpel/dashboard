@@ -11,18 +11,18 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import {
-  type ClaudeSetup,
-  type ClaudeSetupHarness,
-  type GitHubRepositoryPath,
-  type MetricSeriesQuery,
-  type MetricSeriesSet,
-  type MetricTurnPoint,
-  type MetricWindow,
-  type PrebuildTemplateVersion,
-  type Session,
-  type TenantEvent,
-  type Turn,
+import type {
+  ClaudeSetup,
+  ClaudeSetupHarness,
+  GitHubRepositoryPath,
+  MetricSeriesQuery,
+  MetricSeriesSet,
+  MetricTurnPoint,
+  MetricWindow,
+  PrebuildTemplateVersion,
+  Session,
+  TenantEvent,
+  Turn,
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";

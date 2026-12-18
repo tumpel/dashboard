@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, type Persona } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
@@ -257,9 +257,7 @@ const CrewEditor = ({
                 <NativeSelect
                   id={ids.arbiter}
                   value={picker.arbiterId}
-                  onChange={(event) =>
-                    edit(() => setPicker({ kind: "Arbiter", arbiterId: event.target.value }))
-                  }
+                  onChange={(event) => edit(() => setPicker({ kind: "Arbiter", arbiterId: event.target.value }))}
                 >
                   {arbiters.map((arbiter) => (
                     <option key={arbiter.arbiterId} value={arbiter.arbiterId}>
@@ -283,7 +281,7 @@ const CrewEditor = ({
             )}
             {members.map((member, index) => (
               <MemberRow
-                key={index}
+                key={`${member.personaId}-${member.model}-${member.description}`}
                 draft={member}
                 personas={personas}
                 onChange={(draft) => editMember(index, draft)}
@@ -303,7 +301,8 @@ const CrewEditor = ({
           <ProblemCard
             wording={{
               title: "A persona and model pair repeats",
-              detail: "Each member must pair a persona with its own model. The API refuses a crew where a pair repeats.",
+              detail:
+                "Each member must pair a persona with its own model. The API refuses a crew where a pair repeats.",
               fix: "Change a model or remove the repeated member, then save.",
             }}
           />

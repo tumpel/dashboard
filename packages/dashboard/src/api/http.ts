@@ -324,10 +324,7 @@ export const createHttpApi = (
         client.PUT("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } }, body: arbiter }),
       ),
     deleteArbiter: (arbiterId) =>
-      settleEmpty(
-        "Arbiters_delete",
-        client.DELETE("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } } }),
-      ),
+      settleEmpty("Arbiters_delete", client.DELETE("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } } })),
     listSecretSets: () => settleList("SecretSets_list", "SecretSetSchema", client.GET("/v1/secret-sets")),
     getSecretSet: (secretSetId) =>
       settle(
