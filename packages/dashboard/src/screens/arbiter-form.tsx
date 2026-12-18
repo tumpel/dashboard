@@ -14,7 +14,7 @@ import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet";
 import { Skeleton } from "../components/ui/skeleton";
-import { SaveFeedback } from "../components/uncertain-save";
+import { createCheckReport, SaveFeedback } from "../components/uncertain-save";
 import { type Leaves, useUnsavedGuard } from "../components/unsaved-guard";
 import { WizardFrame } from "../components/wizard-frame";
 import { useTenantApi } from "../context";
@@ -140,9 +140,7 @@ const useArbiterSave = (
       if (arbiter === null) {
         const stored = await api.listArbiters();
         queryClient.setQueryData(keys.arbiters(tenantId), stored);
-        return stored.some((item) => item.name === name)
-          ? `An arbiter named ${name} is stored, so the save landed. Creating it again makes a second one.`
-          : `No arbiter named ${name} is stored, so the save did not land. You can create it again.`;
+        return createCheckReport("arbiter", "arbiters", name, stored.filter((item) => item.name === name).length);
       }
       const stored = await api.getArbiter(arbiter.arbiterId);
       queryClient.setQueryData(keys.arbiter(tenantId, arbiter.arbiterId), stored);
@@ -479,7 +477,6 @@ const NewArbiterWizard = ({ tenantId, secretSets }: { tenantId: string; secretSe
         <>
           <ArbiterReview draft={draft} secretSets={secretSets} />
           <div className="grid gap-3">
-            <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="arbiter" />
             <div className="flex flex-wrap items-center gap-2">
               <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
                 {busy ? "Creating..." : "Create arbiter"}
@@ -491,6 +488,7 @@ const NewArbiterWizard = ({ tenantId, secretSets }: { tenantId: string; secretSe
           </div>
         </>
       )}
+      <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="arbiter" />
       {guard.dialog}
     </WizardFrame>
   );
@@ -540,11 +538,12 @@ export const ArbiterPanel = ({
 }) => {
   const arbiter = useArbiter(tenantId, arbiterId);
   const secretSets = useSecretSets(tenantId);
-  const [editing, setEditing] = useState(false);
   const data = arbiter.data;
   const provider = data?.provider;
   const known = data !== undefined && provider !== undefined && provider !== "Unrecognised";
-  const [editProvider, setEditProvider] = useState<ArbiterProvider | null>(null);
+  const [edit, setEdit] = useState<{ arbiterId: string; provider: ArbiterProvider } | null>(null);
+  const editProvider = edit?.arbiterId === arbiterId ? edit.provider : null;
+  const editing = editProvider !== null;
   const secretSetName =
     secretSets.data?.find((set) => set.secretSetId === data?.secretSetId)?.name ?? data?.secretSetId ?? "";
   return (
@@ -561,13 +560,7 @@ export const ArbiterPanel = ({
           <>
             <ArbiterData arbiter={data} secretSetName={secretSetName} />
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setEditProvider(provider);
-                  setEditing(true);
-                }}
-              >
+              <Button variant="outline" onClick={() => setEdit({ arbiterId, provider })}>
                 Edit
               </Button>
               <Button variant="destructive" render={<Link to="." hash="delete" search={(search) => search} />}>
@@ -577,15 +570,15 @@ export const ArbiterPanel = ({
             <DeleteArbiterDialog tenantId={tenantId} arbiter={data} onDeleted={onClose} />
           </>
         )}
-        {editing && editProvider !== null && secretSets.data !== undefined && data !== undefined && (
+        {editProvider !== null && secretSets.data !== undefined && data !== undefined && (
           <ArbiterEditor
             key={data.arbiterId}
             tenantId={tenantId}
             arbiter={data}
             initialProvider={editProvider}
             secretSets={secretSets.data}
-            onSaved={() => setEditing(false)}
-            onCancel={() => setEditing(false)}
+            onSaved={() => setEdit(null)}
+            onCancel={() => setEdit(null)}
           />
         )}
       </SheetContent>

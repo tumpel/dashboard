@@ -9,6 +9,11 @@ const MAY_HAVE_LANDED = {
   fix: "Check the stored record before sending again.",
 };
 
+export const createCheckReport = (noun: string, listName: string, name: string, found: number): string =>
+  found === 0
+    ? `No ${noun} named ${name} is stored yet. A create that timed out can still land after this read, so open the ${listName} list and look again before you create it again.`
+    : `${found === 1 ? `One ${noun}` : `${found} ${listName}`} named ${name} ${found === 1 ? "is" : "are"} stored. The list cannot tell whether this save made one of them or it was there before, so open the ${listName} list and check before you create it again.`;
+
 export const SaveFeedback = ({
   save,
   unknownSave,

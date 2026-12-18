@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
-import { SaveFeedback } from "../components/uncertain-save";
+import { createCheckReport, SaveFeedback } from "../components/uncertain-save";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { WizardFrame } from "../components/wizard-frame";
 import { useTenantApi } from "../context";
@@ -197,9 +197,7 @@ const useCrewSave = (
       if (crew === null) {
         const stored = await api.listCrews();
         queryClient.setQueryData(keys.crews(tenantId), stored);
-        return stored.some((item) => item.name === name)
-          ? `A crew named ${name} is stored, so the save landed. Creating it again makes a second one.`
-          : `No crew named ${name} is stored, so the save did not land. You can create it again.`;
+        return createCheckReport("crew", "crews", name, stored.filter((item) => item.name === name).length);
       }
       const stored = await api.getCrew(crew.crewId);
       queryClient.setQueryData(keys.crew(tenantId, crew.crewId), stored);
@@ -802,7 +800,6 @@ const NewCrewWizard = ({
                 }}
               />
             )}
-            <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="crew" />
             <div className="flex flex-wrap items-center gap-2">
               <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
                 {busy ? "Creating..." : "Create crew"}
@@ -814,6 +811,7 @@ const NewCrewWizard = ({
           </div>
         </>
       )}
+      <SaveFeedback save={save} unknownSave={unknownSave} check={check} noun="crew" />
       {guard.dialog}
     </WizardFrame>
   );
@@ -857,9 +855,10 @@ export const EditCrewScreen = () => {
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
   const picker = crew.data?.picker;
-  const [editPicker, setEditPicker] = useState<KnownCrewPicker | null>(null);
+  const [remembered, setRemembered] = useState<{ crewId: string; picker: KnownCrewPicker } | null>(null);
+  const editPicker = remembered?.crewId === crewId ? remembered.picker : null;
   if (editPicker === null && picker !== undefined && (picker.kind === "Foreman" || picker.kind === "Arbiter"))
-    setEditPicker(picker);
+    setRemembered({ crewId, picker });
   if (crew.data === undefined) {
     return (
       <>
