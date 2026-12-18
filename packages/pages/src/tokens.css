@@ -15,7 +15,10 @@
   --fabric-chart-1: light-dark(#2866b1, #80b5f5);
   --fabric-chart-3: light-dark(#087858, #65cda8);
   --fabric-chart-7: light-dark(#7047a8, #bea6ee);
-  --fabric-primary: light-dark(color-mix(in srgb, var(--fabric-accent) 78%, var(--fabric-ink)), color-mix(in srgb, var(--fabric-accent) 62%, var(--fabric-ink)));
+  --fabric-primary: light-dark(
+    color-mix(in srgb, var(--fabric-accent) 78%, var(--fabric-ink)),
+    color-mix(in srgb, var(--fabric-accent) 62%, var(--fabric-ink))
+  );
   --fabric-wash:
     radial-gradient(1100px 520px at 8% -8%, color-mix(in srgb, var(--fabric-chart-1) 20%, transparent), transparent 70%),
     radial-gradient(900px 480px at 96% -4%, color-mix(in srgb, var(--fabric-chart-7) 13%, transparent), transparent 70%),
