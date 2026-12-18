@@ -67,6 +67,6 @@ export const sessionListOptions = (
       }),
     getNextPageParam: (lastPage) =>
       lastPage.length === SESSION_PAGE_SIZE ? (lastPage.at(-1)?.sessionId ?? undefined) : undefined,
-    select: (data: InfiniteData<Session[]>) => data.pages.flat().reverse(),
+    select: (data: InfiniteData<Session[]>) => data.pages.flat(),
   });
 };
