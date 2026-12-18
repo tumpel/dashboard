@@ -47,15 +47,6 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 
 const filtersKey = (tenantId: string, filters: SessionListFilters) => [...sessionListKey(tenantId), filters] as const;
 
-export const startOfToday = (now: number): number => {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  return day.getTime();
-};
-
-export const reachedToday = (sessions: readonly Session[], now: number): boolean =>
-  sessions.some((session) => session.createdAt >= startOfToday(now));
-
 export const sessionListOptions = (
   api: Pick<TumpelApi, "listSessions">,
   tenantId: string,
@@ -76,6 +67,6 @@ export const sessionListOptions = (
       }),
     getNextPageParam: (lastPage) =>
       lastPage.length === SESSION_PAGE_SIZE ? (lastPage.at(-1)?.sessionId ?? undefined) : undefined,
-    select: (data: InfiniteData<Session[]>) => data.pages.flat().reverse(),
+    select: (data: InfiniteData<Session[]>) => data.pages.flat(),
   });
 };

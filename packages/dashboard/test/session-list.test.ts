@@ -6,7 +6,7 @@ import { focusManager, InfiniteQueryObserver, QueryClient } from "@tanstack/reac
 import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener, Session } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
-import { appliedTags, reachedToday, sessionListOptions, startOfToday } from "../src/session-list.ts";
+import { appliedTags, sessionListOptions } from "../src/session-list.ts";
 import { SessionsSearchSchema } from "../src/sessions-search.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -116,10 +116,7 @@ test("the session list sends the chosen filters as sessions.list parameters, one
   assert.deepEqual(requests, ["/v1/sessions?state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50"]);
   assert.deepEqual(
     observer.getCurrentResult().data?.map((row) => row.sessionId),
-    sessions
-      .slice(0, 50)
-      .map((row) => row.sessionId)
-      .reverse(),
+    sessions.slice(0, 50).map((row) => row.sessionId),
   );
 
   await observer.fetchNextPage();
@@ -128,45 +125,11 @@ test("the session list sends the chosen filters as sessions.list parameters, one
     "/v1/sessions?state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50&after=ses_049",
   );
   assert.equal(observer.getCurrentResult().data?.length, 100);
-  assert.equal(observer.getCurrentResult().data?.[0]?.sessionId, "ses_099");
+  assert.equal(observer.getCurrentResult().data?.[99]?.sessionId, "ses_099");
   assert.equal(observer.getCurrentResult().hasNextPage, true);
 
   await observer.fetchNextPage();
   assert.equal(observer.getCurrentResult().hasNextPage, false);
-});
-
-test("the session list pages forward until the loaded list includes today's sessions", async (t) => {
-  const now = Date.now();
-  const sessions = [
-    ...Array.from({ length: 100 }, (_, index) => ({
-      sessionId: `ses_${String(index).padStart(3, "0")}`,
-      createdAt: now - (101 - index) * DAY_MS,
-    })),
-    { sessionId: "ses_today", createdAt: now },
-  ];
-  const requests: string[] = [];
-  const api = apiAt(await server(t, sessions, requests));
-  const client = new QueryClient();
-  t.after(() => client.clear());
-
-  const { observer, unsubscribe } = await observe(
-    client,
-    sessionListOptions(api, "tenant-a", { state: null, hostId: null, triggerId: null, personaId: null }),
-  );
-  t.after(() => unsubscribe());
-
-  while (!reachedToday(observer.getCurrentResult().data ?? [], now) && observer.getCurrentResult().hasNextPage) {
-    await observer.fetchNextPage();
-  }
-
-  assert.deepEqual(requests, [
-    "/v1/sessions?limit=50",
-    "/v1/sessions?limit=50&after=ses_049",
-    "/v1/sessions?limit=50&after=ses_099",
-  ]);
-  const data = observer.getCurrentResult().data ?? [];
-  assert.equal(data[0]?.sessionId, "ses_today");
-  assert.equal(reachedToday(data, now), true);
 });
 
 test("the sessions route search defaults an omitted tag and falls back to an empty list on a malformed one", () => {
@@ -187,19 +150,6 @@ test("appliedTags dedupes before the 16 tag limit and drops invalid tags", () =>
   assert.deepEqual(appliedTags([...sixteen, "tag-0"]), sixteen);
   assert.deepEqual(appliedTags(Array.from({ length: 17 }, (_, index) => `tag-${index}`)), []);
   assert.deepEqual(appliedTags(["release", "HasUppercase"]), ["release"]);
-});
-
-test("startOfToday is midnight local and reachedToday compares session start times against it", () => {
-  const now = Date.parse("2026-12-16T15:30:00+01:00");
-  const start = startOfToday(now);
-  assert.equal(new Date(start).getHours(), 0);
-  assert.equal(new Date(start).getMinutes(), 0);
-  assert.ok(start <= now && now - start < DAY_MS);
-  const old = [session("ses_old", start - 1)];
-  const fresh = [session("ses_new", start)];
-  assert.equal(reachedToday(old, now), false);
-  assert.equal(reachedToday(fresh, now), true);
-  assert.equal(reachedToday([], now), false);
 });
 
 test("a session event refreshes the loaded session list pages without per-session reads", {
