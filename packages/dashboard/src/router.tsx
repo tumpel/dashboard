@@ -19,7 +19,7 @@ import { gitHubReturnSearch } from "./github-return";
 import { MetricsSearchSchema } from "./metrics-search";
 import type { WizardSearch } from "./prebuild-wizard";
 import { AccountScreen } from "./screens/account";
-import { ArbiterScreen, NewArbiterScreen } from "./screens/arbiter-form";
+import { ArbiterScreen, EditArbiterScreen, NewArbiterScreen } from "./screens/arbiter-form";
 import { ArbitersListScreen } from "./screens/arbiters-list";
 import { ConnectionsScreen } from "./screens/connections";
 import { ConnectorsScreen } from "./screens/connectors";
@@ -30,7 +30,7 @@ import {
   RepositoryStepScreen,
   TemplateStepScreen,
 } from "./screens/create-prebuild";
-import { CrewScreen, NewCrewScreen } from "./screens/crew-form";
+import { CrewScreen, EditCrewScreen, NewCrewScreen } from "./screens/crew-form";
 import { CrewsListScreen } from "./screens/crews-list";
 import { HarnessesScreen } from "./screens/harnesses";
 import { HostDetailScreen } from "./screens/host-detail";
@@ -288,6 +288,12 @@ const arbiterRoute = createRoute({
   component: ArbiterScreen,
 });
 
+const editArbiterRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/harnesses/arbiters/$arbiterId/edit",
+  component: EditArbiterScreen,
+});
+
 const personasRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/personas",
@@ -324,6 +330,12 @@ const crewRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/personas/crews/$crewId",
   component: CrewScreen,
+});
+
+const editCrewRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/personas/crews/$crewId/edit",
+  component: EditCrewScreen,
 });
 
 const triggersRoute = createRoute({
@@ -516,12 +528,14 @@ const routeTree = rootRoute.addChildren([
     arbitersRoute,
     newArbiterRoute,
     arbiterRoute,
+    editArbiterRoute,
     personasRoute,
     newPersonaRoute,
     personaRoute,
     crewsRoute,
     newCrewRoute,
     crewRoute,
+    editCrewRoute,
     triggersRoute,
     newTriggerRoute,
     triggerRoute,

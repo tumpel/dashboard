@@ -84,11 +84,9 @@ const SECTIONS = [
 const MORE_SECTIONS = [
   METRICS,
   PREBUILDS,
-  PERSONAS,
-  CREWS,
+  { ...PERSONAS, children: [CREWS] },
   TRIGGERS,
-  HARNESSES,
-  ARBITERS,
+  { ...HARNESSES, children: [ARBITERS] },
   SECRETS,
   CONNECTIONS,
   CONNECTORS,
@@ -97,7 +95,9 @@ const MORE_SECTIONS = [
 ] as const;
 const MORE_HASH = "more";
 
-type SectionTo = (typeof SECTIONS)[number]["to"] | (typeof MORE_SECTIONS)[number]["to"];
+type SectionEntry = (typeof SECTIONS)[number] | (typeof MORE_SECTIONS)[number];
+type ChildrenOf<E> = E extends { children: infer C } ? (C extends readonly { to: infer T }[] ? T : never) : never;
+type SectionTo = SectionEntry["to"] | ChildrenOf<SectionEntry>;
 
 const DESKTOP = "(min-width: 48rem)";
 const subscribeDesktop = (notify: () => void) => {
@@ -196,19 +196,50 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
           className="top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-b-none rounded-t-lg p-4 md:hidden"
         >
           <DialogTitle>More</DialogTitle>
-          <nav aria-label="More sections" className="grid gap-2">
-            {MORE_SECTIONS.map(({ to, label, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                params={{ tenantId }}
-                className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm"
-                activeProps={{ className: "font-semibold text-foreground" }}
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </Link>
-            ))}
+          <nav aria-label="More sections" className="grid max-h-[60dvh] gap-2 overflow-y-auto">
+            {MORE_SECTIONS.map((section) => {
+              if (!("children" in section)) {
+                const { to, label, icon: Icon } = section;
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    params={{ tenantId }}
+                    className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm"
+                    activeProps={{ className: "font-semibold text-foreground" }}
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    {label}
+                  </Link>
+                );
+              }
+              const { children, to, label, icon: Icon } = section;
+              return (
+                <div key={to} className="grid gap-1">
+                  <Link
+                    to={to}
+                    params={{ tenantId }}
+                    className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm font-medium"
+                    activeProps={{ className: "font-semibold text-foreground" }}
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    {label}
+                  </Link>
+                  {children.map(({ to: childTo, label: childLabel, icon: ChildIcon }) => (
+                    <Link
+                      key={childTo}
+                      to={childTo}
+                      params={{ tenantId }}
+                      className="flex items-center gap-3 rounded-md border py-2 pr-3 pl-10 text-sm"
+                      activeProps={{ className: "font-semibold text-foreground" }}
+                    >
+                      <ChildIcon className="size-4" aria-hidden />
+                      {childLabel}
+                    </Link>
+                  ))}
+                </div>
+              );
+            })}
           </nav>
         </DialogContent>
       </Dialog>

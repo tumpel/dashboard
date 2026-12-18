@@ -1,22 +1,15 @@
 import { Link, useParams } from "@tanstack/react-router";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type VisibilityState,
-} from "@tanstack/react-table";
-import { useMemo, useState } from "react";
+import { createColumnHelper } from "@tanstack/react-table";
+import { useMemo } from "react";
 import type { Arbiter } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { ResourceTable } from "../components/resource-table";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { formatTime } from "../fleet";
 import { useArbiters, useSecretSets } from "../queries";
 
@@ -85,63 +78,6 @@ const columnsFor = (tenantId: string) => [
   }),
 ];
 
-const ArbiterTable = ({ tenantId, rows }: { tenantId: string; rows: ArbiterRow[] }) => {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const columns = useMemo(() => columnsFor(tenantId), [tenantId]);
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { columnVisibility },
-    onColumnVisibilityChange: setColumnVisibility,
-    getCoreRowModel: getCoreRowModel(),
-  });
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
-          {rows.length} {rows.length === 1 ? "arbiter" : "arbiters"}
-        </span>
-        <ColumnsMenu table={table} />
-      </div>
-      <div
-        data-mobile-table="true"
-        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
-      >
-        <Table>
-          <TableHeader className="sticky top-0 z-10">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.original.arbiter.arbiterId}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    data-label={
-                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
-                    }
-                    data-mobile={MOBILE_CELL[cell.column.id]}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
-  );
-};
-
 export const ArbitersListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/harnesses/arbiters" });
   const arbiters = useArbiters(tenantId);
@@ -151,6 +87,7 @@ export const ArbitersListScreen = () => {
   );
   const secretSetName = (secretSetId: string): string =>
     secretSets.data?.find((set) => set.secretSetId === secretSetId)?.name ?? secretSetId;
+  const columns = useMemo(() => columnsFor(tenantId), [tenantId]);
   const rows = (arbiters.data ?? []).map((arbiter) => ({
     arbiter,
     secretSetName: secretSetName(arbiter.secretSetId),
@@ -170,7 +107,13 @@ export const ArbitersListScreen = () => {
     return (
       <div className="grid gap-3">
         {secretSets.isError && <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />}
-        <ArbiterTable tenantId={tenantId} rows={rows} />
+        <ResourceTable
+          rows={rows}
+          columns={columns}
+          keyOf={(row) => row.arbiter.arbiterId}
+          mobileCell={MOBILE_CELL}
+          noun="arbiter"
+        />
       </div>
     );
   };
