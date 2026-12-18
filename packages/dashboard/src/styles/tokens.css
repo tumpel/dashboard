@@ -29,19 +29,37 @@
 
 /* Fabric tokens only the dashboard uses. */
 :root {
-  --fabric-faint: light-dark(#636c7c, #868f9e);
-  --fabric-live: light-dark(#157a42, #56c988);
-  --fabric-grid: light-dark(#e7eaef, #232833);
-  --fabric-axis: light-dark(#c6ccd6, #394050);
-  --fabric-scrim: light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 30%));
-  --fabric-tint: light-dark(15%, 24%);
-  --fabric-tint-soft: light-dark(6%, 9%);
-  --fabric-deep: light-dark(78%, 70%);
-  --fabric-chart-2: light-dark(#a74720, #eea386);
-  --fabric-chart-4: light-dark(#8d6308, #dec077);
-  --fabric-chart-5: light-dark(#14735f, #6ccdba);
-  --fabric-chart-6: light-dark(#a33a68, #ee9bc0);
-  --fabric-chart-8: light-dark(#287381, #7dccdb);
+  --fabric-faint: #636c7c;
+  --fabric-live: #157a42;
+  --fabric-grid: #e7eaef;
+  --fabric-axis: #c6ccd6;
+  --fabric-scrim: rgb(0 0 0 / 8%);
+  --fabric-tint: 15%;
+  --fabric-tint-soft: 6%;
+  --fabric-deep: 78%;
+  --fabric-chart-2: #a74720;
+  --fabric-chart-4: #8d6308;
+  --fabric-chart-5: #14735f;
+  --fabric-chart-6: #a33a68;
+  --fabric-chart-8: #287381;
+}
+
+:root.dark,
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  --fabric-faint: #868f9e;
+  --fabric-live: #56c988;
+  --fabric-grid: #232833;
+  --fabric-axis: #394050;
+  --fabric-scrim: rgb(0 0 0 / 30%);
+  --fabric-tint: 24%;
+  --fabric-tint-soft: 9%;
+  --fabric-deep: 70%;
+  --fabric-chart-2: #eea386;
+  --fabric-chart-4: #dec077;
+  --fabric-chart-5: #6ccdba;
+  --fabric-chart-6: #ee9bc0;
+  --fabric-chart-8: #7dccdb;
 }
 
 /* Normandy keeps the same roles in both modes. The night palette darkens the sand,
