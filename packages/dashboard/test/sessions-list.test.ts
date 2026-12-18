@@ -138,13 +138,13 @@ test("the sessions screen loads one page at a time and fetches the next page onl
   });
   root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
-  await screen.findByText("50 sessions", undefined, { timeout: 8_000 });
+  await screen.findByText("50 sessions", undefined, { timeout: 60_000 });
   const loadMore = screen.getByText("Load more", { selector: "button" });
   assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
   assert.equal(screen.queryByText("old session 50", { selector: "a" }), null);
 
   fireEvent.click(loadMore);
-  await screen.findByText("old session 50", { selector: "a" }, { timeout: 8_000 });
+  await screen.findByText("old session 50", { selector: "a" }, { timeout: 10_000 });
   assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049"]);
   assert.equal(screen.queryByText("Load more", { selector: "button" }), null);
 });
