@@ -113,21 +113,22 @@ test("the session list sends the chosen filters as sessions.list parameters, one
   );
   t.after(() => unsubscribe());
 
-  assert.deepEqual(requests, [
-    "/v1/sessions?order=UpdatedDescending&state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50",
-  ]);
+  assert.deepEqual(requests, ["/v1/sessions?state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50"]);
   assert.deepEqual(
     observer.getCurrentResult().data?.map((row) => row.sessionId),
-    sessions.slice(0, 50).map((row) => row.sessionId),
+    sessions
+      .slice(0, 50)
+      .map((row) => row.sessionId)
+      .reverse(),
   );
 
   await observer.fetchNextPage();
   assert.deepEqual(
     requests.at(-1),
-    "/v1/sessions?order=UpdatedDescending&state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50&after=ses_049",
+    "/v1/sessions?state=Stopped&hostId=hst_1&tag=alpha&tag=zeta&limit=50&after=ses_049",
   );
   assert.equal(observer.getCurrentResult().data?.length, 100);
-  assert.equal(observer.getCurrentResult().data?.[99]?.sessionId, "ses_099");
+  assert.equal(observer.getCurrentResult().data?.[0]?.sessionId, "ses_099");
   assert.equal(observer.getCurrentResult().hasNextPage, true);
 
   await observer.fetchNextPage();
@@ -242,7 +243,7 @@ test("a session event arriving while the next page is in flight lets it finish b
 
   const { observer, unsubscribe } = await observe(client, sessionListOptions(api, "tenant-a"));
   t.after(() => unsubscribe());
-  assert.deepEqual(requests, ["/v1/sessions?order=UpdatedDescending&limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
 
   const nextPage = observer.fetchNextPage();
   const listener = Promise.withResolvers<EventListener>();
@@ -272,20 +273,17 @@ test("a session event arriving while the next page is in flight lets it finish b
     createdAt: 3,
   });
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(requests, [
-    "/v1/sessions?order=UpdatedDescending&limit=50",
-    "/v1/sessions?order=UpdatedDescending&limit=50&after=ses_049",
-  ]);
+  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049"]);
 
   releaseNextPage.resolve();
   await nextPage;
   assert.equal(observer.getCurrentResult().data?.length, 100);
   await refreshed.promise;
   assert.deepEqual(requests, [
-    "/v1/sessions?order=UpdatedDescending&limit=50",
-    "/v1/sessions?order=UpdatedDescending&limit=50&after=ses_049",
-    "/v1/sessions?order=UpdatedDescending&limit=50",
-    "/v1/sessions?order=UpdatedDescending&limit=50&after=ses_049",
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
+    "/v1/sessions?limit=50",
+    "/v1/sessions?limit=50&after=ses_049",
   ]);
   assert.equal(
     requests.some((request) => request.startsWith("/v1/sessions/ses_")),

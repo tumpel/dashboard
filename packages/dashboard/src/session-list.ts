@@ -58,7 +58,6 @@ export const sessionListOptions = (
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.listSessions({
-        order: "UpdatedDescending",
         ...(filters.state === null ? {} : { state: filters.state }),
         ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
         ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
@@ -68,6 +67,6 @@ export const sessionListOptions = (
       }),
     getNextPageParam: (lastPage) =>
       lastPage.length === SESSION_PAGE_SIZE ? (lastPage.at(-1)?.sessionId ?? undefined) : undefined,
-    select: (data: InfiniteData<Session[]>) => data.pages.flat(),
+    select: (data: InfiniteData<Session[]>) => data.pages.flat().reverse(),
   });
 };

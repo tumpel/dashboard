@@ -37,7 +37,7 @@ export const TodaysSessions: Story = {
     path: tenantPath("/sessions"),
     api: fakeApi({
       listSessions: async ({ after }) => {
-        const all = [TODAY, ...OLD.toReversed()];
+        const all = [...OLD, TODAY];
         const start = after === undefined ? 0 : all.findIndex((row) => row.sessionId === after) + 1;
         return all.slice(start, start + 50);
       },
