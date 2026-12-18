@@ -11,13 +11,21 @@ import type { MetricsSearch } from "../metrics-search";
 import { useHosts, useMetricCatalog } from "../queries";
 import { BucketPanel } from "./metrics-bucket-panel";
 import type { CardScope } from "./metrics-cards";
-import { Breadcrumb, FilterRow, type MetricsView, useMetricsView, ViewProvider } from "./metrics-view";
+import {
+  Breadcrumb,
+  FilterRow,
+  MetricsNav,
+  type MetricsPath,
+  type MetricsView,
+  useMetricsView,
+  ViewProvider,
+} from "./metrics-view";
 
 type PageProps = {
   tenantId: string;
   search: MetricsSearch;
   title: string;
-  path: "" | "/startup" | "/hosts" | "/personas" | "/explore";
+  path: MetricsPath;
   trail?: string;
   filter: string[];
   controls?: (scope: CardScope) => ReactNode;
@@ -37,10 +45,13 @@ const MetricsPageBody = ({
   const catalog = useMetricCatalog(tenantId, view.window);
   const hosts = useHosts(tenantId);
   const header = (
-    <PageHeader
-      title={title}
-      crumb={<Breadcrumb view={view} path={path} {...(trail === undefined ? {} : { trail })} />}
-    />
+    <>
+      <PageHeader
+        title={title}
+        crumb={<Breadcrumb view={view} path={path} {...(trail === undefined ? {} : { trail })} />}
+      />
+      <MetricsNav view={view} path={path} />
+    </>
   );
   if (catalog.isError) {
     return (
