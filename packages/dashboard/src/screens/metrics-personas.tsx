@@ -13,8 +13,8 @@ import { cn } from "../lib";
 import {
   filterEntry,
   formatValue,
-  metricMissing,
   type ModelRow,
+  metricMissing,
   modelRows,
   PERSONA_QUERIES,
   PERSONA_SORTS,
