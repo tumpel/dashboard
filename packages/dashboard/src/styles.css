@@ -94,6 +94,7 @@
     gap: 1rem;
     padding: 0.375rem 0;
     text-align: left;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 
