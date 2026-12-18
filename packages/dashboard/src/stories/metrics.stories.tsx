@@ -87,6 +87,17 @@ export const PersonasExpandedByModel390Px: Story = {
   play: PersonasExpandedByModel.play,
 };
 
+export const PersonasEmpty: Story = {
+  args: {
+    path: tenantPath("/metrics/personas"),
+    api: fakeApi({
+      metricCatalog: async () => ({
+        metrics: CATALOG_WITHOUT_SPEND.metrics.filter((item) => item.metric.startsWith("host.")),
+      }),
+    }),
+  },
+};
+
 export const Explore: Story = { args: { path: tenantPath("/metrics/explore") } };
 
 export const Explore390Px: Story = { args: Explore.args, globals: MOBILE };

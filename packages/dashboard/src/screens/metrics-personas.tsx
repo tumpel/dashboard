@@ -1,12 +1,20 @@
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
+import type { MetricSeriesSet } from "../api/port";
+import { EmptyState } from "../components/empty-state";
+import { ProblemBlock } from "../components/problem-block";
+import { Button } from "../components/ui/button";
+import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { recordedPersonaName } from "../fleet";
+import { cn } from "../lib";
 import {
   filterEntry,
   formatValue,
   metricMissing,
+  type ModelRow,
   modelRows,
   PERSONA_QUERIES,
   PERSONA_SORTS,
@@ -20,6 +28,7 @@ import type { MetricsSearch } from "../metrics-search";
 import { useMetricSeriesList, usePersonas } from "../queries";
 import { type CardScope, ChartCard } from "./metrics-cards";
 import { MetricsPage } from "./metrics-page";
+import { useSetSearch } from "./metrics-view";
 
 const COLUMNS: Record<PersonaSort, { label: string; unit: string }> = {
   name: { label: "Persona", unit: "" },
@@ -39,7 +48,9 @@ const ariaSort = (sort: PersonaSort, key: PersonaSort): "ascending" | "descendin
   return key === "name" ? "ascending" : "descending";
 };
 
-const EMPTY_TEXT = "No persona has reported work in this period.";
+const EMPTY_PERSONAS = "No persona has reported work in this period.";
+const EMPTY_MODELS = "No model has reported work in this period.";
+const EMPTY_BREAKDOWN = "No model breakdown reported in this period.";
 
 const SortHeader = ({
   nameLabel,
@@ -53,10 +64,10 @@ const SortHeader = ({
   <TableHeader>
     <TableRow>
       {PERSONA_SORTS.map((key) => (
-        <TableHead key={key} aria-sort={ariaSort(sort, key)}>
+        <TableHead key={key} aria-sort={ariaSort(sort, key)} className={cn(key !== "name" && "text-right")}>
           <button type="button" className="font-medium hover:underline" onClick={() => onSort(key)}>
             {key === "name" ? nameLabel : COLUMNS[key].label}
-            {sort === key && key !== "name" ? " ↓" : ""}
+            {sort === key ? (key === "name" ? " ↑" : " ↓") : ""}
           </button>
         </TableHead>
       ))}
@@ -66,15 +77,73 @@ const SortHeader = ({
 
 const ValueCells = ({ row }: { row: PersonaValues }) =>
   VALUE_COLUMNS.map((key) => (
-    <TableCell key={key} data-label={COLUMNS[key].label} className="whitespace-nowrap tabular-nums">
+    <TableCell key={key} data-label={COLUMNS[key].label} className="whitespace-nowrap tabular-nums sm:text-right">
       {row[key] === undefined ? "-" : formatValue(row[key], COLUMNS[key].unit, "Sum")}
     </TableCell>
   ));
 
+const BreakdownRows = ({
+  queries,
+  rows,
+}: {
+  queries: UseQueryResult<MetricSeriesSet>[];
+  rows: readonly ModelRow[];
+}) => {
+  const failed = queries.find((query) => query.isError);
+  if (failed !== undefined) {
+    return (
+      <TableRow className="bg-muted/50">
+        <TableCell colSpan={PERSONA_SORTS.length} data-mobile="full" className="whitespace-normal">
+          <ProblemBlock
+            error={failed.error}
+            onRetry={() => {
+              for (const query of queries) if (query.isError) void query.refetch();
+            }}
+          />
+        </TableCell>
+      </TableRow>
+    );
+  }
+  if (queries.some((query) => query.data === undefined || query.isPlaceholderData)) {
+    return (
+      <TableRow className="bg-muted/50">
+        <TableCell colSpan={PERSONA_SORTS.length} data-mobile="full">
+          <Skeleton aria-busy className="h-5 w-full" />
+        </TableCell>
+      </TableRow>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <TableRow className="bg-muted/50">
+        <TableCell
+          colSpan={PERSONA_SORTS.length}
+          data-mobile="full"
+          className="whitespace-normal text-muted-foreground sm:pl-8"
+        >
+          {EMPTY_BREAKDOWN}
+        </TableCell>
+      </TableRow>
+    );
+  }
+  return rows.map((model) => (
+    <TableRow key={model.model} className="bg-muted/50">
+      <TableCell
+        data-mobile="primary"
+        className="whitespace-normal text-muted-foreground wrap-anywhere sm:whitespace-nowrap sm:pl-8"
+      >
+        {model.name}
+      </TableCell>
+      <ValueCells row={model} />
+    </TableRow>
+  ));
+};
+
 const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
   const { view, catalog } = scope;
-  const [sort, setSort] = useState<PersonaSort>("hours");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const set = useSetSearch();
+  const sort: PersonaSort = view.search.sort[0] ?? "hours";
+  const expanded = view.search.persona[0] ?? null;
   const personas = usePersonas(view.tenantId);
   const present = PERSONA_QUERIES.filter(({ metric }) => !metricMissing(catalog.metrics, metric));
   const queries = useMetricSeriesList(
@@ -103,35 +172,58 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
       ),
     })),
   );
-  const toggle = (personaId: string) => setExpanded((current) => (current === personaId ? null : personaId));
+  if (present.length === 0) {
+    return (
+      <EmptyState
+        title="No persona performance in this range"
+        detail="Personas report hours, tokens, lines and merged changes while they run turns. Pick a longer range, or start a session."
+        action={
+          <Button
+            variant="outline"
+            render={
+              <Link
+                to="/t/$tenantId/sessions/new"
+                params={{ tenantId: view.tenantId }}
+                search={{ source: [], persona: [], repo: [], issue: [], model: [], prompt: [] }}
+              />
+            }
+          >
+            Start a session
+          </Button>
+        }
+      />
+    );
+  }
+  const onSort = (key: PersonaSort) => set({ sort: [key] });
+  const toggle = (personaId: string) => set({ persona: expanded === personaId ? [] : [personaId] });
   const breakdownRows = sortValueRows(
     modelRows(present.map((query, index) => ({ query, set: breakdownQueries[index]?.data }))),
     sort,
   );
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
-      <ChartCard
-        title="Personas"
-        queries={queries}
-        missing={present.length === 0 ? EMPTY_TEXT : undefined}
-        height={160}
-        emptyText={EMPTY_TEXT}
-      >
+    <div className="grid gap-4">
+      {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
+      <ChartCard title="Personas" queries={queries} missing={undefined} height={160} emptyText={EMPTY_PERSONAS}>
         {(sets) => {
           const built = personaRows(present.map((query, index) => ({ query, set: sets[index] })));
           const named = built.map((row) =>
-            row.aggregate ? row : { ...row, name: recordedPersonaName(personas.data ?? [], row.personaId) },
+            row.aggregate || personas.data === undefined
+              ? row
+              : { ...row, name: recordedPersonaName(personas.data, row.personaId) },
           );
           const rows = sortValueRows(named, sort);
           return (
             <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
               <Table aria-label="Personas">
-                <SortHeader nameLabel="Persona" sort={sort} onSort={setSort} />
+                <SortHeader nameLabel="Persona" sort={sort} onSort={onSort} />
                 <TableBody>
                   {rows.map((row) => (
                     <Fragment key={row.personaId}>
                       <TableRow>
-                        <TableCell data-mobile="primary" className="whitespace-nowrap">
+                        <TableCell
+                          data-mobile="primary"
+                          className="whitespace-normal wrap-anywhere sm:whitespace-nowrap"
+                        >
                           {row.aggregate ? (
                             <span className="font-medium">{row.name}</span>
                           ) : (
@@ -141,7 +233,7 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
                                 aria-expanded={expanded === row.personaId}
                                 aria-label={`${expanded === row.personaId ? "Hide" : "Show"} models for ${row.name}`}
                                 onClick={() => toggle(row.personaId)}
-                                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                                className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
                               >
                                 {expanded === row.personaId ? (
                                   <ChevronDownIcon className="size-4" aria-hidden />
@@ -162,16 +254,9 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
                         </TableCell>
                         <ValueCells row={row} />
                       </TableRow>
-                      {!row.aggregate &&
-                        expanded === row.personaId &&
-                        breakdownRows.map((model) => (
-                          <TableRow key={model.model} className="bg-muted/50">
-                            <TableCell data-mobile="primary" className="whitespace-nowrap pl-8 text-muted-foreground">
-                              {model.name}
-                            </TableCell>
-                            <ValueCells row={model} />
-                          </TableRow>
-                        ))}
+                      {!row.aggregate && expanded === row.personaId && (
+                        <BreakdownRows queries={breakdownQueries} rows={breakdownRows} />
+                      )}
                     </Fragment>
                   ))}
                 </TableBody>
@@ -180,23 +265,20 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
           );
         }}
       </ChartCard>
-      <ChartCard
-        title="Models"
-        queries={modelQueries}
-        missing={present.length === 0 ? EMPTY_TEXT : undefined}
-        height={160}
-        emptyText={EMPTY_TEXT}
-      >
+      <ChartCard title="Models" queries={modelQueries} missing={undefined} height={160} emptyText={EMPTY_MODELS}>
         {(sets) => {
           const rows = sortValueRows(modelRows(present.map((query, index) => ({ query, set: sets[index] }))), sort);
           return (
             <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
               <Table aria-label="Models">
-                <SortHeader nameLabel="Model" sort={sort} onSort={setSort} />
+                <SortHeader nameLabel="Model" sort={sort} onSort={onSort} />
                 <TableBody>
                   {rows.map((row) => (
                     <TableRow key={row.model}>
-                      <TableCell data-mobile="primary" className="whitespace-nowrap font-medium">
+                      <TableCell
+                        data-mobile="primary"
+                        className="whitespace-normal font-medium wrap-anywhere sm:whitespace-nowrap"
+                      >
                         {row.name}
                       </TableCell>
                       <ValueCells row={row} />

@@ -7,6 +7,7 @@ import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { useClock } from "../context";
+import { cn } from "../lib";
 import {
   bucketFor,
   CUSTOM_RANGE_RULE,
@@ -260,15 +261,45 @@ export const FilterRow = ({ view, children }: { view: MetricsView; children?: Re
   );
 };
 
-export const Breadcrumb = ({
-  view,
-  path,
-  trail,
-}: {
-  view: MetricsView;
-  path: "" | "/startup" | "/hosts" | "/personas" | "/explore";
-  trail?: string;
-}) => {
+export type MetricsPath = "" | "/startup" | "/hosts" | "/personas" | "/explore";
+
+const METRICS_VIEWS = [
+  { path: "", to: "/t/$tenantId/metrics", label: "Overview" },
+  { path: "/personas", to: "/t/$tenantId/metrics/personas", label: "Personas" },
+  { path: "/startup", to: "/t/$tenantId/metrics/startup", label: "Startup" },
+  { path: "/hosts", to: "/t/$tenantId/metrics/hosts", label: "Hosts" },
+  { path: "/explore", to: "/t/$tenantId/metrics/explore", label: "Explore" },
+] as const;
+
+export const MetricsNav = ({ view, path }: { view: MetricsView; path: MetricsPath }) => {
+  const search = linkSearch(view.search, {});
+  return (
+    <nav aria-label="Metrics views" className="mb-4 flex flex-wrap gap-1 border-b pb-2">
+      {METRICS_VIEWS.map((item) => {
+        const active = item.path === path;
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            params={{ tenantId: view.tenantId }}
+            search={search}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+              active
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:bg-card/70 hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+};
+
+export const Breadcrumb = ({ view, path, trail }: { view: MetricsView; path: MetricsPath; trail?: string }) => {
   const search = linkSearch(view.search, {});
   const { tenantId } = view;
   const link = "hover:underline";
