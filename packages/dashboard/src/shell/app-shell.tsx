@@ -5,6 +5,7 @@ import {
   ChartLineIcon,
   CheckIcon,
   CircleUserIcon,
+  GavelIcon,
   KeyRoundIcon,
   LayersIcon,
   LayoutDashboardIcon,
@@ -17,9 +18,10 @@ import {
   ServerIcon,
   TerminalIcon,
   UsersIcon,
+  UsersRoundIcon,
   ZapIcon,
 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { Fragment, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
@@ -54,7 +56,9 @@ const METRICS = { to: "/t/$tenantId/metrics", label: "Metrics", icon: ChartLineI
 const SESSIONS = { to: "/t/$tenantId/sessions", label: "Sessions", icon: TerminalIcon } as const;
 const HOSTS = { to: "/t/$tenantId/hosts", label: "Hosts", icon: ServerIcon } as const;
 const HARNESSES = { to: "/t/$tenantId/harnesses", label: "Harnesses", icon: LayersIcon } as const;
+const ARBITERS = { to: "/t/$tenantId/harnesses/arbiters", label: "Arbiters", icon: GavelIcon } as const;
 const PERSONAS = { to: "/t/$tenantId/personas", label: "Personas", icon: BotIcon } as const;
+const CREWS = { to: "/t/$tenantId/personas/crews", label: "Crews", icon: UsersRoundIcon } as const;
 const TRIGGERS = { to: "/t/$tenantId/triggers", label: "Triggers", icon: ZapIcon } as const;
 const SECRETS = { to: "/t/$tenantId/secrets", label: "Secret sets", icon: KeyRoundIcon } as const;
 const CONNECTIONS = { to: "/t/$tenantId/connections", label: "Connections", icon: PlugIcon } as const;
@@ -68,8 +72,8 @@ const SECTIONS = [
   SESSIONS,
   HOSTS,
   METRICS,
-  HARNESSES,
-  PERSONAS,
+  { ...HARNESSES, children: [ARBITERS] },
+  { ...PERSONAS, children: [CREWS] },
   TRIGGERS,
   SECRETS,
   CONNECTIONS,
@@ -80,9 +84,9 @@ const SECTIONS = [
 const MORE_SECTIONS = [
   METRICS,
   PREBUILDS,
-  PERSONAS,
+  { ...PERSONAS, children: [CREWS] },
   TRIGGERS,
-  HARNESSES,
+  { ...HARNESSES, children: [ARBITERS] },
   SECRETS,
   CONNECTIONS,
   CONNECTORS,
@@ -91,7 +95,9 @@ const MORE_SECTIONS = [
 ] as const;
 const MORE_HASH = "more";
 
-type SectionTo = (typeof SECTIONS)[number]["to"] | (typeof ACCOUNT)["to"];
+type SectionEntry = (typeof SECTIONS)[number] | (typeof MORE_SECTIONS)[number];
+type ChildrenOf<E> = E extends { children: infer C } ? (C extends readonly { to: infer T }[] ? T : never) : never;
+type SectionTo = SectionEntry["to"] | ChildrenOf<SectionEntry>;
 
 const DESKTOP = "(min-width: 48rem)";
 const subscribeDesktop = (notify: () => void) => {
@@ -106,12 +112,14 @@ function SideLink({
   label,
   icon: Icon,
   collapsed,
+  indent,
   tenantId,
 }: {
   to: SectionTo;
   label: string;
   icon: typeof LayoutDashboardIcon;
   collapsed: boolean;
+  indent?: boolean;
   tenantId: string;
 }) {
   return (
@@ -124,7 +132,7 @@ function SideLink({
             activeOptions={{ includeSearch: false }}
             className={cn(
               "flex h-10 items-center gap-3 rounded-md px-3 text-sm text-muted-foreground hover:bg-card/70 hover:text-foreground data-[status=active]:bg-card data-[status=active]:text-foreground data-[status=active]:shadow-xs",
-              collapsed && "justify-center px-0",
+              collapsed ? "justify-center px-0" : indent === true && "pl-[42px]",
             )}
           />
         }
@@ -188,19 +196,50 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
           className="top-auto bottom-0 left-0 w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-b-none rounded-t-lg p-4 md:hidden"
         >
           <DialogTitle>More</DialogTitle>
-          <nav aria-label="More sections" className="grid gap-2">
-            {MORE_SECTIONS.map(({ to, label, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                params={{ tenantId }}
-                className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm"
-                activeProps={{ className: "font-semibold text-foreground" }}
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </Link>
-            ))}
+          <nav aria-label="More sections" className="grid max-h-[60dvh] gap-2 overflow-y-auto">
+            {MORE_SECTIONS.map((section) => {
+              if (!("children" in section)) {
+                const { to, label, icon: Icon } = section;
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    params={{ tenantId }}
+                    className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm"
+                    activeProps={{ className: "font-semibold text-foreground" }}
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    {label}
+                  </Link>
+                );
+              }
+              const { children, to, label, icon: Icon } = section;
+              return (
+                <div key={to} className="grid gap-1">
+                  <Link
+                    to={to}
+                    params={{ tenantId }}
+                    className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm font-medium"
+                    activeProps={{ className: "font-semibold text-foreground" }}
+                  >
+                    <Icon className="size-4" aria-hidden />
+                    {label}
+                  </Link>
+                  {children.map(({ to: childTo, label: childLabel, icon: ChildIcon }) => (
+                    <Link
+                      key={childTo}
+                      to={childTo}
+                      params={{ tenantId }}
+                      className="flex items-center gap-3 rounded-md border py-2 pr-3 pl-10 text-sm"
+                      activeProps={{ className: "font-semibold text-foreground" }}
+                    >
+                      <ChildIcon className="size-4" aria-hidden />
+                      {childLabel}
+                    </Link>
+                  ))}
+                </div>
+              );
+            })}
           </nav>
         </DialogContent>
       </Dialog>
@@ -356,9 +395,20 @@ export const AppShell = () => {
             </Button>
           </header>
           <nav aria-label="Sections" className="grid gap-1">
-            {SECTIONS.map((section) => (
-              <SideLink key={section.to} {...section} collapsed={collapsed} tenantId={tenantId} />
-            ))}
+            {SECTIONS.map((section) => {
+              if (!("children" in section)) {
+                return <SideLink key={section.to} {...section} collapsed={collapsed} tenantId={tenantId} />;
+              }
+              const { children, ...link } = section;
+              return (
+                <Fragment key={link.to}>
+                  <SideLink {...link} collapsed={collapsed} tenantId={tenantId} />
+                  {children.map((child) => (
+                    <SideLink key={child.to} {...child} collapsed={collapsed} indent={!collapsed} tenantId={tenantId} />
+                  ))}
+                </Fragment>
+              );
+            })}
           </nav>
           <div className="mt-auto grid">
             <SideLink {...ACCOUNT} collapsed={collapsed} tenantId={tenantId} />
