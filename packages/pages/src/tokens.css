@@ -1,47 +1,26 @@
 :root {
   color-scheme: light dark;
-  --fabric-bg: #f5f6f8;
-  --fabric-surface: #fff;
-  --fabric-surface2: #edeff4;
-  --fabric-ink: #171a20;
-  --fabric-dim: #5a6373;
-  --fabric-line: #e2e5eb;
-  --fabric-line2: #d2d7e0;
-  --fabric-accent: #3451b2;
-  --fabric-on-accent: #fff;
-  --fabric-good: #157a42;
-  --fabric-warn: #96670a;
-  --fabric-bad: #b63e34;
-  --fabric-chart-1: #2866b1;
-  --fabric-chart-3: #087858;
-  --fabric-chart-7: #7047a8;
-  --fabric-primary: color-mix(in srgb, var(--fabric-accent) 78%, var(--fabric-ink));
-  --fabric-tint: 15%;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fabric-bg: #111318;
-    --fabric-surface: #1a1d24;
-    --fabric-surface2: #232733;
-    --fabric-ink: #e7eaf0;
-    --fabric-dim: #9aa3b2;
-    --fabric-line: #2a2f3a;
-    --fabric-line2: #394050;
-    --fabric-accent: #93aaff;
-    --fabric-on-accent: #121419;
-    --fabric-good: #56c988;
-    --fabric-warn: #d9a441;
-    --fabric-bad: #e4766c;
-    --fabric-chart-1: #80b5f5;
-    --fabric-chart-3: #65cda8;
-    --fabric-chart-7: #bea6ee;
-    --fabric-primary: color-mix(in srgb, var(--fabric-accent) 62%, var(--fabric-ink));
-    --fabric-tint: 24%;
-  }
-}
-
-:root {
+  --fabric-bg: light-dark(#f5f6f8, #111318);
+  --fabric-surface: light-dark(#fff, #1a1d24);
+  --fabric-surface2: light-dark(#edeff4, #232733);
+  --fabric-ink: light-dark(#171a20, #e7eaf0);
+  --fabric-dim: light-dark(#5a6373, #9aa3b2);
+  --fabric-line: light-dark(#e2e5eb, #2a2f3a);
+  --fabric-line2: light-dark(#d2d7e0, #394050);
+  --fabric-accent: light-dark(#3451b2, #93aaff);
+  --fabric-on-accent: light-dark(#fff, #121419);
+  --fabric-good: light-dark(#157a42, #56c988);
+  --fabric-warn: light-dark(#96670a, #d9a441);
+  --fabric-bad: light-dark(#b63e34, #e4766c);
+  --fabric-chart-1: light-dark(#2866b1, #80b5f5);
+  --fabric-chart-3: light-dark(#087858, #65cda8);
+  --fabric-chart-7: light-dark(#7047a8, #bea6ee);
+  --fabric-primary: light-dark(color-mix(in srgb, var(--fabric-accent) 78%, var(--fabric-ink)), color-mix(in srgb, var(--fabric-accent) 62%, var(--fabric-ink)));
+  --fabric-wash:
+    radial-gradient(1100px 520px at 8% -8%, color-mix(in srgb, var(--fabric-chart-1) 20%, transparent), transparent 70%),
+    radial-gradient(900px 480px at 96% -4%, color-mix(in srgb, var(--fabric-chart-7) 13%, transparent), transparent 70%),
+    radial-gradient(800px 600px at 60% 110%, color-mix(in srgb, var(--fabric-chart-3) 8%, transparent), transparent 70%),
+    var(--fabric-bg);
   --radius: 5px;
   --background: var(--fabric-bg);
   --foreground: var(--fabric-ink);
@@ -68,9 +47,4 @@
   --sidebar-foreground: var(--fabric-ink);
   --sidebar-accent: var(--fabric-surface);
   --sea: #77c0e1;
-  --fabric-wash:
-    radial-gradient(1100px 520px at 8% -8%, color-mix(in srgb, var(--fabric-chart-1) 20%, transparent), transparent 70%),
-    radial-gradient(900px 480px at 96% -4%, color-mix(in srgb, var(--fabric-chart-7) 13%, transparent), transparent 70%),
-    radial-gradient(800px 600px at 60% 110%, color-mix(in srgb, var(--fabric-chart-3) 8%, transparent), transparent 70%),
-    var(--fabric-bg);
 }
