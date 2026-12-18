@@ -1,4 +1,4 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
 import type { Arbiter } from "../api/port";
@@ -12,6 +12,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { formatTime } from "../fleet";
 import { useArbiters, useSecretSets } from "../queries";
+import { ArbiterPanel } from "./arbiter-form";
 
 const PROVIDER_LABELS: Record<Arbiter["provider"], string> = {
   OpenRouter: "OpenRouter",
@@ -38,8 +39,9 @@ const columnsFor = (tenantId: string) => [
     enableHiding: false,
     cell: ({ row }) => (
       <Link
-        to="/t/$tenantId/harnesses/arbiters/$arbiterId"
-        params={{ tenantId, arbiterId: row.original.arbiter.arbiterId }}
+        to="/t/$tenantId/harnesses/arbiters"
+        params={{ tenantId }}
+        search={{ arbiter: [row.original.arbiter.arbiterId] }}
         className="font-medium wrap-anywhere hover:underline"
       >
         {row.original.arbiter.name}
@@ -80,8 +82,13 @@ const columnsFor = (tenantId: string) => [
 
 export const ArbitersListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/harnesses/arbiters" });
+  const { arbiter: openIds } = useSearch({ from: "/t/$tenantId/harnesses/arbiters" });
+  const navigate = useNavigate();
   const arbiters = useArbiters(tenantId);
   const secretSets = useSecretSets(tenantId);
+  const openId = openIds[0];
+  const closePanel = () =>
+    void navigate({ to: "/t/$tenantId/harnesses/arbiters", params: { tenantId }, search: { arbiter: [] } });
   const create = (label: string) => (
     <Button render={<Link to="/t/$tenantId/harnesses/arbiters/new" params={{ tenantId }} />}>{label}</Button>
   );
@@ -129,6 +136,7 @@ export const ArbitersListScreen = () => {
         actions={arbiters.isSuccess && arbiters.data.length === 0 ? undefined : create("Create arbiter")}
       />
       {body()}
+      {openId !== undefined && <ArbiterPanel tenantId={tenantId} arbiterId={openId} onClose={closePanel} />}
     </>
   );
 };

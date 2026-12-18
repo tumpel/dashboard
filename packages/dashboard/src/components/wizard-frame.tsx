@@ -1,6 +1,18 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
-export const WizardFrame = ({ crumb, title, children }: { crumb: ReactNode; title: string; children: ReactNode }) => {
+export const WizardFrame = ({
+  crumb,
+  title,
+  step,
+  total,
+  children,
+}: {
+  crumb: ReactNode;
+  title: string;
+  step: number;
+  total: number;
+  children: ReactNode;
+}) => {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
@@ -18,7 +30,9 @@ export const WizardFrame = ({ crumb, title, children }: { crumb: ReactNode; titl
         </h1>
       </div>
       <div className="grid max-w-2xl gap-4">
-        <p className="text-sm text-muted-foreground">Step 1 of 1</p>
+        <p className="text-sm text-muted-foreground">
+          Step {step} of {total}
+        </p>
         {children}
       </div>
     </>

@@ -19,7 +19,7 @@ import { gitHubReturnSearch } from "./github-return";
 import { MetricsSearchSchema } from "./metrics-search";
 import type { WizardSearch } from "./prebuild-wizard";
 import { AccountScreen } from "./screens/account";
-import { ArbiterScreen, EditArbiterScreen, NewArbiterScreen } from "./screens/arbiter-form";
+import { NewArbiterScreen } from "./screens/arbiter-form";
 import { ArbitersListScreen } from "./screens/arbiters-list";
 import { ConnectionsScreen } from "./screens/connections";
 import { ConnectorsScreen } from "./screens/connectors";
@@ -270,9 +270,12 @@ const harnessesRoute = createRoute({
   component: HarnessesScreen,
 });
 
+const ArbitersSearchSchema = z.object({ arbiter: z.array(z.string()).catch([]) });
+
 const arbitersRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/harnesses/arbiters",
+  validateSearch: ArbitersSearchSchema,
   component: ArbitersListScreen,
 });
 
@@ -280,18 +283,6 @@ const newArbiterRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/harnesses/arbiters/new",
   component: NewArbiterScreen,
-});
-
-const arbiterRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/harnesses/arbiters/$arbiterId",
-  component: ArbiterScreen,
-});
-
-const editArbiterRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/harnesses/arbiters/$arbiterId/edit",
-  component: EditArbiterScreen,
 });
 
 const personasRoute = createRoute({
@@ -527,8 +518,6 @@ const routeTree = rootRoute.addChildren([
     harnessesRoute,
     arbitersRoute,
     newArbiterRoute,
-    arbiterRoute,
-    editArbiterRoute,
     personasRoute,
     newPersonaRoute,
     personaRoute,

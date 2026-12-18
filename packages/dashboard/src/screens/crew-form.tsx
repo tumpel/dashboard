@@ -3,9 +3,9 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { CrewCreateSchema } from "@tumpel/schemas";
 import { PlusIcon, XIcon } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import type { Arbiter, Crew, CrewMember, CrewPicker, Persona } from "../api/port";
+import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, type Persona } from "../api/port";
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
@@ -34,61 +34,173 @@ interface MemberDraft {
   description: string;
 }
 
-const memberDraftOf = (member: CrewMember, id: string): MemberDraft => ({
-  id,
-  personaId: member.personaId,
-  model: member.model,
-  description: member.description,
-});
+interface CrewDraft {
+  name: string;
+  foremanPersonaId: string;
+  members: MemberDraft[];
+  picker: KnownCrewPicker;
+}
 
-const duplicateMember = (members: MemberDraft[]): boolean =>
-  new Set(members.map((member) => `${member.personaId} ${member.model}`)).size !== members.length;
+const DISPLAY_NAME_LIMIT = 100;
+const MODEL_NAME_LIMIT = 200;
+const SUMMARY_LIMIT = 1024;
+const CREW_MEMBERS_MIN = 1;
+const CREW_MEMBERS_MAX = 100;
 
 interface CrewErrors {
   name: string | null;
+  foreman: string | null;
   members: string | null;
   memberFields: (string | null)[];
   picker: string | null;
 }
 
-const payloadErrors = (
-  name: string,
-  foremanPersonaId: string,
-  members: MemberDraft[],
-  picker: KnownCrewPicker,
-  arbiters: Arbiter[],
-): CrewErrors => {
+type CrewParse = ReturnType<typeof CrewCreateSchema.safeParse>;
+
+interface CrewValidation {
+  parsed: CrewParse;
+  errors: CrewErrors;
+}
+
+const validateDraft = (draft: CrewDraft, arbiters: Arbiter[]): CrewValidation => {
   const fields = {
-    name: name.trim(),
-    foremanPersonaId,
-    members: members.map((member) => ({
+    name: draft.name.trim(),
+    foremanPersonaId: draft.foremanPersonaId,
+    members: draft.members.map((member) => ({
       personaId: member.personaId.trim(),
       model: member.model.trim(),
       description: member.description.trim(),
     })),
-    picker,
+    picker: draft.picker,
   };
   const parsed = CrewCreateSchema.safeParse(fields);
-  const errors: CrewErrors = { name: null, members: null, memberFields: members.map(() => null), picker: null };
-  if (fields.name === "") errors.name = "A crew needs a name.";
+  const errors: CrewErrors = {
+    name: null,
+    foreman: null,
+    members: null,
+    memberFields: draft.members.map(() => null),
+    picker: null,
+  };
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      if (issue.path[0] === "name" && errors.name === null) errors.name = issue.message;
+      const [root, index] = issue.path;
+      if (root === "name" && errors.name === null) errors.name = issue.message;
+      else if (root === "foremanPersonaId" && errors.foreman === null) errors.foreman = issue.message;
+      else if (root === "members" && typeof index === "number" && errors.memberFields[index] === null)
+        errors.memberFields[index] = issue.message;
+      else if (root === "members" && errors.members === null) errors.members = issue.message;
+      else if (root === "picker" && errors.picker === null) errors.picker = issue.message;
     }
   }
-  if (members.length < 1 || members.length > 100) errors.members = "A crew holds 1 to 100 members.";
-  members.forEach((member, index) => {
+  if (fields.name === "") errors.name ??= "A crew needs a name.";
+  else if (fields.name.length > DISPLAY_NAME_LIMIT)
+    errors.name ??= `A name holds at most ${DISPLAY_NAME_LIMIT} characters.`;
+  if (fields.foremanPersonaId === "") errors.foreman ??= "Pick a foreman.";
+  if (draft.members.length < CREW_MEMBERS_MIN || draft.members.length > CREW_MEMBERS_MAX)
+    errors.members = `A crew holds ${CREW_MEMBERS_MIN} to ${CREW_MEMBERS_MAX} members.`;
+  draft.members.forEach((member, index) => {
+    const model = member.model.trim();
+    const description = member.description.trim();
     const problems = [
       member.personaId.trim() === "" ? "a persona" : null,
-      member.model.trim() === "" ? "a model ID" : null,
-      member.description.trim() === "" ? "a description" : null,
+      model === ""
+        ? "a model ID"
+        : model.length > MODEL_NAME_LIMIT
+          ? `a model ID of at most ${MODEL_NAME_LIMIT} characters`
+          : null,
+      description === ""
+        ? "a description"
+        : description.length > SUMMARY_LIMIT
+          ? `a description of at most ${SUMMARY_LIMIT} characters`
+          : null,
     ].filter((item) => item !== null);
-    if (problems.length > 0) errors.memberFields[index] = `Member ${index + 1} needs ${problems.join(", ")}.`;
+    if (problems.length > 0) errors.memberFields[index] ??= `Member ${index + 1} needs ${problems.join(", ")}.`;
   });
-  if (picker.kind === "Arbiter" && !arbiters.some((arbiter) => arbiter.arbiterId === picker.arbiterId)) {
+  const picker = draft.picker;
+  if (picker.kind === "Arbiter" && !arbiters.some((arbiter) => arbiter.arbiterId === picker.arbiterId))
     errors.picker = "That arbiter no longer exists. Pick another arbiter or the foreman.";
-  }
-  return errors;
+  return { parsed, errors };
+};
+
+const hasCrewErrors = (errors: CrewErrors): boolean =>
+  errors.name !== null ||
+  errors.foreman !== null ||
+  errors.members !== null ||
+  errors.picker !== null ||
+  errors.memberFields.some((error) => error !== null);
+
+const duplicateMember = (members: MemberDraft[]): boolean =>
+  new Set(members.map((member) => `${member.personaId} ${member.model}`)).size !== members.length;
+
+const useCrewDraft = (crew: Crew | null, initialPicker: KnownCrewPicker, personas: Persona[]) => {
+  const nextId = useRef(0);
+  const freshId = (): string => {
+    nextId.current += 1;
+    return `member-${nextId.current}`;
+  };
+  const [draft, setDraft] = useState<CrewDraft>(() =>
+    crew === null
+      ? { name: "", foremanPersonaId: personas[0]?.personaId ?? "", members: [], picker: initialPicker }
+      : {
+          name: crew.name,
+          foremanPersonaId: crew.foremanPersonaId,
+          members: crew.members.map((member) => ({
+            id: freshId(),
+            personaId: member.personaId,
+            model: member.model,
+            description: member.description,
+          })),
+          picker: initialPicker,
+        },
+  );
+  const [dirty, setDirty] = useState(false);
+  const guard = useUnsavedGuard(dirty);
+  const edit = (apply: (current: CrewDraft) => CrewDraft) => {
+    setDraft(apply);
+    setDirty(true);
+  };
+  return { draft, edit, dirty, setDirty, guard, freshId };
+};
+
+const useCrewSave = (
+  tenantId: string,
+  crew: Crew | null,
+  parsedRef: { current: CrewParse },
+  onSaved: (saved: Crew) => void,
+) => {
+  const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const [unknownSave, setUnknownSave] = useState(false);
+  const save = useMutation({
+    mutationFn: (): Promise<Crew> => {
+      const parsed = parsedRef.current;
+      if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join(" "));
+      return crew === null ? api.createCrew(parsed.data) : api.updateCrew(crew.crewId, parsed.data);
+    },
+    onSuccess: (saved) => {
+      setUnknownSave(false);
+      queryClient.setQueryData(keys.crew(tenantId, saved.crewId), saved);
+      void queryClient.invalidateQueries({ queryKey: keys.crews(tenantId) });
+      toast(crew === null ? `${saved.name} created.` : `${saved.name} saved.`);
+      onSaved(saved);
+    },
+    onError: (error) => {
+      if (failureOf(error).kind !== "Problem") setUnknownSave(true);
+    },
+  });
+  const checkStored = async () => {
+    if (crew === null) await queryClient.refetchQueries({ queryKey: keys.crews(tenantId) });
+    else await queryClient.refetchQueries({ queryKey: keys.crew(tenantId, crew.crewId) });
+    setUnknownSave(false);
+  };
+  return { save, busy: save.isPending, unknownSave, checkStored };
+};
+
+const MAY_HAVE_LANDED = {
+  title: "The save may have landed",
+  detail:
+    "The control plane did not answer after the save was sent, so the stored record may already hold these changes.",
+  fix: "Check the stored record before sending again.",
 };
 
 const DeleteCrewDialog = ({ tenantId, crew }: { tenantId: string; crew: Crew }) => {
@@ -182,217 +294,249 @@ const MemberRow = ({
   );
 };
 
-const CrewForm = ({
+const CrewFields = ({
+  draft,
+  errors,
+  showErrors,
+  disabled,
+  personas,
+  arbiters,
+  onEdit,
+  freshId,
+}: {
+  draft: CrewDraft;
+  errors: CrewErrors;
+  showErrors: boolean;
+  disabled: boolean;
+  personas: Persona[];
+  arbiters: Arbiter[];
+  onEdit: (apply: (current: CrewDraft) => CrewDraft) => void;
+  freshId: () => string;
+}) => {
+  const ids = { name: useId(), foreman: useId(), picker: useId(), arbiter: useId() };
+  const picker = draft.picker;
+  const pickerError = errors.picker;
+  return (
+    <div className="grid gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Crew</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <Field id={ids.name} label="Name" error={showErrors ? errors.name : null} hint={null}>
+            <Input
+              id={ids.name}
+              value={draft.name}
+              disabled={disabled}
+              onChange={(event) => onEdit((current) => ({ ...current, name: event.target.value }))}
+            />
+          </Field>
+          <Field
+            id={ids.foreman}
+            label="Foreman"
+            error={showErrors ? errors.foreman : null}
+            hint={
+              personas.length === 0
+                ? "No persona yet. Create one under Personas first."
+                : "The persona that leads the crew."
+            }
+          >
+            <NativeSelect
+              id={ids.foreman}
+              value={draft.foremanPersonaId}
+              disabled={disabled}
+              onChange={(event) => onEdit((current) => ({ ...current, foremanPersonaId: event.target.value }))}
+            >
+              {personas.map((persona) => (
+                <option key={persona.personaId} value={persona.personaId}>
+                  {persona.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field
+            id={ids.picker}
+            label="Picks between members"
+            error={pickerError}
+            hint="The foreman decides, or the chosen arbiter rules between the members."
+          >
+            <NativeSelect
+              id={ids.picker}
+              value={picker.kind}
+              disabled={disabled}
+              onChange={(event) =>
+                onEdit((current) => ({
+                  ...current,
+                  picker:
+                    event.target.value === "Arbiter"
+                      ? { kind: "Arbiter", arbiterId: arbiters[0]?.arbiterId ?? "" }
+                      : { kind: "Foreman" },
+                }))
+              }
+            >
+              <option value="Foreman">Foreman</option>
+              <option value="Arbiter">Arbiter</option>
+            </NativeSelect>
+          </Field>
+          {picker.kind === "Arbiter" && (
+            <Field
+              id={ids.arbiter}
+              label="Arbiter"
+              error={pickerError}
+              hint={arbiters.length === 0 ? "No arbiter yet. Create one under Harnesses first." : null}
+            >
+              <NativeSelect
+                id={ids.arbiter}
+                value={picker.kind === "Arbiter" ? picker.arbiterId : ""}
+                disabled={disabled}
+                onChange={(event) =>
+                  onEdit((current) => ({
+                    ...current,
+                    picker: { kind: "Arbiter", arbiterId: event.target.value },
+                  }))
+                }
+              >
+                {picker.kind === "Arbiter" &&
+                  picker.arbiterId !== "" &&
+                  !arbiters.some((arbiter) => arbiter.arbiterId === picker.arbiterId) && (
+                    <option value={picker.arbiterId}>Missing arbiter {picker.arbiterId}</option>
+                  )}
+                {arbiters.map((arbiter) => (
+                  <option key={arbiter.arbiterId} value={arbiter.arbiterId}>
+                    {arbiter.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Members</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {showErrors && errors.members !== null && (
+            <p role="alert" className="text-xs font-semibold text-destructive">
+              {errors.members}
+            </p>
+          )}
+          {draft.members.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No members yet. A crew without members has no one to pick between.
+            </p>
+          )}
+          {draft.members.map((member, index) => (
+            <MemberRow
+              key={member.id}
+              draft={member}
+              error={showErrors ? (errors.memberFields[index] ?? null) : null}
+              disabled={disabled}
+              personas={personas}
+              onChange={(next) =>
+                onEdit((current) => ({
+                  ...current,
+                  members: current.members.map((item) => (item.id === member.id ? next : item)),
+                }))
+              }
+              onRemove={() =>
+                onEdit((current) => ({
+                  ...current,
+                  members: current.members.filter((item) => item.id !== member.id),
+                }))
+              }
+            />
+          ))}
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              onClick={() =>
+                onEdit((current) => ({
+                  ...current,
+                  members: [
+                    ...current.members,
+                    { id: freshId(), personaId: personas[0]?.personaId ?? "", model: "", description: "" },
+                  ],
+                }))
+              }
+            >
+              <PlusIcon aria-hidden /> Add member
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+const SaveFeedback = ({
+  save,
+  checkStored,
+  noun,
+}: {
+  save: { isError: boolean; error: unknown };
+  checkStored: () => Promise<void>;
+  noun: string;
+}) => {
+  if (!save.isError) return null;
+  if (failureOf(save.error).kind === "Problem") return <ProblemBlock error={save.error} />;
+  return (
+    <>
+      <ProblemCard wording={MAY_HAVE_LANDED} />
+      <div>
+        <Button variant="outline" size="sm" onClick={() => void checkStored()}>
+          Check the stored {noun}
+        </Button>
+      </div>
+    </>
+  );
+};
+
+const CrewEditor = ({
   tenantId,
   crew,
   initialPicker,
   personas,
   arbiters,
+  onSaved,
+  onCancel,
 }: {
   tenantId: string;
   crew: Crew | null;
   initialPicker: KnownCrewPicker;
   personas: Persona[];
   arbiters: Arbiter[];
+  onSaved: (saved: Crew) => void;
+  onCancel: () => void;
 }) => {
-  const api = useTenantApi(tenantId);
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const ids = { name: useId(), foreman: useId(), picker: useId(), arbiter: useId() };
-  const nextMemberId = useRef(0);
-  const freshId = (): string => {
-    nextMemberId.current += 1;
-    return `member-${nextMemberId.current}`;
-  };
-  const [name, setName] = useState(crew?.name ?? "");
-  const [foremanPersonaId, setForemanPersonaId] = useState(crew?.foremanPersonaId ?? personas[0]?.personaId ?? "");
-  const [members, setMembers] = useState<MemberDraft[]>(() =>
-    (crew?.members ?? []).map((member) => memberDraftOf(member, freshId())),
-  );
-  const [picker, setPicker] = useState<KnownCrewPicker>(initialPicker);
-  const [dirty, setDirty] = useState(false);
-  const guard = useUnsavedGuard(dirty);
-  const repeated = duplicateMember(members);
-  const errors = payloadErrors(name, foremanPersonaId, members, picker, arbiters);
-  const hasErrors =
-    errors.name !== null || errors.members !== null || errors.picker !== null || errors.memberFields.some(Boolean);
-
-  const edit = (apply: () => void) => {
-    apply();
-    setDirty(true);
-    save.reset();
-  };
-  const editMember = (id: string, draft: MemberDraft) =>
-    edit(() => setMembers((current) => current.map((item) => (item.id === id ? draft : item))));
-  const addMember = () =>
-    edit(() =>
-      setMembers((current) => [
-        ...current,
-        { id: freshId(), personaId: personas[0]?.personaId ?? "", model: "", description: "" },
-      ]),
-    );
-  const removeMember = (id: string) => edit(() => setMembers((current) => current.filter((item) => item.id !== id)));
-
-  const save = useMutation({
-    mutationFn: (): Promise<Crew> => {
-      const fields = {
-        name: name.trim(),
-        foremanPersonaId,
-        members: members.map((member) => ({
-          personaId: member.personaId.trim(),
-          model: member.model.trim(),
-          description: member.description.trim(),
-        })),
-        picker,
-      };
-      const parsed = CrewCreateSchema.safeParse(fields);
-      if (!parsed.success) throw new Error(parsed.error.issues.map((issue) => issue.message).join(" "));
-      if (crew === null) return api.createCrew(fields);
-      return api.updateCrew(crew.crewId, fields);
-    },
-    onSuccess: (saved) => {
-      setName(saved.name);
-      setForemanPersonaId(saved.foremanPersonaId);
-      setMembers(saved.members.map((member) => memberDraftOf(member, freshId())));
-      setPicker(
-        saved.picker.kind === "Arbiter" ? { kind: "Arbiter", arbiterId: saved.picker.arbiterId } : { kind: "Foreman" },
-      );
-      setDirty(false);
-      guard.release();
-      queryClient.setQueryData(keys.crew(tenantId, saved.crewId), saved);
-      void queryClient.invalidateQueries({ queryKey: keys.crews(tenantId) });
-      toast(crew === null ? `${saved.name} created.` : `${saved.name} saved.`);
-      void navigate({
-        to: "/t/$tenantId/personas/crews/$crewId",
-        params: { tenantId, crewId: saved.crewId },
-      });
-    },
+  const { draft, edit, dirty, setDirty, guard, freshId } = useCrewDraft(crew, initialPicker, personas);
+  const { parsed, errors } = useMemo(() => validateDraft(draft, arbiters), [draft, arbiters]);
+  const parsedRef = useRef(parsed);
+  parsedRef.current = parsed;
+  const { save, busy, unknownSave, checkStored } = useCrewSave(tenantId, crew, parsedRef, (saved) => {
+    setDirty(false);
+    guard.release();
+    onSaved(saved);
   });
-  const busy = save.isPending;
-
+  const repeated = duplicateMember(draft.members);
+  const invalid = hasCrewErrors(errors) || repeated;
   return (
     <>
-      <div className="grid gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Crew</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <Field id={ids.name} label="Name" error={dirty ? errors.name : null} hint={null}>
-              <Input
-                id={ids.name}
-                value={name}
-                disabled={busy}
-                onChange={(event) => edit(() => setName(event.target.value))}
-              />
-            </Field>
-            <Field
-              id={ids.foreman}
-              label="Foreman"
-              error={null}
-              hint={
-                personas.length === 0
-                  ? "No persona yet. Create one under Personas first."
-                  : "The persona that leads the crew."
-              }
-            >
-              <NativeSelect
-                id={ids.foreman}
-                value={foremanPersonaId}
-                disabled={busy}
-                onChange={(event) => edit(() => setForemanPersonaId(event.target.value))}
-              >
-                {personas.map((persona) => (
-                  <option key={persona.personaId} value={persona.personaId}>
-                    {persona.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field
-              id={ids.picker}
-              label="Picks between members"
-              error={dirty ? errors.picker : null}
-              hint="The foreman decides, or the chosen arbiter rules between the members."
-            >
-              <NativeSelect
-                id={ids.picker}
-                value={picker.kind}
-                disabled={busy}
-                onChange={(event) =>
-                  edit(() =>
-                    setPicker(
-                      event.target.value === "Arbiter"
-                        ? { kind: "Arbiter", arbiterId: arbiters[0]?.arbiterId ?? "" }
-                        : { kind: "Foreman" },
-                    ),
-                  )
-                }
-              >
-                <option value="Foreman">Foreman</option>
-                <option value="Arbiter">Arbiter</option>
-              </NativeSelect>
-            </Field>
-            {picker.kind === "Arbiter" && (
-              <Field
-                id={ids.arbiter}
-                label="Arbiter"
-                error={null}
-                hint={arbiters.length === 0 ? "No arbiter yet. Create one under Harnesses first." : null}
-              >
-                <NativeSelect
-                  id={ids.arbiter}
-                  value={picker.arbiterId}
-                  disabled={busy}
-                  onChange={(event) => edit(() => setPicker({ kind: "Arbiter", arbiterId: event.target.value }))}
-                >
-                  {picker.arbiterId !== "" && !arbiters.some((arbiter) => arbiter.arbiterId === picker.arbiterId) && (
-                    <option value={picker.arbiterId}>Missing arbiter {picker.arbiterId}</option>
-                  )}
-                  {arbiters.map((arbiter) => (
-                    <option key={arbiter.arbiterId} value={arbiter.arbiterId}>
-                      {arbiter.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Members</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            {dirty && errors.members !== null && (
-              <p role="alert" className="text-xs font-semibold text-destructive">
-                {errors.members}
-              </p>
-            )}
-            {members.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No members yet. A crew without members has no one to pick between.
-              </p>
-            )}
-            {members.map((member, index) => (
-              <MemberRow
-                key={member.id}
-                draft={member}
-                error={dirty ? (errors.memberFields[index] ?? null) : null}
-                disabled={busy}
-                personas={personas}
-                onChange={(draft) => editMember(member.id, draft)}
-                onRemove={() => removeMember(member.id)}
-              />
-            ))}
-            <div>
-              <Button variant="outline" size="sm" disabled={busy} onClick={addMember}>
-                <PlusIcon aria-hidden /> Add member
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <CrewFields
+        draft={draft}
+        errors={errors}
+        showErrors={dirty}
+        disabled={busy}
+        personas={personas}
+        arbiters={arbiters}
+        onEdit={(apply) => {
+          edit(apply);
+          save.reset();
+        }}
+        freshId={freshId}
+      />
       <div className="mt-6 grid gap-3">
         {repeated && (
           <ProblemCard
@@ -404,20 +548,12 @@ const CrewForm = ({
             }}
           />
         )}
-        {save.isError && <ProblemBlock error={save.error} />}
+        <SaveFeedback save={save} checkStored={checkStored} noun="crew" />
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={busy || repeated || hasErrors} onClick={() => save.mutate()}>
+          <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
             {busy ? "Saving..." : crew === null ? "Create crew" : "Save"}
           </Button>
-          <Button
-            variant="outline"
-            render={
-              <Link
-                to={crew === null ? "/t/$tenantId/personas/crews" : "/t/$tenantId/personas/crews/$crewId"}
-                params={crew === null ? { tenantId } : { tenantId, crewId: crew.crewId }}
-              />
-            }
-          >
+          <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
         </div>
@@ -520,7 +656,7 @@ const CrewData = ({
     }),
   ];
   return (
-    <div className="grid gap-6">
+    <div className="grid content-start gap-6">
       <Card>
         <CardHeader>
           <CardTitle>Crew</CardTitle>
@@ -561,57 +697,177 @@ const CrewData = ({
   );
 };
 
-export const NewCrewScreen = () => {
-  const { tenantId } = useParams({ from: "/t/$tenantId/personas/crews/new" });
-  const personas = usePersonas(tenantId);
-  const arbiters = useArbiters(tenantId);
-  const body = (): ReactNode => {
-    if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
-    if (arbiters.isError) return <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />;
-    if (personas.isPending || arbiters.isPending) return <FormSkeleton />;
-    return (
-      <CrewForm
-        tenantId={tenantId}
-        crew={null}
-        initialPicker={{ kind: "Foreman" }}
-        personas={personas.data}
-        arbiters={arbiters.data}
-      />
-    );
+const CrewReview = ({ draft, personas, arbiters }: { draft: CrewDraft; personas: Persona[]; arbiters: Arbiter[] }) => {
+  const pickerLabel = (): string => {
+    const picker = draft.picker;
+    if (picker.kind === "Foreman") return "Foreman";
+    return arbiters.find((arbiter) => arbiter.arbiterId === picker.arbiterId)?.name ?? picker.arbiterId;
   };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Review the crew</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm">
+        <div className="flex justify-between gap-4">
+          <span className="text-muted-foreground">Name</span>
+          <span className="wrap-anywhere">{draft.name.trim()}</span>
+        </div>
+        <div className="flex justify-between gap-4">
+          <span className="text-muted-foreground">Foreman</span>
+          <span className="wrap-anywhere">{personaName(personas, draft.foremanPersonaId)}</span>
+        </div>
+        <div className="flex justify-between gap-4">
+          <span className="text-muted-foreground">Picks between</span>
+          <span>{pickerLabel()}</span>
+        </div>
+        <div className="flex justify-between gap-4">
+          <span className="text-muted-foreground">Members</span>
+          <span>
+            {draft.members.length} {draft.members.length === 1 ? "member" : "members"}
+          </span>
+        </div>
+        <ul className="grid gap-1">
+          {draft.members.map((member) => (
+            <li key={member.id} className="rounded-md border px-3 py-2 text-xs">
+              {personaName(personas, member.personaId)} on {member.model.trim() || "no model"}:{" "}
+              {member.description.trim() || "no description"}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+};
+
+const NewCrewWizard = ({
+  tenantId,
+  personas,
+  arbiters,
+}: {
+  tenantId: string;
+  personas: Persona[];
+  arbiters: Arbiter[];
+}) => {
+  const navigate = useNavigate();
+  const [step, setStep] = useState(1);
+  const { draft, edit, dirty, setDirty, guard, freshId } = useCrewDraft(null, { kind: "Foreman" }, personas);
+  const { parsed, errors } = useMemo(() => validateDraft(draft, arbiters), [draft, arbiters]);
+  const parsedRef = useRef(parsed);
+  parsedRef.current = parsed;
+  const { save, busy, unknownSave, checkStored } = useCrewSave(tenantId, null, parsedRef, (saved) => {
+    setDirty(false);
+    guard.release();
+    void navigate({
+      to: "/t/$tenantId/personas/crews/$crewId",
+      params: { tenantId, crewId: saved.crewId },
+    });
+  });
+  const repeated = duplicateMember(draft.members);
+  const invalid = hasCrewErrors(errors) || repeated;
   return (
     <WizardFrame
       title="New crew"
+      step={step}
+      total={2}
       crumb={
         <Link to="/t/$tenantId/personas/crews" params={{ tenantId }} className="hover:underline">
           Crews /
         </Link>
       }
     >
-      {body()}
+      {step === 1 ? (
+        <>
+          <CrewFields
+            draft={draft}
+            errors={errors}
+            showErrors={dirty}
+            disabled={busy}
+            personas={personas}
+            arbiters={arbiters}
+            onEdit={(apply) => {
+              edit(apply);
+              save.reset();
+            }}
+            freshId={freshId}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={busy || invalid} onClick={() => setStep(2)}>
+              Review
+            </Button>
+            <Button variant="outline" render={<Link to="/t/$tenantId/personas/crews" params={{ tenantId }} />}>
+              Cancel
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <CrewReview draft={draft} personas={personas} arbiters={arbiters} />
+          <div className="grid gap-3">
+            {repeated && (
+              <ProblemCard
+                wording={{
+                  title: "A persona and model pair repeats",
+                  detail:
+                    "Each member must pair a persona with its own model. The API refuses a crew where a pair repeats.",
+                  fix: "Go back, change a model or remove the repeated member.",
+                }}
+              />
+            )}
+            <SaveFeedback save={save} checkStored={checkStored} noun="crew" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button disabled={busy || unknownSave || invalid} onClick={() => save.mutate()}>
+                {busy ? "Creating..." : "Create crew"}
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => setStep(1)}>
+                Back
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+      {guard.dialog}
     </WizardFrame>
   );
 };
 
+export const NewCrewScreen = () => {
+  const { tenantId } = useParams({ from: "/t/$tenantId/personas/crews/new" });
+  const personas = usePersonas(tenantId);
+  const arbiters = useArbiters(tenantId);
+  if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
+  if (arbiters.isError) return <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />;
+  if (personas.isPending || arbiters.isPending) {
+    return (
+      <WizardFrame
+        title="New crew"
+        step={1}
+        total={2}
+        crumb={
+          <Link to="/t/$tenantId/personas/crews" params={{ tenantId }} className="hover:underline">
+            Crews /
+          </Link>
+        }
+      >
+        <FormSkeleton />
+      </WizardFrame>
+    );
+  }
+  return <NewCrewWizard tenantId={tenantId} personas={personas.data} arbiters={arbiters.data} />;
+};
+
 export const EditCrewScreen = () => {
   const { tenantId, crewId } = useParams({ from: "/t/$tenantId/personas/crews/$crewId/edit" });
+  const navigate = useNavigate();
   const crew = useCrew(tenantId, crewId);
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
   const picker = crew.data?.picker;
-  if (crew.isError) {
+  if (crew.data === undefined || picker === undefined) {
     return (
       <>
         <PageHeader title="Crew" crumb={crewCrumb(tenantId)} />
-        <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />
-      </>
-    );
-  }
-  if (crew.isPending || picker === undefined) {
-    return (
-      <>
-        <PageHeader title="Crew" crumb={crewCrumb(tenantId)} />
-        <FormSkeleton />
+        {crew.isError ? <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} /> : <FormSkeleton />}
       </>
     );
   }
@@ -623,20 +879,43 @@ export const EditCrewScreen = () => {
       </>
     );
   }
-  if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
-  if (arbiters.isError) return <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />;
-  if (personas.isPending || arbiters.isPending) return <FormSkeleton />;
   return (
     <>
       <PageHeader title={`Edit ${crew.data.name}`} crumb={crewCrumb(tenantId)} />
-      <CrewForm
-        key={`${crew.data.crewId}-${crew.data.updatedAt}`}
-        tenantId={tenantId}
-        crew={crew.data}
-        initialPicker={picker}
-        personas={personas.data}
-        arbiters={arbiters.data}
-      />
+      {crew.isError && <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />}
+      {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
+      {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}
+      {(personas.isPending || arbiters.isPending) && <FormSkeleton />}
+      {!personas.isPending && !arbiters.isPending && (
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_24rem]">
+          <CrewEditor
+            key={crew.data.crewId}
+            tenantId={tenantId}
+            crew={crew.data}
+            initialPicker={picker}
+            personas={personas.data ?? []}
+            arbiters={arbiters.data ?? []}
+            onSaved={(saved) =>
+              void navigate({
+                to: "/t/$tenantId/personas/crews/$crewId",
+                params: { tenantId, crewId: saved.crewId },
+              })
+            }
+            onCancel={() =>
+              void navigate({
+                to: "/t/$tenantId/personas/crews/$crewId",
+                params: { tenantId, crewId: crew.data.crewId },
+              })
+            }
+          />
+          <CrewData
+            tenantId={tenantId}
+            personas={personas.data ?? []}
+            arbiters={arbiters.data ?? []}
+            crew={crew.data}
+          />
+        </div>
+      )}
     </>
   );
 };
@@ -647,30 +926,26 @@ export const CrewScreen = () => {
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
   const picker = crew.data?.picker;
-  if (crew.isError) {
+  if (crew.data === undefined || picker === undefined) {
     return (
       <>
         <PageHeader title="Crew" crumb={crewCrumb(tenantId)} />
-        <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />
-      </>
-    );
-  }
-  if (crew.isPending || picker === undefined) {
-    return (
-      <>
-        <PageHeader title="Crew" crumb={crewCrumb(tenantId)} />
-        <div className="grid gap-6" aria-busy>
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-24" />
-            </CardHeader>
-            <CardContent className="grid gap-2">
-              <Skeleton className="h-5 w-full" />
-              <Skeleton className="h-5 w-2/3" />
-            </CardContent>
-          </Card>
-          <TableSkeleton rows={3} />
-        </div>
+        {crew.isError ? (
+          <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />
+        ) : (
+          <div className="grid gap-6" aria-busy>
+            <Card>
+              <CardHeader>
+                <Skeleton className="h-6 w-24" />
+              </CardHeader>
+              <CardContent className="grid gap-2">
+                <Skeleton className="h-5 w-full" />
+                <Skeleton className="h-5 w-2/3" />
+              </CardContent>
+            </Card>
+            <TableSkeleton rows={3} />
+          </div>
+        )}
       </>
     );
   }
@@ -703,6 +978,7 @@ export const CrewScreen = () => {
           </>
         }
       />
+      {crew.isError && <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />}
       {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
       {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}
       <CrewData tenantId={tenantId} personas={personas.data ?? []} arbiters={arbiters.data ?? []} crew={crew.data} />
