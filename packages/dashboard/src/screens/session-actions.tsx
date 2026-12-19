@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast as notify } from "sonner";
-import { type ApiFailure, failureOf, refusedAlone, type Session } from "../api/port";
+import { type ApiFailure, failureOf, refusedAlone, type Session, type SessionSummary } from "../api/port";
 import { wordingOf } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { ProblemBlock } from "../components/problem-block";
@@ -149,7 +149,7 @@ export const ArchiveSessionsDialog = ({
   onArchived,
 }: {
   tenantId: string;
-  sessions: Session[];
+  sessions: SessionSummary[];
   onClose: () => void;
   onArchived: () => void;
 }) => {
@@ -158,7 +158,7 @@ export const ArchiveSessionsDialog = ({
   const [sessions] = useState(chosen);
   const includesQueued = sessions.some((session) => session.state === "Queued");
   const run = useMutation({
-    mutationFn: async (): Promise<{ session: Session; failure: ApiFailure }[]> => {
+    mutationFn: async (): Promise<{ session: SessionSummary; failure: ApiFailure }[]> => {
       const settled = await Promise.allSettled(sessions.map((session) => api.archiveSession(session.sessionId)));
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
       const fault = settled.find((outcome) => outcome.status === "rejected" && !refusedAlone(outcome.reason));

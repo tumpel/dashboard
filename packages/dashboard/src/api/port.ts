@@ -43,6 +43,7 @@ import type {
   TriggerPatchSchema,
   TriggerTestSchema,
 } from "@tumpel/schemas";
+import type { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { z } from "zod";
 
 export type DecodeKey = Parameters<typeof decode>[0];
@@ -87,6 +88,8 @@ export interface EventSubscription {
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
+export type SessionPage = Extract<ReturnType<typeof decodeV87<"SessionPageSchema">>, { success: true }>["data"];
+export type SessionSummary = SessionPage["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
 export type Whoami = Decoded<"WhoamiSchema">;
@@ -243,7 +246,7 @@ export interface TumpelApi {
   revokeHost(hostId: string): Promise<Host>;
   removeHost(hostId: string): Promise<void>;
   mintEnrolmentToken(expiresInSeconds: number): Promise<MintedEnrolmentToken>;
-  listSessions(query: Omit<SessionListQuery, "limit">): Promise<Session[]>;
+  listSessions(query: Omit<SessionListQuery, "limit">): Promise<SessionPage>;
   getSession(sessionId: string): Promise<Session>;
   startSession(body: SessionStart): Promise<StartedSession>;
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;

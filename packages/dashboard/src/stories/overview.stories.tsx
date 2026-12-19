@@ -22,14 +22,22 @@ export const Loading: Story = {
 export const Empty: Story = {
   args: {
     path,
-    api: fakeApi({ listHosts: async () => [], listHostUsage: async () => [], listSessions: async () => [] }),
+    api: fakeApi({
+      listHosts: async () => [],
+      listHostUsage: async () => [],
+      listSessions: async () => ({ items: [], nextCursor: null }),
+    }),
   },
 };
 
 export const Empty390Px: Story = {
   args: {
     path,
-    api: fakeApi({ listHosts: async () => [], listHostUsage: async () => [], listSessions: async () => [] }),
+    api: fakeApi({
+      listHosts: async () => [],
+      listHostUsage: async () => [],
+      listSessions: async () => ({ items: [], nextCursor: null }),
+    }),
   },
   globals: MOBILE,
 };

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { Member, Session, Trigger } from "../api/port";
+import type { Member, Session, SessionSummary, Trigger } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { shortDelivery } from "../triggers";
 
@@ -13,7 +13,7 @@ export const StartedBy = ({
   triggers,
 }: {
   tenantId: string;
-  startedBy: Session["startedBy"];
+  startedBy: SessionSummary["startedBy"];
   members: readonly Member[];
   triggers: readonly Trigger[];
 }) => {
@@ -31,6 +31,7 @@ export const StartedBy = ({
       </Link>
     );
   }
+  if (startedBy.kind === "Prebuild") return <>Prebuild</>;
   if (startedBy.kind === "Unrecognised") return <>{UNRECOGNISED_LABEL}</>;
   return (
     <Link

@@ -410,7 +410,8 @@ test("an expired event cursor keeps its oldest event id", async () => {
 
 test("a session list keeps its IDs and names an unknown state and failure reason in one notice", async () => {
   const api = apiWithNotices();
-  const sessions = await api.listSessions({});
+  const { items: sessions, nextCursor } = await api.listSessions({});
+  assert.equal(nextCursor, null);
   assert.deepEqual(
     sessions.map((session) => [
       session.sessionId,

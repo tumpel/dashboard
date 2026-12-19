@@ -212,7 +212,8 @@ before(async () => {
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
-    if (url.pathname === "/v1/sessions/ses_suspended/turns") return reply(200, [suspendedSession.lastTurn]);
+    if (url.pathname === "/v1/sessions/ses_suspended/turns")
+      return reply(200, [{ ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." }]);
     if (url.pathname === "/v1/sessions/ses_queued/turns") return reply(200, [queuedSession.lastTurn]);
     if (url.pathname === "/v1/sessions/ses_future/turns") return reply(200, [unknownStateSession.lastTurn]);
     if (url.pathname === "/v1/sessions/ses_suspended/transcript") {
@@ -324,6 +325,7 @@ test("a suspended session renders in the session list and detail from a real API
   await waitFor(() => assert.equal(filter.getAttribute("aria-pressed"), "true"));
   fireEvent.click(await screen.findByRole("link", { name: "wise owl" }));
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
+  screen.getByText("Read this prompt from the turn.");
   screen.getByText("Suspended");
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
   assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);
