@@ -29,6 +29,7 @@ const NOTICE = "The service sent something this version does not recognise:";
 const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", createdAt: 1, ...fields });
 const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
 const listCursor = "next+page/=";
+const latestStates: (string | null)[] = [];
 
 before(async () => {
   server = createServer((request, response) => {
@@ -170,6 +171,7 @@ before(async () => {
       response.end(JSON.stringify([]));
       return;
     }
+    if (url.pathname === "/v1/prebuilds/latest") latestStates.push(url.searchParams.get("state"));
     if (
       (url.pathname === "/v1/prebuilds/latest" ||
         (url.pathname === "/v1/prebuilds" && url.searchParams.get("repository") === prebuildRepository)) &&
@@ -184,6 +186,7 @@ before(async () => {
         inputDigest: "3f".repeat(32),
         guestImageDigest: "7c".repeat(32),
         configSource: "RepositoryFile",
+        startedBy: { kind: "Person", principalId: "prn_placeholder01" },
         status: { state: "Building" },
         startedAt: "2026-11-15T13:02:00Z",
         logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
@@ -333,6 +336,13 @@ test("latest prebuild pages keep rows without a provider and extra fields raise 
     ],
   );
   assert.deepEqual(notices, []);
+});
+
+test("a latest prebuild state filter goes to the server on every page", async () => {
+  latestStates.length = 0;
+  await apiWithNotices().listLatestPrebuilds("Failed");
+  await apiWithNotices().listLatestPrebuilds();
+  assert.deepEqual(latestStates, ["Failed", "Failed", null, null]);
 });
 
 test("prebuild history keeps the repository filter when it reads the next page", async () => {

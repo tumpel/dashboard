@@ -17,6 +17,7 @@ import { Button } from "./components/ui/button";
 import { useDashboard } from "./context";
 import { gitHubReturnSearch } from "./github-return";
 import { MetricsSearchSchema } from "./metrics-search";
+import { PREBUILD_STATES } from "./prebuild-rows";
 import type { WizardSearch } from "./prebuild-wizard";
 import { AccountScreen } from "./screens/account";
 import { NewArbiterScreen } from "./screens/arbiter-form";
@@ -418,6 +419,7 @@ const single = <T,>(schema: z.ZodType<T>, value: unknown): T | null => {
 
 const prebuildsSearch = (search: Record<string, unknown>) => ({
   repo: single(z.string().min(1), search.repo),
+  state: single(z.enum(PREBUILD_STATES), search.state),
 });
 
 const prebuildsRoute = createRoute({

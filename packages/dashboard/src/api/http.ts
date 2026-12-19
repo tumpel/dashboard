@@ -435,12 +435,12 @@ export const createHttpApi = (
         (data) => decodeV84("PrebuildPageSchema", data),
         (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
-    listLatestPrebuilds: () =>
+    listLatestPrebuilds: (state) =>
       settlePages(
         "Prebuilds_listLatest",
         "PrebuildSchema",
         (data) => decodeV84("PrebuildPageSchema", data),
-        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { after } } }),
+        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>

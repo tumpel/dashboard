@@ -1,5 +1,9 @@
 import type { Prebuild } from "./api/port";
 
+export const PREBUILD_STATES = ["Dispatched", "Building", "Converting", "Done", "Failed"] as const;
+
+export type PrebuildListState = (typeof PREBUILD_STATES)[number];
+
 export const repositoryName = (repository: string): string => repository.replace(/^https:\/\/github\.com\//, "");
 
 export const standingFailure = (prebuilds: readonly Prebuild[]): Prebuild | undefined => {

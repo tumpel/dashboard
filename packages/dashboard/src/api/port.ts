@@ -45,6 +45,7 @@ import type {
 } from "@tumpel/schemas";
 import type { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { z } from "zod";
+import type { PrebuildListState } from "../prebuild-rows.ts";
 
 export type DecodeKey = Parameters<typeof decode>[0];
 export type Decoded<K extends DecodeKey> = Extract<ReturnType<typeof decode<K>>, { success: true }>["data"];
@@ -295,7 +296,7 @@ export interface TumpelApi {
   deleteGitHubConnection(installationId: number): Promise<void>;
   listConnections(): Promise<ConnectionSummary[]>;
   listPrebuilds(repository: string): Promise<Prebuild[]>;
-  listLatestPrebuilds(): Promise<Prebuild[]>;
+  listLatestPrebuilds(state?: PrebuildListState): Promise<Prebuild[]>;
   startPrebuild(body: PrebuildStart): Promise<Prebuild>;
   getPrebuildFailure(prebuildId: string): Promise<PrebuildFailure>;
   previewPrebuild(body: PrebuildPreviewRequest): Promise<PrebuildPreview>;

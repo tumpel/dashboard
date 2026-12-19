@@ -79,7 +79,12 @@ const WizardFrame = ({
     <>
       <div className="mb-5">
         <div className="text-[13px] text-muted-foreground">
-          <Link to="/t/$tenantId/prebuilds" params={{ tenantId }} search={{ repo: null }} className="hover:underline">
+          <Link
+            to="/t/$tenantId/prebuilds"
+            params={{ tenantId }}
+            search={{ repo: null, state: null }}
+            className="hover:underline"
+          >
             Prebuilds /
           </Link>
         </div>
@@ -113,7 +118,7 @@ const CancelLink = ({
       <Link
         to="/t/$tenantId/prebuilds"
         params={{ tenantId }}
-        search={{ repo: repo === null ? null : repositoryUrlOf(repo) }}
+        search={{ repo: repo === null ? null : repositoryUrlOf(repo), state: null }}
       />
     }
   >
