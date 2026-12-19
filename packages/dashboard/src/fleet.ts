@@ -155,7 +155,8 @@ export const isTextMediaType = (mediaType: string): boolean => {
     subtype === "xml" ||
     subtype.endsWith("+json") ||
     subtype.endsWith("+xml") ||
-    (type === "application" && ["javascript", "ecmascript", "yaml", "toml", "csv", "x-www-form-urlencoded"].includes(subtype))
+    (type === "application" &&
+      ["javascript", "ecmascript", "yaml", "toml", "csv", "x-www-form-urlencoded"].includes(subtype))
   );
 };
 
