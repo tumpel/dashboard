@@ -1,6 +1,7 @@
 import { MCP_PATH } from "@tumpel/api/constants";
 import { type CredentialProblem, checkCredential, credentialProblem } from "@tumpel/api/credentials";
-import { PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
+import { SecretKeySchema } from "@tumpel/schemas";
+import { PersonaFileSchema } from "@tumpel/v84-schemas";
 import { z } from "zod";
 import type {
   HarnessCatalogEntry,
@@ -9,6 +10,7 @@ import type {
   KnownPersona,
   KnownSecretSet,
   Persona,
+  PersonaDetail,
   ReportedHostUsage,
   SecretKey,
   SecretSet,
@@ -145,7 +147,19 @@ export const DELETED_PERSONA = "Deleted persona";
 export const recordedPersonaName = (personas: readonly Persona[], personaId: string): string =>
   personas.find((persona) => persona.personaId === personaId)?.name ?? DELETED_PERSONA;
 
-export const knownPersona = (persona: Persona): KnownPersona | null => {
+export const isTextMediaType = (mediaType: string): boolean => {
+  const [type = "", subtype = ""] = mediaType.toLowerCase().split("/");
+  return (
+    type === "text" ||
+    subtype === "json" ||
+    subtype === "xml" ||
+    subtype.endsWith("+json") ||
+    subtype.endsWith("+xml") ||
+    (type === "application" && ["javascript", "ecmascript", "yaml", "toml", "csv", "x-www-form-urlencoded"].includes(subtype))
+  );
+};
+
+export const knownPersona = (persona: PersonaDetail): KnownPersona | null => {
   const files = z.array(PersonaFileSchema).safeParse(persona.files);
   return files.success ? { ...persona, files: files.data } : null;
 };

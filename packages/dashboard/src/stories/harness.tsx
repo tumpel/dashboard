@@ -8,7 +8,7 @@ import {
   type EffectiveHarnessVersion,
   type HarnessCatalogEntry,
   type Host,
-  type Persona,
+  type PersonaDetail,
   type PersonaFileWrite,
   type Problem,
   type ReleaseManifest,
@@ -583,9 +583,10 @@ export const SECRET_SETS: SecretSet[] = [
   },
 ];
 
-const storedFile = (path: string, digest: string, sizeBytes: number): Persona["files"][number] => ({
+const storedFile = (path: string, digest: string, sizeBytes: number): PersonaDetail["files"][number] => ({
   source: "Stored",
   path,
+  mediaType: "text/markdown",
   digest,
   sizeBytes,
   downloadUrl: `https://files.example.com/${digest}`,
@@ -601,8 +602,8 @@ const persona = (
   name: string,
   harness: Persona["harness"],
   secretSetId: string,
-  files: Persona["files"],
-): Persona => ({
+  files: PersonaDetail["files"],
+): PersonaDetail => ({
   personaId,
   tenantId: TENANT_ID,
   name,
@@ -618,7 +619,7 @@ const persona = (
   updatedAt: NOW,
 });
 
-export const PERSONAS: Persona[] = [
+export const PERSONAS: PersonaDetail[] = [
   {
     ...persona("prs_placeholder01", "Ticket worker", "ClaudeCode", "sst_placeholder01", [
       file(".claude/CLAUDE.md", 12, "a"),
@@ -669,13 +670,14 @@ export const CREWS: Crew[] = [
   },
 ];
 
-const filesOf = (writes: PersonaFileWrite[]): Persona["files"] =>
+const filesOf = (writes: PersonaFileWrite[]): PersonaDetail["files"] =>
   writes.map((write) =>
     write.source === "Stored"
       ? storedFile(write.path, write.digest, write.sizeBytes)
       : {
           source: "Inline",
           path: write.path,
+          mediaType: "application/octet-stream",
           content: write.content,
           digest: digest("9"),
           sizeBytes: atob(write.content).length,
@@ -701,7 +703,7 @@ const keysOf = (secrets: readonly SecretMemberUpdate[]): SecretSet["keys"] =>
 const notFound = (what: string, id: string, fix: string) =>
   problem(404, "NotFound", `No ${what} with this id in this tenant`, `No ${what} ${id}`, fix);
 
-const findPersona = (personaId: string): Persona => {
+const findPersona = (personaId: string): PersonaDetail => {
   const found = PERSONAS.find((item) => item.personaId === personaId);
   if (found === undefined) throw notFound("persona", personaId, "Open Personas and pick one");
   return found;

@@ -88,6 +88,7 @@ before(async () => {
             {
               source: "Inline",
               path: "CLAUDE.md",
+              mediaType: "text/markdown",
               content: "",
               digest: "0".repeat(64),
               sizeBytes: 0,

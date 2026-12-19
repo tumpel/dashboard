@@ -30,13 +30,13 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
+import { formatKib, isTextMediaType, knownPersona, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, useSecretSets } from "../queries";
 
 type FileDraft =
-  | { kind: "Stored"; digest: string; sizeBytes: number }
+  | { kind: "Stored"; digest: string; sizeBytes: number; file: KnownPersona["files"][number] }
   | { kind: "Changed"; bytes: Uint8Array<ArrayBuffer>; text: string };
 
 type Drafts = Record<string, FileDraft>;
@@ -57,6 +57,14 @@ const decoder = new TextDecoder();
 
 const sizeOf = (draft: FileDraft): number => (draft.kind === "Stored" ? draft.sizeBytes : draft.bytes.byteLength);
 
+const storedText = (draft: FileDraft | undefined): string | null =>
+  draft?.kind === "Stored" && draft.file.source === "Inline" && isTextMediaType(draft.file.mediaType)
+    ? draft.file.content
+    : null;
+
+const downloadHref = (file: KnownPersona["files"][number]): string =>
+  file.source === "Stored" ? file.downloadUrl : `data:${file.mediaType};base64,${file.content}`;
+
 const changed = (text: string): FileDraft => {
   const bytes = new Uint8Array(encoder.encode(text));
   return { kind: "Changed", bytes, text };
@@ -66,7 +74,7 @@ const storedDrafts = (persona: KnownPersona | null): Drafts =>
   Object.fromEntries(
     (persona?.files ?? []).map((file) => [
       file.path,
-      { kind: "Stored", digest: file.digest, sizeBytes: file.sizeBytes } satisfies FileDraft,
+      { kind: "Stored", digest: file.digest, sizeBytes: file.sizeBytes, file } satisfies FileDraft,
     ]),
   );
 
@@ -132,6 +140,7 @@ const FileEditor = ({
 }) => {
   const editorId = useId();
   const picker = useRef<HTMLInputElement>(null);
+  const stored = storedText(draft);
   if (upload !== null) {
     return (
       <div
@@ -150,14 +159,23 @@ const FileEditor = ({
       </label>
       {draft?.kind === "Stored" && (
         <p className="text-xs text-muted-foreground">
-          Stored, {formatKib(draft.sizeBytes)}, sha256 <span className="font-mono">{draft.digest.slice(0, 12)}</span>.
-          The API does not return a stored file's contents. Type below or upload a file to replace it.
+          Stored, {formatKib(draft.sizeBytes)}, sha256 <span className="font-mono">{draft.digest.slice(0, 12)}</span>.{" "}
+          {stored === null ? (
+            <>
+              <a className="underline" href={downloadHref(draft.file)} download={path.split("/").pop()}>
+                Download the file
+              </a>
+              , or type below or upload a file to replace it.
+            </>
+          ) : (
+            "Edit below or upload a file to replace it."
+          )}
         </p>
       )}
       <Textarea
         id={editorId}
         className="min-h-64 p-3 font-mono text-[13px]"
-        value={draft?.kind === "Changed" ? draft.text : ""}
+        value={draft?.kind === "Changed" ? draft.text : (stored ?? "")}
         placeholder={draft?.kind === "Stored" ? "Type to replace the stored file" : "Type the file, or upload one"}
         onChange={(event) => onChange(event.target.value === "" ? undefined : changed(event.target.value))}
         spellCheck={false}
