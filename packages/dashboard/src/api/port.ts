@@ -271,6 +271,7 @@ export interface TumpelApi {
   updatePersona(personaId: string, persona: PersonaUpdate): Promise<Persona>;
   deletePersona(personaId: string): Promise<void>;
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
+  getPersonaFile(url: string, path: string): Promise<Blob>;
   putPersonaFile(upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
   listCrews(): Promise<Crew[]>;
   getCrew(crewId: string): Promise<Crew>;

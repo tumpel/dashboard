@@ -594,6 +594,16 @@ const storedFile = (path: string, digest: string, sizeBytes: number): Persona["f
   updatedAt: NOW,
 });
 
+const inlineFile = (path: string, text: string): Persona["files"][number] => ({
+  source: "Inline",
+  path,
+  content: new TextEncoder().encode(text).toBase64(),
+  digest: digest("a"),
+  sizeBytes: new TextEncoder().encode(text).byteLength,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
 const file = (path: string, kib: number, seed: string) => storedFile(path, digest(seed), kib * 1024);
 
 const persona = (
@@ -621,7 +631,10 @@ const persona = (
 export const PERSONAS: Persona[] = [
   {
     ...persona("prs_placeholder01", "Ticket worker", "ClaudeCode", "sst_placeholder01", [
-      file(".claude/CLAUDE.md", 12, "a"),
+      inlineFile(
+        ".claude/CLAUDE.md",
+        "# Ticket worker\n\nWork one ticket at a time.\nOpen a draft pull request when the ticket is done.\n",
+      ),
       file(".claude/settings.json", 6, "b"),
     ]),
     connectorIds: ["con_placeholder01", "con_placeholder02"],
@@ -804,6 +817,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       uploadUrl: "https://files.example.com/placeholder-upload",
       uploadExpiresAt: "2026-11-15T14:17:11+01:00",
     }),
+    getPersonaFile: async () => new Blob(),
     putPersonaFile: async () => undefined,
     listCrews: async () => CREWS,
     getCrew: async (crewId) => findCrew(crewId),
