@@ -21,6 +21,7 @@ import type {
   ModelProviderSchema,
   OpenRouterAuthorizationStartSchema,
   PersonaCreateSchema,
+  PersonaFileSchema,
   PersonaUpdateSchema,
   PrebuildPreviewRequestSchema,
   PrebuildStartSchema,
@@ -42,7 +43,6 @@ import type {
   TriggerPatchSchema,
   TriggerTestSchema,
 } from "@tumpel/schemas";
-import type { decode as decodeV84, PersonaFileSchema } from "@tumpel/v84-schemas";
 import type { z } from "zod";
 
 export type DecodeKey = Parameters<typeof decode>[0];
@@ -93,8 +93,7 @@ export type Whoami = Decoded<"WhoamiSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
 export type Persona = Decoded<"PersonaSchema">;
-export type PersonaDetail = Extract<ReturnType<typeof decodeV84<"PersonaSchema">>, { success: true }>["data"];
-export type KnownPersona = Omit<PersonaDetail, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
+export type KnownPersona = Omit<Persona, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
 export type SessionStart = z.infer<typeof SessionStartSchema>;
 export type StartedSession = Decoded<"StartedSessionSchema">;
 export type SessionStartFromIssue = z.infer<typeof SessionStartFromIssueSchema>;
@@ -267,9 +266,9 @@ export interface TumpelApi {
   pinHarness(pin: HarnessPinCreate): Promise<HarnessPin>;
   unpinHarness(harness: Harness): Promise<void>;
   currentRelease(): Promise<ReleaseManifest>;
-  getPersona(personaId: string): Promise<PersonaDetail>;
-  createPersona(persona: PersonaCreate): Promise<PersonaDetail>;
-  updatePersona(personaId: string, persona: PersonaUpdate): Promise<PersonaDetail>;
+  getPersona(personaId: string): Promise<Persona>;
+  createPersona(persona: PersonaCreate): Promise<Persona>;
+  updatePersona(personaId: string, persona: PersonaUpdate): Promise<Persona>;
   deletePersona(personaId: string): Promise<void>;
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
   putPersonaFile(upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;

@@ -10,7 +10,6 @@ import {
   ApiFailure,
   type Decoded,
   type DecodeKey,
-  type PersonaDetail,
   type PersonaFileUpload,
   SESSION_PAGE_SIZE,
   type TumpelApi,
@@ -123,8 +122,6 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       } while (after !== undefined);
       return items;
     },
-    settleV84: async (operation: string, sent: Promise<Sent>): Promise<PersonaDetail> =>
-      decoded(operation, decodeV84("PersonaSchema", await answered(operation, sent, notify))),
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
       answered(operation, sent, notify).then(() => undefined),
   };
@@ -164,7 +161,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settleList, settlePages, settleV84, settleEmpty } = settling(notify);
+  const { settle, settleList, settlePages, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -305,11 +302,17 @@ export const createHttpApi = (
       ),
     currentRelease: () => settle("Releases_current", "ReleaseManifestSchema", client.GET("/v1/releases/current")),
     getPersona: (personaId) =>
-      settleV84("Personas_get", client.GET("/v1/personas/{personaId}", { params: { path: { personaId } } })),
-    createPersona: (persona) => settleV84("Personas_create", client.POST("/v1/personas", { body: persona })),
+      settle(
+        "Personas_get",
+        "PersonaSchema",
+        client.GET("/v1/personas/{personaId}", { params: { path: { personaId } } }),
+      ),
+    createPersona: (persona) =>
+      settle("Personas_create", "PersonaSchema", client.POST("/v1/personas", { body: persona })),
     updatePersona: (personaId, persona) =>
-      settleV84(
+      settle(
         "Personas_update",
+        "PersonaSchema",
         client.PUT("/v1/personas/{personaId}", { params: { path: { personaId } }, body: persona }),
       ),
     deletePersona: (personaId) =>

@@ -30,13 +30,13 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { formatKib, isTextMediaType, knownPersona, wholeNumberOf } from "../fleet";
+import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, useSecretSets } from "../queries";
 
 type FileDraft =
-  | { kind: "Stored"; digest: string; sizeBytes: number; file: KnownPersona["files"][number] }
+  | { kind: "Stored"; file: KnownPersona["files"][number] }
   | { kind: "Changed"; bytes: Uint8Array<ArrayBuffer>; text: string };
 
 type Drafts = Record<string, FileDraft>;
@@ -55,15 +55,61 @@ const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const sizeOf = (draft: FileDraft): number => (draft.kind === "Stored" ? draft.sizeBytes : draft.bytes.byteLength);
+const sizeOf = (draft: FileDraft): number => (draft.kind === "Stored" ? draft.file.sizeBytes : draft.bytes.byteLength);
 
-const storedText = (draft: FileDraft | undefined): string | null =>
-  draft?.kind === "Stored" && draft.file.source === "Inline" && isTextMediaType(draft.file.mediaType)
-    ? draft.file.content
-    : null;
+const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
-const downloadHref = (file: KnownPersona["files"][number]): string =>
-  file.source === "Stored" ? file.downloadUrl : `data:${file.mediaType};base64,${file.content}`;
+const storedText = (draft: FileDraft | undefined): string | null => {
+  if (draft?.kind !== "Stored" || draft.file.source !== "Inline") return null;
+  try {
+    return strictDecoder.decode(Uint8Array.fromBase64(draft.file.content));
+  } catch {
+    return null;
+  }
+};
+
+const freshHref = async (
+  api: TumpelApi,
+  personaId: string,
+  path: string,
+  file: KnownPersona["files"][number],
+): Promise<string> => {
+  if (file.source === "Inline") return `data:application/octet-stream;base64,${file.content}`;
+  if (Date.parse(file.downloadExpiresAt) > Date.now()) return file.downloadUrl;
+  const fresh = (await api.getPersona(personaId)).files.find((item) => item.path === path);
+  if (fresh?.source !== "Stored") throw new Error(`${path} is no longer a stored file of this persona.`);
+  return fresh.downloadUrl;
+};
+
+const DownloadFile = ({
+  tenantId,
+  personaId,
+  path,
+  file,
+}: {
+  tenantId: string;
+  personaId: string;
+  path: string;
+  file: KnownPersona["files"][number];
+}) => {
+  const api = useTenantApi(tenantId);
+  const download = useMutation({
+    mutationFn: async () => {
+      const link = document.createElement("a");
+      link.href = await freshHref(api, personaId, path, file);
+      link.download = path.split("/").pop() ?? path;
+      link.click();
+    },
+  });
+  return (
+    <>
+      <button type="button" className="underline" onClick={() => download.mutate()}>
+        Download the file
+      </button>
+      {download.isError && <ProblemBlock error={download.error} onRetry={() => download.mutate()} />}
+    </>
+  );
+};
 
 const changed = (text: string): FileDraft => {
   const bytes = new Uint8Array(encoder.encode(text));
@@ -71,12 +117,7 @@ const changed = (text: string): FileDraft => {
 };
 
 const storedDrafts = (persona: KnownPersona | null): Drafts =>
-  Object.fromEntries(
-    (persona?.files ?? []).map((file) => [
-      file.path,
-      { kind: "Stored", digest: file.digest, sizeBytes: file.sizeBytes, file } satisfies FileDraft,
-    ]),
-  );
+  Object.fromEntries((persona?.files ?? []).map((file) => [file.path, { kind: "Stored", file } satisfies FileDraft]));
 
 const writeFile = async (
   api: TumpelApi,
@@ -85,7 +126,7 @@ const writeFile = async (
   onUpload: (upload: Upload) => void,
 ): Promise<PersonaFileWrite> => {
   if (draft.kind === "Stored") {
-    return { source: "Stored", path, digest: draft.digest, sizeBytes: draft.sizeBytes };
+    return { source: "Stored", path, digest: draft.file.digest, sizeBytes: draft.file.sizeBytes };
   }
   if (draft.bytes.byteLength <= INLINE_FILE_BYTES) {
     return { source: "Inline", path, content: draft.bytes.toBase64() };
@@ -121,17 +162,21 @@ const fileStatus = (draft: FileDraft | undefined, upload: Upload | null, path: s
   if (draft === undefined) return "Not set";
   if (upload !== null && upload.path === path) return `${formatKib(sizeOf(draft))}, Uploading`;
   if (tooLarge) return `${formatKib(sizeOf(draft))}, Too large`;
-  if (draft.kind === "Stored") return `${formatKib(draft.sizeBytes)}, Stored`;
+  if (draft.kind === "Stored") return `${formatKib(draft.file.sizeBytes)}, Stored`;
   return `${formatKib(draft.bytes.byteLength)}, Changed`;
 };
 
 const FileEditor = ({
+  tenantId,
+  personaId,
   path,
   draft,
   upload,
   onChange,
   onClear,
 }: {
+  tenantId: string;
+  personaId: string | null;
   path: string;
   draft: FileDraft | undefined;
   upload: Upload | null;
@@ -157,27 +202,26 @@ const FileEditor = ({
       <label htmlFor={editorId} className="font-mono text-xs font-semibold wrap-anywhere">
         {path}
       </label>
-      {draft?.kind === "Stored" && (
-        <p className="text-xs text-muted-foreground">
-          Stored, {formatKib(draft.sizeBytes)}, sha256 <span className="font-mono">{draft.digest.slice(0, 12)}</span>.{" "}
+      {draft?.kind === "Stored" && personaId !== null && (
+        <div className="text-xs text-muted-foreground">
+          Stored, {formatKib(draft.file.sizeBytes)}, sha256{" "}
+          <span className="font-mono">{draft.file.digest.slice(0, 12)}</span>.{" "}
           {stored === null ? (
             <>
-              <a className="underline" href={downloadHref(draft.file)} download={path.split("/").pop()}>
-                Download the file
-              </a>
-              , or type below or upload a file to replace it.
+              <DownloadFile tenantId={tenantId} personaId={personaId} path={path} file={draft.file} />, or type below or
+              upload a file to replace it.
             </>
           ) : (
             "Edit below or upload a file to replace it."
           )}
-        </p>
+        </div>
       )}
       <Textarea
         id={editorId}
         className="min-h-64 p-3 font-mono text-[13px]"
         value={draft?.kind === "Changed" ? draft.text : (stored ?? "")}
         placeholder={draft?.kind === "Stored" ? "Type to replace the stored file" : "Type the file, or upload one"}
-        onChange={(event) => onChange(event.target.value === "" ? undefined : changed(event.target.value))}
+        onChange={(event) => onChange(changed(event.target.value))}
         spellCheck={false}
       />
       <div className="flex gap-2">
@@ -530,6 +574,8 @@ const PersonaEditor = ({
               {selected !== undefined && (
                 <FileEditor
                   key={selected}
+                  tenantId={tenantId}
+                  personaId={persona?.personaId ?? null}
                   path={selected}
                   draft={drafts[selected]}
                   upload={upload}

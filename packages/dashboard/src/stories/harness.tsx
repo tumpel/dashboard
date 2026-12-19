@@ -8,7 +8,7 @@ import {
   type EffectiveHarnessVersion,
   type HarnessCatalogEntry,
   type Host,
-  type PersonaDetail,
+  type Persona,
   type PersonaFileWrite,
   type Problem,
   type ReleaseManifest,
@@ -583,14 +583,23 @@ export const SECRET_SETS: SecretSet[] = [
   },
 ];
 
-const storedFile = (path: string, digest: string, sizeBytes: number): PersonaDetail["files"][number] => ({
+const storedFile = (path: string, digest: string, sizeBytes: number): Persona["files"][number] => ({
   source: "Stored",
   path,
-  mediaType: "text/markdown",
   digest,
   sizeBytes,
   downloadUrl: `https://files.example.com/${digest}`,
   downloadExpiresAt: new Date(NOW + 3_600_000).toISOString(),
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+const inlineFile = (path: string, text: string): Persona["files"][number] => ({
+  source: "Inline",
+  path,
+  content: new TextEncoder().encode(text).toBase64(),
+  digest: digest("a"),
+  sizeBytes: new TextEncoder().encode(text).byteLength,
   createdAt: NOW,
   updatedAt: NOW,
 });
@@ -600,10 +609,10 @@ const file = (path: string, kib: number, seed: string) => storedFile(path, diges
 const persona = (
   personaId: string,
   name: string,
-  harness: PersonaDetail["harness"],
+  harness: Persona["harness"],
   secretSetId: string,
-  files: PersonaDetail["files"],
-): PersonaDetail => ({
+  files: Persona["files"],
+): Persona => ({
   personaId,
   tenantId: TENANT_ID,
   name,
@@ -619,10 +628,13 @@ const persona = (
   updatedAt: NOW,
 });
 
-export const PERSONAS: PersonaDetail[] = [
+export const PERSONAS: Persona[] = [
   {
     ...persona("prs_placeholder01", "Ticket worker", "ClaudeCode", "sst_placeholder01", [
-      file(".claude/CLAUDE.md", 12, "a"),
+      inlineFile(
+        ".claude/CLAUDE.md",
+        "# Ticket worker\n\nWork one ticket at a time.\nOpen a draft pull request when the ticket is done.\n",
+      ),
       file(".claude/settings.json", 6, "b"),
     ]),
     connectorIds: ["con_placeholder01", "con_placeholder02"],
@@ -670,14 +682,13 @@ export const CREWS: Crew[] = [
   },
 ];
 
-const filesOf = (writes: PersonaFileWrite[]): PersonaDetail["files"] =>
+const filesOf = (writes: PersonaFileWrite[]): Persona["files"] =>
   writes.map((write) =>
     write.source === "Stored"
       ? storedFile(write.path, write.digest, write.sizeBytes)
       : {
           source: "Inline",
           path: write.path,
-          mediaType: "application/octet-stream",
           content: write.content,
           digest: digest("9"),
           sizeBytes: atob(write.content).length,
@@ -703,7 +714,7 @@ const keysOf = (secrets: readonly SecretMemberUpdate[]): SecretSet["keys"] =>
 const notFound = (what: string, id: string, fix: string) =>
   problem(404, "NotFound", `No ${what} with this id in this tenant`, `No ${what} ${id}`, fix);
 
-const findPersona = (personaId: string): PersonaDetail => {
+const findPersona = (personaId: string): Persona => {
   const found = PERSONAS.find((item) => item.personaId === personaId);
   if (found === undefined) throw notFound("persona", personaId, "Open Personas and pick one");
   return found;
