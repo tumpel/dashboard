@@ -1,8 +1,10 @@
+import { PrebuildStateSchema } from "@tumpel/v90-schemas";
+import type { z } from "zod";
 import type { Prebuild } from "./api/port";
 
-export const PREBUILD_STATES = ["Dispatched", "Building", "Converting", "Done", "Failed"] as const;
+export const PREBUILD_STATES = PrebuildStateSchema.options;
 
-export type PrebuildListState = (typeof PREBUILD_STATES)[number];
+export type PrebuildListState = z.infer<typeof PrebuildStateSchema>;
 
 export const repositoryName = (repository: string): string => repository.replace(/^https:\/\/github\.com\//, "");
 

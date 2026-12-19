@@ -232,6 +232,7 @@ const DefaultConfigNote = ({ tenantId, prebuild }: { tenantId: string; prebuild:
 );
 
 const SelectedPanel = ({ tenantId, repository }: { tenantId: string; repository: string }) => {
+  const personas = usePersonas(tenantId);
   const list = usePrebuilds(tenantId, repository);
   const latest = list.data?.[0];
   const failed = standingFailure(list.data ?? []);
@@ -258,12 +259,15 @@ const SelectedPanel = ({ tenantId, repository }: { tenantId: string; repository:
     );
   };
   return (
-    <section
-      aria-label={`Prebuild of ${repositoryName(repository)}`}
-      className={cn("mt-4 rounded-lg border bg-card p-4", failed !== undefined && "border-2 border-destructive")}
-    >
-      {body()}
-    </section>
+    <>
+      <section
+        aria-label={`Prebuild of ${repositoryName(repository)}`}
+        className={cn("mt-4 rounded-lg border bg-card p-4", failed !== undefined && "border-2 border-destructive")}
+      >
+        {body()}
+      </section>
+      <RebuildPrebuildDialog tenantId={tenantId} repository={repository} latest={latest ?? null} personas={personas} />
+    </>
   );
 };
 
@@ -425,8 +429,8 @@ const StateFilter = ({
           aria-pressed={on}
           onClick={() => onChoose(on ? null : state)}
           className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm",
-            on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
+            "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
+            on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
           )}
         >
           {state}
@@ -442,7 +446,6 @@ export const PrebuildsScreen = () => {
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
   const latest = useLatestPrebuilds(tenantId, search.state);
-  const personas = usePersonas(tenantId);
   const selected = search.repo;
   const prebuilds = latest.data ?? [];
 
@@ -488,14 +491,6 @@ export const PrebuildsScreen = () => {
       <PageHeader title="Prebuilds" actions={<NewPrebuildLink tenantId={tenantId} />} />
       <StateFilter chosen={search.state} onChoose={choose} />
       {body()}
-      {selected !== null && prebuilds.length > 0 && (
-        <RebuildPrebuildDialog
-          tenantId={tenantId}
-          repository={selected}
-          latest={prebuilds.find((prebuild) => prebuild.repository === selected) ?? null}
-          personas={personas}
-        />
-      )}
     </>
   );
 };
