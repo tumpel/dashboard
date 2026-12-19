@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-table";
 import { TagIcon, XIcon } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
-import type { Host, Session } from "../api/port";
+import type { Host, SessionSummary } from "../api/port";
 import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
@@ -45,7 +45,7 @@ import {
 
 const ROUTE = "/t/$tenantId/sessions";
 
-const column = createColumnHelper<Session>();
+const column = createColumnHelper<SessionSummary>();
 
 const TableSkeleton = () => (
   <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
@@ -55,7 +55,7 @@ const TableSkeleton = () => (
   </div>
 );
 
-const RowActions = ({ session, onPick }: { session: Session; onPick: (hash: string) => void }) => (
+const RowActions = ({ session, onPick }: { session: SessionSummary; onPick: (hash: string) => void }) => (
   <div className="flex justify-end gap-2">
     {STOPPABLE.has(session.state) && (
       <Button size="sm" variant="outline" onClick={() => onPick(`stop-${session.sessionId}`)}>
@@ -79,8 +79,8 @@ const pendingAction = (hash: string): { action: SessionAction; sessionId: string
 
 interface SessionTableProps {
   tenantId: string;
-  rows: Session[];
-  selectable: Session[];
+  rows: SessionSummary[];
+  selectable: SessionSummary[];
   hosts: readonly Host[] | undefined;
   personas: ReturnType<typeof usePersonas>["data"];
   members: ReturnType<typeof useMembers>["data"];
@@ -91,7 +91,7 @@ interface SessionTableProps {
   onPick: (hash: string) => void;
 }
 
-const NO_ROWS: Session[] = [];
+const NO_ROWS: SessionSummary[] = [];
 const NO_HOSTS: readonly Host[] = [];
 const NO_PERSONAS: NonNullable<SessionTableProps["personas"]> = [];
 const NO_MEMBERS: NonNullable<SessionTableProps["members"]> = [];

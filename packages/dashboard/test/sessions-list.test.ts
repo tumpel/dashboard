@@ -37,7 +37,6 @@ const session = (index: number) => {
       tenantId: "tnt_a",
       sessionId,
       boxId: `box_${sessionId}`,
-      prompt: "Fix the bug.",
       state: "Completed",
       lineCount: 1,
       createdAt: 1,
@@ -51,9 +50,11 @@ const session = (index: number) => {
 
 test("the sessions screen loads one page at a time and fetches the next page only when Load more is clicked", async (t) => {
   const all = Array.from({ length: 51 }, (_, index) => session(index));
-  const pages: Record<string, unknown[]> = {
-    "/v1/sessions?limit=50": all.slice(0, 50),
-    "/v1/sessions?limit=50&after=ses_049": all.slice(50),
+  const nextCursor = "12345:boundary+id";
+  const nextRequest = `/v1/sessions?limit=50&after=${encodeURIComponent(nextCursor)}`;
+  const pages: Record<string, unknown> = {
+    "/v1/sessions?limit=50": { items: all.slice(0, 49), nextCursor },
+    [nextRequest]: { items: all.slice(49), nextCursor: null },
   };
   const requests: string[] = [];
   const controlPlane: Server = createHttpServer((request, response) => {
@@ -89,13 +90,13 @@ test("the sessions screen loads one page at a time and fetches the next page onl
   });
   root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
-  await screen.findByText("50 sessions", undefined, { timeout: 60_000 });
+  await screen.findByText("49 sessions", undefined, { timeout: 60_000 });
   const loadMore = screen.getByText("Load more", { selector: "button" });
   assert.deepEqual(requests, ["/v1/sessions?limit=50"]);
   assert.equal(screen.queryByText("old by", { selector: "a" }), null);
 
   fireEvent.click(loadMore);
   await screen.findByText("old by", { selector: "a" }, { timeout: 10_000 });
-  assert.deepEqual(requests, ["/v1/sessions?limit=50", "/v1/sessions?limit=50&after=ses_049"]);
+  assert.deepEqual(requests, ["/v1/sessions?limit=50", nextRequest]);
   assert.equal(screen.queryByText("Load more", { selector: "button" }), null);
 });

@@ -13,6 +13,7 @@ import type {
   SecretKey,
   SecretSet,
   Session,
+  SessionSummary,
   Turn,
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
@@ -38,7 +39,7 @@ export const SESSION_STATES = [
 ] as const;
 export const activeHost = (hosts: readonly Host[]): Host | undefined => hosts.find((host) => host.state !== "Revoked");
 
-export const queuedStartFailed = (session: Session): boolean =>
+export const queuedStartFailed = (session: SessionSummary): boolean =>
   session.state === "Queued" && session.lastTurnState === "Failed";
 
 export const freeSlots = (usage: ReportedHostUsage): number => Math.max(0, usage.boxCapacity - usage.boxesRunning);
@@ -75,10 +76,10 @@ export const hostName = (hosts: readonly Host[], hostId: string): string =>
 
 export const turnStateLabel = (state: Turn["state"]): string => (state === "Unrecognised" ? UNRECOGNISED_LABEL : state);
 
-export const sessionHostId = (session: Session): string | undefined =>
+export const sessionHostId = (session: SessionSummary): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
 
-export const sessionHostName = (hosts: readonly Host[], session: Session): string => {
+export const sessionHostName = (hosts: readonly Host[], session: SessionSummary): string => {
   const hostId = sessionHostId(session);
   return hostId === undefined ? "Not placed yet" : hostName(hosts, hostId);
 };

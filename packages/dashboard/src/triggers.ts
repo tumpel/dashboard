@@ -6,7 +6,7 @@ import {
   type Connector,
   type EventPage,
   type ScheduleTriggerSource,
-  type Session,
+  type SessionSummary,
   type Trigger,
   type TriggerCondition,
   type TriggerEvent,
@@ -177,11 +177,11 @@ export const readRefusedStarts = async (
   }
 };
 
-export type Run<S = Session> =
+export type Run<S = SessionSummary> =
   | { kind: "Session"; at: number; deliveryId: string; session: S }
   | { kind: "Refused"; at: number; deliveryId: string; refused: TriggerStartRefused };
 
-export const runsOf = <S extends Pick<Session, "createdAt" | "startedBy">>(
+export const runsOf = <S extends Pick<SessionSummary, "createdAt" | "startedBy">>(
   triggerId: string,
   sessions: readonly S[],
   refusals: readonly TriggerStartRefused[],

@@ -1,6 +1,6 @@
 import { type InfiniteData, infiniteQueryOptions } from "@tanstack/react-query";
 import { SessionTagsSchema } from "@tumpel/schemas";
-import { SESSION_PAGE_SIZE, type Session, type SessionListQuery, type TumpelApi } from "./api/port.ts";
+import type { SessionListQuery, SessionPage, TumpelApi } from "./api/port.ts";
 
 export type SessionListState = NonNullable<SessionListQuery["state"]>;
 
@@ -65,8 +65,7 @@ export const sessionListOptions = (
         ...(filters.tag.length === 0 ? {} : { tag: [...filters.tag] }),
         ...(pageParam === undefined ? {} : { after: pageParam }),
       }),
-    getNextPageParam: (lastPage) =>
-      lastPage.length === SESSION_PAGE_SIZE ? (lastPage.at(-1)?.sessionId ?? undefined) : undefined,
-    select: (data: InfiniteData<Session[]>) => data.pages.flat(),
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    select: (data: InfiniteData<SessionPage>) => data.pages.flatMap((page) => page.items),
   });
 };

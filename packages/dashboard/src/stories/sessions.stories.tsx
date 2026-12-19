@@ -39,7 +39,8 @@ export const TodaysSessions: Story = {
       listSessions: async ({ after }) => {
         const all = [...OLD, TODAY];
         const start = after === undefined ? 0 : all.findIndex((row) => row.sessionId === after) + 1;
-        return all.slice(start, start + 50);
+        const items = all.slice(start, start + 50);
+        return { items, nextCursor: start + 50 < all.length ? (items.at(-1)?.sessionId ?? null) : null };
       },
     }),
   },
@@ -55,11 +56,17 @@ export const Loading: Story = {
 };
 
 export const Empty: Story = {
-  args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: async () => [] }) },
+  args: {
+    path: tenantPath("/sessions"),
+    api: fakeApi({ listSessions: async () => ({ items: [], nextCursor: null }) }),
+  },
 };
 
 export const Empty390Px: Story = {
-  args: { path: tenantPath("/sessions"), api: fakeApi({ listSessions: async () => [] }) },
+  args: {
+    path: tenantPath("/sessions"),
+    api: fakeApi({ listSessions: async () => ({ items: [], nextCursor: null }) }),
+  },
   globals: MOBILE,
 };
 
@@ -86,14 +93,14 @@ export { ListError as Error };
 export const Queued: Story = {
   args: {
     path: tenantPath("/sessions"),
-    api: fakeApi({ listSessions: async () => [QUEUED, QUEUED_FAILED, ...SESSIONS] }),
+    api: fakeApi({ listSessions: async () => ({ items: [QUEUED, QUEUED_FAILED, ...SESSIONS], nextCursor: null }) }),
   },
 };
 
 export const Queued390Px: Story = {
   args: {
     path: tenantPath("/sessions"),
-    api: fakeApi({ listSessions: async () => [QUEUED, QUEUED_FAILED, ...SESSIONS] }),
+    api: fakeApi({ listSessions: async () => ({ items: [QUEUED, QUEUED_FAILED, ...SESSIONS], nextCursor: null }) }),
   },
   globals: MOBILE,
 };
@@ -112,7 +119,10 @@ export const FilteredByTag: Story = {
     api: fakeApi({
       listSessions: async (query) => {
         const wanted = query.tag ?? [];
-        return TAGGED.filter((session) => wanted.every((tag) => session.tags.includes(tag)));
+        return {
+          items: TAGGED.filter((session) => wanted.every((tag) => session.tags.includes(tag))),
+          nextCursor: null,
+        };
       },
     }),
   },
@@ -127,7 +137,10 @@ export const ArchiveMixedSelection: Story = {
   args: {
     path: tenantPath("/sessions"),
     api: fakeApi({
-      listSessions: async () => [QUEUED, ...SESSIONS.filter((session) => session.sessionId === "ses_6")],
+      listSessions: async () => ({
+        items: [QUEUED, ...SESSIONS.filter((session) => session.sessionId === "ses_6")],
+        nextCursor: null,
+      }),
       archiveSession: async (sessionId) => {
         if (sessionId === QUEUED.sessionId) return QUEUED;
         const session = SESSIONS.find((item) => item.sessionId === sessionId);

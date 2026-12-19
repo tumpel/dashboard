@@ -1,6 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { Host, ReportedHostUsage, Session } from "../api/port";
+import type { Host, ReportedHostUsage, SessionSummary } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -97,7 +97,7 @@ const SessionsTable = ({
   hosts,
 }: {
   tenantId: string;
-  sessions: Session[];
+  sessions: SessionSummary[];
   hosts: readonly Host[];
 }) => (
   <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">

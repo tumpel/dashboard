@@ -790,7 +790,11 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     }),
     listSessions: async ({ after }) => {
       const start = after === undefined ? 0 : SESSIONS.findIndex((row) => row.sessionId === after) + 1;
-      return SESSIONS.slice(start, start + SESSION_PAGE_SIZE);
+      const items = SESSIONS.slice(start, start + SESSION_PAGE_SIZE);
+      return {
+        items,
+        nextCursor: start + SESSION_PAGE_SIZE < SESSIONS.length ? (items.at(-1)?.sessionId ?? null) : null,
+      };
     },
     ...sessionFakes(SESSIONS, PERSONAS, NOW),
     listHarnessCatalog: async () => CATALOG,

@@ -116,7 +116,7 @@ const SessionPicker = ({
 }) => {
   const id = useId();
   const sessions = useSessions(tenantId);
-  const listed: Session[] = sessions.data ?? [];
+  const listed = sessions.data ?? [];
   return (
     <div className="grid gap-2">
       <Field

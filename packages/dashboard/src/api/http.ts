@@ -2,6 +2,8 @@ import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
+import type { paths as V87Paths } from "@tumpel/v87-openapi/paths";
+import { decode as decodeV87 } from "@tumpel/v87-schemas";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -12,15 +14,18 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   SESSION_PAGE_SIZE,
+  type SessionPage,
   type TumpelApi,
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
-type PagedListPath = "/v1/prebuilds" | "/v1/prebuilds/latest" | "/v1/secret-sets";
+type V84PagedListPath = "/v1/prebuilds" | "/v1/prebuilds/latest" | "/v1/secret-sets";
 type DashboardPaths = {
-  [Path in keyof paths]: Path extends PagedListPath
+  [Path in keyof paths]: Path extends V84PagedListPath
     ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
-    : paths[Path];
+    : Path extends "/v1/sessions"
+      ? Omit<paths[Path], "get"> & Pick<V87Paths[Path], "get">
+      : paths[Path];
 };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
@@ -105,6 +110,16 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       decoded(operation, decode(key, await answered(operation, sent, notify, problemKey, limitMs))),
     settleList: async <K extends DecodeKey>(operation: string, key: K, sent: Promise<Sent>): Promise<Decoded<K>[]> =>
       decodeList(operation, key, await answered(operation, sent, notify)),
+    settleSessionPage: async (sent: Promise<Sent>): Promise<SessionPage> => {
+      const operation = "Sessions_list";
+      const data = await answered(operation, sent, notify);
+      if (!Array.isArray(data)) return decoded(operation, decodeV87("SessionPageSchema", data));
+      const page = decoded(operation, decodeV87("SessionPageSchema", { items: data, nextCursor: null }));
+      const last = page.items.at(-1);
+      if (page.items.length === SESSION_PAGE_SIZE && last !== undefined)
+        page.nextCursor = `${last.updatedAt}:${last.sessionId}`;
+      return page;
+    },
     settlePages: async <K extends "PrebuildSchema" | "SecretSetSchema">(
       operation: string,
       legacyKey: K,
@@ -177,7 +192,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settleList, settlePages, settleEmpty } = settling(notify);
+  const { settle, settleList, settleSessionPage, settlePages, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -210,9 +225,7 @@ export const createHttpApi = (
         client.POST("/v1/enrolment-tokens", { body: { expiresInSeconds } }),
       ),
     listSessions: ({ after, ...query }) =>
-      settleList(
-        "Sessions_list",
-        "SessionSchema",
+      settleSessionPage(
         client.GET("/v1/sessions", { params: { query: { ...query, limit: SESSION_PAGE_SIZE, after } } }),
       ),
     getSession: (sessionId) =>

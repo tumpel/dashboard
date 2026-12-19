@@ -1,6 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { CalendarClockIcon } from "lucide-react";
-import type { Session, Trigger, TriggerStartRefused } from "../api/port";
+import type { SessionSummary, Trigger, TriggerStartRefused } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -31,7 +31,7 @@ const LastRun = ({
   hasMore,
 }: {
   triggerId: string;
-  sessions: Session[];
+  sessions: SessionSummary[];
   refusals: TriggerStartRefused[];
   hasMore: boolean;
 }) => {
