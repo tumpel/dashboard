@@ -4,6 +4,7 @@ import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import type { paths as V87Paths } from "@tumpel/v87-openapi/paths";
 import { decode as decodeV87 } from "@tumpel/v87-schemas";
+import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -19,13 +20,15 @@ import {
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
-type V84PagedListPath = "/v1/prebuilds" | "/v1/prebuilds/latest" | "/v1/secret-sets";
+type V90PrebuildPath = "/v1/prebuilds" | "/v1/prebuilds/latest";
 type DashboardPaths = {
-  [Path in keyof paths]: Path extends V84PagedListPath
-    ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
-    : Path extends "/v1/sessions"
-      ? Omit<paths[Path], "get"> & Pick<V87Paths[Path], "get">
-      : paths[Path];
+  [Path in keyof paths]: Path extends V90PrebuildPath
+    ? Omit<paths[Path], "get"> & Pick<V90Paths[Path], "get">
+    : Path extends "/v1/secret-sets"
+      ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
+      : Path extends "/v1/sessions"
+        ? Omit<paths[Path], "get"> & Pick<V87Paths[Path], "get">
+        : paths[Path];
 };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
@@ -435,12 +438,12 @@ export const createHttpApi = (
         (data) => decodeV84("PrebuildPageSchema", data),
         (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
-    listLatestPrebuilds: () =>
+    listLatestPrebuilds: (state) =>
       settlePages(
         "Prebuilds_listLatest",
         "PrebuildSchema",
         (data) => decodeV84("PrebuildPageSchema", data),
-        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { after } } }),
+        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>

@@ -6,7 +6,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { ExternalLinkIcon } from "lucide-react";
+import { ExternalLinkIcon, XIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import type { Prebuild } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -24,6 +24,8 @@ import { cn } from "../lib";
 import {
   finishedAtOf,
   formatBytes,
+  PREBUILD_STATES,
+  type PrebuildListState,
   repositoryName,
   sessionIdOfLogUrl,
   shortDigest,
@@ -230,6 +232,7 @@ const DefaultConfigNote = ({ tenantId, prebuild }: { tenantId: string; prebuild:
 );
 
 const SelectedPanel = ({ tenantId, repository }: { tenantId: string; repository: string }) => {
+  const personas = usePersonas(tenantId);
   const list = usePrebuilds(tenantId, repository);
   const latest = list.data?.[0];
   const failed = standingFailure(list.data ?? []);
@@ -256,12 +259,15 @@ const SelectedPanel = ({ tenantId, repository }: { tenantId: string; repository:
     );
   };
   return (
-    <section
-      aria-label={`Prebuild of ${repositoryName(repository)}`}
-      className={cn("mt-4 rounded-lg border bg-card p-4", failed !== undefined && "border-2 border-destructive")}
-    >
-      {body()}
-    </section>
+    <>
+      <section
+        aria-label={`Prebuild of ${repositoryName(repository)}`}
+        className={cn("mt-4 rounded-lg border bg-card p-4", failed !== undefined && "border-2 border-destructive")}
+      >
+        {body()}
+      </section>
+      <RebuildPrebuildDialog tenantId={tenantId} repository={repository} latest={latest ?? null} personas={personas} />
+    </>
   );
 };
 
@@ -405,20 +411,64 @@ const PrebuildTable = ({
   );
 };
 
+const StateFilter = ({
+  chosen,
+  onChoose,
+}: {
+  chosen: PrebuildListState | null;
+  onChoose: (state: PrebuildListState | null) => void;
+}) => (
+  <fieldset className="mb-4 flex flex-wrap items-center gap-2">
+    <legend className="sr-only">Filter by state</legend>
+    {PREBUILD_STATES.map((state) => {
+      const on = chosen === state;
+      return (
+        <button
+          key={state}
+          type="button"
+          aria-pressed={on}
+          onClick={() => onChoose(on ? null : state)}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
+            on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
+          )}
+        >
+          {state}
+          {on && <XIcon className="size-3" aria-hidden />}
+        </button>
+      );
+    })}
+  </fieldset>
+);
+
 export const PrebuildsScreen = () => {
   const { tenantId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
-  const latest = useLatestPrebuilds(tenantId);
-  const personas = usePersonas(tenantId);
+  const latest = useLatestPrebuilds(tenantId, search.state);
   const selected = search.repo;
   const prebuilds = latest.data ?? [];
 
   const select = (repository: string) => void navigate({ search: (prev) => ({ ...prev, repo: repository }) });
 
+  const choose = (state: PrebuildListState | null) => void navigate({ search: (prev) => ({ ...prev, state }) });
+
   const body = () => {
     if (latest.isPending) return <TableSkeleton rows={4} />;
     if (latest.isError) return <ProblemBlock error={latest.error} onRetry={() => void latest.refetch()} />;
+    if (prebuilds.length === 0 && search.state !== null) {
+      return (
+        <EmptyState
+          title={`No ${search.state} prebuild`}
+          detail="No repository has a newest prebuild in this state. Pick another state, or clear the filter."
+          action={
+            <Button variant="outline" onClick={() => choose(null)}>
+              Clear filter
+            </Button>
+          }
+        />
+      );
+    }
     if (prebuilds.length === 0) {
       return (
         <EmptyState
@@ -439,15 +489,8 @@ export const PrebuildsScreen = () => {
   return (
     <>
       <PageHeader title="Prebuilds" actions={<NewPrebuildLink tenantId={tenantId} />} />
+      <StateFilter chosen={search.state} onChoose={choose} />
       {body()}
-      {selected !== null && prebuilds.length > 0 && (
-        <RebuildPrebuildDialog
-          tenantId={tenantId}
-          repository={selected}
-          latest={prebuilds.find((prebuild) => prebuild.repository === selected) ?? null}
-          personas={personas}
-        />
-      )}
     </>
   );
 };

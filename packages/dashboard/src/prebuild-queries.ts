@@ -1,9 +1,10 @@
 import { queryOptions, skipToken } from "@tanstack/react-query";
 import { failureOf, type PrebuildPreview, type PrebuildTemplateVersion, type TumpelApi } from "./api/port.ts";
+import type { PrebuildListState } from "./prebuild-rows.ts";
 
 export const prebuildKeys = {
   all: (tenantId: string) => [tenantId, "prebuilds"] as const,
-  latest: (tenantId: string) => [tenantId, "prebuilds", "latest"] as const,
+  latest: (tenantId: string, state: PrebuildListState | null) => [tenantId, "prebuilds", "latest", state] as const,
   list: (tenantId: string, repository: string) => [tenantId, "prebuilds", "repository", repository] as const,
   failure: (tenantId: string, prebuildId: string) => [tenantId, "prebuildFailures", prebuildId] as const,
 };
@@ -14,10 +15,14 @@ export const prebuildListOptions = (api: Pick<TumpelApi, "listPrebuilds">, tenan
     queryFn: () => api.listPrebuilds(repository),
   });
 
-export const latestPrebuildsOptions = (api: Pick<TumpelApi, "listLatestPrebuilds">, tenantId: string) =>
+export const latestPrebuildsOptions = (
+  api: Pick<TumpelApi, "listLatestPrebuilds">,
+  tenantId: string,
+  state: PrebuildListState | null,
+) =>
   queryOptions({
-    queryKey: prebuildKeys.latest(tenantId),
-    queryFn: () => api.listLatestPrebuilds(),
+    queryKey: prebuildKeys.latest(tenantId, state),
+    queryFn: () => api.listLatestPrebuilds(state ?? undefined),
   });
 
 export const prebuildFailureOptions = (

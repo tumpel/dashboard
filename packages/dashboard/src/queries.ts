@@ -40,6 +40,7 @@ import {
   templatePreviewOptions,
   templatePullRequestOptions,
 } from "./prebuild-queries.ts";
+import type { PrebuildListState } from "./prebuild-rows.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
@@ -319,9 +320,9 @@ export const usePrebuildFailure = (tenantId: string, prebuildId: string) => {
   return useQuery(prebuildFailureOptions(api, tenantId, prebuildId));
 };
 
-export const useLatestPrebuilds = (tenantId: string) => {
+export const useLatestPrebuilds = (tenantId: string, state: PrebuildListState | null) => {
   const api = useTenantApi(tenantId);
-  return useQuery(latestPrebuildsOptions(api, tenantId));
+  return useQuery(latestPrebuildsOptions(api, tenantId, state));
 };
 
 export const usePrebuilds = (tenantId: string, repository: string) => {

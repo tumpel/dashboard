@@ -42,6 +42,8 @@
     "@tumpel/v84-schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.25/tumpel-schemas-2.0.0-rc.25.tgz",
     "@tumpel/v87-openapi": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.29/tumpel-openapi-2.0.0-rc.29.tgz",
     "@tumpel/v87-schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.29/tumpel-schemas-2.0.0-rc.29.tgz",
+    "@tumpel/v90-openapi": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.33/tumpel-openapi-2.0.0-rc.33.tgz",
+    "@tumpel/v90-schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.33/tumpel-schemas-2.0.0-rc.33.tgz",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.3.0",
