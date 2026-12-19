@@ -27,9 +27,32 @@ const apiWithNotices = () => {
 const NOTICE = "The service sent something this version does not recognise:";
 
 const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", createdAt: 1, ...fields });
+const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
+const listCursor = "next+page/=";
 
 before(async () => {
   server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const after = url.searchParams.get("after");
+    if (url.pathname === "/v1/secret-sets" && (after === null || after === listCursor)) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          items: [
+            {
+              secretSetId: after === null ? "sst_first" : "sst_second",
+              tenantId: "tnt_a",
+              name: after === null ? "first" : "second",
+              keys: [{ kind: after === null ? "Variable" : "KindFromANewerControlPlane", name: "KEY", updatedAt: 1 }],
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+          nextCursor: after === null ? listCursor : null,
+        }),
+      );
+      return;
+    }
     if (request.url === "/v1/secret-sets/sst_newer") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
@@ -147,26 +170,41 @@ before(async () => {
       response.end(JSON.stringify([]));
       return;
     }
-    if (request.url === "/v1/prebuilds/latest") {
+    if (
+      (url.pathname === "/v1/prebuilds/latest" ||
+        (url.pathname === "/v1/prebuilds" && url.searchParams.get("repository") === prebuildRepository)) &&
+      (after === null || after === listCursor)
+    ) {
       response.writeHead(200, { "content-type": "application/json" });
+      const prebuild = {
+        prebuildId: "pbd_control_plane",
+        tenantId: "tnt_a",
+        personaId: "per_1",
+        repository: prebuildRepository,
+        inputDigest: "3f".repeat(32),
+        guestImageDigest: "7c".repeat(32),
+        configSource: "RepositoryFile",
+        status: { state: "Building" },
+        startedAt: "2026-11-15T13:02:00Z",
+        logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
+        createdAt: Date.parse("2026-11-15T13:02:00Z"),
+        updatedAt: Date.parse("2026-11-15T13:02:00Z"),
+        fieldFromANewerControlPlane: "ignored",
+      };
       response.end(
-        JSON.stringify([
-          {
-            prebuildId: "pbd_control_plane",
-            tenantId: "tnt_a",
-            personaId: "per_1",
-            repository: "https://github.com/owner/control-plane-prebuild",
-            inputDigest: "3f".repeat(32),
-            guestImageDigest: "7c".repeat(32),
-            configSource: "RepositoryFile",
-            status: { state: "Building" },
-            startedAt: "2026-11-15T13:02:00Z",
-            logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
-            createdAt: Date.parse("2026-11-15T13:02:00Z"),
-            updatedAt: Date.parse("2026-11-15T13:02:00Z"),
-            fieldFromANewerControlPlane: "ignored",
-          },
-        ]),
+        JSON.stringify({
+          items: [
+            after === null
+              ? prebuild
+              : {
+                  ...prebuild,
+                  prebuildId: "pbd_second_page",
+                  repository:
+                    url.pathname === "/v1/prebuilds/latest" ? "https://github.com/owner/second" : prebuild.repository,
+                },
+          ],
+          nextCursor: after === null ? listCursor : null,
+        }),
       );
       return;
     }
@@ -284,14 +322,40 @@ after(async () => {
   await unregisterDom();
 });
 
-test("a prebuild without a provider parses, and its extra field raises no notice", async () => {
+test("latest prebuild pages keep rows without a provider and extra fields raise no notice", async () => {
   const api = apiWithNotices();
   const prebuilds = await api.listLatestPrebuilds();
   assert.deepEqual(
     prebuilds.map(({ prebuildId, repository, status }) => [prebuildId, repository, status.state]),
-    [["pbd_control_plane", "https://github.com/owner/control-plane-prebuild", "Building"]],
+    [
+      ["pbd_control_plane", prebuildRepository, "Building"],
+      ["pbd_second_page", "https://github.com/owner/second", "Building"],
+    ],
   );
   assert.deepEqual(notices, []);
+});
+
+test("prebuild history keeps the repository filter when it reads the next page", async () => {
+  const prebuilds = await apiWithNotices().listPrebuilds(prebuildRepository);
+  assert.deepEqual(
+    prebuilds.map(({ prebuildId, repository }) => [prebuildId, repository]),
+    [
+      ["pbd_control_plane", prebuildRepository],
+      ["pbd_second_page", prebuildRepository],
+    ],
+  );
+});
+
+test("secret set pages keep known fields and report an unrecognised key on a later page", async () => {
+  const sets = await apiWithNotices().listSecretSets();
+  assert.deepEqual(
+    sets.map(({ secretSetId, keys }) => [secretSetId, keys.map(({ kind }) => kind)]),
+    [
+      ["sst_first", ["Variable"]],
+      ["sst_second", ["Unrecognised"]],
+    ],
+  );
+  assert.deepEqual(notices, [`${NOTICE} "KindFromANewerControlPlane".`]);
 });
 
 test("the prebuild route renders a provider-free row without an out-of-step message", async (t) => {

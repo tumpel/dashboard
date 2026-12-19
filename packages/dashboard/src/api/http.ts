@@ -1,6 +1,9 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
+import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
+import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import createClient from "openapi-fetch";
+import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
 import { followEvents } from "./event-tab.ts";
 import {
@@ -13,6 +16,13 @@ import {
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
+type PagedListPath = "/v1/prebuilds" | "/v1/prebuilds/latest" | "/v1/secret-sets";
+type DashboardPaths = {
+  [Path in keyof paths]: Path extends PagedListPath
+    ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
+    : paths[Path];
+};
+type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
 const REQUEST_LIMIT_MS = 15_000;
 const MISTRAL_SIGN_IN_LIMIT_MS = 45_000;
@@ -64,6 +74,26 @@ const answered = async (
 };
 
 const settling = (notify: (unrecognised: unknown[]) => void) => {
+  const decoded = <T>(operation: string, result: DecodeResult<T>): T => {
+    if (!result.success)
+      throw outOfStep(
+        operation,
+        result.error.issues.map((issue) => issue.path.join(".") || "the body"),
+      );
+    if (result.unrecognised.length > 0) notify(result.unrecognised);
+    return result.data;
+  };
+  const decodeList = <K extends DecodeKey>(operation: string, key: K, data: unknown): Decoded<K>[] => {
+    if (!Array.isArray(data)) throw outOfStep(operation, ["the body"]);
+    const results = data.map((item) => decode(key, item));
+    const paths = results.flatMap((result, index) =>
+      result.success ? [] : result.error.issues.map((issue) => [index, ...issue.path].join(".")),
+    );
+    if (paths.length > 0) throw outOfStep(operation, paths);
+    const unrecognised = results.flatMap((result) => (result.success ? result.unrecognised : []));
+    if (unrecognised.length > 0) notify(unrecognised);
+    return results.flatMap((result) => (result.success ? [result.data] : []));
+  };
   return {
     settle: async <K extends DecodeKey>(
       operation: string,
@@ -71,28 +101,26 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       sent: Promise<Sent>,
       problemKey?: ProblemKey,
       limitMs?: number,
-    ): Promise<Decoded<K>> => {
-      const data = await answered(operation, sent, notify, problemKey, limitMs);
-      const result = decode(key, data);
-      if (!result.success)
-        throw outOfStep(
-          operation,
-          result.error.issues.map((issue) => issue.path.join(".") || "the body"),
-        );
-      if (result.unrecognised.length > 0) notify(result.unrecognised);
-      return result.data;
-    },
-    settleList: async <K extends DecodeKey>(operation: string, key: K, sent: Promise<Sent>): Promise<Decoded<K>[]> => {
-      const data = await answered(operation, sent, notify);
-      if (!Array.isArray(data)) throw outOfStep(operation, ["the body"]);
-      const results = data.map((item) => decode(key, item));
-      const paths = results.flatMap((result, index) =>
-        result.success ? [] : result.error.issues.map((issue) => [index, ...issue.path].join(".")),
-      );
-      if (paths.length > 0) throw outOfStep(operation, paths);
-      const unrecognised = results.flatMap((result) => (result.success ? result.unrecognised : []));
-      if (unrecognised.length > 0) notify(unrecognised);
-      return results.flatMap((result) => (result.success ? [result.data] : []));
+    ): Promise<Decoded<K>> =>
+      decoded(operation, decode(key, await answered(operation, sent, notify, problemKey, limitMs))),
+    settleList: async <K extends DecodeKey>(operation: string, key: K, sent: Promise<Sent>): Promise<Decoded<K>[]> =>
+      decodeList(operation, key, await answered(operation, sent, notify)),
+    settlePages: async <K extends "PrebuildSchema" | "SecretSetSchema">(
+      operation: string,
+      legacyKey: K,
+      decodePage: (data: unknown) => DecodeResult<{ items: Decoded<K>[]; nextCursor: string | null }>,
+      request: (after?: string) => Promise<Sent>,
+    ): Promise<Decoded<K>[]> => {
+      const items: Decoded<K>[] = [];
+      let after: string | undefined;
+      do {
+        const data = await answered(operation, request(after), notify);
+        if (after === undefined && Array.isArray(data)) return decodeList(operation, legacyKey, data);
+        const page = decoded(operation, decodePage(data));
+        items.push(...page.items);
+        after = page.nextCursor ?? undefined;
+      } while (after !== undefined);
+      return items;
     },
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
       answered(operation, sent, notify).then(() => undefined),
@@ -133,8 +161,8 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settleList, settleEmpty } = settling(notify);
-  const client = createClient<paths>({
+  const { settle, settleList, settlePages, settleEmpty } = settling(notify);
+  const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
   });
@@ -325,7 +353,13 @@ export const createHttpApi = (
       ),
     deleteArbiter: (arbiterId) =>
       settleEmpty("Arbiters_delete", client.DELETE("/v1/arbiters/{arbiterId}", { params: { path: { arbiterId } } })),
-    listSecretSets: () => settleList("SecretSets_list", "SecretSetSchema", client.GET("/v1/secret-sets")),
+    listSecretSets: () =>
+      settlePages(
+        "SecretSets_list",
+        "SecretSetSchema",
+        (data) => decodeV84("SecretSetPageSchema", data),
+        (after) => client.GET("/v1/secret-sets", { params: { query: { after } } }),
+      ),
     getSecretSet: (secretSetId) =>
       settle(
         "SecretSets_get",
@@ -365,12 +399,19 @@ export const createHttpApi = (
         client.DELETE("/v1/github-connection/installations/{installationId}", { params: { path: { installationId } } }),
       ),
     listPrebuilds: (repository) =>
-      settleList(
+      settlePages(
         "Prebuilds_list",
         "PrebuildSchema",
-        client.GET("/v1/prebuilds", { params: { query: { repository } } }),
+        (data) => decodeV84("PrebuildPageSchema", data),
+        (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
-    listLatestPrebuilds: () => settleList("Prebuilds_listLatest", "PrebuildSchema", client.GET("/v1/prebuilds/latest")),
+    listLatestPrebuilds: () =>
+      settlePages(
+        "Prebuilds_listLatest",
+        "PrebuildSchema",
+        (data) => decodeV84("PrebuildPageSchema", data),
+        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { after } } }),
+      ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>
       settle(
