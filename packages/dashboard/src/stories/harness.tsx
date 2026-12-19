@@ -600,7 +600,7 @@ const file = (path: string, kib: number, seed: string) => storedFile(path, diges
 const persona = (
   personaId: string,
   name: string,
-  harness: Persona["harness"],
+  harness: PersonaDetail["harness"],
   secretSetId: string,
   files: PersonaDetail["files"],
 ): PersonaDetail => ({
