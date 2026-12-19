@@ -817,6 +817,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       uploadUrl: "https://files.example.com/placeholder-upload",
       uploadExpiresAt: "2026-11-15T14:17:11+01:00",
     }),
+    getPersonaFile: async () => new Blob(),
     putPersonaFile: async () => undefined,
     listCrews: async () => CREWS,
     getCrew: async (crewId) => findCrew(crewId),

@@ -62,23 +62,24 @@ const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 const storedText = (draft: FileDraft | undefined): string | null => {
   if (draft?.kind !== "Stored" || draft.file.source !== "Inline") return null;
   try {
-    return strictDecoder.decode(Uint8Array.fromBase64(draft.file.content));
+    const text = strictDecoder.decode(Uint8Array.fromBase64(draft.file.content));
+    return text.includes("\0") ? null : text;
   } catch {
     return null;
   }
 };
 
-const freshHref = async (
+const fileBlob = async (
   api: TumpelApi,
   personaId: string,
   path: string,
   file: KnownPersona["files"][number],
-): Promise<string> => {
-  if (file.source === "Inline") return `data:application/octet-stream;base64,${file.content}`;
-  if (Date.parse(file.downloadExpiresAt) > Date.now()) return file.downloadUrl;
+): Promise<Blob> => {
+  if (file.source === "Inline") return new Blob([Uint8Array.fromBase64(file.content)]);
+  if (Date.parse(file.downloadExpiresAt) > Date.now()) return api.getPersonaFile(file.downloadUrl, path);
   const fresh = (await api.getPersona(personaId)).files.find((item) => item.path === path);
   if (fresh?.source !== "Stored") throw new Error(`${path} is no longer a stored file of this persona.`);
-  return fresh.downloadUrl;
+  return api.getPersonaFile(fresh.downloadUrl, path);
 };
 
 const DownloadFile = ({
@@ -95,10 +96,12 @@ const DownloadFile = ({
   const api = useTenantApi(tenantId);
   const download = useMutation({
     mutationFn: async () => {
+      const url = URL.createObjectURL(await fileBlob(api, personaId, path, file));
       const link = document.createElement("a");
-      link.href = await freshHref(api, personaId, path, file);
+      link.href = url;
       link.download = path.split("/").pop() ?? path;
       link.click();
+      URL.revokeObjectURL(url);
     },
   });
   return (

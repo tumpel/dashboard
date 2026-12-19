@@ -143,6 +143,22 @@ const putBytes = async (upload: PersonaFileUpload, path: string, bytes: Uint8Arr
   });
 };
 
+const getBytes = async (url: string, path: string): Promise<Blob> => {
+  const answer = await fetch(url).catch(() => null);
+  if (answer === null) {
+    throw new ApiFailure({
+      kind: "Unreachable",
+      detail: `The download of ${path} got no response from the file store.`,
+    });
+  }
+  if (answer.ok) return answer.blob();
+  throw new ApiFailure({
+    kind: "Unexpected",
+    status: answer.status,
+    detail: `The file store answered ${answer.status} to the download of ${path}.`,
+  });
+};
+
 const notSignedIn = (tenantId: string): ApiFailure =>
   new ApiFailure({
     kind: "Problem",
@@ -323,6 +339,7 @@ export const createHttpApi = (
         "PersonaFileUploadSchema",
         client.POST("/v1/personas/file-uploads", { body: { digest, sizeBytes } }),
       ),
+    getPersonaFile: getBytes,
     putPersonaFile: putBytes,
     listCrews: () => settleList("Crews_list", "CrewSchema", client.GET("/v1/crews")),
     getCrew: (crewId) =>
