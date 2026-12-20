@@ -13,6 +13,12 @@ const connectionLoadingPhoneStory = "dashboard-connections-connectionlist--loadi
 const connectionLongLoginPhoneStory = "dashboard-connections-connectionlist--long-account-login-390-px";
 const personaLongPathPhoneStory = "dashboard-personas-personaform--long-file-path-390-px";
 const personaLongPath = ".claude/agents/a-particularly-long-reviewer-agent-name-that-keeps-going/reviewer.md";
+const lifecyclePhoneStories = [
+  "dashboard-settings-sessiontimers--owner-390-px",
+  "dashboard-settings-sessiontimers--member-390-px",
+  "dashboard-sessions-sessiondetail--next-step-scheduled-390-px",
+  "dashboard-sessions-sessiondetail--unknown-next-step",
+];
 const checkedStories = new Set([
   metricsPhoneStory,
   revokePhoneStory,
@@ -21,12 +27,6 @@ const checkedStories = new Set([
   personaLongPathPhoneStory,
   ...lifecyclePhoneStories,
 ]);
-const lifecyclePhoneStories = [
-  "dashboard-settings-sessiontimers--owner-390-px",
-  "dashboard-settings-sessiontimers--member-390-px",
-  "dashboard-sessions-sessiondetail--next-step-scheduled-390-px",
-  "dashboard-sessions-sessiondetail--unknown-next-step",
-];
 const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
   { name: "390x844", width: 390, height: 844 },
