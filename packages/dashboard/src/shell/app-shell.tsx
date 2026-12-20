@@ -17,6 +17,7 @@ import {
   PlusIcon,
   ServerIcon,
   TerminalIcon,
+  TimerIcon,
   UsersIcon,
   UsersRoundIcon,
   ZapIcon,
@@ -64,6 +65,7 @@ const SECRETS = { to: "/t/$tenantId/secrets", label: "Secret sets", icon: KeyRou
 const CONNECTIONS = { to: "/t/$tenantId/connections", label: "Connections", icon: PlugIcon } as const;
 const CONNECTORS = { to: "/t/$tenantId/connectors", label: "Connectors", icon: BlocksIcon } as const;
 const PREBUILDS = { to: "/t/$tenantId/prebuilds", label: "Prebuilds", icon: PackageIcon } as const;
+const TIMERS = { to: "/t/$tenantId/session-lifecycle", label: "Session timers", icon: TimerIcon } as const;
 const MEMBERS = { to: "/t/$tenantId/members", label: "Members", icon: UsersIcon } as const;
 const ACCOUNT = { to: "/t/$tenantId/account", label: "Account", icon: CircleUserIcon } as const;
 
@@ -79,6 +81,7 @@ const SECTIONS = [
   CONNECTIONS,
   CONNECTORS,
   PREBUILDS,
+  TIMERS,
   MEMBERS,
 ] as const;
 const MORE_SECTIONS = [
@@ -90,6 +93,7 @@ const MORE_SECTIONS = [
   SECRETS,
   CONNECTIONS,
   CONNECTORS,
+  TIMERS,
   MEMBERS,
   ACCOUNT,
 ] as const;

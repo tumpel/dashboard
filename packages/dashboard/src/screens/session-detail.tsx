@@ -462,6 +462,26 @@ const BootNote = ({ session }: { session: Session }) => {
   return <p className="mb-4 text-sm text-muted-foreground">{lines.join(" ")}</p>;
 };
 
+const STEP_LABELS: Record<string, string> = {
+  Suspend: "suspends",
+  Stop: "stops",
+  Archive: "archives",
+};
+
+const NextStepNote = ({ session }: { session: Session }) => {
+  if (!("next" in session) || session.next === undefined) return null;
+  const { step, dueAt } = session.next;
+  const verb = STEP_LABELS[step];
+  const when = formatTime(Date.parse(dueAt));
+  return (
+    <p className="mb-4 text-sm text-muted-foreground wrap-anywhere">
+      {verb === undefined
+        ? `This session takes its next step at ${when}. This dashboard does not know the step. Reload the page to update it.`
+        : `This session ${verb} at ${when}. A new turn keeps it alive.`}
+    </p>
+  );
+};
+
 const ArchivedNote = () => (
   <div className="rounded-lg border bg-muted p-3">
     <p className="font-semibold">Archived. The transcript stays readable; sends are refused.</p>
@@ -776,6 +796,7 @@ export const SessionDetailScreen = () => {
       </div>
       <TriggerOriginNote tenantId={tenantId} startedBy={data.startedBy} triggers={triggers.data ?? []} />
       <BootNote session={data} />
+      <NextStepNote session={data} />
       {personas.isError && (
         <ProblemBlock className="mb-4" error={personas.error} onRetry={() => void personas.refetch()} />
       )}

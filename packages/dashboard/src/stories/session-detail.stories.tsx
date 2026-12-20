@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
+import { notifyUpdate } from "../shell/app-shell";
 import { fakeApi, never, problem, SESSIONS, StoryApp, signedOutFailure, tenantPath } from "./harness";
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
 import { type PlacedSession, QUEUED, QUEUED_FAILED, transcriptPage, turnId, turnsFor } from "./session-fixtures";
@@ -214,3 +215,36 @@ export const QueuedFailed: Story = {
 export const Queued390Px: Story = { args: Queued.args, globals: MOBILE };
 
 export const StopFailuresTab390Px: Story = { args: StopFailuresTab.args, globals: MOBILE };
+
+const idleWithNext = (step: string) =>
+  ({
+    ...sessionOf("ses_6"),
+    state: "Idle",
+    next: { step, dueAt: "2026-11-15T14:07:11+01:00" },
+  }) as Awaited<ReturnType<ReturnType<typeof fakeApi>["getSession"]>>;
+
+export const NextStepScheduled: Story = {
+  args: {
+    path: turnPath("ses_6"),
+    api: fakeApi({ getSession: async () => idleWithNext("Suspend") }),
+  },
+  play: async ({ canvasElement }) => {
+    expect(await within(canvasElement).findByText(/This session suspends at/)).toBeVisible();
+  },
+};
+
+export const NextStepScheduled390Px: Story = { args: NextStepScheduled.args, globals: MOBILE };
+
+export const UnknownNextStep: Story = {
+  args: {
+    path: turnPath("ses_6"),
+    api: fakeApi({ getSession: async () => idleWithNext("Unrecognised") }),
+  },
+  play: async ({ canvasElement }) => {
+    notifyUpdate(["Hibernate"]);
+    const page = within(canvasElement);
+    expect(await page.findByText(/This dashboard does not know the step/)).toBeVisible();
+    expect(await page.findByText("This dashboard may need an update")).toBeVisible();
+    expect(await page.findByRole("button", { name: /Send/ })).toBeVisible();
+  },
+};

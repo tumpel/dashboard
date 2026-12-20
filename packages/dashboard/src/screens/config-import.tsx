@@ -70,7 +70,7 @@ const applyFile = async (api: TumpelApi, from: string, bytes: Uint8Array<ArrayBu
 
 const omitted = (plan: ConfigPlan): string[] =>
   plan.changes
-    .filter((change) => change.action === "Delete" && change.resource !== "HarnessPin")
+    .filter((change) => change.action === "Delete" && (change.resource === "Persona" || change.resource === "SecretSet"))
     .map((change) => `${change.resource === "Persona" ? "persona" : "secret set"} ${change.name}`);
 
 const PlanList = ({ plan, title }: { plan: ConfigPlan; title: string }) => {

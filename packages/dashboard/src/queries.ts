@@ -393,6 +393,7 @@ export const memberKeys = {
   invitations: (tenantId: string) => [tenantId, "invitations"] as const,
   devices: (tenantId: string) => [tenantId, "devices"] as const,
   push: (tenantId: string) => [tenantId, "push-subscriptions"] as const,
+  sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
 };
 
 export const useTenants = (tenantId: string) => {
@@ -497,6 +498,7 @@ export const useSessionPoints = (
 
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
+  if (event.event === "SessionStepScheduled") return [{ queryKey: keys.session(tenantId, event.sessionId) }];
   if ("sessionId" in event) return [];
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [{ queryKey: prebuildKeys.all(tenantId) }];

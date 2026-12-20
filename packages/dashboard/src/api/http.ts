@@ -479,6 +479,14 @@ export const createHttpApi = (
         client.GET("/v1/prebuild-templates/pull-request", { params: { query: { repository } } }),
       ),
     listTenants: () => settleList("Identity_listTenants", "MembershipSchema", client.GET("/v1/whoami/tenants")),
+    getSessionLifecycle: () =>
+      settle("SessionLifecycle_get", "SessionLifecycleTimersSchema", client.GET("/v1/session-lifecycle")),
+    setSessionLifecycle: (body) =>
+      settle(
+        "SessionLifecycle_set",
+        "SessionLifecycleTimersSchema",
+        client.PUT("/v1/session-lifecycle", { body }),
+      ),
     listDevices: () => settleList("Devices_list", "DeviceSchema", client.GET("/v1/devices")),
     revokeDevice: (deviceId) =>
       settleEmpty("Devices_revoke", client.DELETE("/v1/devices/{deviceId}", { params: { path: { deviceId } } })),

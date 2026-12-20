@@ -19,7 +19,14 @@ const checkedStories = new Set([
   connectionLoadingPhoneStory,
   connectionLongLoginPhoneStory,
   personaLongPathPhoneStory,
+  ...lifecyclePhoneStories,
 ]);
+const lifecyclePhoneStories = [
+  "dashboard-settings-sessiontimers--owner-390-px",
+  "dashboard-settings-sessiontimers--member-390-px",
+  "dashboard-sessions-sessiondetail--next-step-scheduled-390-px",
+  "dashboard-sessions-sessiondetail--unknown-next-step",
+];
 const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
   { name: "390x844", width: 390, height: 844 },

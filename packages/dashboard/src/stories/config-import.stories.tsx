@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
+import type { ConfigPlan } from "../api/port";
+import { notifyUpdate } from "../shell/app-shell";
+import { IMPORT_PLAN } from "./first-run-fixtures";
 import { fakeApi, problem, StoryApp, tenantPath } from "./harness";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/SecretSets/ConfigImport", component: StoryApp };
@@ -46,7 +49,7 @@ const chooseConfig = (text: string) => async () => {
   await upload(/Tenant config file/, new File([text], "example.json", { type: "application/json" }));
 };
 
-const enterEverything = async () => {
+const showPlan = async () => {
   await chooseConfig(JSON.stringify(CONFIG))();
   const screen = within(document.body);
   await upload(/File example\/CLAUDE\.md/, new File(["Work the issue.\n"], "CLAUDE.md"));
@@ -57,7 +60,11 @@ const enterEverything = async () => {
   await userEvent.type(await screen.findByLabelText("EXAMPLE_CLAUDE_CODE_OAUTH_TOKEN"), "placeholder-token");
   await userEvent.type(await screen.findByLabelText("EXAMPLE_GITHUB_TOKEN"), "placeholder-github-token");
   await userEvent.click(await screen.findByRole("button", { name: "Show the plan" }));
-  await screen.findByText(/applying it deletes them/);
+};
+
+const enterEverything = async () => {
+  await showPlan();
+  await within(document.body).findByText(/applying it deletes them/);
 };
 
 export const ChooseFile: Story = { args: { path, api: fakeApi() } };
@@ -91,5 +98,54 @@ export const ApplyFailed: Story = {
   play: async () => {
     await enterEverything();
     await userEvent.click(await within(document.body).findByRole("button", { name: "Apply" }));
+  },
+};
+
+const planWith = (changes: ConfigPlan["changes"]): ConfigPlan => ({ changes });
+
+export const SessionTimersChange: Story = {
+  args: {
+    path,
+    api: fakeApi({
+      planTenantConfig: async () =>
+        planWith([
+          {
+            action: "Update",
+            resource: "SessionLifecycle",
+            name: "session lifecycle",
+            description: "update session lifecycle: idle 60 s, suspended 7200 s, stopped 86400 s",
+          },
+        ]),
+    }),
+  },
+  play: async () => {
+    await showPlan();
+    await within(document.body).findByText(/update session lifecycle/);
+  },
+};
+
+export const UnknownConfigResource: Story = {
+  args: {
+    path,
+    api: fakeApi({
+      planTenantConfig: async () =>
+        planWith([
+          ...IMPORT_PLAN.changes.slice(0, 2),
+          {
+            action: "Delete",
+            resource: "Unrecognised",
+            name: "future",
+            description: "delete a resource from a newer control plane",
+          },
+        ]),
+    }),
+  },
+  play: async () => {
+    notifyUpdate(["Gizmo"]);
+    await showPlan();
+    const screen = within(document.body);
+    await screen.findByText(/delete a resource from a newer control plane/);
+    expect(screen.queryByText(/applying it deletes them/)).toBeNull();
+    expect(await screen.findByText("This dashboard may need an update")).toBeVisible();
   },
 };

@@ -53,6 +53,7 @@ import { EditSecretSetScreen } from "./screens/secret-set-form";
 import { AddSecretScreen, NewSecretSetScreen, SECRET_CHOICES, type SecretChoice } from "./screens/secret-set-wizard";
 import { SecretSetsListScreen } from "./screens/secret-sets-list";
 import { SESSION_TABS, SessionDetailScreen, SessionLatestTurn } from "./screens/session-detail";
+import { SessionLifecycleScreen } from "./screens/session-lifecycle";
 import { SessionsListScreen } from "./screens/sessions-list";
 import { SetupIndexScreen, SetupStepScreen } from "./screens/setup/wizard";
 import { CallbackScreen, SignInScreen } from "./screens/signin";
@@ -478,6 +479,12 @@ const membersRoute = createRoute({
   component: MembersScreen,
 });
 
+const sessionLifecycleRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/session-lifecycle",
+  component: SessionLifecycleScreen,
+});
+
 const accountRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/account",
@@ -545,6 +552,7 @@ const routeTree = rootRoute.addChildren([
     newPrebuildMergeRoute,
     newPrebuildBuildRoute,
     membersRoute,
+    sessionLifecycleRoute,
     accountRoute,
   ]),
 ]);

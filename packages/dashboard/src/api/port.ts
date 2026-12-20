@@ -194,6 +194,8 @@ export type MetricTurnPage = Decoded<"MetricTurnPageSchema">;
 export type MetricTurnPoint = MetricTurnPage["points"][number];
 
 export type Device = Decoded<"DeviceSchema">;
+export type SessionLifecycleTimers = Decoded<"SessionLifecycleTimersSchema">;
+export type SessionLifecycleTimersSet = Pick<SessionLifecycleTimers, "idleSeconds" | "suspendedSeconds" | "stoppedSeconds">;
 export type Membership = Decoded<"MembershipSchema">;
 export type Member = Decoded<"PrincipalSchema">;
 export type Invitation = Decoded<"InvitationSchema">;
@@ -305,6 +307,8 @@ export interface TumpelApi {
   openTemplatePullRequest(body: PrebuildTemplatePullRequestOpen): Promise<PrebuildTemplatePullRequest>;
   getTemplatePullRequest(repository: string): Promise<PrebuildTemplatePullRequest>;
   listTenants(): Promise<Membership[]>;
+  getSessionLifecycle(): Promise<SessionLifecycleTimers>;
+  setSessionLifecycle(body: SessionLifecycleTimersSet): Promise<SessionLifecycleTimers>;
   listDevices(): Promise<Device[]>;
   revokeDevice(deviceId: string): Promise<void>;
   listMembers(): Promise<Member[]>;

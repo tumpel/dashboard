@@ -864,6 +864,8 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     deleteSecretSet: async () => undefined,
     ...connectionFakes(),
     ...connectorFakes(),
+    getSessionLifecycle: async () => ({ idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300, updatedAt: NOW }),
+    setSessionLifecycle: async (timers) => ({ ...timers, updatedAt: Date.now() }),
     ...memberFakes(),
     ...firstRunFakes(),
     ...claudeSetupFakes(),
