@@ -1,10 +1,12 @@
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
+import type { SessionLifecycleRead } from "../api/port";
 import { Button } from "../components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import {
   DEFAULT_LIFECYCLE_SECONDS,
   draftError,
+  draftsOf,
   type Inherited,
   LIFECYCLE_KEYS,
   LIFECYCLE_LABELS,
@@ -13,32 +15,30 @@ import {
   type LifecycleSetting,
   LifecycleTimeoutFields,
   secondsLabel,
+  settingOf,
 } from "./lifecycle-timeouts";
 
-const draftsOf = (setting: LifecycleSetting): LifecycleDrafts => ({
-  idleSeconds: setting.idleSeconds === undefined ? "" : String(setting.idleSeconds),
-  suspendedSeconds: setting.suspendedSeconds === undefined ? "" : String(setting.suspendedSeconds),
-  stoppedSeconds: setting.stoppedSeconds === undefined ? "" : String(setting.stoppedSeconds),
+const builtIn = ({ timeouts, resolved }: SessionLifecycleRead, key: LifecycleKey): Inherited[LifecycleKey] => ({
+  seconds: timeouts[key] === undefined ? resolved[key] : DEFAULT_LIFECYCLE_SECONDS,
+  from: "default",
 });
 
-const settingOf = (drafts: LifecycleDrafts): LifecycleSetting =>
-  Object.fromEntries(LIFECYCLE_KEYS.flatMap((key) => (drafts[key] === "" ? [] : [[key, Number(drafts[key])]])));
-
-const DEFAULTS: Inherited = {
-  idleSeconds: { seconds: DEFAULT_LIFECYCLE_SECONDS, from: "default" },
-  suspendedSeconds: { seconds: DEFAULT_LIFECYCLE_SECONDS, from: "default" },
-  stoppedSeconds: { seconds: DEFAULT_LIFECYCLE_SECONDS, from: "default" },
-};
+const builtInDefaults = (read: SessionLifecycleRead): Inherited => ({
+  idleSeconds: builtIn(read, "idleSeconds"),
+  suspendedSeconds: builtIn(read, "suspendedSeconds"),
+  stoppedSeconds: builtIn(read, "stoppedSeconds"),
+});
 
 export const SessionLifecycleSettings = ({
-  setting,
+  read,
   isOwner,
   onSave,
 }: {
-  setting: LifecycleSetting;
+  read: SessionLifecycleRead;
   isOwner: boolean;
-  onSave: (next: LifecycleSetting) => Promise<void>;
+  onSave: (next: LifecycleSetting) => Promise<unknown>;
 }) => {
+  const setting = read.timeouts;
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<LifecycleDrafts>(draftsOf(setting));
   const [failed, setFailed] = useState<LifecycleKey | null>(null);
@@ -80,7 +80,7 @@ export const SessionLifecycleSettings = ({
           <div key={key} className="contents">
             <dt className="text-muted-foreground">{LIFECYCLE_LABELS[key].label}</dt>
             <dd className="grid gap-0.5">
-              <span className="font-medium">{secondsLabel(setting[key] ?? DEFAULT_LIFECYCLE_SECONDS)}</span>
+              <span className="font-medium">{secondsLabel(read.resolved[key])}</span>
               <span className="text-xs text-muted-foreground">
                 {setting[key] === undefined ? "Built-in default" : "Set for the tenant"}
               </span>
@@ -99,7 +99,7 @@ export const SessionLifecycleSettings = ({
           <div className="grid gap-4 px-4 pb-4">
             <LifecycleTimeoutFields
               drafts={drafts}
-              inherited={DEFAULTS}
+              inherited={builtInDefaults(read)}
               errors={failed === null ? {} : { [failed]: "The change did not save." }}
               onChange={(key, text) => setDrafts({ ...drafts, [key]: text })}
               onCommit={(key) => commit(key, drafts)}

@@ -25,6 +25,7 @@ import {
   repositoryLabel,
   sessionHostName,
   sessionLabel,
+  turnListLabel,
   turnStateLabel,
 } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
@@ -175,7 +176,7 @@ const TurnsColumn = ({
         <span
           className={cn("text-sm text-muted-foreground", turn.state === "Failed" && "font-semibold text-destructive")}
         >
-          {turnStateLabel(turn.state)}, {turn.lineCount} lines
+          {turnListLabel(turn)}, {turn.lineCount} lines
         </span>
       </Link>
     ))}
@@ -205,7 +206,23 @@ const TurnFailureBlock = ({
   label: string;
   turn: Extract<TurnSummary, { state: "Failed" }>;
   fix: string;
-}) => <ProblemCard wording={{ title: `${label} failed: ${turn.reason}`, detail: turn.detail, fix }} />;
+}) => (
+  <ProblemCard
+    wording={
+      turn.reason === "Evicted"
+        ? {
+            title: `${label} stopped: the host ran short of memory`,
+            detail: turn.detail,
+            fix: "Nothing to fix. The session keeps a snapshot of this turn. Send the next prompt to resume from it.",
+          }
+        : {
+            title: `${label} failed: ${turn.reason === "Unrecognised" ? UNRECOGNISED_LABEL : turn.reason}`,
+            detail: turn.detail,
+            fix,
+          }
+    }
+  />
+);
 
 const TranscriptPanel = ({
   tenantId,

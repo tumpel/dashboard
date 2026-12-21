@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { PersonaFileLimit, PersonaUpdateSchema } from "@tumpel/schemas";
+import { PersonaFileLimit } from "@tumpel/schemas";
 import { LoaderCircleIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import {
   type Persona,
   type PersonaFileWrite,
   type SecretSet,
+  type SessionLifecycleRead,
   type TumpelApi,
 } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
@@ -31,10 +32,27 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { useTenantApi } from "../context";
-import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
+import { formatKib, knownPersona } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, useSecretSets } from "../queries";
+import {
+  keys,
+  useConnectors,
+  useHarnessCatalog,
+  useHarnessPins,
+  usePersona,
+  useSecretSets,
+  useSessionLifecycle,
+} from "../queries";
+import {
+  draftError,
+  draftsOf,
+  inheritedOf,
+  LIFECYCLE_KEYS,
+  type LifecycleDrafts,
+  LifecycleTimeoutFields,
+  settingOf,
+} from "./lifecycle-timeouts";
 
 type FileDraft =
   | { kind: "Stored"; file: KnownPersona["files"][number] }
@@ -48,9 +66,6 @@ interface Upload {
 }
 
 const INLINE_FILE_BYTES = PersonaFileLimit.InlineFileBytes;
-const MAX_IDLE_SECONDS = PersonaUpdateSchema.shape.maxIdleSeconds.unwrap();
-
-const maxIdleOf = (text: string): number | null => (text === "" ? 0 : wholeNumberOf(text, MAX_IDLE_SECONDS));
 const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 
 const encoder = new TextEncoder();
@@ -324,6 +339,7 @@ const PersonaEditor = ({
   versions,
   secretSets,
   connectors,
+  lifecycle,
   initialHarness,
   openFile,
 }: {
@@ -333,21 +349,20 @@ const PersonaEditor = ({
   versions: EffectiveHarnessVersion[];
   secretSets: SecretSet[];
   connectors: Connector[];
+  lifecycle: SessionLifecycleRead;
   initialHarness: Harness;
   openFile: string | undefined;
 }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const ids = { name: useId(), harness: useId(), secretSet: useId(), maxIdle: useId() };
+  const ids = { name: useId(), harness: useId(), secretSet: useId() };
   const [name, setName] = useState(persona?.name ?? "");
   const [chosenHarness, setHarness] = useState<Harness>(initialHarness);
   const harness = persona?.harness ?? chosenHarness;
   const [secretSetId, setSecretSetId] = useState(persona?.secretSetId ?? secretSets[0]?.secretSetId ?? "");
   const [connectorIds, setConnectorIds] = useState<string[]>(persona?.connectorIds ?? []);
-  const storedMaxIdle = persona?.maxIdleSeconds ?? 0;
-  const [maxIdleText, setMaxIdleText] = useState<string | null>(null);
-  const maxIdle = maxIdleText === null ? storedMaxIdle : maxIdleOf(maxIdleText);
+  const [lifecycleDrafts, setLifecycleDrafts] = useState<LifecycleDrafts>(draftsOf(persona?.sessionLifecycle ?? {}));
   const [drafts, setDrafts] = useState<Drafts>(() => storedDrafts(persona));
   const [dirty, setDirty] = useState(false);
   const [upload, setUpload] = useState<Upload | null>(null);
@@ -366,7 +381,7 @@ const PersonaEditor = ({
   const missing = [
     name.trim() === "" ? "a name" : null,
     secretSetId === "" ? "a secret set" : null,
-    maxIdle === null ? "a valid maximum idle time" : null,
+    LIFECYCLE_KEYS.some((key) => draftError(lifecycleDrafts[key]) !== null) ? "valid session lifecycle times" : null,
   ].filter((item) => item !== null);
 
   const edit = (apply: () => void) => {
@@ -408,7 +423,7 @@ const PersonaEditor = ({
         secretSetId,
         connectorIds,
         files,
-        ...(maxIdleText === null || maxIdle === null ? {} : { maxIdleSeconds: maxIdle }),
+        sessionLifecycle: settingOf(lifecycleDrafts),
       };
       if (persona === null) return api.createPersona({ ...fields, harness: chosenHarness });
       return api.updatePersona(persona.personaId, {
@@ -437,107 +452,103 @@ const PersonaEditor = ({
   return (
     <>
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Settings</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <Field id={ids.name} label="Name" error={null} hint={null}>
-              <Input id={ids.name} value={name} onChange={(event) => edit(() => setName(event.target.value))} />
-            </Field>
-            <Field
-              id={ids.harness}
-              label="Harness"
-              error={null}
-              hint={persona === null ? null : "Fixed when the persona was created."}
-            >
-              <NativeSelect
+        <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Settings</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <Field id={ids.name} label="Name" error={null} hint={null}>
+                <Input id={ids.name} value={name} onChange={(event) => edit(() => setName(event.target.value))} />
+              </Field>
+              <Field
                 id={ids.harness}
-                value={harness}
-                disabled={persona !== null}
-                onChange={(event) => {
-                  const next = harnesses.find((item) => item === event.target.value);
-                  if (next !== undefined) askHarness(next);
-                }}
+                label="Harness"
+                error={null}
+                hint={persona === null ? null : "Fixed when the persona was created."}
               >
-                {(harness === "Unrecognised" ? [harness] : harnesses).map((item) => (
-                  <option key={item} value={item}>
-                    {HARNESS_LABELS[item]}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field
-              id={ids.secretSet}
-              label="Secret set"
-              error={null}
-              hint={secretSets.length === 0 ? "No secret set yet. Create one under Secret sets first." : null}
-            >
-              <NativeSelect
+                <NativeSelect
+                  id={ids.harness}
+                  value={harness}
+                  disabled={persona !== null}
+                  onChange={(event) => {
+                    const next = harnesses.find((item) => item === event.target.value);
+                    if (next !== undefined) askHarness(next);
+                  }}
+                >
+                  {(harness === "Unrecognised" ? [harness] : harnesses).map((item) => (
+                    <option key={item} value={item}>
+                      {HARNESS_LABELS[item]}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field
                 id={ids.secretSet}
-                value={secretSetId}
-                onChange={(event) => edit(() => setSecretSetId(event.target.value))}
+                label="Secret set"
+                error={null}
+                hint={secretSets.length === 0 ? "No secret set yet. Create one under Secret sets first." : null}
               >
-                {secretSets.map((set) => (
-                  <option key={set.secretSetId} value={set.secretSetId}>
-                    {set.name}
-                  </option>
+                <NativeSelect
+                  id={ids.secretSet}
+                  value={secretSetId}
+                  onChange={(event) => edit(() => setSecretSetId(event.target.value))}
+                >
+                  {secretSets.map((set) => (
+                    <option key={set.secretSetId} value={set.secretSetId}>
+                      {set.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <fieldset className="grid gap-1 text-sm">
+                <legend className="mb-1 font-medium">Connectors</legend>
+                {connectors.map((connector) => (
+                  <label key={connector.connectorId} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={connectorIds.includes(connector.connectorId)}
+                      onChange={(event) => {
+                        const { checked } = event.target;
+                        edit(() =>
+                          setConnectorIds((current) =>
+                            checked
+                              ? [...current, connector.connectorId]
+                              : current.filter((item) => item !== connector.connectorId),
+                          ),
+                        );
+                      }}
+                    />
+                    <span className="truncate">{connector.name}</span>
+                    {connector.status.state !== "Connected" && (
+                      <span className="text-xs text-muted-foreground">not connected</span>
+                    )}
+                  </label>
                 ))}
-              </NativeSelect>
-            </Field>
-            <Field
-              id={ids.maxIdle}
-              label="Maximum idle seconds"
-              error={maxIdle === null ? "Whole seconds, or empty for no maximum." : null}
-              hint={
-                maxIdle === null || maxIdle === 0
-                  ? "No maximum. Boxes idle as long as their retention allows."
-                  : `A box idle for ${maxIdle} seconds stops and keeps its disk. Its next turn resumes it.`
-              }
-            >
-              <Input
-                id={ids.maxIdle}
-                inputMode="numeric"
-                value={maxIdleText ?? (storedMaxIdle === 0 ? "" : String(storedMaxIdle))}
-                aria-invalid={maxIdle === null}
-                onChange={(event) => {
-                  const { value } = event.target;
-                  edit(() => setMaxIdleText(value));
-                }}
-              />
-            </Field>
-            <fieldset className="grid gap-1 text-sm">
-              <legend className="mb-1 font-medium">Connectors</legend>
-              {connectors.map((connector) => (
-                <label key={connector.connectorId} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={connectorIds.includes(connector.connectorId)}
-                    onChange={(event) => {
-                      const { checked } = event.target;
-                      edit(() =>
-                        setConnectorIds((current) =>
-                          checked
-                            ? [...current, connector.connectorId]
-                            : current.filter((item) => item !== connector.connectorId),
-                        ),
-                      );
-                    }}
-                  />
-                  <span className="truncate">{connector.name}</span>
-                  {connector.status.state !== "Connected" && (
-                    <span className="text-xs text-muted-foreground">not connected</span>
-                  )}
-                </label>
-              ))}
-              <p className="text-xs text-muted-foreground">
-                {connectors.length === 0
-                  ? "No connectors yet. An Owner adds them under Connectors."
-                  : "Sessions on this persona can call these MCP servers."}
+                <p className="text-xs text-muted-foreground">
+                  {connectors.length === 0
+                    ? "No connectors yet. An Owner adds them under Connectors."
+                    : "Sessions on this persona can call these MCP servers."}
+                </p>
+              </fieldset>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Session lifecycle</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                How long this persona's sessions wait in each state. An empty field uses the tenant's time.
               </p>
-            </fieldset>
-          </CardContent>
-        </Card>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <LifecycleTimeoutFields
+                drafts={lifecycleDrafts}
+                inherited={inheritedOf(lifecycle)}
+                onChange={(key, text) => edit(() => setLifecycleDrafts({ ...lifecycleDrafts, [key]: text }))}
+              />
+            </CardContent>
+          </Card>
+        </div>
         <Card>
           <CardHeader>
             <CardTitle>Files</CardTitle>
@@ -707,6 +718,7 @@ const PersonaPage = ({
   const versions = useHarnessPins(tenantId);
   const secretSets = useSecretSets(tenantId);
   const connectors = useConnectors(tenantId);
+  const lifecycle = useSessionLifecycle(tenantId);
   const body = (): ReactNode => {
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
     if (versions.isError) return <ProblemBlock error={versions.error} onRetry={() => void versions.refetch()} />;
@@ -716,7 +728,14 @@ const PersonaPage = ({
     if (connectors.isError) {
       return <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />;
     }
-    if (catalog.isPending || versions.isPending || secretSets.isPending || connectors.isPending) {
+    if (lifecycle.isError) return <ProblemBlock error={lifecycle.error} onRetry={() => void lifecycle.refetch()} />;
+    if (
+      catalog.isPending ||
+      versions.isPending ||
+      secretSets.isPending ||
+      connectors.isPending ||
+      lifecycle.isPending
+    ) {
       return <FormSkeleton />;
     }
     const firstHarness =
@@ -741,6 +760,7 @@ const PersonaPage = ({
         versions={versions.data}
         secretSets={secretSets.data}
         connectors={connectors.data}
+        lifecycle={lifecycle.data}
         initialHarness={firstHarness}
         openFile={openFile}
       />

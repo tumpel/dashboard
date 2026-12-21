@@ -1,12 +1,12 @@
 import { useId } from "react";
+import type { SessionLifecycleRead, SessionLifecycleTimeouts } from "../api/port";
 import { Field } from "../components/field";
 import { Input } from "../components/ui/input";
 
 export const LIFECYCLE_KEYS = ["idleSeconds", "suspendedSeconds", "stoppedSeconds"] as const;
 export type LifecycleKey = (typeof LIFECYCLE_KEYS)[number];
 
-export type LifecycleSeconds = Record<LifecycleKey, number>;
-export type LifecycleSetting = Partial<LifecycleSeconds>;
+export type LifecycleSetting = SessionLifecycleTimeouts;
 export type LifecycleDrafts = Record<LifecycleKey, string>;
 
 export type InheritedFrom = "tenant" | "default";
@@ -14,8 +14,31 @@ export type Inherited = Record<LifecycleKey, { seconds: number; from: InheritedF
 
 export const DEFAULT_LIFECYCLE_SECONDS = 300;
 
+const layerOf = ({ timeouts, resolved }: SessionLifecycleRead, key: LifecycleKey): Inherited[LifecycleKey] => ({
+  seconds: resolved[key],
+  from: timeouts[key] === undefined ? "default" : "tenant",
+});
+
+export const inheritedOf = (read: SessionLifecycleRead): Inherited => ({
+  idleSeconds: layerOf(read, "idleSeconds"),
+  suspendedSeconds: layerOf(read, "suspendedSeconds"),
+  stoppedSeconds: layerOf(read, "stoppedSeconds"),
+});
+
+export const draftsOf = (setting: LifecycleSetting): LifecycleDrafts => ({
+  idleSeconds: setting.idleSeconds === undefined ? "" : String(setting.idleSeconds),
+  suspendedSeconds: setting.suspendedSeconds === undefined ? "" : String(setting.suspendedSeconds),
+  stoppedSeconds: setting.stoppedSeconds === undefined ? "" : String(setting.stoppedSeconds),
+});
+
+export const settingOf = (drafts: LifecycleDrafts): LifecycleSetting =>
+  Object.fromEntries(LIFECYCLE_KEYS.flatMap((key) => (drafts[key] === "" ? [] : [[key, Number(drafts[key])]])));
+
 export const LIFECYCLE_LABELS: Record<LifecycleKey, { label: string; step: string }> = {
-  idleSeconds: { label: "Idle to suspended", step: "How long a session waits after its last turn before it leaves memory." },
+  idleSeconds: {
+    label: "Idle to suspended",
+    step: "How long a session waits after its last turn before it leaves memory.",
+  },
   suspendedSeconds: { label: "Suspended to stopped", step: "How long a suspended session keeps its disk on the host." },
   stoppedSeconds: { label: "Stopped to archived", step: "How long a stopped session keeps its snapshots." },
 };

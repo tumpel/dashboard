@@ -361,6 +361,14 @@ export const createHttpApi = (
         (after) =>
           client.GET("/v1/sessions/{sessionId}/stop-failures", { params: { path: { sessionId }, query: { after } } }),
       ),
+    getSessionLifecycle: () =>
+      settle("SessionLifecycle_get", "SessionLifecycleReadSchema", client.GET("/v1/session-lifecycle")),
+    setSessionLifecycle: (timeouts) =>
+      settle(
+        "SessionLifecycle_set",
+        "SessionLifecycleReadSchema",
+        client.PUT("/v1/session-lifecycle", { body: timeouts }),
+      ),
     listPersonas: () =>
       settlePages("Personas_list", decodePersonaPage, (after) =>
         client.GET("/v1/personas", { params: { query: { after } } }),

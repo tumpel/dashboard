@@ -40,6 +40,8 @@ const DEFAULT_PERSONA: Persona = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
   files: [],
   createdAt: CREATED,

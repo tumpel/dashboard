@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
+import type { SessionLifecycleRead } from "../api/port";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemCard } from "../components/problem-block";
@@ -11,9 +12,8 @@ import { Input } from "../components/ui/input";
 import { createSignedOutStore, DashboardProvider } from "../context";
 import {
   DEFAULT_LIFECYCLE_SECONDS,
-  type Inherited,
+  inheritedOf,
   type LifecycleDrafts,
-  type LifecycleKey,
   type LifecycleSetting,
   LifecycleTimeoutFields,
 } from "../screens/lifecycle-timeouts";
@@ -26,6 +26,15 @@ const Page = ({ children }: { children: ReactNode }) => (
   <div className="min-h-screen bg-background p-4 text-foreground sm:p-6">{children}</div>
 );
 
+const readOf = (timeouts: LifecycleSetting): SessionLifecycleRead => ({
+  timeouts,
+  resolved: {
+    idleSeconds: timeouts.idleSeconds ?? DEFAULT_LIFECYCLE_SECONDS,
+    suspendedSeconds: timeouts.suspendedSeconds ?? DEFAULT_LIFECYCLE_SECONDS,
+    stoppedSeconds: timeouts.stoppedSeconds ?? DEFAULT_LIFECYCLE_SECONDS,
+  },
+});
+
 const SettingsPage = ({
   initial,
   isOwner,
@@ -35,16 +44,16 @@ const SettingsPage = ({
   isOwner: boolean;
   failSave?: boolean;
 }) => {
-  const [setting, setSetting] = useState(initial);
+  const [timeouts, setTimeouts] = useState(initial);
   return (
     <Page>
       <PageHeader title="Settings" />
       <SessionLifecycleSettings
-        setting={setting}
+        read={readOf(timeouts)}
         isOwner={isOwner}
         onSave={async (next) => {
           if (failSave) throw new Error("The control plane did not answer");
-          setSetting(next);
+          setTimeouts(next);
         }}
       />
     </Page>
@@ -98,15 +107,6 @@ export const MemberReadOnly390Px: Story = { ...MemberReadOnly, globals: MOBILE_3
 export const OwnerEditing390Px: Story = { ...OwnerEditing, globals: MOBILE_390 };
 export const OwnerSaveFailed390Px: Story = { ...OwnerSaveFailed, globals: MOBILE_390 };
 
-const inheritedFrom = (tenant: number | undefined): Inherited[LifecycleKey] =>
-  tenant === undefined ? { seconds: DEFAULT_LIFECYCLE_SECONDS, from: "default" } : { seconds: tenant, from: "tenant" };
-
-const inheritedOf = (tenant: LifecycleSetting): Inherited => ({
-  idleSeconds: inheritedFrom(tenant.idleSeconds),
-  suspendedSeconds: inheritedFrom(tenant.suspendedSeconds),
-  stoppedSeconds: inheritedFrom(tenant.stoppedSeconds),
-});
-
 const PersonaFormFrame = ({ tenant, persona }: { tenant: LifecycleSetting; persona: LifecycleDrafts }) => {
   const [drafts, setDrafts] = useState(persona);
   return (
@@ -133,7 +133,7 @@ const PersonaFormFrame = ({ tenant, persona }: { tenant: LifecycleSetting; perso
           <CardContent className="grid gap-4">
             <LifecycleTimeoutFields
               drafts={drafts}
-              inherited={inheritedOf(tenant)}
+              inherited={inheritedOf(readOf(tenant))}
               onChange={(key, text) => setDrafts({ ...drafts, [key]: text })}
             />
           </CardContent>
@@ -193,11 +193,7 @@ const EvictedTurnFrame = () => (
     }}
   >
     <Page>
-      <PageHeader
-        title="Turn 3"
-        crumb="Sessions / brave otter"
-        detail={<SessionStateBadge state="Suspended" />}
-      />
+      <PageHeader title="Turn 3" crumb="Sessions / brave otter" detail={<SessionStateBadge state="Suspended" />} />
       <div className="grid gap-4 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Turns" className="grid content-start gap-1 rounded-lg border bg-muted p-2">
           <h2 className="px-2 pt-1 text-sm font-semibold tracking-wide text-muted-foreground uppercase">Turns</h2>
@@ -228,4 +224,3 @@ const EvictedTurnFrame = () => (
 export const EvictedTurn: StoryObj<typeof EvictedTurnFrame> = { render: () => <EvictedTurnFrame /> };
 
 export const EvictedTurn390Px: StoryObj<typeof EvictedTurnFrame> = { ...EvictedTurn, globals: MOBILE_390 };
-

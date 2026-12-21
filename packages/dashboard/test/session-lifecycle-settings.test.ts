@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { createServer as createHttpServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import type { Root } from "react-dom/client";
+import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+
+let controlPlane: Server;
+let root: Root;
+let role = "Owner";
+let puts: unknown[] = [];
+
+const whoami = () => ({
+  tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
+  principal: {
+    principalId: "prn_a",
+    tenantId: "tnt_a",
+    email: "user@example.com",
+    role,
+    createdAt: 1,
+    updatedAt: 1,
+  },
+});
+
+before(async () => {
+  controlPlane = createHttpServer((request, response) => {
+    const reply = (status: number, body: unknown) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (request.url === "/v1/whoami") return reply(200, whoami());
+    if (request.url === "/v1/session-lifecycle" && request.method === "GET") {
+      return reply(200, {
+        timeouts: { idleSeconds: 600, stoppedSeconds: 86_400 },
+        resolved: { idleSeconds: 600, suspendedSeconds: 300, stoppedSeconds: 86_400 },
+      });
+    }
+    if (request.url === "/v1/session-lifecycle" && request.method === "PUT") {
+      let body = "";
+      request.setEncoding("utf8");
+      request.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        const timeouts: { idleSeconds?: number; suspendedSeconds?: number; stoppedSeconds?: number } = JSON.parse(body);
+        puts.push(timeouts);
+        reply(200, {
+          timeouts,
+          resolved: {
+            idleSeconds: timeouts.idleSeconds ?? 300,
+            suspendedSeconds: timeouts.suspendedSeconds ?? 300,
+            stoppedSeconds: timeouts.stoppedSeconds ?? 300,
+          },
+        });
+      });
+      return;
+    }
+    reply(404, {
+      type: "about:blank",
+      title: "Not found",
+      status: 404,
+      code: "NotFound",
+      detail: "No stub.",
+      fix: "None.",
+    });
+  });
+  await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
+});
+
+after(async () => {
+  root.unmount();
+  await new Promise((resolve) => setImmediate(resolve));
+  controlPlane.closeAllConnections();
+  await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
+  await unregisterDom();
+});
+
+test("a Member reads the resolved lifecycle times and cannot edit them", async () => {
+  role = "Member";
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/settings");
+
+  await screen.findByText("600 seconds (10 minutes)");
+  screen.getByText("300 seconds (5 minutes)");
+  screen.getByText("86400 seconds (1 day)");
+  await screen.findByText("Only an Owner changes these times.");
+  assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Edit" }).disabled, true);
+  root.unmount();
+});
+
+test("an Owner who sets idle to 900 seconds sends 900 idle seconds and keeps the stored stopped time", async () => {
+  role = "Owner";
+  puts = [];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/settings");
+
+  const edit = await screen.findByRole<HTMLButtonElement>("button", { name: "Edit" });
+  await waitFor(() => assert.equal(edit.disabled, false));
+  fireEvent.click(edit);
+  const field = await screen.findByLabelText("Idle to suspended (seconds)");
+  fireEvent.change(field, { target: { value: "900" } });
+  fireEvent.blur(field);
+  await waitFor(() => assert.deepEqual(puts, [{ idleSeconds: 900, stoppedSeconds: 86_400 }]));
+  await screen.findByText("900 seconds (15 minutes)");
+});

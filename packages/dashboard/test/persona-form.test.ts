@@ -16,6 +16,8 @@ const persona = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
   boxDiskMib: 1024,
   files: [],
@@ -23,7 +25,13 @@ const persona = {
   updatedAt: 1,
 };
 
-const limited = { ...persona, personaId: "prs_b", name: "Foreman", maxIdleSeconds: 1800 };
+const limited = {
+  ...persona,
+  personaId: "prs_b",
+  name: "Foreman",
+  sessionLifecycle: { suspendedSeconds: 120 },
+  resolvedSessionLifecycle: { idleSeconds: 600, suspendedSeconds: 120, stoppedSeconds: 300 },
+};
 const personas: Record<string, typeof persona> = { "/v1/personas/prs_a": persona, "/v1/personas/prs_b": limited };
 
 const claudeCode = {
@@ -75,6 +83,12 @@ before(async () => {
       reads += 1;
       return reply(200, stored);
     }
+    if (request.url === "/v1/session-lifecycle") {
+      return reply(200, {
+        timeouts: { idleSeconds: 600 },
+        resolved: { idleSeconds: 600, suspendedSeconds: 300, stoppedSeconds: 300 },
+      });
+    }
     if (request.url === "/v1/harnesses") return reply(200, page([claudeCode]));
     if (["/v1/harnesses/pins", "/v1/secret-sets", "/v1/connectors"].includes(request.url ?? "")) {
       return reply(200, page([]));
@@ -99,7 +113,7 @@ after(async () => {
   await unregisterDom();
 });
 
-test("saving a persona with a 1024 MiB box disk and no idle limit keeps that disk and sends no idle limit", async () => {
+test("saving a persona keeps its 1024 MiB box disk and sends no lifecycle times of its own", async () => {
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
 
@@ -107,20 +121,29 @@ test("saving a persona with a 1024 MiB box disk and no idle limit keeps that dis
   await screen.findByText("Reviewer saved.");
   await waitFor(() => assert.equal(reads, 2));
   assert.deepEqual(puts, [
-    { name: "Reviewer", secretSetId: "sst_a", connectorIds: [], files: [], tumpelMcp: false, boxDiskMib: 1024 },
+    {
+      name: "Reviewer",
+      secretSetId: "sst_a",
+      connectorIds: [],
+      files: [],
+      sessionLifecycle: {},
+      tumpelMcp: false,
+      boxDiskMib: 1024,
+    },
   ]);
   root.unmount();
 });
 
-test("entering 1800 maximum idle seconds sends 1800", async () => {
+test("the persona form shows the tenant's idle time as placeholder and sends 30 idle seconds once entered", async () => {
   puts = [];
   reads = 0;
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
 
-  const field = await screen.findByLabelText("Maximum idle seconds");
+  const field = await screen.findByLabelText("Idle to suspended (seconds)");
+  assert.equal((field as HTMLInputElement).placeholder, "600");
   assert.equal((field as HTMLInputElement).value, "");
-  fireEvent.change(field, { target: { value: "1800" } });
+  fireEvent.change(field, { target: { value: "30" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByText("Reviewer saved.");
   await waitFor(() => assert.equal(reads, 2));
@@ -130,7 +153,7 @@ test("entering 1800 maximum idle seconds sends 1800", async () => {
       secretSetId: "sst_a",
       connectorIds: [],
       files: [],
-      maxIdleSeconds: 1800,
+      sessionLifecycle: { idleSeconds: 30 },
       tumpelMcp: false,
       boxDiskMib: 1024,
     },
@@ -138,14 +161,16 @@ test("entering 1800 maximum idle seconds sends 1800", async () => {
   root.unmount();
 });
 
-test("clearing a stored 1800 maximum idle seconds sends 0", async () => {
+test("clearing a stored 120 suspended seconds sends no lifecycle times, and a bad entry blocks the save", async () => {
   puts = [];
   reads = 0;
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_b");
 
-  const field = await screen.findByLabelText("Maximum idle seconds");
-  assert.equal((field as HTMLInputElement).value, "1800");
+  const field = await screen.findByLabelText("Suspended to stopped (seconds)");
+  assert.equal((field as HTMLInputElement).value, "120");
+  fireEvent.change(field, { target: { value: "soon" } });
+  assert.equal((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, true);
   fireEvent.change(field, { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByText("Foreman saved.");
@@ -156,7 +181,7 @@ test("clearing a stored 1800 maximum idle seconds sends 0", async () => {
       secretSetId: "sst_a",
       connectorIds: [],
       files: [],
-      maxIdleSeconds: 0,
+      sessionLifecycle: {},
       tumpelMcp: false,
       boxDiskMib: 1024,
     },

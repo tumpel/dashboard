@@ -90,6 +90,8 @@ const persona = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
   files: [],
   createdAt: 1,
@@ -140,6 +142,27 @@ const queuedSession = {
 };
 const stoppedSession = session("ses_stopped", "still heron", "Stopped", 8);
 const unknownStateSession = session("ses_future", "quiet heron", "StateFromANewerControlPlane", 5);
+
+const failedSession = (sessionId: string, name: string, reason: string, detail: string) => {
+  const idle = session(sessionId, name, "Idle", 4);
+  return {
+    ...idle,
+    lastTurnState: "Failed",
+    lastTurn: { ...idle.lastTurn, state: "Failed", reason, detail, failedAt: "2026-12-01T12:00:00Z" },
+  };
+};
+const unknownReasonSession = failedSession(
+  "ses_reason",
+  "plain wren",
+  "ReasonFromANewerControlPlane",
+  "A newer failure.",
+);
+const evictedSession = failedSession(
+  "ses_evicted",
+  "calm egret",
+  "Evicted",
+  "The control plane evicted this session's box on host-a while the turn ran. The host had 212 MiB of memory free.",
+);
 
 let controlPlane: Server;
 let root: Root | undefined;
@@ -221,6 +244,14 @@ before(async () => {
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
+    if (url.pathname === "/v1/sessions/ses_reason") return reply(200, unknownReasonSession);
+    if (url.pathname === "/v1/sessions/ses_evicted") return reply(200, evictedSession);
+    if (
+      url.pathname === "/v1/sessions/ses_reason/transcript" ||
+      url.pathname === "/v1/sessions/ses_evicted/transcript"
+    ) {
+      return reply(200, { form: "Raw", sessionState: "Idle", lines: [], cursor: 0, finished: true });
+    }
     const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
     if (url.pathname === "/v1/sessions/ses_suspended/turns") {
       suspendedTurnOrders.push(url.searchParams.get("order"));
@@ -231,7 +262,14 @@ before(async () => {
         nextCursor: url.searchParams.get("after") === "older" ? null : "older",
       });
     }
-    const turns = [latestSuspendedTurn, olderSuspendedTurn, queuedSession.lastTurn, unknownStateSession.lastTurn];
+    const turns = [
+      latestSuspendedTurn,
+      olderSuspendedTurn,
+      queuedSession.lastTurn,
+      unknownStateSession.lastTurn,
+      unknownReasonSession.lastTurn,
+      evictedSession.lastTurn,
+    ];
     const listed = turns.find((turn) => url.pathname === `/v1/sessions/${turn.sessionId}/turns`);
     if (listed !== undefined) {
       const { prompt: _, ...summary } = listed;
@@ -421,6 +459,63 @@ test("an unknown session state renders without throwing and shows the update mes
   assert.equal(screen.queryByRole("textbox", { name: "Next prompt" }), null);
   assert.equal(screen.queryByRole("button", { name: "Archive" }), null);
   assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);
+});
+
+test("a turn that failed for an unknown reason shows the update message while the page and an Evicted turn work", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = [suspendedSession, unknownReasonSession, evictedSession];
+  const notices: unknown[][] = [];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    apiOrigin,
+    "tnt_a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => {
+      notices.push(unrecognised);
+      notifyUpdate(unrecognised);
+    },
+  );
+  const history = createMemoryHistory({ initialEntries: ["/t/tnt_a/sessions"] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    createElement(App, {
+      ports: {
+        apiFor: () => api,
+        apiOrigin,
+        auth: {
+          signIn: () => assert.fail("signIn"),
+          finishSignIn: () => assert.fail("finishSignIn"),
+          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
+          signOut: async () => null,
+        },
+        reportIssueUrl: "https://example.com/issues",
+        now: Date.now,
+      },
+      history,
+    }),
+  );
+
+  await screen.findByRole("link", { name: "wise owl" }, { timeout: 10_000 });
+  await screen.findByText(
+    'The service sent something this version does not recognise: "ReasonFromANewerControlPlane". Reload the page; an update likely fixes it.',
+    undefined,
+    { timeout: 10_000 },
+  );
+  assert.deepEqual(notices, [["ReasonFromANewerControlPlane"]]);
+
+  fireEvent.click(screen.getByRole("link", { name: "plain wren" }));
+  await screen.findByText("Turn 1 failed: Unknown", undefined, { timeout: 10_000 });
+  screen.getByRole("textbox", { name: "Next prompt" });
+
+  history.push("/t/tnt_a/sessions/ses_evicted");
+  await screen.findByText("Turn 1 stopped: the host ran short of memory", undefined, { timeout: 10_000 });
+  screen.getByText("Evicted, 1 lines");
+  screen.getByText(
+    "Nothing to fix. The session keeps a snapshot of this turn. Send the next prompt to resume from it.",
+  );
 });
 
 test("stop and archive follow the response when a queued start began before confirmation", async () => {
