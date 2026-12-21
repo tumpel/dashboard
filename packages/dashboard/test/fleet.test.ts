@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MCP_PATH } from "@tumpel/api/constants";
 import type { Host, PersonaSummary } from "../src/api/port.ts";
 import {
   activeHost,
@@ -48,8 +47,8 @@ test("only revoked hosts leave the host step open", () => {
 });
 
 test("the connector URL is the API origin plus the MCP path", () => {
-  assert.equal(mcpUrl("https://api.example.com"), `https://api.example.com${MCP_PATH}`);
-  assert.equal(mcpUrl("https://api.other.example.com"), `https://api.other.example.com${MCP_PATH}`);
+  assert.equal(mcpUrl("https://api.example.com"), `https://api.example.com/mcp`);
+  assert.equal(mcpUrl("https://api.other.example.com"), `https://api.other.example.com/mcp`);
 });
 
 const usage = {
