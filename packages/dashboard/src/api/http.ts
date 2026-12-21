@@ -2,8 +2,6 @@ import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
-import type { paths as V87Paths } from "@tumpel/v87-openapi/paths";
-import { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
@@ -15,7 +13,6 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   SESSION_PAGE_SIZE,
-  type SessionPage,
   type TumpelApi,
 } from "./port.ts";
 
@@ -26,9 +23,7 @@ type DashboardPaths = {
     ? Omit<paths[Path], "get"> & Pick<V90Paths[Path], "get">
     : Path extends "/v1/secret-sets"
       ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
-      : Path extends "/v1/sessions"
-        ? Omit<paths[Path], "get"> & Pick<V87Paths[Path], "get">
-        : paths[Path];
+      : paths[Path];
 };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
@@ -100,10 +95,6 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       limitMs?: number,
     ): Promise<Decoded<K>> =>
       decoded(operation, decode(key, await answered(operation, sent, notify, problemKey, limitMs))),
-    settleSessionPage: async (sent: Promise<Sent>): Promise<SessionPage> => {
-      const operation = "Sessions_list";
-      return decoded(operation, decodeV87("SessionPageSchema", await answered(operation, sent, notify)));
-    },
     settlePages: async <T>(
       operation: string,
       decodePage: (data: unknown) => DecodeResult<{ items: T[]; nextCursor: string | null }>,
@@ -173,7 +164,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settleSessionPage, settlePages, settleEmpty } = settling(notify);
+  const { settle, settlePages, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -216,7 +207,9 @@ export const createHttpApi = (
         client.POST("/v1/enrolment-tokens", { body: { expiresInSeconds } }),
       ),
     listSessions: ({ after, ...query }) =>
-      settleSessionPage(
+      settle(
+        "Sessions_list",
+        "SessionPageSchema",
         client.GET("/v1/sessions", {
           params: { query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, after } },
         }),

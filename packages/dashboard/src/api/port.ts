@@ -43,7 +43,6 @@ import type {
   TriggerPatchSchema,
   TriggerTestSchema,
 } from "@tumpel/schemas";
-import type { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { z } from "zod";
 import type { PrebuildListState } from "../prebuild-rows.ts";
 
@@ -90,7 +89,7 @@ export interface EventSubscription {
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
-export type SessionPage = Extract<ReturnType<typeof decodeV87<"SessionPageSchema">>, { success: true }>["data"];
+export type SessionPage = Decoded<"SessionPageSchema">;
 export type SessionSummary = SessionPage["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 

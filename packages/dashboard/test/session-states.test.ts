@@ -146,6 +146,14 @@ let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
+const suspendedTurnOrders: (string | null)[] = [];
+const olderSuspendedTurn = {
+  ...suspendedSession.lastTurn,
+  turnId: "trn_ses_suspended_older",
+  prompt: "An older prompt.",
+  createdAt: 0,
+  updatedAt: 0,
+};
 
 before(async () => {
   window.localStorage.setItem(
@@ -213,11 +221,17 @@ before(async () => {
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
-    const turns = [
-      { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." },
-      queuedSession.lastTurn,
-      unknownStateSession.lastTurn,
-    ];
+    const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
+    if (url.pathname === "/v1/sessions/ses_suspended/turns") {
+      suspendedTurnOrders.push(url.searchParams.get("order"));
+      const { prompt: _, ...summary } =
+        url.searchParams.get("after") === "older" ? latestSuspendedTurn : olderSuspendedTurn;
+      return reply(200, {
+        items: [summary],
+        nextCursor: url.searchParams.get("after") === "older" ? null : "older",
+      });
+    }
+    const turns = [latestSuspendedTurn, olderSuspendedTurn, queuedSession.lastTurn, unknownStateSession.lastTurn];
     const listed = turns.find((turn) => url.pathname === `/v1/sessions/${turn.sessionId}/turns`);
     if (listed !== undefined) {
       const { prompt: _, ...summary } = listed;
@@ -334,7 +348,9 @@ test("a suspended session renders in the session list and detail from a real API
   await waitFor(() => assert.equal(filter.getAttribute("aria-pressed"), "true"));
   fireEvent.click(await screen.findByRole("link", { name: "wise owl" }));
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
-  screen.getByText("Read this prompt from the turn.");
+  await screen.findByText("Read this prompt from the turn.", undefined, { timeout: 10_000 });
+  assert.equal(screen.queryByText("An older prompt."), null);
+  assert.deepEqual(suspendedTurnOrders.slice(0, 2), ["CreatedAscending", "CreatedAscending"]);
   screen.getByText("Suspended");
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
   assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);

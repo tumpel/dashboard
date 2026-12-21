@@ -30,6 +30,17 @@ const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", crea
 const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
 const listCursor = "next+page/=";
 const latestStates: (string | null)[] = [];
+const turnOrders: (string | null)[] = [];
+const turnSummary = (turnId: string, createdAt: number) => ({
+  turnId,
+  tenantId: "tenant-a",
+  sessionId: "ses_paged",
+  boxId: "box_1",
+  state: "Completed",
+  lineCount: 1,
+  createdAt,
+  updatedAt: createdAt,
+});
 
 before(async () => {
   server = createServer((request, response) => {
@@ -124,6 +135,23 @@ before(async () => {
           updatedAt: 1,
         }),
       );
+      return;
+    }
+    if (url.pathname === "/v1/sessions/ses_paged/turns") {
+      turnOrders.push(url.searchParams.get("order"));
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify(
+          after === null
+            ? { items: [turnSummary("trn_first", 1)], nextCursor: listCursor }
+            : { items: [turnSummary("trn_latest", 2)], nextCursor: null },
+        ),
+      );
+      return;
+    }
+    if (url.pathname === "/v1/turns/trn_latest") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ ...turnSummary("trn_latest", 2), prompt: "Ship the latest turn." }));
       return;
     }
     if (url.pathname === "/v1/triggers") {
@@ -503,6 +531,20 @@ test("a paged trigger list holding an unknown event shows the update notice and 
     ],
   );
   assert.deepEqual(notices, [`${NOTICE} "EventFromANewerControlPlane".`]);
+});
+
+test("turns read every summary page oldest first and the latest prompt from its detail", async () => {
+  const api = apiWithNotices();
+  const turns = await api.listTurns("ses_paged");
+  assert.deepEqual(
+    turns.map((turn) => turn.turnId),
+    ["trn_first", "trn_latest"],
+  );
+  assert.deepEqual(turnOrders, ["CreatedAscending", "CreatedAscending"]);
+  const latest = turns.at(-1);
+  assert.ok(latest !== undefined);
+  assert.equal((await api.getTurn(latest.turnId)).prompt, "Ship the latest turn.");
+  assert.deepEqual(notices, []);
 });
 
 test("a transcript page of an unrecognised form stops reads but leaves the turn unfinished", () => {
