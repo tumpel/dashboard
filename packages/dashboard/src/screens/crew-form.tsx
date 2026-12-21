@@ -5,7 +5,7 @@ import { CrewCreateSchema } from "@tumpel/schemas";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, type Persona } from "../api/port";
+import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, type PersonaSummary } from "../api/port";
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
@@ -133,7 +133,7 @@ const hasCrewErrors = (errors: CrewErrors): boolean =>
 const duplicateMember = (members: MemberDraft[]): boolean =>
   new Set(members.map((member) => `${member.personaId} ${member.model}`)).size !== members.length;
 
-const useCrewDraft = (crew: Crew | null, initialPicker: KnownCrewPicker, personas: Persona[]) => {
+const useCrewDraft = (crew: Crew | null, initialPicker: KnownCrewPicker, personas: PersonaSummary[]) => {
   const nextId = useRef(0);
   const freshId = (): string => {
     nextId.current += 1;
@@ -254,7 +254,7 @@ const MemberRow = ({
   draft: MemberDraft;
   error: string | null;
   disabled: boolean;
-  personas: Persona[];
+  personas: PersonaSummary[];
   onChange: (draft: MemberDraft) => void;
   onRemove: () => void;
 }) => {
@@ -315,7 +315,7 @@ const CrewFields = ({
   errors: CrewErrors;
   showErrors: boolean;
   disabled: boolean;
-  personas: Persona[];
+  personas: PersonaSummary[];
   arbiters: Arbiter[];
   onEdit: (apply: (current: CrewDraft) => CrewDraft) => void;
   freshId: () => string;
@@ -490,7 +490,7 @@ const CrewEditor = ({
   tenantId: string;
   crew: Crew | null;
   initialPicker: KnownCrewPicker;
-  personas: Persona[];
+  personas: PersonaSummary[];
   arbiters: Arbiter[];
   onSaved: (saved: Crew) => void;
   onCancel: () => void;
@@ -599,7 +599,7 @@ const CrewData = ({
   crew,
 }: {
   tenantId: string;
-  personas: Persona[];
+  personas: PersonaSummary[];
   arbiters: Arbiter[];
   crew: Crew;
 }) => {
@@ -683,7 +683,15 @@ const CrewData = ({
   );
 };
 
-const CrewReview = ({ draft, personas, arbiters }: { draft: CrewDraft; personas: Persona[]; arbiters: Arbiter[] }) => {
+const CrewReview = ({
+  draft,
+  personas,
+  arbiters,
+}: {
+  draft: CrewDraft;
+  personas: PersonaSummary[];
+  arbiters: Arbiter[];
+}) => {
   const pickerLabel = (): string => {
     const picker = draft.picker;
     if (picker.kind === "Foreman") return "Foreman";
@@ -732,7 +740,7 @@ const NewCrewWizard = ({
   arbiters,
 }: {
   tenantId: string;
-  personas: Persona[];
+  personas: PersonaSummary[];
   arbiters: Arbiter[];
 }) => {
   const navigate = useNavigate();

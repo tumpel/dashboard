@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, notifyUpdate, renderApp, screen, unregisterDom } from "./app.ts";
+import { page } from "./page.ts";
 
 const { act } = await import("react");
 
@@ -39,22 +40,25 @@ test("choosing Rename from a connector's more-actions menu opens the rename dial
     };
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
     if (url.pathname === "/v1/whoami/tenants")
-      return reply(200, [
-        {
-          tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
-          role: "Owner",
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ]);
-    if (url.pathname === "/v1/connections") return reply(200, connections);
-    if (url.pathname === "/v1/connectors") return reply(200, [connector]);
-    if (url.pathname === "/v1/personas") return reply(200, []);
+      return reply(
+        200,
+        page([
+          {
+            tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
+            role: "Owner",
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ]),
+      );
+    if (url.pathname === "/v1/connections") return reply(200, page(connections));
+    if (url.pathname === "/v1/connectors") return reply(200, page([connector]));
+    if (url.pathname === "/v1/personas") return reply(200, page([]));
     if (url.pathname === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
     if (url.pathname === "/v1/github-connection") {
       return reply(200, { tenantId: "tnt_a", app: { state: "Ready", appSlug: "example" } });
     }
-    if (url.pathname === "/v1/github-connection/installations") return reply(200, []);
+    if (url.pathname === "/v1/github-connection/installations") return reply(200, page([]));
     return reply(404, {
       type: "about:blank",
       title: "Not found",

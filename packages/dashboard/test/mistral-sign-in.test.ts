@@ -6,6 +6,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { createServer as createViteServer } from "vite";
+import { page } from "./page.ts";
 
 const nodeNetwork = {
   fetch,
@@ -110,9 +111,9 @@ before(async () => {
     }
     if (url.pathname === "/v1/whoami") return reply({ status: 200, body: whoami });
     if (url.pathname === "/v1/secret-sets/sst_a") return reply({ status: 200, body: secretSet });
-    if (url.pathname === "/v1/secret-sets") return reply({ status: 200, body: [secretSet] });
+    if (url.pathname === "/v1/secret-sets") return reply({ status: 200, body: page([secretSet]) });
     if (["/v1/hosts", "/v1/personas", "/v1/sessions", "/v1/triggers", "/v1/harnesses"].includes(url.pathname)) {
-      return reply({ status: 200, body: [] });
+      return reply({ status: 200, body: page([]) });
     }
     reply({
       status: 404,

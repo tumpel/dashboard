@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { notifyUpdate, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
+import { page } from "./page.ts";
 
 const { act } = await import("react");
 
@@ -39,8 +40,8 @@ test("a host in a state this dashboard does not recognise shows Unknown, not Enr
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (url.pathname === "/v1/hosts") return reply(200, [futureHost]);
-    if (url.pathname === "/v1/hosts/usage") return reply(200, []);
+    if (url.pathname === "/v1/hosts") return reply(200, page([futureHost]));
+    if (url.pathname === "/v1/hosts/usage") return reply(200, page([]));
     return reply(404, {
       type: "about:blank",
       title: "Not found",

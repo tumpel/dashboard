@@ -1,4 +1,4 @@
-import type { EffectiveHarnessVersion, HarnessCatalogEntry, Persona } from "./api/port";
+import type { EffectiveHarnessVersion, HarnessCatalogEntry, PersonaSummary } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 
 export const HARNESS_LABELS: Record<HarnessCatalogEntry["harness"], string> = {
@@ -15,7 +15,7 @@ export const HARNESS_LABELS: Record<HarnessCatalogEntry["harness"], string> = {
 export const catalogEntryOf = (
   catalog: readonly HarnessCatalogEntry[],
   versions: readonly EffectiveHarnessVersion[],
-  harness: Persona["harness"],
+  harness: PersonaSummary["harness"],
 ): HarnessCatalogEntry | undefined => {
   const runs = versions.find((version) => version.harness === harness)?.harnessVersion;
   return catalog.find((entry) => entry.harness === harness && entry.harnessVersion === runs);

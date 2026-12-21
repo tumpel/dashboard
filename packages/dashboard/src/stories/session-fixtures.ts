@@ -9,6 +9,7 @@ import {
   type TumpelApi,
   type Turn,
 } from "../api/port";
+import { personaSummary } from "./summaries";
 
 export type PlacedSession = Session & { hostId: string; boxId: string };
 
@@ -20,6 +21,7 @@ type SessionApi = Pick<
   | "stopSession"
   | "archiveSession"
   | "listTurns"
+  | "getTurn"
   | "sendTurn"
   | "steerTurn"
   | "readTranscript"
@@ -208,6 +210,11 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
       return { ...archived, state: "Archived" };
     },
     listTurns: async (sessionId) => turnsFor(find(sessionId)),
+    getTurn: async (turnId) => {
+      const turn = sessions.flatMap((session) => turnsFor(session)).find((item) => item.turnId === turnId);
+      if (turn === undefined) throw notFound("turn", turnId);
+      return turn;
+    },
     steerTurn: async (turnId, prompt) => ({
       steerId: `${turnId}-steer`,
       turnId,
@@ -292,7 +299,7 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
       }));
     },
     listStopFailures: async () => [],
-    listPersonas: async () => personas,
+    listPersonas: async () => personas.map(personaSummary),
     listRepositories: async () => REPOSITORIES,
     listIssues: async ({ name }) => ISSUES[name] ?? [],
     getGitHubConnection: async () => ({

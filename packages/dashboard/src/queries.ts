@@ -22,7 +22,7 @@ import type {
   PrebuildTemplateVersion,
   Session,
   TenantEvent,
-  Turn,
+  TurnSummary,
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
@@ -50,7 +50,7 @@ const POLL_MS = 2_000;
 const TAB_POLL_MS = 5_000;
 const ACTIVE_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
 const TERMINAL_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Archived"]);
-const IN_FLIGHT_TURN_STATES: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
+const IN_FLIGHT_TURN_STATES: ReadonlySet<TurnSummary["state"]> = new Set(["Offered", "Running"]);
 
 export const keys = {
   whoami: (tenantId: string) => [tenantId, "whoami"] as const,
@@ -68,6 +68,7 @@ export const keys = {
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
+  turn: (tenantId: string, turnId: string) => [tenantId, "turns", turnId] as const,
   transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
   handovers: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "handovers"] as const,
@@ -261,6 +262,11 @@ export const useIssues = (tenantId: string, repository: GitHubRepositoryPath | n
     queryKey: keys.issues(tenantId, repository?.owner ?? "", repository?.name ?? ""),
     queryFn: repository === null ? skipToken : () => api.listIssues(repository),
   });
+};
+
+export const useTurn = (tenantId: string, turnId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.turn(tenantId, turnId), queryFn: () => api.getTurn(turnId), staleTime: Infinity });
 };
 
 export const usePersona = (tenantId: string, personaId: string) => {

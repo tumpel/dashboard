@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { Session, Turn } from "../api/port";
+import type { Session, TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -31,7 +31,15 @@ const Total = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-export const SessionCostTab = ({ tenantId, session, turns }: { tenantId: string; session: Session; turns: Turn[] }) => {
+export const SessionCostTab = ({
+  tenantId,
+  session,
+  turns,
+}: {
+  tenantId: string;
+  session: Session;
+  turns: TurnSummary[];
+}) => {
   const now = useClock();
   const window = sinceWindow(session.createdAt, now(), -new Date(now()).getTimezoneOffset());
   const catalog = useMetricCatalog(tenantId, window);

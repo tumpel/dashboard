@@ -1,6 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { CalendarClockIcon } from "lucide-react";
-import type { SessionSummary, Trigger, TriggerStartRefused } from "../api/port";
+import type { SessionSummary, TriggerStartRefused, TriggerSummary } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -46,7 +46,7 @@ const LastRun = ({
   );
 };
 
-const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: ScheduleTrigger[] }) => (
+const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: ScheduleTrigger<TriggerSummary>[] }) => (
   <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
     <Table>
       <TableHeader>
@@ -97,7 +97,7 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
   </div>
 );
 
-const EventTable = ({ tenantId, events }: { tenantId: string; events: Trigger[] }) => {
+const EventTable = ({ tenantId, events }: { tenantId: string; events: TriggerSummary[] }) => {
   const personas = usePersonas(tenantId);
   const connectors = useConnectors(tenantId);
   const sessions = useSessions(tenantId);

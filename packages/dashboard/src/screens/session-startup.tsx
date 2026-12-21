@@ -1,4 +1,4 @@
-import type { Session, Turn } from "../api/port";
+import type { Session, TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { StartupWaterfall } from "../components/startup-waterfall";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -18,7 +18,7 @@ export const SessionStartupCard = ({
 }: {
   tenantId: string;
   session: Session;
-  turns: Turn[];
+  turns: TurnSummary[];
   turnId?: string;
 }) => {
   const now = useClock();

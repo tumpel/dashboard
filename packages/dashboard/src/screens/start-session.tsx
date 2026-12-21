@@ -8,7 +8,7 @@ import {
   failureOf,
   type GitHubIssue,
   type GitHubRepositoryPath,
-  type Persona,
+  type PersonaSummary,
   type Problem,
   type SessionStart,
   type SessionStartFromIssue,
@@ -93,7 +93,7 @@ const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: 
   </div>
 );
 
-const personaHint = (persona: Persona | undefined): string =>
+const personaHint = (persona: PersonaSummary | undefined): string =>
   persona === undefined
     ? "Pick the persona whose harness, files and secret set the session runs."
     : `Runs ${HARNESS_LABELS[persona.harness]} at the pinned version.`;
@@ -103,7 +103,7 @@ const PersonaField = ({
   personaId,
   onChange,
 }: {
-  personas: Persona[];
+  personas: PersonaSummary[];
   personaId: string;
   onChange: (personaId: string) => void;
 }) => {
@@ -282,7 +282,7 @@ const IssueForm = ({
   onWritePrompt,
 }: {
   tenantId: string;
-  personas: Persona[];
+  personas: PersonaSummary[];
   onWritePrompt: () => void;
 }) => {
   const api = useTenantApi(tenantId);
@@ -432,7 +432,7 @@ const IssueForm = ({
   );
 };
 
-const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Persona[] }) => {
+const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: PersonaSummary[] }) => {
   const api = useTenantApi(tenantId);
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });

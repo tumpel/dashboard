@@ -43,7 +43,6 @@ import type {
   TriggerPatchSchema,
   TriggerTestSchema,
 } from "@tumpel/schemas";
-import type { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { z } from "zod";
 import type { PrebuildListState } from "../prebuild-rows.ts";
 
@@ -56,6 +55,7 @@ export type TenantEvent = Exclude<Decoded<"TenantEventSchema">, { event: "Unreco
 export type EventQuery = z.infer<typeof EventQuerySchema>;
 export type EventPage = Decoded<"EventPageSchema">;
 export type Trigger = Decoded<"TriggerSchema">;
+export type TriggerSummary = Decoded<"TriggerSummarySchema">;
 export type TriggerCreate = z.infer<typeof TriggerCreateSchema>;
 export type TriggerPatch = z.infer<typeof TriggerPatchSchema>;
 export type TriggerSource = Extract<TriggerCreate["source"], { kind: "GitHub" | "Connector" }>;
@@ -89,14 +89,17 @@ export interface EventSubscription {
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
-export type SessionPage = Extract<ReturnType<typeof decodeV87<"SessionPageSchema">>, { success: true }>["data"];
+export type SessionPage = Decoded<"SessionPageSchema">;
 export type SessionSummary = SessionPage["items"][number];
 export const SESSION_PAGE_SIZE = 50;
+
+export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
 export type Whoami = Decoded<"WhoamiSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
 export type Persona = Decoded<"PersonaSchema">;
+export type PersonaSummary = Decoded<"PersonaSummarySchema">;
 export type KnownPersona = Omit<Persona, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
 export type SessionStart = z.infer<typeof SessionStartSchema>;
 export type StartedSession = Decoded<"StartedSessionSchema">;
@@ -106,6 +109,7 @@ export type GitHubRepository = Decoded<"GitHubRepositorySchema">;
 export type GitHubRepositoryPath = z.infer<typeof GitHubRepositoryPathSchema>;
 export type GitHubIssue = Decoded<"GitHubIssueSchema">;
 export type Turn = Decoded<"TurnSchema">;
+export type TurnSummary = Decoded<"TurnSummarySchema">;
 export type Steer = Decoded<"SteerSchema">;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
@@ -253,14 +257,15 @@ export interface TumpelApi {
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;
-  listTurns(sessionId: string): Promise<Turn[]>;
+  listTurns(sessionId: string): Promise<TurnSummary[]>;
+  getTurn(turnId: string): Promise<Turn>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;
   readTranscript(sessionId: string, query: TranscriptQuery, signal: AbortSignal): Promise<TranscriptPage>;
   listSnapshots(sessionId: string): Promise<Snapshot[]>;
   listCredentialHandovers(sessionId: string): Promise<CredentialHandover[]>;
   listStopFailures(sessionId: string): Promise<StopFailure[]>;
-  listPersonas(): Promise<Persona[]>;
+  listPersonas(): Promise<PersonaSummary[]>;
   getGitHubConnection(): Promise<GitHubConnection>;
   listGitHubInstallations(): Promise<GitHubInstallation[]>;
   listRepositories(): Promise<GitHubRepository[]>;
@@ -339,7 +344,7 @@ export interface TumpelApi {
   authorizeConnector(connector: Connector): Promise<ConnectorAuthorization>;
   listEvents(query: EventQuery): Promise<EventPage>;
   followEvents(listener: EventListener): EventSubscription;
-  listTriggers(): Promise<Trigger[]>;
+  listTriggers(): Promise<TriggerSummary[]>;
   getTrigger(triggerId: string): Promise<Trigger>;
   createTrigger(trigger: TriggerCreate): Promise<Trigger>;
   updateTrigger(triggerId: string, patch: TriggerPatch): Promise<Trigger>;
