@@ -1,10 +1,11 @@
 import type { paths } from "@tumpel/openapi/paths";
-import { decode, PersonaFileSummarySchema } from "@tumpel/schemas";
+import { decode } from "@tumpel/schemas";
+import { decode as decodeV81 } from "@tumpel/v81-schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
-import { type ZodError, z } from "zod";
+import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
 import { followEvents } from "./event-tab.ts";
 import {
@@ -12,6 +13,8 @@ import {
   type Decoded,
   type DecodeKey,
   type PersonaFileUpload,
+  type PersonaSummary,
+  type Prebuild,
   SESSION_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
@@ -77,7 +80,8 @@ const answered = async (
 };
 
 const PAGE_ITEM_LIMIT = 100;
-const UNRECOGNISED = "Unrecognised";
+type Page<T> = { items: T[]; nextCursor: string | null };
+type OlderPersona = Extract<ReturnType<typeof decodeV81<"PersonaSchema">>, { success: true }>["data"];
 
 const chunksOf = (rows: readonly unknown[]): unknown[][] =>
   Array.from({ length: Math.ceil(rows.length / PAGE_ITEM_LIMIT) }, (_, index) =>
@@ -89,34 +93,51 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const rowsOf = (data: unknown): unknown[] => (isRecord(data) && Array.isArray(data.items) ? data.items : []);
 
-const withRows = (data: unknown, row: (item: Record<string, unknown>) => unknown): unknown =>
-  isRecord(data) && Array.isArray(data.items)
-    ? { ...data, items: data.items.map((item: unknown) => (isRecord(item) ? row(item) : item)) }
-    : data;
+const lacks =
+  (key: string) =>
+  (row: unknown): boolean =>
+    isRecord(row) && !(key in row);
 
-const olderPrebuild = (row: Record<string, unknown>): unknown =>
-  "startedBy" in row ? row : { ...row, startedBy: { kind: UNRECOGNISED } };
-
-const OlderPersonaFilesSchema = z.array(z.array(PersonaFileSummarySchema.omit({ mediaType: true })).nullable());
-
-const olderFilesOf = (row: unknown): unknown[] | null =>
-  isRecord(row) && Array.isArray(row.files) && row.files.some((file) => isRecord(file) && !("mediaType" in file))
-    ? row.files
-    : null;
-
-const decodePersonaPage = (data: unknown): DecodeResult<Decoded<"PersonaPageSchema">> => {
-  const older = OlderPersonaFilesSchema.safeParse(rowsOf(data).map(olderFilesOf));
-  if (!older.success) return older;
-  const page = decode(
-    "PersonaPageSchema",
-    withRows(data, (row) => (olderFilesOf(row) === null ? row : { ...row, files: [] })),
-  );
+const decodePrebuildPage = (data: unknown): DecodeResult<Page<Prebuild>> => {
+  if (!rowsOf(data).some(lacks("startedBy"))) return decode("PrebuildPageSchema", data);
+  const page = decodeV84("PrebuildPageSchema", data);
   if (!page.success) return page;
-  const items = page.data.items.map((item, index) => {
-    const files = older.data[index];
-    return files == null ? item : { ...item, files: files.map((file) => ({ ...file, mediaType: UNRECOGNISED })) };
-  });
-  return { ...page, data: { ...page.data, items } };
+  return { ...page, data: { ...page.data, items: page.data.items.map((item) => ({ ...item, startedBy: null })) } };
+};
+
+const olderPersonaSummary = ({ files, ...persona }: OlderPersona): PersonaSummary => ({
+  ...persona,
+  files: files.flatMap((file) =>
+    file.source === "Unrecognised"
+      ? []
+      : [
+          {
+            source: file.source,
+            path: file.path,
+            mediaType: null,
+            digest: file.digest,
+            sizeBytes: file.sizeBytes,
+            createdAt: file.createdAt,
+            updatedAt: file.updatedAt,
+          },
+        ],
+  ),
+});
+
+const decodePersonaPage = (data: unknown): DecodeResult<Page<PersonaSummary>> => {
+  const older = rowsOf(data).some(
+    (row) => isRecord(row) && Array.isArray(row.files) && row.files.some(lacks("mediaType")),
+  );
+  if (!older) return decode("PersonaPageSchema", data);
+  const items: PersonaSummary[] = [];
+  const unrecognised: unknown[] = [];
+  for (const row of rowsOf(data)) {
+    const persona = decodeV81("PersonaSchema", row);
+    if (!persona.success) return persona;
+    unrecognised.push(...persona.unrecognised);
+    items.push(olderPersonaSummary(persona.data));
+  }
+  return { success: true, data: { items, nextCursor: null }, unrecognised };
 };
 
 const settling = (notify: (unrecognised: unknown[]) => void) => {
@@ -500,16 +521,12 @@ export const createHttpApi = (
         client.DELETE("/v1/github-connection/installations/{installationId}", { params: { path: { installationId } } }),
       ),
     listPrebuilds: (repository) =>
-      settlePages(
-        "Prebuilds_list",
-        (data) => decode("PrebuildPageSchema", withRows(data, olderPrebuild)),
-        (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
+      settlePages("Prebuilds_list", decodePrebuildPage, (after) =>
+        client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
     listLatestPrebuilds: (state) =>
-      settlePages(
-        "Prebuilds_listLatest",
-        (data) => decode("PrebuildPageSchema", withRows(data, olderPrebuild)),
-        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
+      settlePages("Prebuilds_listLatest", decodePrebuildPage, (after) =>
+        client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>

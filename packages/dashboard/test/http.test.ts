@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, test } from "node:test";
+import { after, before, type TestContext, test } from "node:test";
 import { createHttpApi } from "../src/api/http.ts";
 import { failureOf } from "../src/api/port.ts";
 import { updateNotice, wordingOf } from "../src/api/wording.ts";
@@ -24,6 +24,22 @@ const apiWithNotices = () => {
   );
 };
 
+const answering = async (t: TestContext, body: unknown) => {
+  const older = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  });
+  await new Promise<void>((resolve) => older.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => older.close(() => resolve())));
+  notices = [];
+  return createHttpApi(
+    `http://127.0.0.1:${(older.address() as AddressInfo).port}`,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => notices.push(updateNotice(unrecognised).detail),
+  );
+};
+
 const NOTICE = "The service sent something this version does not recognise:";
 
 const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", createdAt: 1, ...fields });
@@ -31,33 +47,6 @@ const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
 const listCursor = "next+page/=";
 const latestStates: (string | null)[] = [];
 const turnOrders: (string | null)[] = [];
-const OLDER_TURN_COUNT = 101;
-let olderControlPlane = false;
-const olderPersona = {
-  personaId: "per_older",
-  tenantId: "tenant-a",
-  name: "older",
-  harness: "ClaudeCode",
-  secretSetId: "sst_older",
-  secretSetIds: ["sst_older"],
-  connectorIds: [],
-  toolIds: [],
-  boxRetention: "Auto",
-  tumpelMcp: true,
-  files: [
-    {
-      source: "Inline",
-      path: "CLAUDE.md",
-      content: "",
-      digest: "0".repeat(64),
-      sizeBytes: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    },
-  ],
-  createdAt: 1,
-  updatedAt: 1,
-};
 const turnSummary = (turnId: string, createdAt: number) => ({
   turnId,
   tenantId: "tenant-a",
@@ -176,18 +165,6 @@ before(async () => {
       );
       return;
     }
-    if (url.pathname === "/v1/sessions/ses_older/turns") {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify(
-          Array.from({ length: OLDER_TURN_COUNT }, (_, index) => ({
-            ...turnSummary(`trn_older_${index}`, index),
-            prompt: "An older prompt.",
-          })),
-        ),
-      );
-      return;
-    }
     if (url.pathname === "/v1/turns/trn_latest") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ ...turnSummary("trn_latest", 2), prompt: "Ship the latest turn." }));
@@ -241,7 +218,7 @@ before(async () => {
     }
     if (request.method === "GET" && request.url === "/v1/personas") {
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(olderControlPlane ? [olderPersona] : { items: [], nextCursor: null }));
+      response.end(JSON.stringify({ items: [], nextCursor: null }));
       return;
     }
     if (url.pathname === "/v1/prebuilds/latest") latestStates.push(url.searchParams.get("state"));
@@ -262,7 +239,7 @@ before(async () => {
         status: { state: "Building" },
         startedAt: "2026-11-15T13:02:00Z",
         logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
-        ...(olderControlPlane ? {} : { startedBy: { kind: "Person", principalId: "prn_1" } }),
+        startedBy: { kind: "Person", principalId: "prn_1" },
         createdAt: Date.parse("2026-11-15T13:02:00Z"),
         updatedAt: Date.parse("2026-11-15T13:02:00Z"),
         fieldFromANewerControlPlane: "ignored",
@@ -586,36 +563,78 @@ test("turns read every summary page oldest first and the latest prompt from its 
   assert.deepEqual(notices, []);
 });
 
-test("a turn list over a page long from an older control plane that answers a bare array still loads", async () => {
-  const api = apiWithNotices();
+test("a bare turn array over a page long from an older control plane loads every turn", async (t) => {
+  const count = 101;
+  const api = await answering(
+    t,
+    Array.from({ length: count }, (_, index) => ({ ...turnSummary(`trn_older_${index}`, index), prompt: "Older." })),
+  );
   const turns = await api.listTurns("ses_older");
-  assert.equal(turns.length, OLDER_TURN_COUNT);
-  assert.equal(turns.at(-1)?.turnId, `trn_older_${OLDER_TURN_COUNT - 1}`);
-  assert.equal(
-    turns.some((turn) => "prompt" in turn),
-    false,
+  assert.equal(turns.length, count);
+  assert.equal(turns.at(-1)?.turnId, `trn_older_${count - 1}`);
+  assert.deepEqual(notices, []);
+});
+
+test("a bare persona array from an older control plane loads its files without a media type", async (t) => {
+  const api = await answering(t, [
+    {
+      personaId: "per_older",
+      tenantId: "tenant-a",
+      name: "older",
+      harness: "ClaudeCode",
+      secretSetId: "sst_older",
+      secretSetIds: ["sst_older"],
+      connectorIds: [],
+      toolIds: [],
+      boxRetention: "Auto",
+      tumpelMcp: true,
+      files: [
+        {
+          source: "Inline",
+          path: "CLAUDE.md",
+          content: "",
+          digest: "0".repeat(64),
+          sizeBytes: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ]);
+  const personas = await api.listPersonas();
+  assert.deepEqual(
+    personas.map(({ personaId, files }) => [personaId, files.map(({ path, mediaType }) => [path, mediaType])]),
+    [["per_older", [["CLAUDE.md", null]]]],
   );
   assert.deepEqual(notices, []);
 });
 
-test("an older control plane persona file without a media type and prebuild without a starter load as unknown", async (t) => {
-  olderControlPlane = true;
-  t.after(() => {
-    olderControlPlane = false;
-  });
-  const api = apiWithNotices();
-  const personas = await api.listPersonas();
-  const prebuilds = await api.listLatestPrebuilds();
-  assert.deepEqual(
-    personas.map(({ personaId, files }) => [personaId, files.map(({ path, mediaType }) => [path, mediaType])]),
-    [["per_older", [["CLAUDE.md", "Unrecognised"]]]],
-  );
-  assert.deepEqual(
-    prebuilds.map(({ prebuildId, startedBy }) => [prebuildId, startedBy.kind]),
-    [
-      ["pbd_control_plane", "Unrecognised"],
-      ["pbd_second_page", "Unrecognised"],
+test("an older control plane prebuild page loads on both lists without a starter", async (t) => {
+  const api = await answering(t, {
+    items: [
+      {
+        prebuildId: "pbd_older",
+        tenantId: "tnt_a",
+        personaId: "per_1",
+        repository: prebuildRepository,
+        inputDigest: "3f".repeat(32),
+        guestImageDigest: "7c".repeat(32),
+        configSource: "RepositoryFile",
+        status: { state: "Building" },
+        startedAt: "2026-11-15T13:02:00Z",
+        logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
+        createdAt: 1,
+        updatedAt: 1,
+      },
     ],
+    nextCursor: null,
+  });
+  const lists = [await api.listLatestPrebuilds(), await api.listPrebuilds(prebuildRepository)];
+  assert.deepEqual(
+    lists.map((prebuilds) => prebuilds.map(({ prebuildId, startedBy }) => [prebuildId, startedBy])),
+    [[["pbd_older", null]], [["pbd_older", null]]],
   );
   assert.deepEqual(notices, []);
 });

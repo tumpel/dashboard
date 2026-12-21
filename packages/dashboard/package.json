@@ -38,6 +38,7 @@
     "@tumpel/openapi": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.34/tumpel-openapi-2.0.0-rc.34.tgz",
     "@tumpel/pages": "*",
     "@tumpel/schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.34/tumpel-schemas-2.0.0-rc.34.tgz",
+    "@tumpel/v81-schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.22/tumpel-schemas-2.0.0-rc.22.tgz",
     "@tumpel/v84-openapi": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.25/tumpel-openapi-2.0.0-rc.25.tgz",
     "@tumpel/v84-schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.25/tumpel-schemas-2.0.0-rc.25.tgz",
     "@tumpel/v90-openapi": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.33/tumpel-openapi-2.0.0-rc.33.tgz",
