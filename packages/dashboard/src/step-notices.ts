@@ -7,8 +7,6 @@ export type StepNotice = Extract<EventPage["events"][number], { event: "SessionS
 export const isStepNotice = (event: EventPage["events"][number]): event is StepNotice =>
   event.event === "SessionStepScheduled";
 
-export const STEP_NOTICE_WINDOW = 5;
-
 export interface StepNoticeFeed {
   cursor: number;
   notices: StepNotice[];
@@ -30,7 +28,7 @@ export const readStepNotices = async (
       continue;
     }
     if (page.events.length === 0) return { cursor, notices };
-    notices = [...notices, ...page.events.filter(isStepNotice)].slice(-STEP_NOTICE_WINDOW);
+    notices = [...notices, ...page.events.filter(isStepNotice)];
     cursor = page.lastEventId;
   }
 };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiFailure, type EventPage } from "../src/api/port.ts";
-import { readStepNotices, STEP_NOTICE_WINDOW } from "../src/step-notices.ts";
+import { readStepNotices } from "../src/step-notices.ts";
 
 const notice = (eventId: number) => ({
   event: "SessionStepScheduled" as const,
@@ -46,7 +46,7 @@ test("a pruned log starts at the oldest retained event and a retained notice sti
   assert.equal(feed.cursor, 60);
 });
 
-test("a later read continues from the cursor and keeps only the newest five notices", async () => {
+test("a later read continues from the cursor and adds only the new notices", async () => {
   const previous = { cursor: 5, notices: [1, 2, 3, 4, 5].map(notice) };
   const asked: number[] = [];
   const feed = await readStepNotices(
@@ -58,9 +58,8 @@ test("a later read continues from the cursor and keeps only the newest five noti
     previous,
   );
   assert.deepEqual(asked, [5, 7]);
-  assert.equal(feed.notices.length, STEP_NOTICE_WINDOW);
   assert.deepEqual(
     feed.notices.map((item) => item.eventId),
-    [3, 4, 5, 6, 7],
+    [1, 2, 3, 4, 5, 6, 7],
   );
 });
