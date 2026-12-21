@@ -11,6 +11,7 @@ import {
   type Harness,
   type HarnessCatalogEntry,
   type KnownPersona,
+  PERSONA_FILE_MEDIA_TYPE,
   type Persona,
   type PersonaFileWrite,
   type SecretSet,
@@ -129,16 +130,17 @@ const writeFile = async (
   onUpload: (upload: Upload) => void,
 ): Promise<PersonaFileWrite> => {
   if (draft.kind === "Stored") {
-    return { source: "Stored", path, digest: draft.file.digest, sizeBytes: draft.file.sizeBytes };
+    const { mediaType, digest, sizeBytes } = draft.file;
+    return { source: "Stored", path, mediaType, digest, sizeBytes };
   }
   if (draft.bytes.byteLength <= INLINE_FILE_BYTES) {
-    return { source: "Inline", path, content: draft.bytes.toBase64() };
+    return { source: "Inline", path, mediaType: PERSONA_FILE_MEDIA_TYPE, content: draft.bytes.toBase64() };
   }
   onUpload({ path, sizeBytes: draft.bytes.byteLength });
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", draft.bytes)).toHex();
   const upload = await api.uploadPersonaFile(digest, draft.bytes.byteLength);
   await api.putPersonaFile(upload, path, draft.bytes);
-  return { source: "Stored", path, digest, sizeBytes: draft.bytes.byteLength };
+  return { source: "Stored", path, mediaType: PERSONA_FILE_MEDIA_TYPE, digest, sizeBytes: draft.bytes.byteLength };
 };
 
 const FileMeter = ({ total }: { total: number }) => {

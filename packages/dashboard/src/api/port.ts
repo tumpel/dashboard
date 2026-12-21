@@ -92,6 +92,8 @@ export type Session = Decoded<"SessionSchema">;
 export type SessionPage = Extract<ReturnType<typeof decodeV87<"SessionPageSchema">>, { success: true }>["data"];
 export type SessionSummary = SessionPage["items"][number];
 export const SESSION_PAGE_SIZE = 50;
+
+export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
 export type Whoami = Decoded<"WhoamiSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;

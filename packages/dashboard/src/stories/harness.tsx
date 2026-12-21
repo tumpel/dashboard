@@ -8,6 +8,7 @@ import {
   type EffectiveHarnessVersion,
   type HarnessCatalogEntry,
   type Host,
+  PERSONA_FILE_MEDIA_TYPE,
   type Persona,
   type PersonaFileWrite,
   type Problem,
@@ -586,6 +587,7 @@ export const SECRET_SETS: SecretSet[] = [
 const storedFile = (path: string, digest: string, sizeBytes: number): Persona["files"][number] => ({
   source: "Stored",
   path,
+  mediaType: PERSONA_FILE_MEDIA_TYPE,
   digest,
   sizeBytes,
   downloadUrl: `https://files.example.com/${digest}`,
@@ -597,6 +599,7 @@ const storedFile = (path: string, digest: string, sizeBytes: number): Persona["f
 const inlineFile = (path: string, text: string): Persona["files"][number] => ({
   source: "Inline",
   path,
+  mediaType: PERSONA_FILE_MEDIA_TYPE,
   content: new TextEncoder().encode(text).toBase64(),
   digest: digest("a"),
   sizeBytes: new TextEncoder().encode(text).byteLength,
@@ -689,6 +692,7 @@ const filesOf = (writes: PersonaFileWrite[]): Persona["files"] =>
       : {
           source: "Inline",
           path: write.path,
+          mediaType: write.mediaType,
           content: write.content,
           digest: digest("9"),
           sizeBytes: atob(write.content).length,
@@ -880,6 +884,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       principalId: "prn_placeholder01",
       endpoint: created.endpoint,
       events: created.events,
+      status: { delivery: "Delivering" },
       createdAt: NOW,
     }),
     deletePushSubscription: async () => undefined,

@@ -24,6 +24,7 @@ const prebuild = (prebuildId: string, repository: string): Prebuild => ({
   status: { state: "Building" },
   startedAt: "2026-11-15T14:01:00+01:00",
   logUrl: `https://github.com/owner/${prebuildId}/actions/runs/1`,
+  startedBy: { kind: "Person", principalId: "prn_1" },
   createdAt: Date.parse("2026-11-15T14:01:00+01:00"),
   updatedAt: Date.parse("2026-11-15T14:01:00+01:00"),
 });

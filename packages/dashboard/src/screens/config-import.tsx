@@ -1,7 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfigExpiryValueSchema, PersonaFileLimit, TenantConfigSchema } from "@tumpel/schemas";
 import { type ChangeEvent, useId, useState } from "react";
-import type { ConfigPlan, TenantConfig, TenantConfigApply, TumpelApi } from "../api/port";
+import {
+  type ConfigPlan,
+  PERSONA_FILE_MEDIA_TYPE,
+  type TenantConfig,
+  type TenantConfigApply,
+  type TumpelApi,
+} from "../api/port";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -60,12 +66,12 @@ const digestOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
 
 const applyFile = async (api: TumpelApi, from: string, bytes: Uint8Array<ArrayBuffer>): Promise<ApplyFile> => {
   if (bytes.byteLength <= PersonaFileLimit.InlineFileBytes) {
-    return { source: "Inline", from, content: bytes.toBase64() };
+    return { source: "Inline", from, mediaType: PERSONA_FILE_MEDIA_TYPE, content: bytes.toBase64() };
   }
   const digest = await digestOf(bytes);
   const upload = await api.uploadPersonaFile(digest, bytes.byteLength);
   await api.putPersonaFile(upload, from, bytes);
-  return { source: "Stored", from, digest, sizeBytes: bytes.byteLength };
+  return { source: "Stored", from, mediaType: PERSONA_FILE_MEDIA_TYPE, digest, sizeBytes: bytes.byteLength };
 };
 
 const omitted = (plan: ConfigPlan): string[] =>
@@ -125,7 +131,12 @@ const LoadedConfig = ({ tenantId, loaded, onAgain }: { tenantId: string; loaded:
         files: await Promise.all(
           froms.map(async (from) => {
             const bytes = files[from] ?? new Uint8Array();
-            return { from, digest: await digestOf(bytes), sizeBytes: bytes.byteLength };
+            return {
+              from,
+              mediaType: PERSONA_FILE_MEDIA_TYPE,
+              digest: await digestOf(bytes),
+              sizeBytes: bytes.byteLength,
+            };
           }),
         ),
       }),

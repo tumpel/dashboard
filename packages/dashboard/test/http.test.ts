@@ -196,6 +196,7 @@ before(async () => {
         status: { state: "Building" },
         startedAt: "2026-11-15T13:02:00Z",
         logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
+        startedBy: { kind: "Person", principalId: "prn_1" },
         createdAt: Date.parse("2026-11-15T13:02:00Z"),
         updatedAt: Date.parse("2026-11-15T13:02:00Z"),
         fieldFromANewerControlPlane: "ignored",
