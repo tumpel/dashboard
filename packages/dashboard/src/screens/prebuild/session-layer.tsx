@@ -1,0 +1,55 @@
+import { CircleDashedIcon, PackageCheckIcon, PackageIcon, PackageXIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { type PrebuildLayerAbsence, type SessionPrebuildLayer, shortDigest } from "./model";
+
+const ABSENCE_TEXT: Record<PrebuildLayerAbsence, string> = {
+  BuildsPrebuild: "This session builds the repository's prebuild.",
+  HostNotAmd64: "The host is not Amd64, and prebuilds only run on Amd64 hosts.",
+  HostOutdated: "The host's supervisor is too old for prebuilds. Update the supervisor on the host.",
+  NotOnboarded: "The repository has no prebuild.",
+  Pending: "The repository's first prebuild was still building.",
+  Inactive: "The repository's prebuild is inactive.",
+  Failing: "The repository's prebuild was failing when this box started.",
+  Failed: "The repository's prebuild had failed when this box started.",
+  NoPrebuildYet: "The repository has no finished prebuild yet.",
+  NoPrebuildRequested: "The session was started without prebuild.",
+};
+
+const Line = ({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) => (
+  <div className="flex items-start gap-2 text-sm">
+    <span className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>
+    <p className="min-w-0 wrap-anywhere">
+      <span className="font-medium">{label}.</span> <span className="text-muted-foreground">{children}</span>
+    </p>
+  </div>
+);
+
+export const SessionPrebuildNote = ({ layer }: { layer: SessionPrebuildLayer | null }) => {
+  if (layer === null) {
+    return (
+      <Line icon={<CircleDashedIcon className="size-4" aria-hidden />} label="Prebuild">
+        Waiting for the checkout to compare its key files.
+      </Line>
+    );
+  }
+  if (layer.layer === "Hit") {
+    return (
+      <Line icon={<PackageCheckIcon className="size-4 text-[var(--fabric-good)]" aria-hidden />} label="Prebuild hit">
+        Started from prebuild {shortDigest(layer.layerDigest)}. The key files matched, so the install was skipped.
+      </Line>
+    );
+  }
+  if (layer.layer === "Miss") {
+    return (
+      <Line icon={<PackageXIcon className="size-4 text-[var(--fabric-warn)]" aria-hidden />} label="Prebuild miss">
+        Started from prebuild {shortDigest(layer.layerDigest)}. The key files changed, so the session ran the install
+        itself. Nothing it installs goes into the prebuild.
+      </Line>
+    );
+  }
+  return (
+    <Line icon={<PackageIcon className="size-4" aria-hidden />} label="No prebuild">
+      Started on the plain base image. {ABSENCE_TEXT[layer.reason]}
+    </Line>
+  );
+};
