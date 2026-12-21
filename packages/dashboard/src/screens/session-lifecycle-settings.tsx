@@ -1,5 +1,5 @@
 import { PencilIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { SessionLifecycleRead } from "../api/port";
 import { Button } from "../components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -13,7 +13,6 @@ import {
   LIFECYCLE_LABELS,
   type LifecycleDrafts,
   type LifecycleKey,
-  type LifecycleSetting,
   LifecycleTimeoutFields,
   secondsLabel,
 } from "./lifecycle-timeouts";
@@ -36,44 +35,32 @@ export const SessionLifecycleSettings = ({
 }: {
   read: SessionLifecycleRead;
   isOwner: boolean;
-  onSave: (next: LifecycleSetting) => Promise<SessionLifecycleRead>;
+  onSave: (key: LifecycleKey, seconds: number | undefined) => Promise<unknown>;
 }) => {
   const setting = read.timeouts;
   const [editing, setEditing] = useState(false);
-  const [drafts, setDrafts] = useState<LifecycleDrafts>(draftsOf(setting));
+  const [edits, setEdits] = useState<Partial<LifecycleDrafts>>({});
   const [failed, setFailed] = useState<LifecycleKey | null>(null);
-  const confirmed = useRef(setting);
-  confirmed.current = setting;
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const drafts: LifecycleDrafts = { ...draftsOf(setting), ...edits };
 
   const open = () => {
-    setDrafts(draftsOf(setting));
+    setEdits({});
     setFailed(null);
     setEditing(true);
   };
 
-  const commit = (key: LifecycleKey, text: string) => {
-    if (draftError(key, text) !== null) return;
-    queue.current = queue.current.then(() => {
-      const { [key]: stored, ...rest } = confirmed.current;
-      const next: LifecycleSetting = text === "" ? rest : { ...rest, [key]: Number(text) };
-      if (stored === next[key]) return;
-      return onSave(next).then(
-        (saved) => {
-          confirmed.current = saved.timeouts;
-          setFailed(null);
-        },
-        () => setFailed(key),
-      );
-    });
-  };
-
-  return (| null>(null);
-
-  const commit = (key: LifecycleKey, next: LifecycleDrafts) => {
-    if (draftError(next[key]) !== null || next[key] === draftsOf(setting)[key]) return;
+  const commit = (key: LifecycleKey) => {
+    const text = edits[key];
+    if (text === undefined || draftError(key, text) !== null) return;
     setFailed(null);
-    onSave(settingOf(next)).catch(() => setFailed(key));
+    onSave(key, text === "" ? undefined : Number(text)).then(
+      () =>
+        setEdits((current) => {
+          const { [key]: _saved, ...rest } = current;
+          return current[key] === text ? rest : current;
+        }),
+      () => setFailed(key),
+    );
   };
 
   return (
@@ -128,12 +115,12 @@ export const SessionLifecycleSettings = ({
               drafts={drafts}
               inherited={builtInDefaults(read)}
               errors={failed === null ? {} : { [failed]: "The change did not save." }}
-              onChange={(key, text) => setDrafts({ ...drafts, [key]: text })}
-              onCommit={(key) => commit(key, drafts[key])}
+              onChange={(key, text) => setEdits({ ...edits, [key]: text })}
+              onCommit={commit}
             />
             {failed !== null && (
               <div>
-                <Button size="sm" variant="outline" onClick={() => commit(failed, drafts[failed])}>
+                <Button size="sm" variant="outline" onClick={() => commit(failed)}>
                   Retry
                 </Button>
               </div>

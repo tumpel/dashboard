@@ -5,7 +5,7 @@ import type { SessionLifecycleRead } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { DEFAULT_LIFECYCLE_SECONDS, type LifecycleSetting } from "../screens/lifecycle-timeouts";
 import { SessionLifecycleSettings } from "../screens/session-lifecycle-settings";
-import { fakeApi, PERSONAS, SESSIONS, StoryApp, tenantPath } from "./harness";
+import { fakeApi, SESSIONS, StoryApp, tenantPath } from "./harness";
 import { turnId, turnsFor } from "./session-fixtures";
 
 const MOBILE_390 = { viewport: { value: "390-844", isRotated: false } };
@@ -39,10 +39,10 @@ const SettingsPage = ({
       <SessionLifecycleSettings
         read={readOf(timeouts)}
         isOwner={isOwner}
-        onSave={async (next) => {
+        onSave={async (key, seconds) => {
           if (failSave) throw new Error("The control plane did not answer");
-          setTimeouts(next);
-          return readOf(next);
+          const { [key]: _replaced, ...rest } = timeouts;
+          setTimeouts(seconds === undefined ? rest : { ...rest, [key]: seconds });
         }}
       />
     </Page>
@@ -100,11 +100,13 @@ const TENANT_TIMEOUTS: LifecycleSetting = { idleSeconds: 600, stoppedSeconds: 86
 
 const PERSONA_PATH = tenantPath("/personas/prs_placeholder01");
 
-const personaApi = (own: LifecycleSetting) =>
-  fakeApi({
+const personaApi = (own: LifecycleSetting) => {
+  const base = fakeApi();
+  return fakeApi({
     getSessionLifecycle: async () => readOf(TENANT_TIMEOUTS),
-    getPersona: async () => ({ ...PERSONAS[0], sessionLifecycle: own }),
+    getPersona: async (personaId) => ({ ...(await base.getPersona(personaId)), sessionLifecycle: own }),
   });
+};
 
 const PersonaStory = ({ own }: { own: LifecycleSetting }) => <StoryApp path={PERSONA_PATH} api={personaApi(own)} />;
 
