@@ -1,6 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { fakeApi, followRawFrames, never, problem, SESSIONS, StoryApp, signedOutFailure, tenantPath, throughRealClient } from "./harness";
+import {
+  fakeApi,
+  followRawFrames,
+  never,
+  problem,
+  SESSIONS,
+  StoryApp,
+  signedOutFailure,
+  tenantPath,
+  throughRealClient,
+} from "./harness";
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
 import { type PlacedSession, QUEUED, QUEUED_FAILED, transcriptPage, turnId, turnsFor } from "./session-fixtures";
 

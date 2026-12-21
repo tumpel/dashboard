@@ -68,8 +68,7 @@ export const keys = {
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
-  stepNotices: (tenantId: string, sessionId: string) =>
-    [tenantId, "sessions", sessionId, "stepNotices"] as const,
+  stepNotices: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "stepNotices"] as const,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,

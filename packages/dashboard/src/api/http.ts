@@ -478,11 +478,7 @@ export const createHttpApi = (
     getSessionLifecycle: () =>
       settle("SessionLifecycle_get", "SessionLifecycleTimersSchema", client.GET("/v1/session-lifecycle")),
     setSessionLifecycle: (body) =>
-      settle(
-        "SessionLifecycle_set",
-        "SessionLifecycleTimersSchema",
-        client.PUT("/v1/session-lifecycle", { body }),
-      ),
+      settle("SessionLifecycle_set", "SessionLifecycleTimersSchema", client.PUT("/v1/session-lifecycle", { body })),
     listDevices: () => settleList("Devices_list", "DeviceSchema", client.GET("/v1/devices")),
     revokeDevice: (deviceId) =>
       settleEmpty("Devices_revoke", client.DELETE("/v1/devices/{deviceId}", { params: { path: { deviceId } } })),

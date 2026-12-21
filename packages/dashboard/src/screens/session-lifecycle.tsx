@@ -14,7 +14,11 @@ import { useTenantApi } from "../context";
 import { memberKeys, useOwner } from "../queries";
 
 const TIMERS = [
-  { key: "idleSeconds", label: "Idle to suspended", hint: "How long an idle session keeps its box before it suspends." },
+  {
+    key: "idleSeconds",
+    label: "Idle to suspended",
+    hint: "How long an idle session keeps its box before it suspends.",
+  },
   {
     key: "suspendedSeconds",
     label: "Suspended to stopped",
@@ -133,7 +137,9 @@ export const SessionLifecycleScreen = () => {
       </p>
       {timers.isPending && <Skeleton className="h-64 w-full max-w-lg" />}
       {timers.isError && <ProblemBlock error={timers.error} onRetry={() => void timers.refetch()} />}
-      {timers.isSuccess && <TimersForm key={timers.data.updatedAt} tenantId={tenantId} timers={timers.data} owner={owner} />}
+      {timers.isSuccess && (
+        <TimersForm key={timers.data.updatedAt} tenantId={tenantId} timers={timers.data} owner={owner} />
+      )}
     </>
   );
 };

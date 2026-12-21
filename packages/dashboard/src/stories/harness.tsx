@@ -942,7 +942,12 @@ export const tenantPath = (rest: string): string => `/t/${TENANT_ID}${rest}`;
 export const throughRealClient = <T,>(body: unknown, call: (api: TumpelApi) => Promise<T>): Promise<T> => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => Response.json(body);
-  const api = createHttpApi("https://api.example.com", TENANT_ID, async () => ({ kind: "Token", token: "story" }), notifyUpdate);
+  const api = createHttpApi(
+    "https://api.example.com",
+    TENANT_ID,
+    async () => ({ kind: "Token", token: "story" }),
+    notifyUpdate,
+  );
   return call(api).finally(() => {
     globalThis.fetch = original;
   });

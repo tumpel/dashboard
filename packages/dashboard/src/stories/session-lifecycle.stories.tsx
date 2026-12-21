@@ -12,7 +12,12 @@ const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 const PATH = tenantPath("/session-lifecycle");
 
 const TIMED = {
-  getSessionLifecycle: async () => ({ idleSeconds: 60, suspendedSeconds: 7200, stoppedSeconds: 86_400, updatedAt: NOW }),
+  getSessionLifecycle: async () => ({
+    idleSeconds: 60,
+    suspendedSeconds: 7200,
+    stoppedSeconds: 86_400,
+    updatedAt: NOW,
+  }),
 };
 
 export const Owner: Story = {
@@ -43,7 +48,13 @@ export const OlderControlPlane: Story = {
     path: PATH,
     api: fakeApi({
       getSessionLifecycle: async () => {
-        throw problem(404, "NotFound", "Not found", "This control plane has no session timers.", "Update the control plane.");
+        throw problem(
+          404,
+          "NotFound",
+          "Not found",
+          "This control plane has no session timers.",
+          "Update the control plane.",
+        );
       },
     }),
   },

@@ -30,7 +30,6 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { shortDigest } from "../prebuild-rows";
-import { stepText } from "../step-notices";
 import {
   keys,
   useCredentialHandovers,
@@ -45,6 +44,7 @@ import {
   useTriggers,
   useTurns,
 } from "../queries";
+import { stepText } from "../step-notices";
 import { ARCHIVABLE, SessionActionDialogs, STOPPABLE } from "./session-actions";
 import { SessionCostTab } from "./session-cost";
 import { SessionStartupCard } from "./session-startup";
@@ -355,7 +355,8 @@ const composerHint = (session: Session): string => {
   if (session.state === "Idle") return "Ctrl Enter sends. The session is Idle.";
   if (session.state === "Suspended") return "A send boots a fresh box from the retained disk.";
   if (session.state === "Stopped") return "A send boots a fresh box from the last snapshot.";
-  if (session.state === "Archived") return "A send boots a fresh box with the transcript and without the old working tree.";
+  if (session.state === "Archived")
+    return "A send boots a fresh box with the transcript and without the old working tree.";
   if (session.state === "Stopping") return "The session takes no prompts while it stops.";
   if (session.state === "Failed") return "The repository could not be cloned. Start a new session.";
   return "Steer hands the prompt to the running turn. Send unlocks when the turn finishes.";
