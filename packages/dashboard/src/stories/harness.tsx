@@ -29,7 +29,6 @@ import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
 import { mistralFakes } from "./mistral-fixtures";
 import { openRouterFakes } from "./openrouter-fixtures";
-import { templateFakes } from "./prebuild-template-fixtures";
 import { type PlacedSession, sessionFakes } from "./session-fixtures";
 import { triggerFakes } from "./trigger-fixtures";
 
@@ -221,7 +220,6 @@ const session = (
     updatedAt,
   },
   lastTurnImage: { kind: "Layered", baseImageDigest: "4c".repeat(32), harnessLayerDigest: "1".repeat(64) },
-  prebuildLayer: { layer: "Prebuild", prebuildId: "pbd_placeholder01", layerDigest: "8".repeat(64) },
   createdAt: updatedAt - 3_600_000,
   updatedAt,
 });
@@ -874,7 +872,6 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     ...openRouterFakes(),
     ...mistralFakes(),
     ...metricFakes(),
-    ...templateFakes(),
     ...triggerFakes(),
     getPushKey: async () => ({ applicationServerKey: "BPlaceholderApplicationServerKey" }),
     listPushSubscriptions: async () => [],

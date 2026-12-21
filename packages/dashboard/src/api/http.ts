@@ -3,7 +3,6 @@ import { decode } from "@tumpel/schemas";
 import { decode as decodeV81 } from "@tumpel/v81-schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
-import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -14,19 +13,15 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   type PersonaSummary,
-  type Prebuild,
   SESSION_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
-type V90PrebuildPath = "/v1/prebuilds" | "/v1/prebuilds/latest";
 type DashboardPaths = {
-  [Path in keyof paths]: Path extends V90PrebuildPath
-    ? Omit<paths[Path], "get"> & Pick<V90Paths[Path], "get">
-    : Path extends "/v1/secret-sets"
-      ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
-      : paths[Path];
+  [Path in keyof paths]: Path extends "/v1/secret-sets"
+    ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
+    : paths[Path];
 };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
@@ -97,13 +92,6 @@ const lacks =
   (key: string) =>
   (row: unknown): boolean =>
     isRecord(row) && !(key in row);
-
-const decodePrebuildPage = (data: unknown): DecodeResult<Page<Prebuild>> => {
-  if (!rowsOf(data).some(lacks("startedBy"))) return decode("PrebuildPageSchema", data);
-  const page = decodeV84("PrebuildPageSchema", data);
-  if (!page.success) return page;
-  return { ...page, data: { ...page.data, items: page.data.items.map((item) => ({ ...item, startedBy: null })) } };
-};
 
 const olderPersonaSummary = ({ files, ...persona }: OlderPersona): PersonaSummary => ({
   ...persona,
@@ -519,49 +507,6 @@ export const createHttpApi = (
       settleEmpty(
         "GitHubConnections_delete",
         client.DELETE("/v1/github-connection/installations/{installationId}", { params: { path: { installationId } } }),
-      ),
-    listPrebuilds: (repository) =>
-      settlePages("Prebuilds_list", decodePrebuildPage, (after) =>
-        client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
-      ),
-    listLatestPrebuilds: (state) =>
-      settlePages("Prebuilds_listLatest", decodePrebuildPage, (after) =>
-        client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
-      ),
-    startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
-    getPrebuildFailure: (prebuildId) =>
-      settle(
-        "Prebuilds_getFailure",
-        "PrebuildFailureSchema",
-        client.GET("/v1/prebuilds/{prebuildId}/failure", { params: { path: { prebuildId } } }),
-      ),
-    previewPrebuild: (body) =>
-      settle("Prebuilds_preview", "PrebuildPreviewSchema", client.POST("/v1/prebuilds/preview", { body })),
-    listPrebuildTemplates: () =>
-      settlePages(
-        "PrebuildTemplates_list",
-        (data) => decode("PrebuildTemplatePageSchema", data),
-        (after) => client.GET("/v1/prebuild-templates", { params: { query: { after } } }),
-      ),
-    getPrebuildTemplate: (prebuildTemplateId, prebuildTemplateVersion) =>
-      settle(
-        "PrebuildTemplates_get",
-        "PrebuildTemplateVersionSchema",
-        client.GET("/v1/prebuild-templates/{prebuildTemplateId}/versions/{prebuildTemplateVersion}", {
-          params: { path: { prebuildTemplateId, prebuildTemplateVersion } },
-        }),
-      ),
-    openTemplatePullRequest: (body) =>
-      settle(
-        "PrebuildTemplates_openPullRequest",
-        "PrebuildTemplatePullRequestSchema",
-        client.POST("/v1/prebuild-templates/pull-request", { body }),
-      ),
-    getTemplatePullRequest: (repository) =>
-      settle(
-        "PrebuildTemplates_getPullRequest",
-        "PrebuildTemplatePullRequestSchema",
-        client.GET("/v1/prebuild-templates/pull-request", { params: { query: { repository } } }),
       ),
     listTenants: () =>
       settlePages(

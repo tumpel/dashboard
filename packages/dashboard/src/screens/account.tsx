@@ -160,8 +160,8 @@ const Notifications = ({ tenantId }: { tenantId: string }) => {
     <div className="grid gap-2">
       <p className="text-sm">
         {stored === null
-          ? "Get a notification on this device when a turn ends, a session fails, a host goes offline or a prebuild finishes."
-          : "This device shows a notification when a turn ends, a session fails, a host goes offline or a prebuild finishes."}
+          ? "Get a notification on this device when a turn ends, a session fails or a host goes offline."
+          : "This device shows a notification when a turn ends, a session fails or a host goes offline."}
       </p>
       <div>
         {stored === null ? (

@@ -29,7 +29,6 @@ import {
 } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { shortDigest } from "../prebuild-rows";
 import {
   keys,
   useCredentialHandovers,
@@ -450,10 +449,7 @@ const Composer = ({
   );
 };
 
-const layerText = (layer: NonNullable<Session["prebuildLayer"]>): string =>
-  layer.layer === "Prebuild"
-    ? `The session's files start from prebuild layer ${shortDigest(layer.layerDigest)}.`
-    : `The session's files start without a prebuild: ${layer.detail}.`;
+const shortDigest = (digest: string): string => `sha256:${digest.slice(0, 12)}`;
 
 const imageText = (image: NonNullable<Session["lastTurnImage"]>): string => {
   if (image.kind === "Full") return `The latest turn boots guest image ${shortDigest(image.guestImageDigest)}.`;
@@ -462,12 +458,8 @@ const imageText = (image: NonNullable<Session["lastTurnImage"]>): string => {
 };
 
 const BootNote = ({ session }: { session: Session }) => {
-  const lines = [
-    session.prebuildLayer && layerText(session.prebuildLayer),
-    session.lastTurnImage && imageText(session.lastTurnImage),
-  ].filter((line) => line !== undefined);
-  if (lines.length === 0) return null;
-  return <p className="mb-4 text-sm text-muted-foreground">{lines.join(" ")}</p>;
+  if (!session.lastTurnImage) return null;
+  return <p className="mb-4 text-sm text-muted-foreground">{imageText(session.lastTurnImage)}</p>;
 };
 
 const ArchivedNote = () => (

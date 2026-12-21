@@ -10,7 +10,6 @@ import {
   LayersIcon,
   LayoutDashboardIcon,
   MenuIcon,
-  PackageIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PlugIcon,
@@ -63,7 +62,6 @@ const TRIGGERS = { to: "/t/$tenantId/triggers", label: "Triggers", icon: ZapIcon
 const SECRETS = { to: "/t/$tenantId/secrets", label: "Secret sets", icon: KeyRoundIcon } as const;
 const CONNECTIONS = { to: "/t/$tenantId/connections", label: "Connections", icon: PlugIcon } as const;
 const CONNECTORS = { to: "/t/$tenantId/connectors", label: "Connectors", icon: BlocksIcon } as const;
-const PREBUILDS = { to: "/t/$tenantId/prebuilds", label: "Prebuilds", icon: PackageIcon } as const;
 const MEMBERS = { to: "/t/$tenantId/members", label: "Members", icon: UsersIcon } as const;
 const ACCOUNT = { to: "/t/$tenantId/account", label: "Account", icon: CircleUserIcon } as const;
 
@@ -78,12 +76,10 @@ const SECTIONS = [
   SECRETS,
   CONNECTIONS,
   CONNECTORS,
-  PREBUILDS,
   MEMBERS,
 ] as const;
 const MORE_SECTIONS = [
   METRICS,
-  PREBUILDS,
   { ...PERSONAS, children: [CREWS] },
   TRIGGERS,
   { ...HARNESSES, children: [ARBITERS] },

@@ -17,20 +17,11 @@ import { Button } from "./components/ui/button";
 import { useDashboard } from "./context";
 import { gitHubReturnSearch } from "./github-return";
 import { MetricsSearchSchema } from "./metrics-search";
-import { PREBUILD_STATES } from "./prebuild-rows";
-import type { WizardSearch } from "./prebuild-wizard";
 import { AccountScreen } from "./screens/account";
 import { NewArbiterScreen } from "./screens/arbiter-form";
 import { ArbitersListScreen } from "./screens/arbiters-list";
 import { ConnectionsScreen } from "./screens/connections";
 import { ConnectorsScreen } from "./screens/connectors";
-import {
-  BuildStepScreen,
-  MergeStepScreen,
-  PreviewStepScreen,
-  RepositoryStepScreen,
-  TemplateStepScreen,
-} from "./screens/create-prebuild";
 import { CrewScreen, EditCrewScreen, NewCrewScreen } from "./screens/crew-form";
 import { CrewsListScreen } from "./screens/crews-list";
 import { HarnessesScreen } from "./screens/harnesses";
@@ -47,7 +38,6 @@ import { MetricsStartupScreen } from "./screens/metrics-startup";
 import { OverviewScreen } from "./screens/overview";
 import { NewPersonaScreen, PersonaScreen } from "./screens/persona-form";
 import { PersonasListScreen } from "./screens/personas-list";
-import { PrebuildsScreen } from "./screens/prebuilds";
 import { SecretSetDetailScreen } from "./screens/secret-set-detail";
 import { EditSecretSetScreen } from "./screens/secret-set-form";
 import { AddSecretScreen, NewSecretSetScreen, SECRET_CHOICES, type SecretChoice } from "./screens/secret-set-wizard";
@@ -417,61 +407,6 @@ const single = <T,>(schema: z.ZodType<T>, value: unknown): T | null => {
   return parsed.success ? parsed.data : null;
 };
 
-const prebuildsSearch = (search: Record<string, unknown>) => ({
-  repo: single(z.string().min(1), search.repo),
-  state: single(z.enum(PREBUILD_STATES), search.state),
-});
-
-const prebuildsRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/prebuilds",
-  validateSearch: prebuildsSearch,
-  component: PrebuildsScreen,
-});
-
-const wizardSearch = (search: Record<string, unknown>): WizardSearch => ({
-  repo: single(z.string().min(1), search.repo),
-  persona: single(z.string().min(1), search.persona),
-  template: single(z.string().min(1), search.template),
-  pr: single(z.string().regex(/^[1-9][0-9]*$/), search.pr),
-  prebuild: single(z.string().min(1), search.prebuild),
-});
-
-const newPrebuildRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/prebuilds/new",
-  validateSearch: wizardSearch,
-  component: RepositoryStepScreen,
-});
-
-const newPrebuildTemplateRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/prebuilds/new/template",
-  validateSearch: wizardSearch,
-  component: TemplateStepScreen,
-});
-
-const newPrebuildPreviewRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/prebuilds/new/preview",
-  validateSearch: wizardSearch,
-  component: PreviewStepScreen,
-});
-
-const newPrebuildMergeRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/prebuilds/new/merge",
-  validateSearch: wizardSearch,
-  component: MergeStepScreen,
-});
-
-const newPrebuildBuildRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/prebuilds/new/build",
-  validateSearch: wizardSearch,
-  component: BuildStepScreen,
-});
-
 const membersRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/members",
@@ -538,12 +473,6 @@ const routeTree = rootRoute.addChildren([
     editSecretSetRoute,
     connectionsRoute,
     connectorsRoute,
-    prebuildsRoute,
-    newPrebuildRoute,
-    newPrebuildTemplateRoute,
-    newPrebuildPreviewRoute,
-    newPrebuildMergeRoute,
-    newPrebuildBuildRoute,
     membersRoute,
     accountRoute,
   ]),

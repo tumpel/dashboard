@@ -19,7 +19,6 @@ import type {
   MetricSeriesSet,
   MetricTurnPoint,
   MetricWindow,
-  PrebuildTemplateVersion,
   Session,
   TenantEvent,
   TurnSummary,
@@ -29,18 +28,6 @@ import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./c
 import { useTenantApi } from "./context.tsx";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
-import {
-  latestPrebuildsOptions,
-  prebuildFailureOptions,
-  prebuildKeys,
-  prebuildListOptions,
-  prebuildTemplateOptions,
-  prebuildTemplatesOptions,
-  repositoryConfigOptions,
-  templatePreviewOptions,
-  templatePullRequestOptions,
-} from "./prebuild-queries.ts";
-import type { PrebuildListState } from "./prebuild-rows.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
@@ -321,51 +308,6 @@ export const useSecretSet = (tenantId: string, secretSetId: string) => {
   return useQuery(secretSetOptions(api, tenantId, secretSetId));
 };
 
-export const usePrebuildFailure = (tenantId: string, prebuildId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(prebuildFailureOptions(api, tenantId, prebuildId));
-};
-
-export const useLatestPrebuilds = (tenantId: string, state: PrebuildListState | null) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(latestPrebuildsOptions(api, tenantId, state));
-};
-
-export const usePrebuilds = (tenantId: string, repository: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(prebuildListOptions(api, tenantId, repository));
-};
-
-export const usePrebuildTemplates = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(prebuildTemplatesOptions(api, tenantId));
-};
-
-export const usePrebuildTemplate = (tenantId: string, prebuildTemplateId: string, prebuildTemplateVersion: number) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(prebuildTemplateOptions(api, tenantId, prebuildTemplateId, prebuildTemplateVersion));
-};
-
-export const useRepositoryConfig = (tenantId: string, repository: string, personaId: string | null) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(repositoryConfigOptions(api, tenantId, repository, personaId));
-};
-
-export const useTemplatePreview = (
-  tenantId: string,
-  repository: string,
-  personaId: string | null,
-  template: PrebuildTemplateVersion | undefined,
-) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(templatePreviewOptions(api, tenantId, repository, personaId, template));
-};
-
-export const useTemplatePullRequest = (tenantId: string, repository: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(templatePullRequestOptions(api, tenantId, repository));
-};
-
 export const triggerKeys = {
   list: (tenantId: string) => [tenantId, "triggers"] as const,
   trigger: (tenantId: string, triggerId: string) => [tenantId, "triggers", triggerId] as const,
@@ -505,7 +447,7 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
   if ("sessionId" in event) return [];
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
-  return [{ queryKey: prebuildKeys.all(tenantId) }];
+  return [];
 };
 
 export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {

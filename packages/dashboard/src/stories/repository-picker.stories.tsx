@@ -27,7 +27,7 @@ const FIVE: GitHubRepository[] = [
   repository("org-two", "web-name", "main", false),
 ];
 
-const BUILD = tenantPath("/prebuilds/new");
+const BUILD = tenantPath("/sessions/new");
 
 const listing = (listRepositories: () => Promise<GitHubRepository[]>) => ({
   path: BUILD,

@@ -23,9 +23,6 @@ import type {
   PersonaCreateSchema,
   PersonaFileSchema,
   PersonaUpdateSchema,
-  PrebuildPreviewRequestSchema,
-  PrebuildStartSchema,
-  PrebuildTemplatePullRequestOpenSchema,
   PushSubscriptionCreateSchema,
   SecretKeySchema,
   SecretSetCreateSchema,
@@ -44,7 +41,6 @@ import type {
   TriggerTestSchema,
 } from "@tumpel/schemas";
 import type { z } from "zod";
-import type { PrebuildListState } from "../prebuild-rows.ts";
 
 export type DecodeKey = Parameters<typeof decode>[0];
 export type Decoded<K extends DecodeKey> = Extract<ReturnType<typeof decode<K>>, { success: true }>["data"];
@@ -152,18 +148,6 @@ export type SecretMemberUpdate = SecretSetUpdate["secrets"][number];
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 export type GitHubInstallStart = Decoded<"GitHubInstallStartSchema">;
 export type ConnectionSummary = Decoded<"ConnectionSummarySchema">;
-type CurrentPrebuild = Decoded<"PrebuildSchema">;
-export type Prebuild = Omit<CurrentPrebuild, "startedBy"> & { startedBy: CurrentPrebuild["startedBy"] | null };
-export type PrebuildStart = z.infer<typeof PrebuildStartSchema>;
-export type PrebuildFailure = Decoded<"PrebuildFailureSchema">;
-export type PrebuildPreviewRequest = z.infer<typeof PrebuildPreviewRequestSchema>;
-export type PrebuildPreview = Decoded<"PrebuildPreviewSchema">;
-export type PrebuildPreviewCommand = PrebuildPreview["commands"][number];
-export type PrebuildTemplate = Decoded<"PrebuildTemplateSchema">;
-export type PrebuildTemplateVersionSummary = PrebuildTemplate["versions"][number];
-export type PrebuildTemplateVersion = Decoded<"PrebuildTemplateVersionSchema">;
-export type PrebuildTemplatePullRequestOpen = z.infer<typeof PrebuildTemplatePullRequestOpenSchema>;
-export type PrebuildTemplatePullRequest = Decoded<"PrebuildTemplatePullRequestSchema">;
 export type OAuthGrant = Decoded<"OAuthGrantSchema">;
 export type TenantConfig = z.infer<typeof TenantConfigSchema>;
 export type TenantConfigPlanRequest = z.infer<typeof TenantConfigPlanRequestSchema>;
@@ -304,15 +288,6 @@ export interface TumpelApi {
   startGitHubConnection(returnUrl: string | null, gitHubAccountId: number | null): Promise<GitHubInstallStart>;
   deleteGitHubConnection(installationId: number): Promise<void>;
   listConnections(): Promise<ConnectionSummary[]>;
-  listPrebuilds(repository: string): Promise<Prebuild[]>;
-  listLatestPrebuilds(state?: PrebuildListState): Promise<Prebuild[]>;
-  startPrebuild(body: PrebuildStart): Promise<Prebuild>;
-  getPrebuildFailure(prebuildId: string): Promise<PrebuildFailure>;
-  previewPrebuild(body: PrebuildPreviewRequest): Promise<PrebuildPreview>;
-  listPrebuildTemplates(): Promise<PrebuildTemplate[]>;
-  getPrebuildTemplate(prebuildTemplateId: string, prebuildTemplateVersion: number): Promise<PrebuildTemplateVersion>;
-  openTemplatePullRequest(body: PrebuildTemplatePullRequestOpen): Promise<PrebuildTemplatePullRequest>;
-  getTemplatePullRequest(repository: string): Promise<PrebuildTemplatePullRequest>;
   listTenants(): Promise<Membership[]>;
   listDevices(): Promise<Device[]>;
   revokeDevice(deviceId: string): Promise<void>;

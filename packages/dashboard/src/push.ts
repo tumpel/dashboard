@@ -7,8 +7,6 @@ export const PUSH_EVENTS: PushSubscriptionCreate["events"] = [
   "TurnFailed",
   "SessionFailed",
   "SubscriptionPaused",
-  "PrebuildDone",
-  "PrebuildFailed",
 ];
 
 export type PushOutcome = { ok: true } | { ok: false; wording: Wording };
