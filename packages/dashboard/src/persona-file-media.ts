@@ -50,7 +50,11 @@ export const mediaTypeFor = (path: string, bytes: Uint8Array<ArrayBuffer>): stri
 };
 
 export const contentOf = (mediaType: string, bytes: Uint8Array<ArrayBuffer>): string =>
-  selectsUtf8(mediaType) ? strictDecoder.decode(bytes) : bytes.toBase64();
+  selectsUtf8(mediaType)
+    ? strictDecoder.decode(bytes)
+    : btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 
 export const bytesOf = (mediaType: string, content: string): Uint8Array<ArrayBuffer> =>
-  selectsUtf8(mediaType) ? new Uint8Array(new TextEncoder().encode(content)) : Uint8Array.fromBase64(content);
+  selectsUtf8(mediaType)
+    ? new Uint8Array(new TextEncoder().encode(content))
+    : Uint8Array.from(atob(content), (character) => character.charCodeAt(0));
