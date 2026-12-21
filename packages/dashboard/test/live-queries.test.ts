@@ -21,6 +21,7 @@ const prebuild = (prebuildId: string, repository: string): Prebuild => ({
   inputDigest: digest("3f9a1c"),
   guestImageDigest: digest("7c"),
   configSource: "RepositoryFile",
+  startedBy: { kind: "Person", principalId: "prn_placeholder01" },
   status: { state: "Building" },
   startedAt: "2026-11-15T14:01:00+01:00",
   logUrl: `https://github.com/owner/${prebuildId}/actions/runs/1`,

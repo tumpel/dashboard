@@ -89,6 +89,7 @@ before(async () => {
             {
               source: "Inline",
               path: "CLAUDE.md",
+              mediaType: "text/markdown",
               content: "",
               digest: "0".repeat(64),
               sizeBytes: 0,
@@ -186,6 +187,7 @@ before(async () => {
         inputDigest: "3f".repeat(32),
         guestImageDigest: "7c".repeat(32),
         configSource: "RepositoryFile",
+        startedBy: { kind: "Person", principalId: "prn_placeholder01" },
         status: { state: "Building" },
         startedAt: "2026-11-15T13:02:00Z",
         logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
