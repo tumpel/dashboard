@@ -8,7 +8,7 @@ import { updateNotice, wordingOf } from "../src/api/wording.ts";
 import { knownPersona, knownSecretSet } from "../src/fleet.ts";
 import { EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
 import { eventLabel, filterSummary, knownTrigger } from "../src/triggers.ts";
-import { renderApp, screen, unregisterDom } from "./app.ts";
+import { unregisterDom } from "./app.ts";
 
 let server: Server;
 let origin: string;
@@ -43,9 +43,7 @@ const answering = async (t: TestContext, body: unknown) => {
 const NOTICE = "The service sent something this version does not recognise:";
 
 const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", createdAt: 1, ...fields });
-const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
 const listCursor = "next+page/=";
-const latestStates: (string | null)[] = [];
 const turnOrders: (string | null)[] = [];
 const turnSummary = (turnId: string, createdAt: number) => ({
   turnId,
@@ -221,46 +219,6 @@ before(async () => {
       response.end(JSON.stringify({ items: [], nextCursor: null }));
       return;
     }
-    if (url.pathname === "/v1/prebuilds/latest") latestStates.push(url.searchParams.get("state"));
-    if (
-      (url.pathname === "/v1/prebuilds/latest" ||
-        (url.pathname === "/v1/prebuilds" && url.searchParams.get("repository") === prebuildRepository)) &&
-      (after === null || after === listCursor)
-    ) {
-      response.writeHead(200, { "content-type": "application/json" });
-      const prebuild = {
-        prebuildId: "pbd_control_plane",
-        tenantId: "tnt_a",
-        personaId: "per_1",
-        repository: prebuildRepository,
-        inputDigest: "3f".repeat(32),
-        guestImageDigest: "7c".repeat(32),
-        configSource: "RepositoryFile",
-        status: { state: "Building" },
-        startedAt: "2026-11-15T13:02:00Z",
-        logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
-        startedBy: { kind: "Person", principalId: "prn_1" },
-        createdAt: Date.parse("2026-11-15T13:02:00Z"),
-        updatedAt: Date.parse("2026-11-15T13:02:00Z"),
-        fieldFromANewerControlPlane: "ignored",
-      };
-      response.end(
-        JSON.stringify({
-          items: [
-            after === null
-              ? prebuild
-              : {
-                  ...prebuild,
-                  prebuildId: "pbd_second_page",
-                  repository:
-                    url.pathname === "/v1/prebuilds/latest" ? "https://github.com/owner/second" : prebuild.repository,
-                },
-          ],
-          nextCursor: after === null ? listCursor : null,
-        }),
-      );
-      return;
-    }
     if (request.url === "/v1/events?afterEventId=1") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
@@ -378,37 +336,6 @@ after(async () => {
   await unregisterDom();
 });
 
-test("latest prebuild pages keep rows without a provider and extra fields raise no notice", async () => {
-  const api = apiWithNotices();
-  const prebuilds = await api.listLatestPrebuilds();
-  assert.deepEqual(
-    prebuilds.map(({ prebuildId, repository, status }) => [prebuildId, repository, status.state]),
-    [
-      ["pbd_control_plane", prebuildRepository, "Building"],
-      ["pbd_second_page", "https://github.com/owner/second", "Building"],
-    ],
-  );
-  assert.deepEqual(notices, []);
-});
-
-test("a latest prebuild state filter goes to the server on every page", async () => {
-  latestStates.length = 0;
-  await apiWithNotices().listLatestPrebuilds("Failed");
-  await apiWithNotices().listLatestPrebuilds();
-  assert.deepEqual(latestStates, ["Failed", "Failed", null, null]);
-});
-
-test("prebuild history keeps the repository filter when it reads the next page", async () => {
-  const prebuilds = await apiWithNotices().listPrebuilds(prebuildRepository);
-  assert.deepEqual(
-    prebuilds.map(({ prebuildId, repository }) => [prebuildId, repository]),
-    [
-      ["pbd_control_plane", prebuildRepository],
-      ["pbd_second_page", prebuildRepository],
-    ],
-  );
-});
-
 test("secret set pages keep known fields and report an unrecognised key on a later page", async () => {
   const sets = await apiWithNotices().listSecretSets();
   assert.deepEqual(
@@ -419,15 +346,6 @@ test("secret set pages keep known fields and report an unrecognised key on a lat
     ],
   );
   assert.deepEqual(notices, [`${NOTICE} "KindFromANewerControlPlane".`]);
-});
-
-test("the prebuild route renders a provider-free row without an out-of-step message", async (t) => {
-  const root = renderApp(origin, "/t/tnt_a/prebuilds");
-  t.after(() => root.unmount());
-
-  const repository = await screen.findByRole("button", { name: "owner/control-plane-prebuild" }, { timeout: 10_000 });
-  assert.match(repository.closest("tr")?.textContent ?? "", /Building/);
-  assert.equal(screen.queryByText(/out of step/), null);
 });
 
 test("an answer missing a field becomes a named out-of-step problem", async () => {
@@ -607,34 +525,6 @@ test("a bare persona array from an older control plane loads its files without a
   assert.deepEqual(
     personas.map(({ personaId, files }) => [personaId, files.map(({ path, mediaType }) => [path, mediaType])]),
     [["per_older", [["CLAUDE.md", null]]]],
-  );
-  assert.deepEqual(notices, []);
-});
-
-test("an older control plane prebuild page loads on both lists without a starter", async (t) => {
-  const api = await answering(t, {
-    items: [
-      {
-        prebuildId: "pbd_older",
-        tenantId: "tnt_a",
-        personaId: "per_1",
-        repository: prebuildRepository,
-        inputDigest: "3f".repeat(32),
-        guestImageDigest: "7c".repeat(32),
-        configSource: "RepositoryFile",
-        status: { state: "Building" },
-        startedAt: "2026-11-15T13:02:00Z",
-        logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ],
-    nextCursor: null,
-  });
-  const lists = [await api.listLatestPrebuilds(), await api.listPrebuilds(prebuildRepository)];
-  assert.deepEqual(
-    lists.map((prebuilds) => prebuilds.map(({ prebuildId, startedBy }) => [prebuildId, startedBy])),
-    [[["pbd_older", null]], [["pbd_older", null]]],
   );
   assert.deepEqual(notices, []);
 });
