@@ -61,7 +61,10 @@ const server = (
     const after = url.searchParams.get("after");
     const limit = Number(url.searchParams.get("limit"));
     const start = after === null ? 0 : rows.findIndex((row) => `${row.createdAt}:${row.sessionId}` === after) + 1;
-    response.end(JSON.stringify(rows.slice(start, start + limit).map((row) => session(row.sessionId, row.createdAt))));
+    const served = rows.slice(start, start + limit);
+    const last = served.at(-1);
+    const nextCursor = start + limit < rows.length && last !== undefined ? `${last.createdAt}:${last.sessionId}` : null;
+    response.end(JSON.stringify({ items: served.map((row) => session(row.sessionId, row.createdAt)), nextCursor }));
   });
   return new Promise<string>((resolve) => {
     http.listen(0, "127.0.0.1", () => {
