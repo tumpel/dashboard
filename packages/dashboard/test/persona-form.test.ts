@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { page } from "./page.ts";
 
 const persona = {
   personaId: "prs_a",
@@ -74,9 +75,9 @@ before(async () => {
       reads += 1;
       return reply(200, stored);
     }
-    if (request.url === "/v1/harnesses") return reply(200, [claudeCode]);
+    if (request.url === "/v1/harnesses") return reply(200, page([claudeCode]));
     if (["/v1/harnesses/pins", "/v1/secret-sets", "/v1/connectors"].includes(request.url ?? "")) {
-      return reply(200, []);
+      return reply(200, page([]));
     }
     reply(404, {
       type: "about:blank",

@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { renderApp, screen, unregisterDom, within } from "./app.ts";
+import { page } from "./page.ts";
 
 const { act } = await import("react");
 
@@ -70,7 +71,7 @@ test("the hosts table lists hosts alphabetically and marks the name column as so
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (url.pathname === "/v1/hosts") return reply(200, hosts);
+    if (url.pathname === "/v1/hosts") return reply(200, page(hosts));
     if (url.pathname === "/v1/metrics") {
       return reply(200, {
         metrics: [

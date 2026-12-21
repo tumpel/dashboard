@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
+import { page } from "./page.ts";
 
 const { act } = await import("react");
 
@@ -50,8 +51,8 @@ test("the persona table sorts, expands a persona into one row per model and list
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (url.pathname === "/v1/hosts") return reply(200, []);
-    if (url.pathname === "/v1/personas") return reply(200, personas);
+    if (url.pathname === "/v1/hosts") return reply(200, page([]));
+    if (url.pathname === "/v1/personas") return reply(200, page(personas));
     if (url.pathname === "/v1/metrics") {
       return reply(200, {
         metrics: [{ metric: "turn.duration", unit: "s", kind: "Turn", description: "Turn duration", facets: [] }],

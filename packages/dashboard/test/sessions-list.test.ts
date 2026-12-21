@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, renderApp, screen, unregisterDom } from "./app.ts";
+import { page } from "./page.ts";
 
 const { act } = await import("react");
 
@@ -68,7 +69,8 @@ test("the sessions screen loads one page at a time and fetches the next page onl
       requests.push(key);
       return reply(200, pages[key]);
     }
-    if (["/v1/hosts", "/v1/personas", "/v1/members", "/v1/triggers"].includes(url.pathname)) return reply(200, []);
+    if (["/v1/hosts", "/v1/personas", "/v1/members", "/v1/triggers"].includes(url.pathname))
+      return reply(200, page([]));
     return reply(404, {
       type: "about:blank",
       title: "Not found",

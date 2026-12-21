@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { page } from "./page.ts";
 
 process.env.TZ = "Europe/Amsterdam";
 
@@ -120,10 +121,10 @@ before(async () => {
       return;
     }
     if (path === "/v1/whoami") return reply(200, whoami);
-    if (path === "/v1/personas") return reply(200, [persona]);
-    if (path === "/v1/connectors") return reply(200, []);
-    if (path === "/v1/sessions") return reply(200, [session]);
-    if (path === "/v1/github-connection/repositories") return reply(200, [repository]);
+    if (path === "/v1/personas") return reply(200, page([persona]));
+    if (path === "/v1/connectors") return reply(200, page([]));
+    if (path === "/v1/sessions") return reply(200, page([session]));
+    if (path === "/v1/github-connection/repositories") return reply(200, page([repository]));
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
     if (fixtures[route] !== undefined) return reply(200, fixtures[route]);
     reply(404, {
