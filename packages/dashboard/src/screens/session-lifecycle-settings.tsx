@@ -1,6 +1,7 @@
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import {
   DEFAULT_LIFECYCLE_SECONDS,
   draftError,
@@ -64,15 +65,9 @@ export const SessionLifecycleSettings = ({
           size="sm"
           disabled={!isOwner}
           aria-describedby={isOwner ? undefined : "session-lifecycle-owner-only"}
-          onClick={() => setEditing(!editing)}
+          onClick={() => setEditing(true)}
         >
-          {editing ? (
-            "Done"
-          ) : (
-            <>
-              <PencilIcon aria-hidden /> Edit
-            </>
-          )}
+          <PencilIcon aria-hidden /> Edit
         </Button>
       </div>
       {!isOwner && (
@@ -80,41 +75,45 @@ export const SessionLifecycleSettings = ({
           Only an Owner changes these times.
         </p>
       )}
-      {editing ? (
-        <div className="grid gap-4">
-          <p className="text-xs text-muted-foreground">
-            Changes save when you leave a field. A session keeps the time it had when it entered its state.
-          </p>
-          <LifecycleTimeoutFields
-            drafts={drafts}
-            inherited={DEFAULTS}
-            errors={failed === null ? {} : { [failed]: "The change did not save." }}
-            onChange={(key, text) => setDrafts({ ...drafts, [key]: text })}
-            onCommit={(key) => commit(key, drafts)}
-          />
-          {failed !== null && (
-            <div>
-              <Button size="sm" variant="outline" onClick={() => commit(failed, drafts)}>
-                Retry
-              </Button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[12rem_minmax(0,1fr)]">
-          {LIFECYCLE_KEYS.map((key) => (
-            <div key={key} className="contents">
-              <dt className="text-muted-foreground">{LIFECYCLE_LABELS[key].label}</dt>
-              <dd className="grid gap-0.5">
-                <span className="font-medium">{secondsLabel(setting[key] ?? DEFAULT_LIFECYCLE_SECONDS)}</span>
-                <span className="text-xs text-muted-foreground">
-                  {setting[key] === undefined ? "Built-in default" : "Set for the tenant"}
-                </span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[12rem_minmax(0,1fr)]">
+        {LIFECYCLE_KEYS.map((key) => (
+          <div key={key} className="contents">
+            <dt className="text-muted-foreground">{LIFECYCLE_LABELS[key].label}</dt>
+            <dd className="grid gap-0.5">
+              <span className="font-medium">{secondsLabel(setting[key] ?? DEFAULT_LIFECYCLE_SECONDS)}</span>
+              <span className="text-xs text-muted-foreground">
+                {setting[key] === undefined ? "Built-in default" : "Set for the tenant"}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Sheet open={editing} onOpenChange={setEditing}>
+        <SheetContent className="overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle className="text-[17px] font-semibold">Session lifecycle</SheetTitle>
+            <SheetDescription className="text-sm text-muted-foreground">
+              Changes save when you leave a field. A session keeps the time it had when it entered its state.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="grid gap-4 px-4 pb-4">
+            <LifecycleTimeoutFields
+              drafts={drafts}
+              inherited={DEFAULTS}
+              errors={failed === null ? {} : { [failed]: "The change did not save." }}
+              onChange={(key, text) => setDrafts({ ...drafts, [key]: text })}
+              onCommit={(key) => commit(key, drafts)}
+            />
+            {failed !== null && (
+              <div>
+                <Button size="sm" variant="outline" onClick={() => commit(failed, drafts)}>
+                  Retry
+                </Button>
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 };

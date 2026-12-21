@@ -67,14 +67,14 @@ export const MemberReadOnly: Story = { args: { initial: MIXED, isOwner: false } 
 export const OwnerEditing: Story = {
   args: { initial: MIXED, isOwner: true },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Edit" }));
+    await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole("button", { name: "Edit" }));
   },
 };
 
 export const OwnerFieldError: Story = {
   args: { initial: MIXED, isOwner: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
+    const canvas = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Edit" }));
     await userEvent.type(await canvas.findByLabelText("Suspended to stopped (seconds)"), "ten minutes");
   },
@@ -83,7 +83,7 @@ export const OwnerFieldError: Story = {
 export const OwnerSaveFailed: Story = {
   args: { initial: MIXED, isOwner: true, failSave: true },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
+    const canvas = within(canvasElement.ownerDocument.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Edit" }));
     const field = await canvas.findByLabelText("Idle to suspended (seconds)");
     await userEvent.clear(field);
@@ -171,8 +171,7 @@ export const PersonaFormInheritsTenantAndDefault390Px: StoryObj<typeof PersonaFo
   ...PersonaFormInheritsTenantAndDefault,
   globals: MOBILE_390,
 };
-  ...PersonaFormInheritsTenantAndDefault,
-};
+
 export const PersonaFormOwnValueAndInherited390Px: StoryObj<typeof PersonaFormFrame> = {
   ...PersonaFormOwnValueAndInherited,
   globals: MOBILE_390,
