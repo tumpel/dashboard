@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MCP_PATH } from "@tumpel/api/constants";
-import type { Host, Persona } from "../src/api/port.ts";
+import type { Host, PersonaSummary } from "../src/api/port.ts";
 import {
   activeHost,
   admissionBudgets,
@@ -165,7 +165,7 @@ test("the soonest expiry reads subscription tokens and login files, not keys or 
 });
 
 test("a recorded persona reads its name, and one missing from the list reads Deleted persona", () => {
-  const persona = (personaId: string, name: string): Persona => ({
+  const persona = (personaId: string, name: string): PersonaSummary => ({
     personaId,
     tenantId: "tnt_a",
     name,

@@ -7,7 +7,7 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
-import type { Persona } from "../api/port";
+import type { PersonaSummary } from "../api/port";
 import { HARNESS_LABELS } from "../catalog";
 import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
@@ -21,7 +21,7 @@ import { formatKib } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
 
 interface PersonaRow {
-  persona: Persona;
+  persona: PersonaSummary;
   secretSetName: string;
 }
 

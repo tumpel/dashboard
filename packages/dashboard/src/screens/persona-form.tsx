@@ -38,7 +38,7 @@ import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, use
 
 type FileDraft =
   | { kind: "Stored"; file: KnownPersona["files"][number] }
-  | { kind: "Changed"; bytes: Uint8Array<ArrayBuffer>; text: string };
+  | { kind: "Changed"; bytes: Uint8Array<ArrayBuffer>; text: string; mediaType: string };
 
 type Drafts = Record<string, FileDraft>;
 
@@ -115,9 +115,14 @@ const DownloadFile = ({
   );
 };
 
-const changed = (text: string): FileDraft => {
+const mediaTypeOf = (draft: FileDraft | undefined): string => {
+  if (draft === undefined) return PERSONA_FILE_MEDIA_TYPE;
+  return draft.kind === "Stored" ? draft.file.mediaType : draft.mediaType;
+};
+
+const changed = (text: string, previous: FileDraft | undefined): FileDraft => {
   const bytes = new Uint8Array(encoder.encode(text));
-  return { kind: "Changed", bytes, text };
+  return { kind: "Changed", bytes, text, mediaType: mediaTypeOf(previous) };
 };
 
 const storedDrafts = (persona: KnownPersona | null): Drafts =>
@@ -134,13 +139,13 @@ const writeFile = async (
     return { source: "Stored", path, mediaType, digest, sizeBytes };
   }
   if (draft.bytes.byteLength <= INLINE_FILE_BYTES) {
-    return { source: "Inline", path, mediaType: PERSONA_FILE_MEDIA_TYPE, content: draft.bytes.toBase64() };
+    return { source: "Inline", path, mediaType: draft.mediaType, content: draft.bytes.toBase64() };
   }
   onUpload({ path, sizeBytes: draft.bytes.byteLength });
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", draft.bytes)).toHex();
   const upload = await api.uploadPersonaFile(digest, draft.bytes.byteLength);
   await api.putPersonaFile(upload, path, draft.bytes);
-  return { source: "Stored", path, mediaType: PERSONA_FILE_MEDIA_TYPE, digest, sizeBytes: draft.bytes.byteLength };
+  return { source: "Stored", path, mediaType: draft.mediaType, digest, sizeBytes: draft.bytes.byteLength };
 };
 
 const FileMeter = ({ total }: { total: number }) => {
@@ -226,7 +231,7 @@ const FileEditor = ({
         className="min-h-64 p-3 font-mono text-[13px]"
         value={draft?.kind === "Changed" ? draft.text : (stored ?? "")}
         placeholder={draft?.kind === "Stored" ? "Type to replace the stored file" : "Type the file, or upload one"}
-        onChange={(event) => onChange(changed(event.target.value))}
+        onChange={(event) => onChange(changed(event.target.value, draft))}
         spellCheck={false}
       />
       <div className="flex gap-2">
@@ -240,7 +245,7 @@ const FileEditor = ({
             if (file === undefined) return;
             void file.arrayBuffer().then((buffer) => {
               const bytes = new Uint8Array(buffer);
-              onChange({ kind: "Changed", bytes, text: decoder.decode(bytes) });
+              onChange({ kind: "Changed", bytes, text: decoder.decode(bytes), mediaType: mediaTypeOf(draft) });
             });
           }}
         />

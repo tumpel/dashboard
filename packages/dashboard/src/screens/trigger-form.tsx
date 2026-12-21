@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import {
   type Connector,
   failureOf,
-  type Persona,
+  type PersonaSummary,
   type TriggerCreate,
   type TriggerEvent,
   type TriggerPatch,
@@ -343,7 +343,7 @@ const TriggerEditor = ({
 }: {
   tenantId: string;
   trigger: EditedTrigger | null;
-  personas: Persona[];
+  personas: PersonaSummary[];
   connectors: Connector[];
   repositories: string[];
   readOnly: boolean;
@@ -374,7 +374,7 @@ const TriggerEditor = ({
       : "",
   );
   const [rows, setRows] = useState<Row[]>(() => rowsOf(trigger));
-  const personasFor = (source: Picked): Persona[] =>
+  const personasFor = (source: Picked): PersonaSummary[] =>
     source.kind === "GitHub" ? personas : personas.filter((item) => item.connectorIds.includes(source.connectorId));
   const [personaId, setPersonaId] = useState(trigger?.personaId ?? personas[0]?.personaId ?? "");
   const untargeted = trigger?.sessionId === undefined;

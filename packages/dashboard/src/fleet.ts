@@ -9,12 +9,13 @@ import type {
   KnownPersona,
   KnownSecretSet,
   Persona,
+  PersonaSummary,
   ReportedHostUsage,
   SecretKey,
   SecretSet,
   Session,
   SessionSummary,
-  Turn,
+  TurnSummary,
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
@@ -74,7 +75,8 @@ export const usageByHost = (usage: readonly ReportedHostUsage[]): Map<string, Re
 export const hostName = (hosts: readonly Host[], hostId: string): string =>
   hosts.find((host) => host.hostId === hostId)?.name ?? hostId;
 
-export const turnStateLabel = (state: Turn["state"]): string => (state === "Unrecognised" ? UNRECOGNISED_LABEL : state);
+export const turnStateLabel = (state: TurnSummary["state"]): string =>
+  state === "Unrecognised" ? UNRECOGNISED_LABEL : state;
 
 export const sessionHostId = (session: SessionSummary): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
@@ -138,12 +140,12 @@ export const formatMib = (mib: number): string => `${mib.toLocaleString("en-GB")
 export const repositoryLabel = (repository: string): string =>
   repository.replace(/^https?:\/\/(www\.)?github\.com\//, "").replace(/\.git$/, "");
 
-export const personaName = (personas: readonly Persona[], personaId: string): string =>
+export const personaName = (personas: readonly PersonaSummary[], personaId: string): string =>
   personas.find((persona) => persona.personaId === personaId)?.name ?? personaId;
 
 export const DELETED_PERSONA = "Deleted persona";
 
-export const recordedPersonaName = (personas: readonly Persona[], personaId: string): string =>
+export const recordedPersonaName = (personas: readonly PersonaSummary[], personaId: string): string =>
   personas.find((persona) => persona.personaId === personaId)?.name ?? DELETED_PERSONA;
 
 export const knownPersona = (persona: Persona): KnownPersona | null => {
@@ -221,12 +223,12 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
 export const sessionLabel = (session: Pick<Session, "sessionId" | "name">): string => session.name ?? session.sessionId;
 
 export type PersonaReadiness =
-  | { kind: "Ready"; persona: Persona; secretSet: SecretSet; expiresAt: string | null }
-  | { kind: "Refused"; persona: Persona; secretSet: SecretSet; problem: CredentialProblem }
+  | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }
+  | { kind: "Refused"; persona: PersonaSummary; secretSet: SecretSet; problem: CredentialProblem }
   | { kind: "Missing" };
 
 export const readyPersona = (
-  personas: readonly Persona[],
+  personas: readonly PersonaSummary[],
   sets: readonly SecretSet[],
   catalog: readonly HarnessCatalogEntry[],
   now: number,

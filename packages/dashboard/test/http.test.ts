@@ -134,7 +134,6 @@ before(async () => {
         source: { kind: "GitHub", event, conditions: [{ field: "action", values: ["completed"] }] },
         personaId: "per_1",
         model: "claude-opus-5-5",
-        prompt: "Wake up.",
         principalId: "prn_1",
         createdAt: 1,
         updatedAt: 1,
@@ -175,7 +174,7 @@ before(async () => {
     }
     if (request.method === "GET" && request.url === "/v1/personas") {
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify([]));
+      response.end(JSON.stringify({ items: [], nextCursor: null }));
       return;
     }
     if (url.pathname === "/v1/prebuilds/latest") latestStates.push(url.searchParams.get("state"));
@@ -298,21 +297,24 @@ before(async () => {
       });
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
-        JSON.stringify([
-          { ...session("ses_known", { state: "Completed" }), state: "StateFromANewerControlPlane" },
-          session("ses_host_dropped", {
-            state: "Failed",
-            reason: "HostDropped",
-            detail: "The host disconnected while the turn was running.",
-            failedAt: "2026-11-21T12:00:00Z",
-          }),
-          session("ses_newer", {
-            state: "Failed",
-            reason: "ReasonFromANewerControlPlane",
-            detail: "The control plane knows a reason this dashboard does not.",
-            failedAt: "2026-11-21T12:00:00Z",
-          }),
-        ]),
+        JSON.stringify({
+          items: [
+            { ...session("ses_known", { state: "Completed" }), state: "StateFromANewerControlPlane" },
+            session("ses_host_dropped", {
+              state: "Failed",
+              reason: "HostDropped",
+              detail: "The host disconnected while the turn was running.",
+              failedAt: "2026-11-21T12:00:00Z",
+            }),
+            session("ses_newer", {
+              state: "Failed",
+              reason: "ReasonFromANewerControlPlane",
+              detail: "The control plane knows a reason this dashboard does not.",
+              failedAt: "2026-11-21T12:00:00Z",
+            }),
+          ],
+          nextCursor: null,
+        }),
       );
       return;
     }

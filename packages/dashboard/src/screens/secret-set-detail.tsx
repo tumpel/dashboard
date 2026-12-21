@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
-import type { Persona, SecretKey, SecretSet } from "../api/port";
+import type { PersonaSummary, SecretKey, SecretSet } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { PageHeader } from "../components/page-header";
@@ -30,7 +30,7 @@ const expiryCell = (key: SecretKey, now: number) => {
   );
 };
 
-const namesOf = (personas: Persona[]): string => personas.map((persona) => persona.name).join(" and ");
+const namesOf = (personas: PersonaSummary[]): string => personas.map((persona) => persona.name).join(" and ");
 
 const DeleteSecretSetDialog = ({ tenantId, secretSet }: { tenantId: string; secretSet: SecretSet }) => {
   const api = useTenantApi(tenantId);

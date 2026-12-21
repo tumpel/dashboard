@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ScheduleTriggerSource } from "../api/port";
+import type { ScheduleTriggerSource, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { repositoryLabel } from "../fleet";
 import { cn } from "../lib";
@@ -22,7 +22,13 @@ const SessionLink = ({ tenantId, sessionId }: { tenantId: string; sessionId: str
   </Link>
 );
 
-export const ScheduleTarget = ({ tenantId, trigger }: { tenantId: string; trigger: ScheduleTrigger }) => {
+export const ScheduleTarget = ({
+  tenantId,
+  trigger,
+}: {
+  tenantId: string;
+  trigger: ScheduleTrigger<TriggerSummary>;
+}) => {
   const repository = trigger.source.repository === undefined ? "" : repositoryLabel(trigger.source.repository);
   if (trigger.sessionId !== undefined) {
     return (
