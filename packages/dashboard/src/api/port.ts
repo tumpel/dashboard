@@ -27,6 +27,7 @@ import type {
   SecretKeySchema,
   SecretSetCreateSchema,
   SecretSetUpdateSchema,
+  SessionLifecycleTimeoutsSchema,
   SessionListQuerySchema,
   SessionStartFromIssueSchema,
   SessionStartSchema,
@@ -96,7 +97,10 @@ export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
 export type Persona = Decoded<"PersonaSchema">;
 type PersonaFileSummary = Decoded<"PersonaSummarySchema">["files"][number];
-export type PersonaSummary = Omit<Decoded<"PersonaSummarySchema">, "files"> & {
+export type PersonaSummary = Omit<
+  Decoded<"PersonaSummarySchema">,
+  "files" | "sessionLifecycle" | "resolvedSessionLifecycle"
+> & {
   files: (Omit<PersonaFileSummary, "mediaType"> & { mediaType: string | null })[];
 };
 export type KnownPersona = Omit<Persona, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
@@ -124,6 +128,8 @@ export type EffectiveHarnessVersion = Decoded<"EffectiveHarnessVersionSchema">;
 export type HarnessPinCreate = z.infer<typeof HarnessPinCreateSchema>;
 export type Harness = HarnessPinCreate["harness"];
 export type ReleaseManifest = Decoded<"ReleaseManifestSchema">;
+export type SessionLifecycleRead = Decoded<"SessionLifecycleReadSchema">;
+export type SessionLifecycleTimeouts = z.infer<typeof SessionLifecycleTimeoutsSchema>;
 export type PersonaCreate = z.infer<typeof PersonaCreateSchema>;
 export type PersonaUpdate = z.infer<typeof PersonaUpdateSchema>;
 export type Crew = Decoded<"CrewSchema">;
@@ -253,6 +259,8 @@ export interface TumpelApi {
   listSnapshots(sessionId: string): Promise<Snapshot[]>;
   listCredentialHandovers(sessionId: string): Promise<CredentialHandover[]>;
   listStopFailures(sessionId: string): Promise<StopFailure[]>;
+  getSessionLifecycle(): Promise<SessionLifecycleRead>;
+  setSessionLifecycle(timeouts: SessionLifecycleTimeouts): Promise<SessionLifecycleRead>;
   listPersonas(): Promise<PersonaSummary[]>;
   getGitHubConnection(): Promise<GitHubConnection>;
   listGitHubInstallations(): Promise<GitHubInstallation[]>;

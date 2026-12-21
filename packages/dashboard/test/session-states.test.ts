@@ -1,48 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
-import { createServer as createViteServer } from "vite";
+import { fireEvent, notifyUpdate, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
 import { page } from "./page.ts";
-
-type AppShellModule = typeof import("../src/shell/app-shell.tsx");
-
-const nodeNetwork = {
-  fetch,
-  Request,
-  Response,
-  Headers,
-  AbortController,
-  AbortSignal,
-  Blob,
-  FormData,
-  ReadableStream,
-  WritableStream,
-  TransformStream,
-};
-const nodeTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-GlobalRegistrator.register({ url: "http://localhost/" });
-const domTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
-Object.assign(globalThis, nodeNetwork, nodeTimers);
-const vite = await createViteServer({
-  root: join(import.meta.dirname, ".."),
-  server: { middlewareMode: true, hmr: false, ws: false },
-  appType: "custom",
-  logLevel: "error",
-  ssr: { noExternal: [/^@tanstack\//], resolve: { conditions: ["tumpel-source", "browser", "development"] } },
-});
-const { App } = (await vite.ssrLoadModule("/src/app.tsx")) as typeof import("../src/app.tsx");
-const { createHttpApi } = (await vite.ssrLoadModule("/src/api/http.ts")) as typeof import("../src/api/http.ts");
-const { notifyUpdate } = (await vite.ssrLoadModule("/src/shell/app-shell.tsx")) as AppShellModule;
-await vite.close();
-Object.assign(globalThis, domTimers);
-const { fireEvent, screen, waitFor, within } = await import("@testing-library/dom");
-const { createElement } = await import("react");
-const { createRoot } = await import("react-dom/client");
-const { createMemoryHistory } = await import("@tanstack/react-router");
 
 const whoami = {
   tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
@@ -90,6 +52,8 @@ const persona = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
   files: [],
   createdAt: 1,
@@ -140,6 +104,27 @@ const queuedSession = {
 };
 const stoppedSession = session("ses_stopped", "still heron", "Stopped", 8);
 const unknownStateSession = session("ses_future", "quiet heron", "StateFromANewerControlPlane", 5);
+
+const failedSession = (sessionId: string, name: string, reason: string, detail: string) => {
+  const idle = session(sessionId, name, "Idle", 4);
+  return {
+    ...idle,
+    lastTurnState: "Failed",
+    lastTurn: { ...idle.lastTurn, state: "Failed", reason, detail, failedAt: "2026-12-01T12:00:00Z" },
+  };
+};
+const unknownReasonSession = failedSession(
+  "ses_reason",
+  "plain wren",
+  "ReasonFromANewerControlPlane",
+  "A newer failure.",
+);
+const evictedSession = failedSession(
+  "ses_evicted",
+  "calm egret",
+  "Evicted",
+  "The control plane evicted this session's box on host-a while the turn ran. The host had 212 MiB of memory free.",
+);
 
 let controlPlane: Server;
 let root: Root | undefined;
@@ -221,6 +206,14 @@ before(async () => {
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
+    if (url.pathname === "/v1/sessions/ses_reason") return reply(200, unknownReasonSession);
+    if (url.pathname === "/v1/sessions/ses_evicted") return reply(200, evictedSession);
+    if (
+      url.pathname === "/v1/sessions/ses_reason/transcript" ||
+      url.pathname === "/v1/sessions/ses_evicted/transcript"
+    ) {
+      return reply(200, { form: "Raw", sessionState: "Idle", lines: [], cursor: 0, finished: true });
+    }
     const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
     if (url.pathname === "/v1/sessions/ses_suspended/turns") {
       suspendedTurnOrders.push(url.searchParams.get("order"));
@@ -231,7 +224,14 @@ before(async () => {
         nextCursor: url.searchParams.get("after") === "older" ? null : "older",
       });
     }
-    const turns = [latestSuspendedTurn, olderSuspendedTurn, queuedSession.lastTurn, unknownStateSession.lastTurn];
+    const turns = [
+      latestSuspendedTurn,
+      olderSuspendedTurn,
+      queuedSession.lastTurn,
+      unknownStateSession.lastTurn,
+      unknownReasonSession.lastTurn,
+      evictedSession.lastTurn,
+    ];
     const listed = turns.find((turn) => url.pathname === `/v1/sessions/${turn.sessionId}/turns`);
     if (listed !== undefined) {
       const { prompt: _, ...summary } = listed;
@@ -302,39 +302,14 @@ after(async () => {
   window.localStorage.clear();
   controlPlane.closeAllConnections();
   await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
-  await GlobalRegistrator.unregister();
+  await unregisterDom();
 });
 
 test("a suspended session renders in the session list and detail from a real API read", async () => {
   listedSessions = [suspendedSession];
   sentPrompts.length = 0;
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  const api = createHttpApi(
-    apiOrigin,
-    "tnt_a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  root.render(
-    createElement(App, {
-      ports: {
-        apiFor: () => api,
-        apiOrigin,
-        auth: {
-          signIn: () => assert.fail("signIn"),
-          finishSignIn: () => assert.fail("finishSignIn"),
-          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
-          signOut: async () => null,
-        },
-        reportIssueUrl: "https://example.com/issues",
-        now: Date.now,
-      },
-      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/sessions"] }),
-    }),
-  );
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
   const link = await screen.findByRole("link", { name: "wise owl" }, { timeout: 60_000 });
   const row = link.closest("tr");
@@ -367,35 +342,10 @@ test("an unknown session state renders without throwing and shows the update mes
   listedSessions = [suspendedSession, unknownStateSession];
   const notices: unknown[][] = [];
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  const api = createHttpApi(
-    apiOrigin,
-    "tnt_a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => {
-      notices.push(unrecognised);
-      notifyUpdate(unrecognised);
-    },
-  );
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  root.render(
-    createElement(App, {
-      ports: {
-        apiFor: () => api,
-        apiOrigin,
-        auth: {
-          signIn: () => assert.fail("signIn"),
-          finishSignIn: () => assert.fail("finishSignIn"),
-          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
-          signOut: async () => null,
-        },
-        reportIssueUrl: "https://example.com/issues",
-        now: Date.now,
-      },
-      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/sessions"] }),
-    }),
-  );
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions", (unrecognised) => {
+    notices.push(unrecognised);
+    notifyUpdate(unrecognised);
+  });
 
   const link = await screen.findByRole("link", { name: "quiet heron" }, { timeout: 10_000 });
   const row = link.closest("tr");
@@ -423,6 +373,39 @@ test("an unknown session state renders without throwing and shows the update mes
   assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);
 });
 
+test("a turn that failed for an unknown reason shows the update message while the page and an Evicted turn work", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = [suspendedSession, unknownReasonSession, evictedSession];
+  const notices: unknown[][] = [];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions", (unrecognised) => {
+    notices.push(unrecognised);
+    notifyUpdate(unrecognised);
+  });
+
+  await screen.findByRole("link", { name: "wise owl" }, { timeout: 10_000 });
+  await screen.findByText(
+    'The service sent something this version does not recognise: "ReasonFromANewerControlPlane". Reload the page; an update likely fixes it.',
+    undefined,
+    { timeout: 10_000 },
+  );
+  assert.deepEqual(notices, [["ReasonFromANewerControlPlane"]]);
+
+  fireEvent.click(screen.getByRole("link", { name: "plain wren" }));
+  await screen.findByText("Turn 1 failed: Unknown", undefined, { timeout: 10_000 });
+  screen.getByRole("textbox", { name: "Next prompt" });
+
+  root.unmount();
+  document.body.innerHTML = "";
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_evicted");
+  await screen.findByText("Turn 1 stopped: the host ran short of memory", undefined, { timeout: 10_000 });
+  screen.getByText("Evicted, 1 lines");
+  screen.getByText(
+    "Nothing to fix. The session keeps a snapshot of this turn. Send the next prompt to resume from it.",
+  );
+});
+
 test("stop and archive follow the response when a queued start began before confirmation", async () => {
   listedSessions = [queuedSession, stoppedSession];
   queuedArchiveState = "Archived";
@@ -437,34 +420,7 @@ test("stop and archive follow the response when a queued start began before conf
     root?.unmount();
     document.body.innerHTML = "";
     const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-    const api = createHttpApi(
-      apiOrigin,
-      "tnt_a",
-      async () => ({ kind: "Token", token: "token" }),
-      (unrecognised) => assert.deepEqual(unrecognised, []),
-    );
-    const container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-    root.render(
-      createElement(App, {
-        ports: {
-          apiFor: () => api,
-          apiOrigin,
-          auth: {
-            signIn: () => assert.fail("signIn"),
-            finishSignIn: () => assert.fail("finishSignIn"),
-            signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
-            signOut: async () => null,
-          },
-          reportIssueUrl: "https://example.com/issues",
-          now: Date.now,
-        },
-        history: createMemoryHistory({
-          initialEntries: [`/t/tnt_a/sessions/ses_queued/turns/trn_ses_queued#${action}`],
-        }),
-      }),
-    );
+    root = renderApp(apiOrigin, `/t/tnt_a/sessions/ses_queued/turns/trn_ses_queued#${action}`);
 
     const dialog = await screen.findByRole("dialog", undefined, { timeout: 60_000 });
     fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
@@ -481,32 +437,7 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   listedSessions = [queuedSession, stoppedSession];
   queuedArchiveState = "Queued";
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  const api = createHttpApi(
-    apiOrigin,
-    "tnt_a",
-    async () => ({ kind: "Token", token: "token" }),
-    (unrecognised) => assert.deepEqual(unrecognised, []),
-  );
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  root.render(
-    createElement(App, {
-      ports: {
-        apiFor: () => api,
-        apiOrigin,
-        auth: {
-          signIn: () => assert.fail("signIn"),
-          finishSignIn: () => assert.fail("finishSignIn"),
-          signedInTenants: () => [{ tenantId: "tnt_a", tenantName: "Tenant", email: "user@example.com" }],
-          signOut: async () => null,
-        },
-        reportIssueUrl: "https://example.com/issues",
-        now: Date.now,
-      },
-      history: createMemoryHistory({ initialEntries: ["/t/tnt_a/sessions"] }),
-    }),
-  );
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
   fireEvent.click(await screen.findByRole("checkbox", { name: "Select queued start" }, { timeout: 60_000 }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Select still heron" }));

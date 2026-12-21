@@ -47,6 +47,7 @@ export const keys = {
   harnessCatalog: (tenantId: string) => [tenantId, "harnessCatalog"] as const,
   harnessPins: (tenantId: string) => [tenantId, "harnessPins"] as const,
   release: (tenantId: string) => [tenantId, "release"] as const,
+  sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
   crews: (tenantId: string) => [tenantId, "crews"] as const,
@@ -221,6 +222,11 @@ export const useHarnessCatalog = (tenantId: string) => {
 export const useHarnessPins = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
+};
+
+export const useSessionLifecycle = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.sessionLifecycle(tenantId), queryFn: () => api.getSessionLifecycle() });
 };
 
 export const usePersonas = (tenantId: string) => {

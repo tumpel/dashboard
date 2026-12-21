@@ -77,6 +77,9 @@ export const hostName = (hosts: readonly Host[], hostId: string): string =>
 export const turnStateLabel = (state: TurnSummary["state"]): string =>
   state === "Unrecognised" ? UNRECOGNISED_LABEL : state;
 
+export const turnListLabel = (turn: TurnSummary): string =>
+  turn.state === "Failed" && turn.reason === "Evicted" ? "Evicted" : turnStateLabel(turn.state);
+
 export const sessionHostId = (session: SessionSummary): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
 

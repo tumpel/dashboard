@@ -15,6 +15,7 @@ import {
   PlugIcon,
   PlusIcon,
   ServerIcon,
+  SettingsIcon,
   TerminalIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -63,6 +64,7 @@ const SECRETS = { to: "/t/$tenantId/secrets", label: "Secret sets", icon: KeyRou
 const CONNECTIONS = { to: "/t/$tenantId/connections", label: "Connections", icon: PlugIcon } as const;
 const CONNECTORS = { to: "/t/$tenantId/connectors", label: "Connectors", icon: BlocksIcon } as const;
 const MEMBERS = { to: "/t/$tenantId/members", label: "Members", icon: UsersIcon } as const;
+const SETTINGS = { to: "/t/$tenantId/settings", label: "Settings", icon: SettingsIcon } as const;
 const ACCOUNT = { to: "/t/$tenantId/account", label: "Account", icon: CircleUserIcon } as const;
 
 const SECTIONS = [
@@ -77,6 +79,7 @@ const SECTIONS = [
   CONNECTIONS,
   CONNECTORS,
   MEMBERS,
+  SETTINGS,
 ] as const;
 const MORE_SECTIONS = [
   METRICS,
@@ -87,6 +90,7 @@ const MORE_SECTIONS = [
   CONNECTIONS,
   CONNECTORS,
   MEMBERS,
+  SETTINGS,
   ACCOUNT,
 ] as const;
 const MORE_HASH = "more";

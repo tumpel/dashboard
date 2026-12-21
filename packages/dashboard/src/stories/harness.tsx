@@ -607,6 +607,8 @@ const inlineFile = (path: string, text: string): Persona["files"][number] => ({
 
 const file = (path: string, kib: number, seed: string) => storedFile(path, digest(seed), kib * 1024);
 
+const RESOLVED_LIFECYCLE = { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 };
+
 const persona = (
   personaId: string,
   name: string,
@@ -623,6 +625,8 @@ const persona = (
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: RESOLVED_LIFECYCLE,
   tumpelMcp: false,
   files,
   createdAt: NOW,
@@ -804,6 +808,15 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     pinHarness: async (pin) => ({ ...pin, updatedAt: NOW }),
     unpinHarness: async () => undefined,
     currentRelease: async () => RELEASE,
+    getSessionLifecycle: async () => ({ timeouts: {}, resolved: RESOLVED_LIFECYCLE }),
+    setSessionLifecycle: async (timeouts) => ({
+      timeouts,
+      resolved: {
+        idleSeconds: timeouts.idleSeconds ?? RESOLVED_LIFECYCLE.idleSeconds,
+        suspendedSeconds: timeouts.suspendedSeconds ?? RESOLVED_LIFECYCLE.suspendedSeconds,
+        stoppedSeconds: timeouts.stoppedSeconds ?? RESOLVED_LIFECYCLE.stoppedSeconds,
+      },
+    }),
     getPersona: async (personaId) => findPersona(personaId),
     createPersona: async (created) => ({
       ...persona("prs_placeholder09", created.name, created.harness, created.secretSetId, []),
