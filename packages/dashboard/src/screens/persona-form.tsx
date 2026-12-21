@@ -34,6 +34,7 @@ import { useTenantApi } from "../context";
 import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
+import { bytesOf, contentOf, mediaTypeKeeping } from "../persona-file-media";
 import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, useSecretSets } from "../queries";
 
 type FileDraft =
@@ -54,16 +55,16 @@ const maxIdleOf = (text: string): number | null => (text === "" ? 0 : wholeNumbe
 const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 const sizeOf = (draft: FileDraft): number => (draft.kind === "Stored" ? draft.file.sizeBytes : draft.bytes.byteLength);
 
-const strictDecoder = new TextDecoder("utf-8", { fatal: true });
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 const storedText = (draft: FileDraft | undefined): string | null => {
   if (draft?.kind !== "Stored" || draft.file.source !== "Inline") return null;
   try {
-    const text = strictDecoder.decode(Uint8Array.fromBase64(draft.file.content));
+    const text = strictDecoder.decode(bytesOf(draft.file.mediaType, draft.file.content));
     return text.includes("\0") ? null : text;
   } catch {
     return null;
@@ -76,7 +77,7 @@ const fileBlob = async (
   path: string,
   file: KnownPersona["files"][number],
 ): Promise<Blob> => {
-  if (file.source === "Inline") return new Blob([Uint8Array.fromBase64(file.content)]);
+  if (file.source === "Inline") return new Blob([bytesOf(file.mediaType, file.content)]);
   if (Date.parse(file.downloadExpiresAt) > Date.now()) return api.getPersonaFile(file.downloadUrl, path);
   const fresh = (await api.getPersona(personaId)).files.find((item) => item.path === path);
   if (fresh?.source !== "Stored") throw new Error(`${path} is no longer a stored file of this persona.`);
@@ -139,7 +140,7 @@ const writeFile = async (
     return { source: "Stored", path, mediaType, digest, sizeBytes };
   }
   if (draft.bytes.byteLength <= INLINE_FILE_BYTES) {
-    return { source: "Inline", path, mediaType: draft.mediaType, content: draft.bytes.toBase64() };
+    return { source: "Inline", path, mediaType: draft.mediaType, content: contentOf(draft.mediaType, draft.bytes) };
   }
   onUpload({ path, sizeBytes: draft.bytes.byteLength });
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", draft.bytes)).toHex();
@@ -245,7 +246,12 @@ const FileEditor = ({
             if (file === undefined) return;
             void file.arrayBuffer().then((buffer) => {
               const bytes = new Uint8Array(buffer);
-              onChange({ kind: "Changed", bytes, text: decoder.decode(bytes), mediaType: mediaTypeOf(draft) });
+              onChange({
+                kind: "Changed",
+                bytes,
+                text: decoder.decode(bytes),
+                mediaType: mediaTypeKeeping(mediaTypeOf(draft), bytes),
+              });
             });
           }}
         />

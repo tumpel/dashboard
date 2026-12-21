@@ -1,5 +1,6 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
+import { decode as decodeV15 } from "@tumpel/v15-schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
@@ -11,7 +12,9 @@ import {
   ApiFailure,
   type Decoded,
   type DecodeKey,
+  PERSONA_FILE_MEDIA_TYPE,
   type PersonaFileUpload,
+  type Prebuild,
   SESSION_PAGE_SIZE,
   type SessionPage,
   type TumpelApi,
@@ -77,7 +80,46 @@ const answered = async (
   });
 };
 
-const pageOf = (answer: unknown): unknown => (Array.isArray(answer) ? { items: answer, nextCursor: null } : answer);
+const PAGE_ITEMS = 100;
+
+const asPages = (items: readonly unknown[]): unknown[] =>
+  Array.from({ length: Math.ceil(items.length / PAGE_ITEMS) }, (_, index) => ({
+    items: items.slice(index * PAGE_ITEMS, (index + 1) * PAGE_ITEMS),
+    nextCursor: null,
+  }));
+
+const hasStarter = (item: unknown): boolean => typeof item === "object" && item !== null && "startedBy" in item;
+
+const sentMediaType = (item: unknown, index: number): string => {
+  const file =
+    typeof item === "object" && item !== null && "files" in item && Array.isArray(item.files)
+      ? item.files[index]
+      : undefined;
+  return typeof file === "object" && file !== null && "mediaType" in file && typeof file.mediaType === "string"
+    ? file.mediaType
+    : PERSONA_FILE_MEDIA_TYPE;
+};
+
+const legacyPersona = (item: unknown): unknown => {
+  const legacy = decodeV15("PersonaSchema", item);
+  if (!legacy.success) return item;
+  return {
+    ...legacy.data,
+    files: legacy.data.files.map((file, index) => ({ ...file, mediaType: sentMediaType(item, index) })),
+  };
+};
+
+const decodePrebuildPage = (data: unknown): DecodeResult<{ items: Prebuild[]; nextCursor: string | null }> =>
+  typeof data === "object" &&
+  data !== null &&
+  "items" in data &&
+  Array.isArray(data.items) &&
+  data.items.every(hasStarter)
+    ? decode("PrebuildPageSchema", data)
+    : decodeV84("PrebuildPageSchema", data);
+
+const decodePrebuild = (data: unknown): DecodeResult<Prebuild> =>
+  hasStarter(data) ? decode("PrebuildSchema", data) : decodeV84("PrebuildSchema", data);
 
 const settling = (notify: (unrecognised: unknown[]) => void) => {
   const decoded = <T>(operation: string, result: DecodeResult<T>): T => {
@@ -98,16 +140,26 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       limitMs?: number,
     ): Promise<Decoded<K>> =>
       decoded(operation, decode(key, await answered(operation, sent, notify, problemKey, limitMs))),
+    settleWith: async <T>(
+      operation: string,
+      decodeBody: (data: unknown) => DecodeResult<T>,
+      sent: Promise<Sent>,
+    ): Promise<T> => decoded(operation, decodeBody(await answered(operation, sent, notify))),
     settlePages: async <T>(
       operation: string,
       decodePage: (data: unknown) => DecodeResult<{ items: T[]; nextCursor: string | null }>,
       request: (after?: string) => Promise<Sent>,
+      legacyItem: (item: unknown) => unknown = (item) => item,
     ): Promise<T[]> => {
       const items: T[] = [];
       let after: string | undefined;
       do {
         const answer = await answered(operation, request(after), notify);
-        const page = decoded(operation, decodePage(after === undefined ? pageOf(answer) : answer));
+        if (Array.isArray(answer)) {
+          for (const page of asPages(answer.map(legacyItem))) items.push(...decoded(operation, decodePage(page)).items);
+          return items;
+        }
+        const page = decoded(operation, decodePage(answer));
         items.push(...page.items);
         after = page.nextCursor ?? undefined;
       } while (after !== undefined);
@@ -116,7 +168,13 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
     settleSessionPage: async (sent: Promise<Sent>): Promise<SessionPage> => {
       const operation = "Sessions_list";
       const answer = await answered(operation, sent, notify);
-      const page = decoded(operation, decode("SessionPageSchema", pageOf(answer)));
+      const page = decoded(
+        operation,
+        decode(
+          "SessionPageSchema",
+          Array.isArray(answer) ? (asPages(answer)[0] ?? { items: [], nextCursor: null }) : answer,
+        ),
+      );
       const last = page.items.at(-1);
       if (Array.isArray(answer) && page.items.length === SESSION_PAGE_SIZE && last !== undefined)
         page.nextCursor = `${last.updatedAt}:${last.sessionId}`;
@@ -177,7 +235,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settlePages, settleSessionPage, settleEmpty } = settling(notify);
+  const { settle, settleWith, settlePages, settleSessionPage, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -309,6 +367,7 @@ export const createHttpApi = (
         "Personas_list",
         (data) => decode("PersonaPageSchema", data),
         (after) => client.GET("/v1/personas", { params: { query: { after } } }),
+        legacyPersona,
       ),
     getGitHubConnection: () =>
       settle("GitHubConnections_get", "GitHubConnectionSchema", client.GET("/v1/github-connection")),
@@ -466,18 +525,14 @@ export const createHttpApi = (
         client.DELETE("/v1/github-connection/installations/{installationId}", { params: { path: { installationId } } }),
       ),
     listPrebuilds: (repository) =>
-      settlePages(
-        "Prebuilds_list",
-        (data) => decode("PrebuildPageSchema", data),
-        (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
+      settlePages("Prebuilds_list", decodePrebuildPage, (after) =>
+        client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
     listLatestPrebuilds: (state) =>
-      settlePages(
-        "Prebuilds_listLatest",
-        (data) => decode("PrebuildPageSchema", data),
-        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
+      settlePages("Prebuilds_listLatest", decodePrebuildPage, (after) =>
+        client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
-    startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
+    startPrebuild: (body) => settleWith("Prebuilds_start", decodePrebuild, client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>
       settle(
         "Prebuilds_getFailure",
