@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CredentialProblem } from "@tumpel/api/credentials";
 import { type FormEvent, useId, useState } from "react";
-import type { KnownSecretSet, Persona, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
+import type { KnownSecretSet, PersonaSummary, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
 import { HARNESS_LABELS } from "../../catalog.ts";
 import { Field } from "../../components/field";
@@ -49,7 +49,15 @@ const DoneNext = ({ tenantId }: { tenantId: string }) => {
   );
 };
 
-const Defaults = ({ tenantId, persona, secretSet }: { tenantId: string; persona: Persona; secretSet: SecretSet }) => {
+const Defaults = ({
+  tenantId,
+  persona,
+  secretSet,
+}: {
+  tenantId: string;
+  persona: PersonaSummary;
+  secretSet: SecretSet;
+}) => {
   const api = useTenantApi(tenantId);
   const pins = useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
   const version = pins.data?.find((pin) => pin.harness === persona.harness)?.harnessVersion;
@@ -76,7 +84,7 @@ const TokenForm = ({
   refused,
 }: {
   tenantId: string;
-  persona: Persona;
+  persona: PersonaSummary;
   secretSet: KnownSecretSet;
   askGitHub: boolean;
   refused: CredentialProblem | null;

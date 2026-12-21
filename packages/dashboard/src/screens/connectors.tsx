@@ -4,7 +4,7 @@ import { ConnectorUpdateSchema, StaticConnectorCreateSchema, StaticConnectorToke
 import { EllipsisIcon, ExternalLinkIcon } from "lucide-react";
 import { type FormEvent, Fragment, useEffect, useId, useState } from "react";
 import { toast } from "sonner";
-import type { Connector, ConnectorStatus, Persona } from "../api/port";
+import type { Connector, ConnectorStatus, PersonaSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { EmptyState } from "../components/empty-state";
@@ -478,7 +478,7 @@ const DeleteDialog = ({
 }: {
   tenantId: string;
   connector: Connector;
-  usedBy: Persona[];
+  usedBy: PersonaSummary[];
   onClose: () => void;
 }) => {
   const api = useTenantApi(tenantId);
@@ -568,7 +568,7 @@ const ConnectorRows = ({
   onAuthorize,
 }: {
   connectors: Connector[];
-  personas: Persona[] | undefined;
+  personas: PersonaSummary[] | undefined;
   owner: boolean;
   pending: PendingAuthorization | null;
   onAction: (action: Action) => void;

@@ -11,6 +11,7 @@ import {
   type Harness,
   type HarnessCatalogEntry,
   type KnownPersona,
+  PERSONA_FILE_MEDIA_TYPE,
   type Persona,
   type PersonaFileWrite,
   type SecretSet,
@@ -33,12 +34,11 @@ import { useTenantApi } from "../context";
 import { formatKib, knownPersona, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { bytesOf, contentOf, mediaTypeFor } from "../persona-file-media";
 import { keys, useConnectors, useHarnessCatalog, useHarnessPins, usePersona, useSecretSets } from "../queries";
 
 type FileDraft =
   | { kind: "Stored"; file: KnownPersona["files"][number] }
-  | { kind: "Changed"; bytes: Uint8Array<ArrayBuffer>; text: string };
+  | { kind: "Changed"; bytes: Uint8Array<ArrayBuffer>; text: string; mediaType: string };
 
 type Drafts = Record<string, FileDraft>;
 
@@ -54,16 +54,16 @@ const maxIdleOf = (text: string): number | null => (text === "" ? 0 : wholeNumbe
 const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const decoder = new TextDecoder();
 
 const sizeOf = (draft: FileDraft): number => (draft.kind === "Stored" ? draft.file.sizeBytes : draft.bytes.byteLength);
 
-const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const strictDecoder = new TextDecoder("utf-8", { fatal: true });
 
 const storedText = (draft: FileDraft | undefined): string | null => {
   if (draft?.kind !== "Stored" || draft.file.source !== "Inline") return null;
   try {
-    const text = strictDecoder.decode(bytesOf(draft.file.mediaType, draft.file.content));
+    const text = strictDecoder.decode(Uint8Array.fromBase64(draft.file.content));
     return text.includes("\0") ? null : text;
   } catch {
     return null;
@@ -76,7 +76,7 @@ const fileBlob = async (
   path: string,
   file: KnownPersona["files"][number],
 ): Promise<Blob> => {
-  if (file.source === "Inline") return new Blob([bytesOf(file.mediaType, file.content)]);
+  if (file.source === "Inline") return new Blob([Uint8Array.fromBase64(file.content)]);
   if (Date.parse(file.downloadExpiresAt) > Date.now()) return api.getPersonaFile(file.downloadUrl, path);
   const fresh = (await api.getPersona(personaId)).files.find((item) => item.path === path);
   if (fresh?.source !== "Stored") throw new Error(`${path} is no longer a stored file of this persona.`);
@@ -115,9 +115,14 @@ const DownloadFile = ({
   );
 };
 
-const changed = (text: string): FileDraft => {
+const mediaTypeOf = (draft: FileDraft | undefined): string => {
+  if (draft === undefined) return PERSONA_FILE_MEDIA_TYPE;
+  return draft.kind === "Stored" ? draft.file.mediaType : draft.mediaType;
+};
+
+const changed = (text: string, previous: FileDraft | undefined): FileDraft => {
   const bytes = new Uint8Array(encoder.encode(text));
-  return { kind: "Changed", bytes, text };
+  return { kind: "Changed", bytes, text, mediaType: mediaTypeOf(previous) };
 };
 
 const storedDrafts = (persona: KnownPersona | null): Drafts =>
@@ -130,23 +135,17 @@ const writeFile = async (
   onUpload: (upload: Upload) => void,
 ): Promise<PersonaFileWrite> => {
   if (draft.kind === "Stored") {
-    return {
-      source: "Stored",
-      path,
-      mediaType: draft.file.mediaType,
-      digest: draft.file.digest,
-      sizeBytes: draft.file.sizeBytes,
-    };
+    const { mediaType, digest, sizeBytes } = draft.file;
+    return { source: "Stored", path, mediaType, digest, sizeBytes };
   }
-  const mediaType = mediaTypeFor(path, draft.bytes);
   if (draft.bytes.byteLength <= INLINE_FILE_BYTES) {
-    return { source: "Inline", path, mediaType, content: contentOf(mediaType, draft.bytes) };
+    return { source: "Inline", path, mediaType: draft.mediaType, content: draft.bytes.toBase64() };
   }
   onUpload({ path, sizeBytes: draft.bytes.byteLength });
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", draft.bytes)).toHex();
   const upload = await api.uploadPersonaFile(digest, draft.bytes.byteLength);
   await api.putPersonaFile(upload, path, draft.bytes);
-  return { source: "Stored", path, mediaType, digest, sizeBytes: draft.bytes.byteLength };
+  return { source: "Stored", path, mediaType: draft.mediaType, digest, sizeBytes: draft.bytes.byteLength };
 };
 
 const FileMeter = ({ total }: { total: number }) => {
@@ -232,7 +231,7 @@ const FileEditor = ({
         className="min-h-64 p-3 font-mono text-[13px]"
         value={draft?.kind === "Changed" ? draft.text : (stored ?? "")}
         placeholder={draft?.kind === "Stored" ? "Type to replace the stored file" : "Type the file, or upload one"}
-        onChange={(event) => onChange(changed(event.target.value))}
+        onChange={(event) => onChange(changed(event.target.value, draft))}
         spellCheck={false}
       />
       <div className="flex gap-2">
@@ -246,7 +245,7 @@ const FileEditor = ({
             if (file === undefined) return;
             void file.arrayBuffer().then((buffer) => {
               const bytes = new Uint8Array(buffer);
-              onChange({ kind: "Changed", bytes, text: decoder.decode(bytes) });
+              onChange({ kind: "Changed", bytes, text: decoder.decode(bytes), mediaType: mediaTypeOf(draft) });
             });
           }}
         />

@@ -22,10 +22,10 @@ const prebuild = (prebuildId: string, repository: string): Prebuild => ({
   inputDigest: digest("3f9a1c"),
   guestImageDigest: digest("7c"),
   configSource: "RepositoryFile",
-  startedBy: { kind: "Person", principalId: "prn_placeholder01" },
   status: { state: "Building" },
   startedAt: "2026-11-15T14:01:00+01:00",
   logUrl: `https://github.com/owner/${prebuildId}/actions/runs/1`,
+  startedBy: { kind: "Person", principalId: "prn_1" },
   createdAt: Date.parse("2026-11-15T14:01:00+01:00"),
   updatedAt: Date.parse("2026-11-15T14:01:00+01:00"),
 });
@@ -137,7 +137,7 @@ test("two prebuild events keep an admitted read running and refresh it once it s
     response.writeHead(200, { "content-type": "application/json" });
     if (url.pathname === "/v1/prebuilds/latest") {
       latestServed += 1;
-      const body = JSON.stringify([prebuild(`pbd_latest_${latestServed}`, repository)]);
+      const body = JSON.stringify({ items: [prebuild(`pbd_latest_${latestServed}`, repository)], nextCursor: null });
       if (latestServed === 2) {
         const held = new Promise<void>((resolve) => {
           releaseHeld = resolve;
@@ -148,7 +148,12 @@ test("two prebuild events keep an admitted read running and refresh it once it s
       response.end(body);
       return;
     }
-    response.end(JSON.stringify([prebuild("pbd_repo_1", url.searchParams.get("repository") ?? repository)]));
+    response.end(
+      JSON.stringify({
+        items: [prebuild("pbd_repo_1", url.searchParams.get("repository") ?? repository)],
+        nextCursor: null,
+      }),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
@@ -248,7 +253,9 @@ test("a stream reconnect reads active queries through the budget instead of all 
       else arrivals.push(arrival);
     }
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify([prebuild("pbd_repo_1", url.searchParams.get("repository") ?? "")]));
+    response.end(
+      JSON.stringify({ items: [prebuild("pbd_repo_1", url.searchParams.get("repository") ?? "")], nextCursor: null }),
+    );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));

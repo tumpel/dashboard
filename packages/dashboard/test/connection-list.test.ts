@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
 import { notifyUpdate, renderApp, screen, unregisterDom, within } from "./app.ts";
+import { page } from "./page.ts";
 
 const { act } = await import("react");
 
@@ -31,11 +32,11 @@ test("a connection in a state this dashboard does not recognise shows Unknown, k
       response.end(JSON.stringify(body));
     };
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
-    if (url.pathname === "/v1/connections") return reply(200, connections);
+    if (url.pathname === "/v1/connections") return reply(200, page(connections));
     if (url.pathname === "/v1/github-connection") {
       return reply(200, { tenantId: "tnt_a", app: { state: "Ready", appSlug: "example" } });
     }
-    if (url.pathname === "/v1/github-connection/installations") return reply(200, []);
+    if (url.pathname === "/v1/github-connection/installations") return reply(200, page([]));
     return reply(404, {
       type: "about:blank",
       title: "Not found",

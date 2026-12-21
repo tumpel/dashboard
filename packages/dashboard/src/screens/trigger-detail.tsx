@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Persona } from "../api/port";
+import type { PersonaSummary } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
@@ -54,7 +54,7 @@ const ScheduleSummary = ({
 }: {
   tenantId: string;
   trigger: ScheduleTrigger;
-  personas: Persona[];
+  personas: PersonaSummary[];
 }) => {
   const { when, state, lastRun } = trigger.source;
   return (

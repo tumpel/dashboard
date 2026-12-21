@@ -1,7 +1,15 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { ClaudeSetupMemberSchema } from "@tumpel/schemas";
 import { useEffect, useState } from "react";
-import type { GitHubInstallation, HarnessCatalogEntry, Host, OAuthGrant, Persona, SecretSet, Whoami } from "./api/port";
+import type {
+  GitHubInstallation,
+  HarnessCatalogEntry,
+  Host,
+  OAuthGrant,
+  PersonaSummary,
+  SecretSet,
+  Whoami,
+} from "./api/port";
 import { useTenantApi } from "./context";
 import { activeHost, readyPersona } from "./fleet";
 import { keys } from "./queries";
@@ -99,7 +107,7 @@ export interface SetupReads {
   github: UseQueryResult<GitHubStepRead>;
   hosts: UseQueryResult<Host[]>;
   grants: UseQueryResult<OAuthGrant[]>;
-  personas: UseQueryResult<Persona[]>;
+  personas: UseQueryResult<PersonaSummary[]>;
   sets: UseQueryResult<SecretSet[]>;
   catalog: UseQueryResult<HarnessCatalogEntry[]>;
   states: Record<CheckedStep, StepState>;

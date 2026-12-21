@@ -2,6 +2,7 @@ import type { Persona, SecretSet, TumpelApi } from "../../api/port";
 import { GITHUB_INSTALLATIONS, GITHUB_READY } from "../connection-fixtures";
 import { CLAUDE_GRANT, DASHBOARD_GRANT } from "../first-run-fixtures";
 import { fakeApi, HOSTS, TENANT_ID, tenantPath } from "../harness";
+import { personaSummary } from "../summaries";
 
 export const setupPath = (step: string, query = ""): string => tenantPath(`/setup/${step}${query}`);
 
@@ -52,7 +53,7 @@ export const NOTHING_DONE: Partial<TumpelApi> = {
   listHostUsage: async () => [],
   listSessions: async () => ({ items: [], nextCursor: null }),
   listOAuthGrants: async () => [DASHBOARD_GRANT],
-  listPersonas: async () => [DEFAULT_PERSONA],
+  listPersonas: async () => [personaSummary(DEFAULT_PERSONA)],
   listSecretSets: async () => [DEFAULT_SET],
 };
 
@@ -61,7 +62,7 @@ export const ALL_DONE: Partial<TumpelApi> = {
   listGitHubInstallations: async () => GITHUB_INSTALLATIONS,
   listHosts: async () => HOSTS,
   listOAuthGrants: async () => [CLAUDE_GRANT, DASHBOARD_GRANT],
-  listPersonas: async () => [DEFAULT_PERSONA],
+  listPersonas: async () => [personaSummary(DEFAULT_PERSONA)],
   listSecretSets: async () => [FILLED_SET],
 };
 

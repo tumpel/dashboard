@@ -2,7 +2,7 @@ import { type UseQueryResult, useMutation, useQueryClient } from "@tanstack/reac
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { LoaderCircleIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { Session, TranscriptText, Turn } from "../api/port";
+import type { Session, TranscriptText, TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog.ts";
 import { EmptyState } from "../components/empty-state";
@@ -42,6 +42,7 @@ import {
   useStopFailures,
   useTranscript,
   useTriggers,
+  useTurn,
   useTurns,
 } from "../queries";
 import { nextOf, stepText } from "../step-notices";
@@ -65,9 +66,9 @@ const TAB_LABELS: [SessionTab, string][] = [
 
 const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Suspended", "Stopped", "Archived", "Queued"]);
 const canSend = (session: Session): boolean => SENDABLE.has(session.state) && !queuedStartFailed(session);
-const IN_FLIGHT: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
+const IN_FLIGHT: ReadonlySet<TurnSummary["state"]> = new Set(["Offered", "Running"]);
 
-const turnLabel = (turns: readonly Turn[], turnId: string): string => {
+const turnLabel = (turns: readonly TurnSummary[], turnId: string): string => {
   const index = turns.findIndex((turn) => turn.turnId === turnId);
   return index === -1 ? "Turn" : `Turn ${index + 1}`;
 };
@@ -154,7 +155,7 @@ const TurnsColumn = ({
 }: {
   tenantId: string;
   sessionId: string;
-  turns: Turn[];
+  turns: TurnSummary[];
   turnId: string;
   compact: ("0" | "1")[];
 }) => (
@@ -204,7 +205,7 @@ const TurnFailureBlock = ({
   fix,
 }: {
   label: string;
-  turn: Extract<Turn, { state: "Failed" }>;
+  turn: Extract<TurnSummary, { state: "Failed" }>;
   fix: string;
 }) => <ProblemCard wording={{ title: `${label} failed: ${turn.reason}`, detail: turn.detail, fix }} />;
 
@@ -219,7 +220,7 @@ const TranscriptPanel = ({
 }: {
   tenantId: string;
   session: Session;
-  turn: Turn;
+  turn: TurnSummary;
   label: string;
   compactable: boolean;
   compact: boolean;
@@ -228,6 +229,7 @@ const TranscriptPanel = ({
   const queryClient = useQueryClient();
   const signedOut = useSignedOut();
   const transcript = useTranscript(tenantId, session.sessionId, turn.turnId, compact);
+  const detail = useTurn(tenantId, turn.turnId);
   const scroller = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const view = transcript.data;
@@ -308,7 +310,10 @@ const TranscriptPanel = ({
               ))}
             </div>
           ) : (
-            <TranscriptLines prompt={turn.prompt} lines={view?.lines ?? []} />
+            <>
+              {detail.isError && <ProblemBlock error={detail.error} onRetry={() => void detail.refetch()} />}
+              <TranscriptLines prompt={detail.data?.prompt ?? ""} lines={view?.lines ?? []} />
+            </>
           )}
         </div>
         <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-sm">
@@ -339,7 +344,7 @@ const TranscriptPanel = ({
   );
 };
 
-const QueuedNote = ({ label, turn }: { label: string; turn: Turn }) => {
+const QueuedNote = ({ label, turn }: { label: string; turn: TurnSummary }) => {
   if (turn.state === "Failed") return <TurnFailureBlock label={label} turn={turn} fix="Start a new session." />;
   return (
     <div className="rounded-lg border bg-muted p-3">
@@ -370,7 +375,7 @@ const Composer = ({
 }: {
   tenantId: string;
   session: Session;
-  running: Turn | undefined;
+  running: TurnSummary | undefined;
   compact: ("0" | "1")[];
 }) => {
   const api = useTenantApi(tenantId);
@@ -381,7 +386,10 @@ const Composer = ({
     mutationFn: (prompt: string) => api.sendTurn(session.sessionId, prompt),
     onSuccess: (turn) => {
       setDraft("");
-      queryClient.setQueryData<Turn[]>(keys.turns(tenantId, session.sessionId), (turns) => [...(turns ?? []), turn]);
+      queryClient.setQueryData<TurnSummary[]>(keys.turns(tenantId, session.sessionId), (turns) => [
+        ...(turns ?? []),
+        turn,
+      ]);
       void queryClient.invalidateQueries({ queryKey: keys.session(tenantId, session.sessionId), exact: true });
       void navigate({
         to: "/t/$tenantId/sessions/$sessionId/turns/$turnId",
@@ -510,7 +518,15 @@ const TabPanel = ({ query, children }: { query: UseQueryResult<unknown>; childre
   return children;
 };
 
-const SnapshotsTab = ({ tenantId, sessionId, turns }: { tenantId: string; sessionId: string; turns: Turn[] }) => {
+const SnapshotsTab = ({
+  tenantId,
+  sessionId,
+  turns,
+}: {
+  tenantId: string;
+  sessionId: string;
+  turns: TurnSummary[];
+}) => {
   const snapshots = useSnapshots(tenantId, sessionId);
   const rows = [...(snapshots.data ?? [])].sort((a, b) => b.snapshotSeq - a.snapshotSeq);
   return (
@@ -570,7 +586,7 @@ const HandoversTab = ({
 }: {
   tenantId: string;
   sessionId: string;
-  turns: Turn[];
+  turns: TurnSummary[];
   hostNameOf: (hostId: string) => string;
 }) => {
   const handovers = useCredentialHandovers(tenantId, sessionId);

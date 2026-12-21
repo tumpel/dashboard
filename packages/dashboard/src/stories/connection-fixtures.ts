@@ -75,9 +75,9 @@ const prebuild = (
   guestImageDigest: digest("7c"),
   configSource: "RepositoryFile",
   status,
-  startedBy: { kind: "Person", principalId: "prn_placeholder01" },
   startedAt,
   logUrl: `https://github.com/owner/${prebuildId}/actions/runs/1`,
+  startedBy: { kind: "Person", principalId: "prn_placeholder01" },
   createdAt: Date.parse(startedAt),
   updatedAt: Date.parse(startedAt),
 });

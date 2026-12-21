@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { createServer as createViteServer } from "vite";
+import { page, withoutPrompt } from "./page.ts";
 
 const nodeNetwork = {
   fetch,
@@ -165,14 +166,14 @@ before(async () => {
       return;
     }
     if (path === "/v1/whoami") return reply(200, whoami);
-    if (path === "/v1/personas") return reply(200, [reviewer, persona]);
-    if (path === "/v1/connectors") return reply(200, [connector]);
-    if (path === "/v1/triggers") return reply(200, [githubTrigger, connectorTrigger]);
+    if (path === "/v1/personas") return reply(200, page([reviewer, persona]));
+    if (path === "/v1/connectors") return reply(200, page([connector]));
+    if (path === "/v1/triggers") return reply(200, page([githubTrigger, connectorTrigger].map(withoutPrompt)));
     if (path === "/v1/triggers/trg_connector") return reply(200, connectorTrigger);
     if (path === "/v1/triggers/trg_targeted") return reply(200, targetedTrigger);
-    if (path === "/v1/sessions") return reply(200, []);
+    if (path === "/v1/sessions") return reply(200, page([]));
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
-    if (path === "/v1/github-connection/repositories") return reply(200, []);
+    if (path === "/v1/github-connection/repositories") return reply(200, page([]));
     reply(404, {
       type: "about:blank",
       title: "Not found",

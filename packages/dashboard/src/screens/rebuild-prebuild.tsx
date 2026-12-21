@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { PrebuildStartSchema } from "@tumpel/schemas";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
-import { failureOf, type Persona, type Prebuild, type PrebuildStart } from "../api/port";
+import { failureOf, type PersonaSummary, type Prebuild, type PrebuildStart } from "../api/port";
 import { Field } from "../components/field";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -32,7 +32,7 @@ export const RebuildPrebuildDialog = ({
   tenantId: string;
   repository: string;
   latest: Prebuild | null;
-  personas: UseQueryResult<Persona[]>;
+  personas: UseQueryResult<PersonaSummary[]>;
 }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();

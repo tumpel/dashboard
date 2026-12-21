@@ -4,7 +4,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import {
   failureOf,
-  type Persona,
+  type PersonaSummary,
   type Prebuild,
   type PrebuildPreview,
   type PrebuildStart,
@@ -153,7 +153,7 @@ const PersonaGate = ({
 }: {
   tenantId: string;
   picked: string | null;
-  children: (persona: Persona, personas: Persona[]) => ReactNode;
+  children: (persona: PersonaSummary, personas: PersonaSummary[]) => ReactNode;
 }) => {
   const personas = usePersonas(tenantId);
   if (personas.isPending) return <Skeleton className="h-24 w-full" />;
@@ -815,7 +815,7 @@ const BuildBody = ({
 }: {
   tenantId: string;
   repo: string;
-  persona: Persona;
+  persona: PersonaSummary;
   search: WizardSearch;
 }) => {
   const api = useTenantApi(tenantId);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EffectiveHarnessVersion, HarnessCatalogEntry, Persona, SecretSet } from "../src/api/port.ts";
+import type { EffectiveHarnessVersion, HarnessCatalogEntry, PersonaSummary, SecretSet } from "../src/api/port.ts";
 import { catalogEntryOf, HARNESS_LABELS } from "../src/catalog.ts";
 import { readyPersona } from "../src/fleet.ts";
 import { catalogKinds, catalogProviders, catalogVariable, withSecret } from "../src/secret-wizard.ts";
@@ -32,7 +32,7 @@ const vibe = (harnessVersion: string): HarnessCatalogEntry => ({
   goals: false,
 });
 
-const persona: Persona = {
+const persona: PersonaSummary = {
   personaId: "prs_vibe",
   tenantId: "tnt_a",
   name: "Vibe worker",

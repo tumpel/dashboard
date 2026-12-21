@@ -1,7 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfigExpiryValueSchema, PersonaFileLimit, TenantConfigSchema } from "@tumpel/schemas";
 import { type ChangeEvent, useId, useState } from "react";
-import type { ConfigPlan, TenantConfig, TenantConfigApply, TumpelApi } from "../api/port";
+import {
+  type ConfigPlan,
+  PERSONA_FILE_MEDIA_TYPE,
+  type TenantConfig,
+  type TenantConfigApply,
+  type TumpelApi,
+} from "../api/port";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -9,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { useTenantApi } from "../context";
 import { cn } from "../lib";
-import { contentOf, mediaTypeFor } from "../persona-file-media";
 import { keys } from "../queries";
 import { secretSetKeys } from "../secret-set-queries";
 
@@ -60,14 +65,13 @@ const digestOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
 
 const applyFile = async (api: TumpelApi, from: string, bytes: Uint8Array<ArrayBuffer>): Promise<ApplyFile> => {
-  const mediaType = mediaTypeFor(from, bytes);
   if (bytes.byteLength <= PersonaFileLimit.InlineFileBytes) {
-    return { source: "Inline", from, mediaType, content: contentOf(mediaType, bytes) };
+    return { source: "Inline", from, mediaType: PERSONA_FILE_MEDIA_TYPE, content: bytes.toBase64() };
   }
   const digest = await digestOf(bytes);
   const upload = await api.uploadPersonaFile(digest, bytes.byteLength);
   await api.putPersonaFile(upload, from, bytes);
-  return { source: "Stored", from, mediaType, digest, sizeBytes: bytes.byteLength };
+  return { source: "Stored", from, mediaType: PERSONA_FILE_MEDIA_TYPE, digest, sizeBytes: bytes.byteLength };
 };
 
 const RESOURCE_NOUNS: Record<string, string> = {
@@ -142,7 +146,7 @@ const LoadedConfig = ({ tenantId, loaded, onAgain }: { tenantId: string; loaded:
             const bytes = files[from] ?? new Uint8Array();
             return {
               from,
-              mediaType: mediaTypeFor(from, bytes),
+              mediaType: PERSONA_FILE_MEDIA_TYPE,
               digest: await digestOf(bytes),
               sizeBytes: bytes.byteLength,
             };

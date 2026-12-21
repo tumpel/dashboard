@@ -12,6 +12,7 @@ import {
   type TriggerEvent,
   type TriggerSource,
   type TriggerStartRefused,
+  type TriggerSummary,
   type TumpelApi,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
@@ -114,28 +115,29 @@ const conditionText = (source: SourceEvent, condition: TriggerCondition): string
   return `${conditionLabel(source, condition.field)} ${values}`;
 };
 
-export type KnownTrigger = Omit<Trigger, "source"> & { source: TriggerSource };
+export type KnownTrigger<T extends TriggerSummary = Trigger> = Omit<T, "source"> & { source: TriggerSource };
 
-const knownSource = (source: Trigger["source"]): TriggerSource | null => {
+const knownSource = (source: TriggerSummary["source"]): TriggerSource | null => {
   const known = TriggerSourceSchema.safeParse(source);
   return known.success && (known.data.kind === "GitHub" || known.data.kind === "Connector") ? known.data : null;
 };
 
-export const knownTrigger = (trigger: Trigger): KnownTrigger | null => {
+export const knownTrigger = <T extends TriggerSummary>(trigger: T): KnownTrigger<T> | null => {
   const source = knownSource(trigger.source);
   return source === null ? null : { ...trigger, source };
 };
 
-export const eventLabel = (source: Trigger["source"]): string => knownSource(source)?.event ?? UNRECOGNISED_LABEL;
+export const eventLabel = (source: TriggerSummary["source"]): string =>
+  knownSource(source)?.event ?? UNRECOGNISED_LABEL;
 
-export const sourceLabel = (source: Trigger["source"], connectors: readonly Connector[]): string => {
+export const sourceLabel = (source: TriggerSummary["source"], connectors: readonly Connector[]): string => {
   const known = knownSource(source);
   if (known === null) return UNRECOGNISED_LABEL;
   if (known.kind === "GitHub") return "GitHub";
   return connectors.find((connector) => connector.connectorId === known.connectorId)?.name ?? known.connectorId;
 };
 
-export const filterSummary = (source: Trigger["source"]): string => {
+export const filterSummary = (source: TriggerSummary["source"]): string => {
   const known = knownSource(source);
   if (known === null) return UNRECOGNISED_LABEL;
   return known.conditions.length === 0
@@ -214,9 +216,10 @@ export const parsePayload = (text: string): ParsedPayload => {
   return { ok: true, payload: payload.data };
 };
 
-export type ScheduleTrigger = Trigger & { source: ScheduleTriggerSource };
+export type ScheduleTrigger<T extends TriggerSummary = Trigger> = T & { source: ScheduleTriggerSource };
 
-export const isSchedule = (trigger: Trigger): trigger is ScheduleTrigger => trigger.source.kind === "Schedule";
+export const isSchedule = <T extends TriggerSummary>(trigger: T): trigger is ScheduleTrigger<T> =>
+  trigger.source.kind === "Schedule";
 
 const timeOf = (iso: string): string => formatTime(Date.parse(iso));
 

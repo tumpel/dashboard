@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { page } from "./page.ts";
 
 const host = (fields: Record<string, unknown>) => ({
   hostId: "hst_a",
@@ -77,7 +78,7 @@ before(async () => {
       return;
     }
     if (request.url === "/v1/hosts/hst_a") return reply(200, stored);
-    if (request.url === "/v1/hosts/usage") return reply(200, []);
+    if (request.url === "/v1/hosts/usage") return reply(200, page([]));
     reply(404, {
       type: "about:blank",
       title: "Not found",

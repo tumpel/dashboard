@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
 import { createServer as createViteServer } from "vite";
+import { page } from "./page.ts";
 
 type AppShellModule = typeof import("../src/shell/app-shell.tsx");
 
@@ -145,6 +146,14 @@ let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
+const suspendedTurnOrders: (string | null)[] = [];
+const olderSuspendedTurn = {
+  ...suspendedSession.lastTurn,
+  turnId: "trn_ses_suspended_older",
+  prompt: "An older prompt.",
+  createdAt: 0,
+  updatedAt: 0,
+};
 
 before(async () => {
   window.localStorage.setItem(
@@ -202,21 +211,35 @@ before(async () => {
     if (request.method === "POST" && url.pathname === "/v1/sessions/ses_stopped/archive") {
       return reply(200, { ...stoppedSession, state: "Archived", updatedAt: 11 });
     }
-    if (url.pathname === "/v1/hosts") return reply(200, [host]);
-    if (url.pathname === "/v1/personas") return reply(200, [persona]);
-    if (url.pathname === "/v1/members") return reply(200, [whoami.principal]);
-    if (url.pathname === "/v1/triggers") return reply(200, []);
-    if (url.pathname === "/v1/harnesses") return reply(200, []);
+    if (url.pathname === "/v1/hosts") return reply(200, page([host]));
+    if (url.pathname === "/v1/personas") return reply(200, page([persona]));
+    if (url.pathname === "/v1/members") return reply(200, page([whoami.principal]));
+    if (url.pathname === "/v1/triggers") return reply(200, page([]));
+    if (url.pathname === "/v1/harnesses") return reply(200, page([]));
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
     if (url.pathname === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
-    if (url.pathname === "/v1/sessions") return reply(200, listedSessions);
+    if (url.pathname === "/v1/sessions") return reply(200, page(listedSessions));
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
-    if (url.pathname === "/v1/sessions/ses_suspended/turns")
-      return reply(200, [{ ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." }]);
-    if (url.pathname === "/v1/sessions/ses_queued/turns") return reply(200, [queuedSession.lastTurn]);
-    if (url.pathname === "/v1/sessions/ses_future/turns") return reply(200, [unknownStateSession.lastTurn]);
+    const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
+    if (url.pathname === "/v1/sessions/ses_suspended/turns") {
+      suspendedTurnOrders.push(url.searchParams.get("order"));
+      const { prompt: _, ...summary } =
+        url.searchParams.get("after") === "older" ? latestSuspendedTurn : olderSuspendedTurn;
+      return reply(200, {
+        items: [summary],
+        nextCursor: url.searchParams.get("after") === "older" ? null : "older",
+      });
+    }
+    const turns = [latestSuspendedTurn, olderSuspendedTurn, queuedSession.lastTurn, unknownStateSession.lastTurn];
+    const listed = turns.find((turn) => url.pathname === `/v1/sessions/${turn.sessionId}/turns`);
+    if (listed !== undefined) {
+      const { prompt: _, ...summary } = listed;
+      return reply(200, page([summary]));
+    }
+    const read = turns.find((turn) => url.pathname === `/v1/turns/${turn.turnId}`);
+    if (read !== undefined) return reply(200, read);
     if (url.pathname === "/v1/sessions/ses_suspended/transcript") {
       return reply(200, {
         form: "Raw",
@@ -326,7 +349,9 @@ test("a suspended session renders in the session list and detail from a real API
   await waitFor(() => assert.equal(filter.getAttribute("aria-pressed"), "true"));
   fireEvent.click(await screen.findByRole("link", { name: "wise owl" }));
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
-  screen.getByText("Read this prompt from the turn.");
+  await screen.findByText("Read this prompt from the turn.", undefined, { timeout: 10_000 });
+  assert.equal(screen.queryByText("An older prompt."), null);
+  assert.deepEqual(suspendedTurnOrders.slice(0, 2), ["CreatedAscending", "CreatedAscending"]);
   screen.getByText("Suspended");
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
   assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);

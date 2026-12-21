@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { createServer as createViteServer } from "vite";
+import { page } from "./page.ts";
 
 const nodeNetwork = {
   fetch,
@@ -68,12 +69,12 @@ test("removing a host after the confirm step deletes it and drops it from the Ho
   const hostB = offlineHost("hst_b", "host-b", "Revoked");
   const plan: Record<string, { status: number; body?: unknown }[]> = {
     "GET /v1/hosts": [
-      { status: 200, body: [hostA, hostB] },
-      { status: 200, body: [hostB] },
+      { status: 200, body: page([hostA, hostB]) },
+      { status: 200, body: page([hostB]) },
     ],
     "GET /v1/hosts/usage": [
-      { status: 200, body: [] },
-      { status: 200, body: [] },
+      { status: 200, body: page([]) },
+      { status: 200, body: page([]) },
     ],
     "DELETE /v1/hosts/hst_a": [{ status: 204 }],
   };

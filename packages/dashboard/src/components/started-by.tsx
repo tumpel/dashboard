@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import type { Member, Session, SessionSummary, Trigger } from "../api/port";
+import type { Member, Session, SessionSummary, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { shortDelivery } from "../triggers";
 
-const triggerName = (triggers: readonly Trigger[], triggerId: string): string =>
+const triggerName = (triggers: readonly TriggerSummary[], triggerId: string): string =>
   triggers.find((trigger) => trigger.triggerId === triggerId)?.name ?? triggerId;
 
 export const StartedBy = ({
@@ -15,7 +15,7 @@ export const StartedBy = ({
   tenantId: string;
   startedBy: SessionSummary["startedBy"];
   members: readonly Member[];
-  triggers: readonly Trigger[];
+  triggers: readonly TriggerSummary[];
 }) => {
   if (startedBy.kind === "Person") {
     return <>{members.find((member) => member.principalId === startedBy.principalId)?.email ?? "A person"}</>;
@@ -51,7 +51,7 @@ export const TriggerOriginNote = ({
 }: {
   tenantId: string;
   startedBy: Session["startedBy"];
-  triggers: readonly Trigger[];
+  triggers: readonly TriggerSummary[];
 }) => {
   if (startedBy.kind !== "Trigger") return null;
   return (

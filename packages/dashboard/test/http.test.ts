@@ -30,6 +30,17 @@ const event = (fields: Record<string, unknown>) => ({ tenantId: "tenant-a", crea
 const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
 const listCursor = "next+page/=";
 const latestStates: (string | null)[] = [];
+const turnOrders: (string | null)[] = [];
+const turnSummary = (turnId: string, createdAt: number) => ({
+  turnId,
+  tenantId: "tenant-a",
+  sessionId: "ses_paged",
+  boxId: "box_1",
+  state: "Completed",
+  lineCount: 1,
+  createdAt,
+  updatedAt: createdAt,
+});
 
 before(async () => {
   server = createServer((request, response) => {
@@ -126,7 +137,24 @@ before(async () => {
       );
       return;
     }
-    if (request.url === "/v1/triggers") {
+    if (url.pathname === "/v1/sessions/ses_paged/turns") {
+      turnOrders.push(url.searchParams.get("order"));
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify(
+          after === null
+            ? { items: [turnSummary("trn_first", 1)], nextCursor: listCursor }
+            : { items: [turnSummary("trn_latest", 2)], nextCursor: null },
+        ),
+      );
+      return;
+    }
+    if (url.pathname === "/v1/turns/trn_latest") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ ...turnSummary("trn_latest", 2), prompt: "Ship the latest turn." }));
+      return;
+    }
+    if (url.pathname === "/v1/triggers") {
       const trigger = (triggerId: string, event: string, fields: Record<string, unknown>) => ({
         triggerId,
         tenantId: "tenant-a",
@@ -134,7 +162,6 @@ before(async () => {
         source: { kind: "GitHub", event, conditions: [{ field: "action", values: ["completed"] }] },
         personaId: "per_1",
         model: "claude-opus-5-5",
-        prompt: "Wake up.",
         principalId: "prn_1",
         createdAt: 1,
         updatedAt: 1,
@@ -142,11 +169,17 @@ before(async () => {
       });
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
-        JSON.stringify([
-          trigger("trg_suite", "check_suite", { sessionId: "ses_foreman" }),
-          trigger("trg_newer", "EventFromANewerControlPlane", { sessionId: "ses_foreman" }),
-          trigger("trg_review", "pull_request_review", {}),
-        ]),
+        JSON.stringify(
+          after === listCursor
+            ? { items: [trigger("trg_review", "pull_request_review", {})], nextCursor: null }
+            : {
+                items: [
+                  trigger("trg_suite", "check_suite", { sessionId: "ses_foreman" }),
+                  trigger("trg_newer", "EventFromANewerControlPlane", { sessionId: "ses_foreman" }),
+                ],
+                nextCursor: listCursor,
+              },
+        ),
       );
       return;
     }
@@ -169,7 +202,7 @@ before(async () => {
     }
     if (request.method === "GET" && request.url === "/v1/personas") {
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify([]));
+      response.end(JSON.stringify({ items: [], nextCursor: null }));
       return;
     }
     if (url.pathname === "/v1/prebuilds/latest") latestStates.push(url.searchParams.get("state"));
@@ -187,10 +220,10 @@ before(async () => {
         inputDigest: "3f".repeat(32),
         guestImageDigest: "7c".repeat(32),
         configSource: "RepositoryFile",
-        startedBy: { kind: "Person", principalId: "prn_placeholder01" },
         status: { state: "Building" },
         startedAt: "2026-11-15T13:02:00Z",
         logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
+        startedBy: { kind: "Person", principalId: "prn_1" },
         createdAt: Date.parse("2026-11-15T13:02:00Z"),
         updatedAt: Date.parse("2026-11-15T13:02:00Z"),
         fieldFromANewerControlPlane: "ignored",
@@ -202,7 +235,6 @@ before(async () => {
               ? prebuild
               : {
                   ...prebuild,
-                  startedBy: undefined,
                   prebuildId: "pbd_second_page",
                   repository:
                     url.pathname === "/v1/prebuilds/latest" ? "https://github.com/owner/second" : prebuild.repository,
@@ -293,21 +325,24 @@ before(async () => {
       });
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
-        JSON.stringify([
-          { ...session("ses_known", { state: "Completed" }), state: "StateFromANewerControlPlane" },
-          session("ses_host_dropped", {
-            state: "Failed",
-            reason: "HostDropped",
-            detail: "The host disconnected while the turn was running.",
-            failedAt: "2026-11-21T12:00:00Z",
-          }),
-          session("ses_newer", {
-            state: "Failed",
-            reason: "ReasonFromANewerControlPlane",
-            detail: "The control plane knows a reason this dashboard does not.",
-            failedAt: "2026-11-21T12:00:00Z",
-          }),
-        ]),
+        JSON.stringify({
+          items: [
+            { ...session("ses_known", { state: "Completed" }), state: "StateFromANewerControlPlane" },
+            session("ses_host_dropped", {
+              state: "Failed",
+              reason: "HostDropped",
+              detail: "The host disconnected while the turn was running.",
+              failedAt: "2026-11-21T12:00:00Z",
+            }),
+            session("ses_newer", {
+              state: "Failed",
+              reason: "ReasonFromANewerControlPlane",
+              detail: "The control plane knows a reason this dashboard does not.",
+              failedAt: "2026-11-21T12:00:00Z",
+            }),
+          ],
+          nextCursor: null,
+        }),
       );
       return;
     }
@@ -327,7 +362,7 @@ after(async () => {
   await unregisterDom();
 });
 
-test("latest prebuild pages read the current contract and the previous one without startedBy", async () => {
+test("latest prebuild pages keep rows without a provider and extra fields raise no notice", async () => {
   const api = apiWithNotices();
   const prebuilds = await api.listLatestPrebuilds();
   assert.deepEqual(
@@ -478,7 +513,7 @@ test("a secret set, persona or trigger holding an unknown member offers no save"
   assert.deepEqual(knownSecretSet(known)?.keys, [{ kind: "Variable", name: "NPM_TOKEN", updatedAt: 1 }]);
 });
 
-test("a trigger list holding an unknown event shows the update notice and keeps the known triggers", async () => {
+test("a paged trigger list holding an unknown event shows the update notice and keeps the known triggers of every page", async () => {
   const api = apiWithNotices();
   const triggers = await api.listTriggers();
   assert.deepEqual(
@@ -496,6 +531,20 @@ test("a trigger list holding an unknown event shows the update notice and keeps 
     ],
   );
   assert.deepEqual(notices, [`${NOTICE} "EventFromANewerControlPlane".`]);
+});
+
+test("turns read every summary page oldest first and the latest prompt from its detail", async () => {
+  const api = apiWithNotices();
+  const turns = await api.listTurns("ses_paged");
+  assert.deepEqual(
+    turns.map((turn) => turn.turnId),
+    ["trn_first", "trn_latest"],
+  );
+  assert.deepEqual(turnOrders, ["CreatedAscending", "CreatedAscending"]);
+  const latest = turns.at(-1);
+  assert.ok(latest !== undefined);
+  assert.equal((await api.getTurn(latest.turnId)).prompt, "Ship the latest turn.");
+  assert.deepEqual(notices, []);
 });
 
 test("a transcript page of an unrecognised form stops reads but leaves the turn unfinished", () => {

@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
 import { fireEvent, renderApp, screen, unregisterDom } from "./app.ts";
+import { page, withoutPrompt } from "./page.ts";
 
 process.env.TZ = "UTC";
 
@@ -80,12 +81,12 @@ before(async () => {
     const route = `${request.method} ${url.pathname}`;
     requests.push(route);
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
-    if (["/v1/personas", "/v1/connectors", "/v1/sessions"].includes(url.pathname)) return reply(200, []);
+    if (["/v1/personas", "/v1/connectors", "/v1/sessions"].includes(url.pathname)) return reply(200, page([]));
     if (url.pathname === "/v1/events") {
       const events = url.searchParams.get("afterEventId") === "0" ? [refusedWakeUp] : [];
       return reply(200, { events, lastEventId: 7 });
     }
-    if (route === "GET /v1/triggers") return reply(200, [ARMED, wakeUp]);
+    if (route === "GET /v1/triggers") return reply(200, page([ARMED, wakeUp].map(withoutPrompt)));
     if (route === "GET /v1/triggers/trg_wake") return reply(200, wakeUp);
     const next = responses[route]?.shift();
     if (next !== undefined) return reply(200, next);

@@ -1,4 +1,4 @@
-import { PrebuildStateSchema } from "@tumpel/schemas";
+import { PrebuildStateSchema } from "@tumpel/v90-schemas";
 import type { z } from "zod";
 import type { Prebuild } from "./api/port";
 
