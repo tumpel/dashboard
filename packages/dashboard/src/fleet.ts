@@ -1,4 +1,3 @@
-import { type CredentialProblem, checkCredential, credentialProblem } from "./credentials.ts";
 import { PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type {
@@ -18,6 +17,7 @@ import type {
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
+import { type CredentialProblem, checkCredential, credentialProblem } from "./credentials.ts";
 
 export const wholeNumberOf = (text: string, schema: z.ZodType<number>): number | null => {
   if (!/^\d+$/.test(text)) return null;

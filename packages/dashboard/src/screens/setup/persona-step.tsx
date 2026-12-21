@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { CredentialProblem } from "../../credentials.ts";
 import { type FormEvent, useId, useState } from "react";
 import type { KnownSecretSet, PersonaSummary, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
@@ -11,6 +10,7 @@ import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
+import type { CredentialProblem } from "../../credentials.ts";
 import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
 import { keys, useClaudeSetup } from "../../queries";
 import { secretSetKeys } from "../../secret-set-queries";
