@@ -1,5 +1,6 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
+import { decode as decodeV81 } from "@tumpel/v81-schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
@@ -12,6 +13,8 @@ import {
   type Decoded,
   type DecodeKey,
   type PersonaFileUpload,
+  type PersonaSummary,
+  type Prebuild,
   SESSION_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
@@ -76,6 +79,67 @@ const answered = async (
   });
 };
 
+const PAGE_ITEM_LIMIT = 100;
+type Page<T> = { items: T[]; nextCursor: string | null };
+type OlderPersona = Extract<ReturnType<typeof decodeV81<"PersonaSchema">>, { success: true }>["data"];
+
+const chunksOf = (rows: readonly unknown[]): unknown[][] =>
+  Array.from({ length: Math.ceil(rows.length / PAGE_ITEM_LIMIT) }, (_, index) =>
+    rows.slice(index * PAGE_ITEM_LIMIT, (index + 1) * PAGE_ITEM_LIMIT),
+  );
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const rowsOf = (data: unknown): unknown[] => (isRecord(data) && Array.isArray(data.items) ? data.items : []);
+
+const lacks =
+  (key: string) =>
+  (row: unknown): boolean =>
+    isRecord(row) && !(key in row);
+
+const decodePrebuildPage = (data: unknown): DecodeResult<Page<Prebuild>> => {
+  if (!rowsOf(data).some(lacks("startedBy"))) return decode("PrebuildPageSchema", data);
+  const page = decodeV84("PrebuildPageSchema", data);
+  if (!page.success) return page;
+  return { ...page, data: { ...page.data, items: page.data.items.map((item) => ({ ...item, startedBy: null })) } };
+};
+
+const olderPersonaSummary = ({ files, ...persona }: OlderPersona): PersonaSummary => ({
+  ...persona,
+  files: files.flatMap((file) =>
+    file.source === "Unrecognised"
+      ? []
+      : [
+          {
+            source: file.source,
+            path: file.path,
+            mediaType: null,
+            digest: file.digest,
+            sizeBytes: file.sizeBytes,
+            createdAt: file.createdAt,
+            updatedAt: file.updatedAt,
+          },
+        ],
+  ),
+});
+
+const decodePersonaPage = (data: unknown): DecodeResult<Page<PersonaSummary>> => {
+  const older = rowsOf(data).some(
+    (row) => isRecord(row) && Array.isArray(row.files) && row.files.some(lacks("mediaType")),
+  );
+  if (!older) return decode("PersonaPageSchema", data);
+  const items: PersonaSummary[] = [];
+  const unrecognised: unknown[] = [];
+  for (const row of rowsOf(data)) {
+    const persona = decodeV81("PersonaSchema", row);
+    if (!persona.success) return persona;
+    unrecognised.push(...persona.unrecognised);
+    items.push(olderPersonaSummary(persona.data));
+  }
+  return { success: true, data: { items, nextCursor: null }, unrecognised };
+};
+
 const settling = (notify: (unrecognised: unknown[]) => void) => {
   const decoded = <T>(operation: string, result: DecodeResult<T>): T => {
     if (!result.success)
@@ -100,14 +164,18 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       decodePage: (data: unknown) => DecodeResult<{ items: T[]; nextCursor: string | null }>,
       request: (after?: string) => Promise<Sent>,
     ): Promise<T[]> => {
+      let data = await answered(operation, request(), notify);
+      if (Array.isArray(data))
+        return chunksOf(data).flatMap(
+          (rows) => decoded(operation, decodePage({ items: rows, nextCursor: null })).items,
+        );
       const items: T[] = [];
-      let after: string | undefined;
-      do {
-        const page = decoded(operation, decodePage(await answered(operation, request(after), notify)));
+      for (;;) {
+        const page = decoded(operation, decodePage(data));
         items.push(...page.items);
-        after = page.nextCursor ?? undefined;
-      } while (after !== undefined);
-      return items;
+        if (page.nextCursor === null) return items;
+        data = await answered(operation, request(page.nextCursor), notify);
+      }
     },
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
       answered(operation, sent, notify).then(() => undefined),
@@ -294,10 +362,8 @@ export const createHttpApi = (
           client.GET("/v1/sessions/{sessionId}/stop-failures", { params: { path: { sessionId }, query: { after } } }),
       ),
     listPersonas: () =>
-      settlePages(
-        "Personas_list",
-        (data) => decode("PersonaPageSchema", data),
-        (after) => client.GET("/v1/personas", { params: { query: { after } } }),
+      settlePages("Personas_list", decodePersonaPage, (after) =>
+        client.GET("/v1/personas", { params: { query: { after } } }),
       ),
     getGitHubConnection: () =>
       settle("GitHubConnections_get", "GitHubConnectionSchema", client.GET("/v1/github-connection")),
@@ -455,16 +521,12 @@ export const createHttpApi = (
         client.DELETE("/v1/github-connection/installations/{installationId}", { params: { path: { installationId } } }),
       ),
     listPrebuilds: (repository) =>
-      settlePages(
-        "Prebuilds_list",
-        (data) => decode("PrebuildPageSchema", data),
-        (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
+      settlePages("Prebuilds_list", decodePrebuildPage, (after) =>
+        client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
     listLatestPrebuilds: (state) =>
-      settlePages(
-        "Prebuilds_listLatest",
-        (data) => decode("PrebuildPageSchema", data),
-        (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
+      settlePages("Prebuilds_listLatest", decodePrebuildPage, (after) =>
+        client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>
