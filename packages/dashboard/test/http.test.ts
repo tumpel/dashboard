@@ -89,6 +89,7 @@ before(async () => {
             {
               source: "Inline",
               path: "CLAUDE.md",
+              mediaType: "text/markdown",
               content: "",
               digest: "0".repeat(64),
               sizeBytes: 0,
@@ -125,7 +126,7 @@ before(async () => {
       );
       return;
     }
-    if (request.url === "/v1/triggers") {
+    if (url.pathname === "/v1/triggers") {
       const trigger = (triggerId: string, event: string, fields: Record<string, unknown>) => ({
         triggerId,
         tenantId: "tenant-a",
@@ -141,11 +142,17 @@ before(async () => {
       });
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
-        JSON.stringify([
-          trigger("trg_suite", "check_suite", { sessionId: "ses_foreman" }),
-          trigger("trg_newer", "EventFromANewerControlPlane", { sessionId: "ses_foreman" }),
-          trigger("trg_review", "pull_request_review", {}),
-        ]),
+        JSON.stringify(
+          after === listCursor
+            ? { items: [trigger("trg_review", "pull_request_review", {})], nextCursor: null }
+            : {
+                items: [
+                  trigger("trg_suite", "check_suite", { sessionId: "ses_foreman" }),
+                  trigger("trg_newer", "EventFromANewerControlPlane", { sessionId: "ses_foreman" }),
+                ],
+                nextCursor: listCursor,
+              },
+        ),
       );
       return;
     }
@@ -475,7 +482,7 @@ test("a secret set, persona or trigger holding an unknown member offers no save"
   assert.deepEqual(knownSecretSet(known)?.keys, [{ kind: "Variable", name: "NPM_TOKEN", updatedAt: 1 }]);
 });
 
-test("a trigger list holding an unknown event shows the update notice and keeps the known triggers", async () => {
+test("a paged trigger list holding an unknown event shows the update notice and keeps the known triggers of every page", async () => {
   const api = apiWithNotices();
   const triggers = await api.listTriggers();
   assert.deepEqual(
