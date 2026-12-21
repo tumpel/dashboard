@@ -43,6 +43,7 @@ import {
 import type { PrebuildListState } from "./prebuild-rows.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
+import { readStepNotices } from "./step-notices.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -67,6 +68,8 @@ export const keys = {
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
+  stepNotices: (tenantId: string, sessionId: string) =>
+    [tenantId, "sessions", sessionId, "stepNotices"] as const,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
@@ -185,6 +188,14 @@ export const useSession = (tenantId: string, sessionId: string) => {
       if (state === undefined || TERMINAL_SESSION_STATES.has(state)) return false;
       return ACTIVE_SESSION_STATES.has(state) ? POLL_MS : TAB_POLL_MS;
     },
+  });
+};
+
+export const useStepNotices = (tenantId: string, sessionId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: keys.stepNotices(tenantId, sessionId),
+    queryFn: () => readStepNotices(api.listEvents, sessionId),
   });
 };
 
@@ -498,7 +509,15 @@ export const useSessionPoints = (
 
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
-  if (event.event === "SessionStepScheduled") return [{ queryKey: keys.session(tenantId, event.sessionId) }];
+  if (event.event === "SessionStepScheduled") {
+    return [
+      { queryKey: keys.session(tenantId, event.sessionId), exact: true },
+      { queryKey: keys.stepNotices(tenantId, event.sessionId), exact: true },
+    ];
+  }
+  if (event.event === "TurnStarted" || event.event === "SessionArchived") {
+    return [{ queryKey: keys.session(tenantId, event.sessionId), exact: true }];
+  }
   if ("sessionId" in event) return [];
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [{ queryKey: prebuildKeys.all(tenantId) }];

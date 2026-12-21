@@ -1,5 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
+import { decode } from "@tumpel/schemas";
 import { useState } from "react";
+import { createHttpApi } from "../api/http";
 import {
   ApiFailure,
   type Arbiter,
@@ -20,6 +22,7 @@ import {
   type TumpelApi,
 } from "../api/port";
 import { App } from "../app";
+import { notifyUpdate } from "../shell/app-shell";
 import { claudeSetupFakes } from "./claude-setup-fixtures";
 import { connectionFakes } from "./connection-fixtures";
 import { connectorFakes } from "./connector-fixtures";
@@ -935,3 +938,26 @@ export const StoryApp = ({
 };
 
 export const tenantPath = (rest: string): string => `/t/${TENANT_ID}${rest}`;
+
+export const throughRealClient = <T,>(body: unknown, call: (api: TumpelApi) => Promise<T>): Promise<T> => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(body);
+  const api = createHttpApi("https://api.example.com", TENANT_ID, async () => ({ kind: "Token", token: "story" }), notifyUpdate);
+  return call(api).finally(() => {
+    globalThis.fetch = original;
+  });
+};
+
+export const followRawFrames =
+  (frames: unknown[]): TumpelApi["followEvents"] =>
+  (listener) => {
+    setTimeout(() => {
+      for (const frame of frames) {
+        const decoded = decode("EventFrameSchema", frame);
+        if (!decoded.success) continue;
+        if (decoded.unrecognised.length > 0) notifyUpdate(decoded.unrecognised);
+        if (decoded.data.event !== "Unrecognised" && "eventId" in decoded.data) listener.onEvent(decoded.data);
+      }
+    }, 500);
+    return { setTranscriptFollows: () => undefined, stop: () => undefined };
+  };

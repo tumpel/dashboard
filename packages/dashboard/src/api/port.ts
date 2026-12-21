@@ -31,6 +31,7 @@ import type {
   SecretSetCreateSchema,
   SecretSetUpdateSchema,
   SessionListQuerySchema,
+  SessionLifecycleTimersUpdateSchema,
   SessionStartFromIssueSchema,
   SessionStartSchema,
   StaticConnectorCreateSchema,
@@ -43,7 +44,6 @@ import type {
   TriggerPatchSchema,
   TriggerTestSchema,
 } from "@tumpel/schemas";
-import type { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { z } from "zod";
 import type { PrebuildListState } from "../prebuild-rows.ts";
 
@@ -89,7 +89,7 @@ export interface EventSubscription {
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
-export type SessionPage = Extract<ReturnType<typeof decodeV87<"SessionPageSchema">>, { success: true }>["data"];
+export type SessionPage = Decoded<"SessionPageSchema">;
 export type SessionSummary = SessionPage["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
@@ -195,7 +195,7 @@ export type MetricTurnPoint = MetricTurnPage["points"][number];
 
 export type Device = Decoded<"DeviceSchema">;
 export type SessionLifecycleTimers = Decoded<"SessionLifecycleTimersSchema">;
-export type SessionLifecycleTimersSet = Pick<SessionLifecycleTimers, "idleSeconds" | "suspendedSeconds" | "stoppedSeconds">;
+export type SessionLifecycleTimersUpdate = z.infer<typeof SessionLifecycleTimersUpdateSchema>;
 export type Membership = Decoded<"MembershipSchema">;
 export type Member = Decoded<"PrincipalSchema">;
 export type Invitation = Decoded<"InvitationSchema">;
@@ -308,7 +308,7 @@ export interface TumpelApi {
   getTemplatePullRequest(repository: string): Promise<PrebuildTemplatePullRequest>;
   listTenants(): Promise<Membership[]>;
   getSessionLifecycle(): Promise<SessionLifecycleTimers>;
-  setSessionLifecycle(body: SessionLifecycleTimersSet): Promise<SessionLifecycleTimers>;
+  setSessionLifecycle(body: SessionLifecycleTimersUpdate): Promise<SessionLifecycleTimers>;
   listDevices(): Promise<Device[]>;
   revokeDevice(deviceId: string): Promise<void>;
   listMembers(): Promise<Member[]>;

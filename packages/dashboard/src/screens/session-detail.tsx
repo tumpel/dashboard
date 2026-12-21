@@ -30,6 +30,7 @@ import {
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { shortDigest } from "../prebuild-rows";
+import { stepText } from "../step-notices";
 import {
   keys,
   useCredentialHandovers,
@@ -38,6 +39,7 @@ import {
   usePersonas,
   useSession,
   useSnapshots,
+  useStepNotices,
   useStopFailures,
   useTranscript,
   useTriggers,
@@ -61,7 +63,7 @@ const TAB_LABELS: [SessionTab, string][] = [
   ["stop-failures", "Stop failures"],
 ];
 
-const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Suspended", "Stopped", "Queued"]);
+const SENDABLE: ReadonlySet<Session["state"]> = new Set(["Idle", "Suspended", "Stopped", "Archived", "Queued"]);
 const canSend = (session: Session): boolean => SENDABLE.has(session.state) && !queuedStartFailed(session);
 const IN_FLIGHT: ReadonlySet<Turn["state"]> = new Set(["Offered", "Running"]);
 
@@ -353,6 +355,7 @@ const composerHint = (session: Session): string => {
   if (session.state === "Idle") return "Ctrl Enter sends. The session is Idle.";
   if (session.state === "Suspended") return "A send boots a fresh box from the retained disk.";
   if (session.state === "Stopped") return "A send boots a fresh box from the last snapshot.";
+  if (session.state === "Archived") return "A send boots a fresh box with the transcript and without the old working tree.";
   if (session.state === "Stopping") return "The session takes no prompts while it stops.";
   if (session.state === "Failed") return "The repository could not be cloned. Start a new session.";
   return "Steer hands the prompt to the running turn. Send unlocks when the turn finishes.";
@@ -462,30 +465,33 @@ const BootNote = ({ session }: { session: Session }) => {
   return <p className="mb-4 text-sm text-muted-foreground">{lines.join(" ")}</p>;
 };
 
-const STEP_LABELS: Record<string, string> = {
-  Suspend: "suspends",
-  Stop: "stops",
-  Archive: "archives",
-};
-
 const NextStepNote = ({ session }: { session: Session }) => {
   if (!("next" in session) || session.next === undefined) return null;
-  const { step, dueAt } = session.next;
-  const verb = STEP_LABELS[step];
-  const when = formatTime(Date.parse(dueAt));
   return (
     <p className="mb-4 text-sm text-muted-foreground wrap-anywhere">
-      {verb === undefined
-        ? `This session takes its next step at ${when}. This dashboard does not know the step. Reload the page to update it.`
-        : `This session ${verb} at ${when}. A new turn keeps it alive.`}
+      This session {stepText(session.next.step, session.next.dueAt)}. A new turn keeps it alive.
     </p>
+  );
+};
+
+const StepNotices = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
+  const notices = useStepNotices(tenantId, sessionId);
+  if (!notices.isSuccess || notices.data.length === 0) return null;
+  return (
+    <ul className="mb-4 grid gap-1 text-sm text-muted-foreground" aria-label="Step notices">
+      {notices.data.slice(0, 5).map((notice) => (
+        <li key={notice.eventId} className="wrap-anywhere">
+          Notice: this session {stepText(notice.step, notice.dueAt)}.
+        </li>
+      ))}
+    </ul>
   );
 };
 
 const ArchivedNote = () => (
   <div className="rounded-lg border bg-muted p-3">
-    <p className="font-semibold">Archived. The transcript stays readable; sends are refused.</p>
-    <p className="text-sm">Start a new session on the same repository to continue.</p>
+    <p className="font-semibold">Archived. The transcript stays readable.</p>
+    <p className="text-sm">A send starts a fresh box with the transcript and without the old working tree.</p>
   </div>
 );
 
@@ -767,9 +773,8 @@ export const SessionDetailScreen = () => {
               }
             />
           )}
-          {data.state === "Archived" ? (
-            <ArchivedNote />
-          ) : data.state === "Unrecognised" ? (
+          {data.state === "Archived" && <ArchivedNote />}
+          {data.state === "Unrecognised" ? (
             <UnrecognisedStateNote />
           ) : (
             <Composer
@@ -797,6 +802,7 @@ export const SessionDetailScreen = () => {
       <TriggerOriginNote tenantId={tenantId} startedBy={data.startedBy} triggers={triggers.data ?? []} />
       <BootNote session={data} />
       <NextStepNote session={data} />
+      <StepNotices tenantId={tenantId} sessionId={sessionId} />
       {personas.isError && (
         <ProblemBlock className="mb-4" error={personas.error} onRetry={() => void personas.refetch()} />
       )}

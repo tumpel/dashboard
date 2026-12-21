@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
-import { notifyUpdate } from "../shell/app-shell";
 import { fakeApi, memberWhoami, never, problem, StoryApp, tenantPath } from "./harness";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Settings/SessionTimers", component: StoryApp };
@@ -47,14 +46,5 @@ export const OlderControlPlane: Story = {
         throw problem(404, "NotFound", "Not found", "This control plane has no session timers.", "Update the control plane.");
       },
     }),
-  },
-};
-
-export const UnknownConfigResource: Story = {
-  args: { path: PATH, api: fakeApi(TIMED) },
-  play: async ({ canvasElement }) => {
-    notifyUpdate(["SessionLifecycleFromANewerControlPlane"]);
-    const page = within(canvasElement);
-    expect(await page.findByRole("button", { name: "Save timers" })).toBeEnabled();
   },
 };

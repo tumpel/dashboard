@@ -68,10 +68,22 @@ const applyFile = async (api: TumpelApi, from: string, bytes: Uint8Array<ArrayBu
   return { source: "Stored", from, digest, sizeBytes: bytes.byteLength };
 };
 
+const RESOURCE_NOUNS: Record<string, string> = {
+  Persona: "persona",
+  SecretSet: "secret set",
+  Host: "host",
+  Trigger: "trigger",
+  Arbiter: "arbiter",
+  Crew: "crew",
+};
+
 const omitted = (plan: ConfigPlan): string[] =>
   plan.changes
-    .filter((change) => change.action === "Delete" && (change.resource === "Persona" || change.resource === "SecretSet"))
-    .map((change) => `${change.resource === "Persona" ? "persona" : "secret set"} ${change.name}`);
+    .filter((change) => change.action === "Delete" && change.resource !== "HarnessPin")
+    .map((change) => {
+      const noun = RESOURCE_NOUNS[change.resource];
+      return noun === undefined ? change.description : `${noun} ${change.name}`;
+    });
 
 const PlanList = ({ plan, title }: { plan: ConfigPlan; title: string }) => {
   const deletes = omitted(plan);

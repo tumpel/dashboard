@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { notifyUpdate } from "../shell/app-shell";
-import { fakeApi, never, problem, SESSIONS, StoryApp, signedOutFailure, tenantPath } from "./harness";
+import { fakeApi, followRawFrames, never, problem, SESSIONS, StoryApp, signedOutFailure, tenantPath, throughRealClient } from "./harness";
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
 import { type PlacedSession, QUEUED, QUEUED_FAILED, transcriptPage, turnId, turnsFor } from "./session-fixtures";
 
@@ -216,35 +215,91 @@ export const Queued390Px: Story = { args: Queued.args, globals: MOBILE };
 
 export const StopFailuresTab390Px: Story = { args: StopFailuresTab.args, globals: MOBILE };
 
-const idleWithNext = (step: string) =>
-  ({
-    ...sessionOf("ses_6"),
-    state: "Idle",
-    next: { step, dueAt: "2026-11-15T14:07:11+01:00" },
-  }) as Awaited<ReturnType<ReturnType<typeof fakeApi>["getSession"]>>;
+const idleWithNext = (step: string) => ({
+  ...sessionOf("ses_6"),
+  state: "Idle",
+  next: { step, dueAt: "2026-11-15T14:07:11+01:00" },
+});
 
 export const NextStepScheduled: Story = {
   args: {
     path: turnPath("ses_6"),
-    api: fakeApi({ getSession: async () => idleWithNext("Suspend") }),
+    api: fakeApi({
+      getSession: () => throughRealClient(idleWithNext("Suspend"), (api) => api.getSession("ses_6")),
+      listEvents: async (query) => ({
+        events:
+          (query.afterEventId ?? 0) < 900
+            ? [
+                {
+                  event: "SessionStepScheduled",
+                  eventId: 900,
+                  tenantId: sessionOf("ses_6").tenantId,
+                  createdAt: NOW,
+                  sessionId: "ses_6",
+                  step: "Suspend",
+                  dueAt: "2026-11-15T14:07:11+01:00",
+                },
+              ]
+            : [],
+        lastEventId: 900,
+      }),
+    }),
   },
   play: async ({ canvasElement }) => {
-    expect(await within(canvasElement).findByText(/This session suspends at/)).toBeVisible();
+    const page = within(canvasElement);
+    expect(await page.findByText(/This session suspends at/)).toBeVisible();
+    expect(await page.findByText(/Notice: this session suspends at/)).toBeVisible();
   },
 };
 
 export const NextStepScheduled390Px: Story = { args: NextStepScheduled.args, globals: MOBILE };
 
+export const ArchivedCanResume: Story = {
+  args: {
+    path: turnPath("ses_6"),
+    api: fakeApi({ getSession: async () => ({ ...sessionOf("ses_6"), state: "Archived" }) }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    expect(await page.findByText(/starts a fresh box with the transcript/)).toBeVisible();
+    expect(await page.findByPlaceholderText("Next prompt")).toBeEnabled();
+  },
+};
+
 export const UnknownNextStep: Story = {
   args: {
     path: turnPath("ses_6"),
-    api: fakeApi({ getSession: async () => idleWithNext("Unrecognised") }),
+    api: fakeApi({ getSession: () => throughRealClient(idleWithNext("Hibernate"), (api) => api.getSession("ses_6")) }),
   },
   play: async ({ canvasElement }) => {
-    notifyUpdate(["Hibernate"]);
     const page = within(canvasElement);
     expect(await page.findByText(/This dashboard does not know the step/)).toBeVisible();
-    expect(await page.findByText("This dashboard may need an update")).toBeVisible();
-    expect(await page.findByRole("button", { name: /Send/ })).toBeVisible();
+    expect(await within(document.body).findByText(/Hibernate/)).toBeVisible();
+    expect(await page.findByPlaceholderText("Next prompt")).toBeEnabled();
+  },
+};
+
+const liveFrame = (fields: Record<string, unknown>) => ({
+  eventId: 900,
+  tenantId: sessionOf("ses_6").tenantId,
+  createdAt: NOW,
+  sessionId: "ses_6",
+  ...fields,
+});
+
+export const UnknownLiveEvent: Story = {
+  args: {
+    path: turnPath("ses_6"),
+    api: fakeApi({
+      followEvents: followRawFrames([
+        liveFrame({ event: "SessionStepScheduled", step: "Hibernate", dueAt: "2026-11-15T14:09:11+01:00" }),
+        liveFrame({ eventId: 901, event: "SessionHibernated" }),
+      ]),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    expect(await within(document.body).findAllByText(/"Hibernate"/)).not.toHaveLength(0);
+    expect(await within(document.body).findAllByText(/SessionHibernated/)).not.toHaveLength(0);
+    expect(await within(canvasElement).findByPlaceholderText("Next prompt")).toBeEnabled();
   },
 };

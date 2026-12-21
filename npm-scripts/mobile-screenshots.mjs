@@ -18,6 +18,7 @@ const lifecyclePhoneStories = [
   "dashboard-settings-sessiontimers--member-390-px",
   "dashboard-sessions-sessiondetail--next-step-scheduled-390-px",
   "dashboard-sessions-sessiondetail--unknown-next-step",
+  "dashboard-sessions-sessiondetail--archived-can-resume",
 ];
 const checkedStories = new Set([
   metricsPhoneStory,

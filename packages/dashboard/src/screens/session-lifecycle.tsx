@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
+import { SessionLifecycleTimersUpdateSchema } from "@tumpel/schemas";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import type { SessionLifecycleTimers, SessionLifecycleTimersSet } from "../api/port";
+import type { SessionLifecycleTimers, SessionLifecycleTimersUpdate } from "../api/port";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -11,8 +12,6 @@ import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { memberKeys, useOwner } from "../queries";
-
-const MAX_SECONDS = 2_147_483_647;
 
 const TIMERS = [
   { key: "idleSeconds", label: "Idle to suspended", hint: "How long an idle session keeps its box before it suspends." },
@@ -30,16 +29,21 @@ const TIMERS = [
 
 type Draft = Record<(typeof TIMERS)[number]["key"], string>;
 
-const draftOf = (timers: SessionLifecycleTimersSet): Draft => ({
+const draftOf = (timers: SessionLifecycleTimersUpdate): Draft => ({
   idleSeconds: String(timers.idleSeconds),
   suspendedSeconds: String(timers.suspendedSeconds),
   stoppedSeconds: String(timers.stoppedSeconds),
 });
 
-const secondsOf = (text: string): number | null => {
-  const seconds = Number(text);
-  return Number.isInteger(seconds) && seconds >= 1 && seconds <= MAX_SECONDS ? seconds : null;
-};
+const parsedDraft = (draft: Draft) =>
+  SessionLifecycleTimersUpdateSchema.safeParse({
+    idleSeconds: Number(draft.idleSeconds),
+    suspendedSeconds: Number(draft.suspendedSeconds),
+    stoppedSeconds: Number(draft.stoppedSeconds),
+  });
+
+const fieldInvalid = (parsed: ReturnType<typeof parsedDraft>, key: keyof Draft): boolean =>
+  !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === key);
 
 const spoken = (seconds: number): string => {
   if (seconds % 3600 === 0) return `${seconds / 3600} h`;
@@ -61,42 +65,38 @@ const TimersForm = ({
   const formId = useId();
   const [draft, setDraft] = useState<Draft>(draftOf(timers));
   const save = useMutation({
-    mutationFn: (body: SessionLifecycleTimersSet) => api.setSessionLifecycle(body),
+    mutationFn: (body: SessionLifecycleTimersUpdate) => api.setSessionLifecycle(body),
     onSuccess: (saved) => {
       queryClient.setQueryData(memberKeys.sessionLifecycle(tenantId), saved);
       setDraft(draftOf(saved));
       toast("Timers saved. A step already announced keeps its time.");
     },
   });
-  const idleSeconds = secondsOf(draft.idleSeconds);
-  const suspendedSeconds = secondsOf(draft.suspendedSeconds);
-  const stoppedSeconds = secondsOf(draft.stoppedSeconds);
-  const valid = idleSeconds !== null && suspendedSeconds !== null && stoppedSeconds !== null;
+  const parsed = parsedDraft(draft);
   return (
     <form
       className="grid max-w-lg gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (idleSeconds === null || suspendedSeconds === null || stoppedSeconds === null) return;
-        save.mutate({ idleSeconds, suspendedSeconds, stoppedSeconds });
+        if (parsed.success) save.mutate(parsed.data);
       }}
     >
       {TIMERS.map(({ key, label, hint }) => {
-        const seconds = secondsOf(draft[key]);
+        const invalid = fieldInvalid(parsed, key);
         return (
           <Field
             key={key}
             id={`${formId}-${key}`}
             label={`${label} (seconds)`}
-            error={seconds === null ? "Enter a whole number of seconds from 1 to 2147483647." : null}
-            hint={`${hint} Now ${spoken(seconds ?? timers[key])}.`}
+            error={invalid ? "Enter a whole number of seconds, 1 or more." : null}
+            hint={`${hint} Now ${spoken(invalid ? timers[key] : Number(draft[key]))}.`}
           >
             <Input
               id={`${formId}-${key}`}
               inputMode="numeric"
               value={draft[key]}
               readOnly={!owner}
-              aria-invalid={seconds === null}
+              aria-invalid={invalid}
               onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
             />
           </Field>
@@ -104,7 +104,7 @@ const TimersForm = ({
       })}
       {owner ? (
         <div>
-          <Button type="submit" disabled={!valid || save.isPending}>
+          <Button type="submit" disabled={!parsed.success || save.isPending}>
             {save.isPending ? "Saving..." : "Save timers"}
           </Button>
         </div>

@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import type { ConfigPlan } from "../api/port";
-import { notifyUpdate } from "../shell/app-shell";
 import { IMPORT_PLAN } from "./first-run-fixtures";
-import { fakeApi, problem, StoryApp, tenantPath } from "./harness";
+import { fakeApi, problem, StoryApp, tenantPath, throughRealClient } from "./harness";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/SecretSets/ConfigImport", component: StoryApp };
 export default meta;
@@ -128,24 +127,23 @@ export const UnknownConfigResource: Story = {
   args: {
     path,
     api: fakeApi({
-      planTenantConfig: async () =>
-        planWith([
-          ...IMPORT_PLAN.changes.slice(0, 2),
+      planTenantConfig: (body) =>
+        throughRealClient(
           {
-            action: "Delete",
-            resource: "Unrecognised",
-            name: "future",
-            description: "delete a resource from a newer control plane",
+            changes: [
+              ...IMPORT_PLAN.changes.slice(0, 2),
+              { action: "Delete", resource: "Gizmo", name: "future", description: "delete gizmo future" },
+            ],
           },
-        ]),
+          (api) => api.planTenantConfig(body),
+        ),
     }),
   },
   play: async () => {
-    notifyUpdate(["Gizmo"]);
     await showPlan();
     const screen = within(document.body);
-    await screen.findByText(/delete a resource from a newer control plane/);
-    expect(screen.queryByText(/applying it deletes them/)).toBeNull();
-    expect(await screen.findByText("This dashboard may need an update")).toBeVisible();
+    expect(await screen.findByText(/create persona example running ClaudeCode/)).toBeVisible();
+    expect(await screen.findByText(/The file leaves out delete gizmo future/)).toBeVisible();
+    expect(await screen.findByText(/Gizmo/)).toBeVisible();
   },
 };

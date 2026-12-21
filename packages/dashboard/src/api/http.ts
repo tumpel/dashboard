@@ -2,8 +2,6 @@ import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
-import type { paths as V87Paths } from "@tumpel/v87-openapi/paths";
-import { decode as decodeV87 } from "@tumpel/v87-schemas";
 import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
@@ -26,9 +24,7 @@ type DashboardPaths = {
     ? Omit<paths[Path], "get"> & Pick<V90Paths[Path], "get">
     : Path extends "/v1/secret-sets"
       ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
-      : Path extends "/v1/sessions"
-        ? Omit<paths[Path], "get"> & Pick<V87Paths[Path], "get">
-        : paths[Path];
+      : paths[Path];
 };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
@@ -116,8 +112,8 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
     settleSessionPage: async (sent: Promise<Sent>): Promise<SessionPage> => {
       const operation = "Sessions_list";
       const data = await answered(operation, sent, notify);
-      if (!Array.isArray(data)) return decoded(operation, decodeV87("SessionPageSchema", data));
-      const page = decoded(operation, decodeV87("SessionPageSchema", { items: data, nextCursor: null }));
+      if (!Array.isArray(data)) return decoded(operation, decode("SessionPageSchema", data));
+      const page = decoded(operation, decode("SessionPageSchema", { items: data, nextCursor: null }));
       const last = page.items.at(-1);
       if (page.items.length === SESSION_PAGE_SIZE && last !== undefined)
         page.nextCursor = `${last.updatedAt}:${last.sessionId}`;
