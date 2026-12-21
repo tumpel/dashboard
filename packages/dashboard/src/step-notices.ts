@@ -7,6 +7,8 @@ export type StepNotice = Extract<EventPage["events"][number], { event: "SessionS
 export const isStepNotice = (event: EventPage["events"][number]): event is StepNotice =>
   event.event === "SessionStepScheduled";
 
+export const stepNoticesKey = (tenantId: string, sessionId: string) => [tenantId, "stepNotices", sessionId] as const;
+
 export interface StepNoticeFeed {
   cursor: number;
   notices: StepNotice[];

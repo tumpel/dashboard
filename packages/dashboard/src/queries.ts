@@ -43,7 +43,7 @@ import {
 import type { PrebuildListState } from "./prebuild-rows.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
-import { readStepNotices, type StepNoticeFeed } from "./step-notices.ts";
+import { readStepNotices, type StepNoticeFeed, stepNoticesKey } from "./step-notices.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -68,7 +68,7 @@ export const keys = {
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
-  stepNotices: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "stepNotices"] as const,
+  stepNotices: stepNoticesKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   transcript: transcriptKey,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,

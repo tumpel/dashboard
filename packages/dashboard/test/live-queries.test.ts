@@ -8,6 +8,7 @@ import { createHttpApi } from "../src/api/http.ts";
 import type { EventListener, Prebuild, TenantEvent } from "../src/api/port.ts";
 import { followLiveQueries } from "../src/live-queries.ts";
 import { mistralSignInKey } from "../src/mistral-sign-in.ts";
+import { readStepNotices, type StepNoticeFeed, stepNoticesKey } from "../src/step-notices.ts";
 
 const READ_WINDOW_MS = 1_000;
 
@@ -352,5 +353,85 @@ test("event recovery never reads a closed Mistral sign-in or retries a failed si
   assert.deepEqual(
     reads.filter((read) => read !== "hosts"),
     [],
+  );
+});
+
+test("a reset reads a missed step notice from the cached cursor", async (t) => {
+  const requests: string[] = [];
+  const notices = [1];
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    requests.push(url.pathname + url.search);
+    const after = Number(url.searchParams.get("afterEventId"));
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        events: notices
+          .filter((eventId) => eventId > after)
+          .map((eventId) => ({
+            event: "SessionStepScheduled",
+            eventId,
+            tenantId: "tenant-a",
+            createdAt: eventId,
+            sessionId: "ses_a",
+            step: "Suspend",
+            dueAt: "2026-12-20T10:00:00Z",
+          })),
+        lastEventId: Math.max(after, ...notices),
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const api = createHttpApi(
+    origin,
+    "tenant-a",
+    async () => ({ kind: "Token", token: "token" }),
+    (unrecognised) => assert.deepEqual(unrecognised, []),
+  );
+  const client = new QueryClient();
+  const queryKey = stepNoticesKey("tenant-a", "ses_a");
+  const options = {
+    queryKey,
+    queryFn: () => readStepNotices(api.listEvents, "ses_a", client.getQueryData<StepNoticeFeed>(queryKey)),
+    staleTime: Number.POSITIVE_INFINITY,
+  };
+  await client.fetchQuery(options);
+  assert.deepEqual(
+    client.getQueryData<StepNoticeFeed>(queryKey)?.notices.map((notice) => notice.eventId),
+    [1],
+  );
+  const seen = Promise.withResolvers<void>();
+  const unsubscribe = new QueryObserver(client, options).subscribe((result) => {
+    if (result.data?.notices.length === 2) seen.resolve();
+  });
+  const listener = Promise.withResolvers<EventListener>();
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    (events) => {
+      listener.resolve(events);
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+    () => [],
+    { queryKey: ["tenant-a"] },
+    () => undefined,
+  );
+  t.after(() => {
+    stop();
+    unsubscribe();
+    focusManager.setFocused(undefined);
+  });
+  focusManager.setFocused(true);
+  const events = await listener.promise;
+  notices.push(2);
+  requests.length = 0;
+  events.onReset();
+  await seen.promise;
+  assert.equal(requests[0]?.includes("afterEventId=1"), true);
+  assert.deepEqual(
+    client.getQueryData<StepNoticeFeed>(queryKey)?.notices.map((notice) => notice.eventId),
+    [1, 2],
   );
 });
