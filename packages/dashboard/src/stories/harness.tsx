@@ -22,6 +22,7 @@ import {
   type TumpelApi,
 } from "../api/port";
 import { App } from "../app";
+import { bytesOf } from "../persona-file-media";
 import { notifyUpdate } from "../shell/app-shell";
 import { claudeSetupFakes } from "./claude-setup-fixtures";
 import { connectionFakes } from "./connection-fixtures";
@@ -589,6 +590,7 @@ export const SECRET_SETS: SecretSet[] = [
 const storedFile = (path: string, digest: string, sizeBytes: number): Persona["files"][number] => ({
   source: "Stored",
   path,
+  mediaType: "application/octet-stream",
   digest,
   sizeBytes,
   downloadUrl: `https://files.example.com/${digest}`,
@@ -600,7 +602,8 @@ const storedFile = (path: string, digest: string, sizeBytes: number): Persona["f
 const inlineFile = (path: string, text: string): Persona["files"][number] => ({
   source: "Inline",
   path,
-  content: new TextEncoder().encode(text).toBase64(),
+  mediaType: "text/markdown",
+  content: text,
   digest: digest("a"),
   sizeBytes: new TextEncoder().encode(text).byteLength,
   createdAt: NOW,
@@ -688,13 +691,14 @@ export const CREWS: Crew[] = [
 const filesOf = (writes: PersonaFileWrite[]): Persona["files"] =>
   writes.map((write) =>
     write.source === "Stored"
-      ? storedFile(write.path, write.digest, write.sizeBytes)
+      ? { ...storedFile(write.path, write.digest, write.sizeBytes), mediaType: write.mediaType }
       : {
           source: "Inline",
           path: write.path,
+          mediaType: write.mediaType,
           content: write.content,
           digest: digest("9"),
-          sizeBytes: atob(write.content).length,
+          sizeBytes: bytesOf(write.mediaType, write.content).byteLength,
           createdAt: NOW,
           updatedAt: NOW,
         },
@@ -885,6 +889,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       principalId: "prn_placeholder01",
       endpoint: created.endpoint,
       events: created.events,
+      status: { delivery: "Delivering" },
       createdAt: NOW,
     }),
     deletePushSubscription: async () => undefined,

@@ -35,7 +35,7 @@ import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHosts, useMembers, usePersonas, useSessions, useTriggers } from "../queries";
 import { appliedTags, type SessionListState, tagFilterCorrection } from "../session-list";
-import { stepText } from "../step-notices";
+import { nextOf, stepText } from "../step-notices";
 import {
   ARCHIVABLE,
   ArchiveSessionsDialog,
@@ -47,6 +47,12 @@ import {
 const ROUTE = "/t/$tenantId/sessions";
 
 const column = createColumnHelper<SessionSummary>();
+
+const NextStepLine = ({ session }: { session: SessionSummary }) => {
+  const next = nextOf(session);
+  if (next === undefined) return null;
+  return <span className="text-xs text-muted-foreground wrap-anywhere">{stepText(next.step, next.dueAt)}</span>;
+};
 
 const TableSkeleton = () => (
   <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
@@ -186,11 +192,7 @@ const SessionTable = ({
         cell: ({ row }) => (
           <span className="grid justify-items-start gap-1">
             <SessionStateBadge state={row.original.state} />
-            {"next" in row.original && row.original.next !== undefined && (
-              <span className="text-xs text-muted-foreground wrap-anywhere">
-                {stepText(row.original.next.step, row.original.next.dueAt)}
-              </span>
-            )}
+            <NextStepLine session={row.original} />
           </span>
         ),
       }),

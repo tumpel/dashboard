@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { useTenantApi } from "../context";
 import { cn } from "../lib";
+import { contentOf, mediaTypeFor } from "../persona-file-media";
 import { keys } from "../queries";
 import { secretSetKeys } from "../secret-set-queries";
 
@@ -59,13 +60,14 @@ const digestOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
 
 const applyFile = async (api: TumpelApi, from: string, bytes: Uint8Array<ArrayBuffer>): Promise<ApplyFile> => {
+  const mediaType = mediaTypeFor(from, bytes);
   if (bytes.byteLength <= PersonaFileLimit.InlineFileBytes) {
-    return { source: "Inline", from, content: bytes.toBase64() };
+    return { source: "Inline", from, mediaType, content: contentOf(mediaType, bytes) };
   }
   const digest = await digestOf(bytes);
   const upload = await api.uploadPersonaFile(digest, bytes.byteLength);
   await api.putPersonaFile(upload, from, bytes);
-  return { source: "Stored", from, digest, sizeBytes: bytes.byteLength };
+  return { source: "Stored", from, mediaType, digest, sizeBytes: bytes.byteLength };
 };
 
 const RESOURCE_NOUNS: Record<string, string> = {
@@ -137,7 +139,12 @@ const LoadedConfig = ({ tenantId, loaded, onAgain }: { tenantId: string; loaded:
         files: await Promise.all(
           froms.map(async (from) => {
             const bytes = files[from] ?? new Uint8Array();
-            return { from, digest: await digestOf(bytes), sizeBytes: bytes.byteLength };
+            return {
+              from,
+              mediaType: mediaTypeFor(from, bytes),
+              digest: await digestOf(bytes),
+              sizeBytes: bytes.byteLength,
+            };
           }),
         ),
       }),

@@ -1,8 +1,5 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
-import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
-import { decode as decodeV84 } from "@tumpel/v84-schemas";
-import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -18,14 +15,6 @@ import {
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
-type V90PrebuildPath = "/v1/prebuilds" | "/v1/prebuilds/latest";
-type DashboardPaths = {
-  [Path in keyof paths]: Path extends V90PrebuildPath
-    ? Omit<paths[Path], "get"> & Pick<V90Paths[Path], "get">
-    : Path extends "/v1/secret-sets"
-      ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
-      : paths[Path];
-};
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
 const REQUEST_LIMIT_MS = 15_000;
@@ -192,7 +181,7 @@ export const createHttpApi = (
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
   const { settle, settleList, settleSessionPage, settlePages, settleEmpty } = settling(notify);
-  const client = createClient<DashboardPaths>({
+  const client = createClient<paths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
   });
@@ -388,7 +377,7 @@ export const createHttpApi = (
       settlePages(
         "SecretSets_list",
         "SecretSetSchema",
-        (data) => decodeV84("SecretSetPageSchema", data),
+        (data) => decode("SecretSetPageSchema", data),
         (after) => client.GET("/v1/secret-sets", { params: { query: { after } } }),
       ),
     getSecretSet: (secretSetId) =>
@@ -433,14 +422,14 @@ export const createHttpApi = (
       settlePages(
         "Prebuilds_list",
         "PrebuildSchema",
-        (data) => decodeV84("PrebuildPageSchema", data),
+        (data) => decode("PrebuildPageSchema", data),
         (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
     listLatestPrebuilds: (state) =>
       settlePages(
         "Prebuilds_listLatest",
         "PrebuildSchema",
-        (data) => decodeV84("PrebuildPageSchema", data),
+        (data) => decode("PrebuildPageSchema", data),
         (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),

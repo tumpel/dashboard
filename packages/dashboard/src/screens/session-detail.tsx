@@ -44,7 +44,7 @@ import {
   useTriggers,
   useTurns,
 } from "../queries";
-import { stepText } from "../step-notices";
+import { nextOf, stepText } from "../step-notices";
 import { ARCHIVABLE, SessionActionDialogs, STOPPABLE } from "./session-actions";
 import { SessionCostTab } from "./session-cost";
 import { SessionStartupCard } from "./session-startup";
@@ -467,10 +467,11 @@ const BootNote = ({ session }: { session: Session }) => {
 };
 
 const NextStepNote = ({ session }: { session: Session }) => {
-  if (!("next" in session) || session.next === undefined) return null;
+  const next = nextOf(session);
+  if (next === undefined) return null;
   return (
     <p className="mb-4 text-sm text-muted-foreground wrap-anywhere">
-      This session {stepText(session.next.step, session.next.dueAt)}. A new turn keeps it alive.
+      This session {stepText(next.step, next.dueAt)}. A new turn keeps it alive.
     </p>
   );
 };

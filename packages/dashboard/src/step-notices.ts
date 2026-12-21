@@ -1,4 +1,4 @@
-import type { EventPage, TumpelApi } from "./api/port.ts";
+import type { EventPage, Session, SessionSummary, TumpelApi } from "./api/port.ts";
 import { formatTime } from "./fleet.ts";
 
 export type StepNotice = Extract<EventPage["events"][number], { event: "SessionStepScheduled" }>;
@@ -33,3 +33,6 @@ export const stepText = (step: string, dueAt: string): string => {
     return `takes its next step at ${when}. This dashboard does not know the step. Reload the page to update it.`;
   return `${verb} at ${when}`;
 };
+
+export const nextOf = (session: Session | SessionSummary): { step: string; dueAt: string } | undefined =>
+  session.state === "Idle" || session.state === "Suspended" || session.state === "Stopped" ? session.next : undefined;
