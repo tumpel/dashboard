@@ -492,7 +492,7 @@ const StepNotices = ({ tenantId, sessionId }: { tenantId: string; sessionId: str
 
 const ArchivedNote = () => (
   <div className="rounded-lg border bg-muted p-3">
-    <p className="font-semibold">Archived. The transcript stays readable.</p>
+    <p className="font-semibold">This session is archived. The transcript stays readable.</p>
     <p className="text-sm">A send starts a fresh box with the transcript and without the old working tree.</p>
   </div>
 );

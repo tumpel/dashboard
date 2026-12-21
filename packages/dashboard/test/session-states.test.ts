@@ -208,6 +208,7 @@ before(async () => {
     if (url.pathname === "/v1/triggers") return reply(200, []);
     if (url.pathname === "/v1/harnesses") return reply(200, []);
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
+    if (url.pathname === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
     if (url.pathname === "/v1/sessions") return reply(200, listedSessions);
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
     if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);

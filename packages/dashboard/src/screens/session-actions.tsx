@@ -128,7 +128,8 @@ export const SessionActionDialogs = ({
         title="Archive this session?"
         body={
           <p>
-            Archiving removes its box and deletes its snapshots. The transcript stays readable. It cannot be resumed.
+            Archiving removes its box and deletes its snapshots. The transcript stays readable. A later send starts a
+            fresh box from the transcript.
           </p>
         }
         actionLabel="Archive"
@@ -186,7 +187,7 @@ export const ArchiveSessionsDialog = ({
         <DialogTitle>Archive {sessions.length} sessions?</DialogTitle>
         <DialogDescription render={<div className="grid gap-1" />}>
           <p>Archiving removes each box and deletes the snapshots.</p>
-          <p>The transcripts stay readable. Archived sessions cannot be resumed.</p>
+          <p>The transcripts stay readable. A later send starts a fresh box from the transcript.</p>
           {includesQueued && (
             <p>Tumpel deletes each queued start. Its prompt never runs, and the session cannot be opened again.</p>
           )}
