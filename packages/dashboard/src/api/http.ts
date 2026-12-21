@@ -1,5 +1,8 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
+import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
+import { decode as decodeV84 } from "@tumpel/v84-schemas";
+import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -9,12 +12,21 @@ import {
   type Decoded,
   type DecodeKey,
   type PersonaFileUpload,
+  type Prebuild,
   SESSION_PAGE_SIZE,
   type SessionPage,
   type TumpelApi,
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
+type V90PrebuildPath = "/v1/prebuilds" | "/v1/prebuilds/latest";
+type DashboardPaths = {
+  [Path in keyof paths]: Path extends V90PrebuildPath
+    ? Omit<paths[Path], "get"> & Pick<V90Paths[Path], "get">
+    : Path extends "/v1/secret-sets"
+      ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
+      : paths[Path];
+};
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
 const REQUEST_LIMIT_MS = 15_000;
@@ -76,9 +88,9 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
     if (result.unrecognised.length > 0) notify(result.unrecognised);
     return result.data;
   };
-  const decodeList = <K extends DecodeKey>(operation: string, key: K, data: unknown): Decoded<K>[] => {
+  const decodeEach = <T>(operation: string, data: unknown, decodeItem: (item: unknown) => DecodeResult<T>): T[] => {
     if (!Array.isArray(data)) throw outOfStep(operation, ["the body"]);
-    const results = data.map((item) => decode(key, item));
+    const results = data.map(decodeItem);
     const paths = results.flatMap((result, index) =>
       result.success ? [] : result.error.issues.map((issue) => [index, ...issue.path].join(".")),
     );
@@ -87,6 +99,8 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
     if (unrecognised.length > 0) notify(unrecognised);
     return results.flatMap((result) => (result.success ? [result.data] : []));
   };
+  const decodeList = <K extends DecodeKey>(operation: string, key: K, data: unknown): Decoded<K>[] =>
+    decodeEach(operation, data, (item) => decode(key, item));
   return {
     settle: async <K extends DecodeKey>(
       operation: string,
@@ -108,23 +122,25 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
         page.nextCursor = `${last.updatedAt}:${last.sessionId}`;
       return page;
     },
-    settlePages: async <K extends "PrebuildSchema" | "SecretSetSchema">(
+    settlePages: async <T>(
       operation: string,
-      legacyKey: K,
-      decodePage: (data: unknown) => DecodeResult<{ items: Decoded<K>[]; nextCursor: string | null }>,
+      decodeItem: (item: unknown) => DecodeResult<T>,
+      decodePage: (data: unknown) => DecodeResult<{ items: T[]; nextCursor: string | null }>,
       request: (after?: string) => Promise<Sent>,
-    ): Promise<Decoded<K>[]> => {
-      const items: Decoded<K>[] = [];
+    ): Promise<T[]> => {
+      const items: T[] = [];
       let after: string | undefined;
       do {
         const data = await answered(operation, request(after), notify);
-        if (after === undefined && Array.isArray(data)) return decodeList(operation, legacyKey, data);
+        if (after === undefined && Array.isArray(data)) return decodeEach(operation, data, decodeItem);
         const page = decoded(operation, decodePage(data));
         items.push(...page.items);
         after = page.nextCursor ?? undefined;
       } while (after !== undefined);
       return items;
     },
+    settlePrebuild: async (operation: string, sent: Promise<Sent>): Promise<Prebuild> =>
+      decoded(operation, decodeV84("PrebuildSchema", await answered(operation, sent, notify))),
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
       answered(operation, sent, notify).then(() => undefined),
   };
@@ -180,8 +196,8 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settleList, settleSessionPage, settlePages, settleEmpty } = settling(notify);
-  const client = createClient<paths>({
+  const { settle, settleList, settleSessionPage, settlePages, settlePrebuild, settleEmpty } = settling(notify);
+  const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
   });
@@ -376,8 +392,8 @@ export const createHttpApi = (
     listSecretSets: () =>
       settlePages(
         "SecretSets_list",
-        "SecretSetSchema",
-        (data) => decode("SecretSetPageSchema", data),
+        (item) => decode("SecretSetSchema", item),
+        (data) => decodeV84("SecretSetPageSchema", data),
         (after) => client.GET("/v1/secret-sets", { params: { query: { after } } }),
       ),
     getSecretSet: (secretSetId) =>
@@ -421,18 +437,18 @@ export const createHttpApi = (
     listPrebuilds: (repository) =>
       settlePages(
         "Prebuilds_list",
-        "PrebuildSchema",
-        (data) => decode("PrebuildPageSchema", data),
+        (item) => decodeV84("PrebuildSchema", item),
+        (data) => decodeV84("PrebuildPageSchema", data),
         (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
     listLatestPrebuilds: (state) =>
       settlePages(
         "Prebuilds_listLatest",
-        "PrebuildSchema",
-        (data) => decode("PrebuildPageSchema", data),
+        (item) => decodeV84("PrebuildSchema", item),
+        (data) => decodeV84("PrebuildPageSchema", data),
         (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
-    startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),
+    startPrebuild: (body) => settlePrebuild("Prebuilds_start", client.POST("/v1/prebuilds", { body })),
     getPrebuildFailure: (prebuildId) =>
       settle(
         "Prebuilds_getFailure",

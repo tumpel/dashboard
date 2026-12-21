@@ -7,6 +7,25 @@ import type { EventListener, EventSubscription, TranscriptFollowPair } from "./p
 
 const ATTACH_TIMEOUT_MS = 5_000;
 
+export type EventFrame = Extract<ReturnType<typeof decode<"EventFrameSchema">>, { success: true }>["data"];
+
+export const readFrame = (text: string, notify: (unrecognised: unknown[]) => void): EventFrame | null => {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const decoded = decode("EventFrameSchema", value);
+  if (!decoded.success) return null;
+  if (decoded.unrecognised.length > 0) notify(decoded.unrecognised);
+  return decoded.data;
+};
+
+export const deliverEvent = (event: EventFrame, listener: Pick<EventListener, "onEvent">): void => {
+  if (event.event !== "Unrecognised" && "eventId" in event) listener.onEvent(event);
+};
+
 export const followEvents = (
   apiOrigin: string,
   tenantId: string,
@@ -124,16 +143,8 @@ export const followEvents = (
         return;
       }
       if (message.kind === "Failed") return reportFailure(reconnect);
-      let value: unknown;
-      try {
-        value = JSON.parse(message.text);
-      } catch {
-        return listener.onGap();
-      }
-      const decoded = decode("EventFrameSchema", value);
-      if (!decoded.success) return listener.onGap();
-      if (decoded.unrecognised.length > 0) notify(decoded.unrecognised);
-      const event = decoded.data;
+      const event = readFrame(message.text, notify);
+      if (event === null) return listener.onGap();
       if (event.event === "EventsReady") {
         if (seenReady) listener.onTranscriptReconnect();
         seenReady = true;
@@ -152,7 +163,7 @@ export const followEvents = (
         event.event === "TranscriptStored"
       )
         return listener.onTranscript(event);
-      if (event.event !== "Unrecognised" && "eventId" in event) listener.onEvent(event);
+      deliverEvent(event, listener);
     };
 
     void pTimeout(acknowledged.promise, { milliseconds: ATTACH_TIMEOUT_MS, signal })

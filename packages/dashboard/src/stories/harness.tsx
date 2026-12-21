@@ -1,6 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { decode } from "@tumpel/schemas";
 import { useState } from "react";
+import { deliverEvent, readFrame } from "../api/event-tab";
 import { createHttpApi } from "../api/http";
 import {
   ApiFailure,
@@ -963,10 +963,8 @@ export const followRawFrames =
   (listener) => {
     setTimeout(() => {
       for (const frame of frames) {
-        const decoded = decode("EventFrameSchema", frame);
-        if (!decoded.success) continue;
-        if (decoded.unrecognised.length > 0) notifyUpdate(decoded.unrecognised);
-        if (decoded.data.event !== "Unrecognised" && "eventId" in decoded.data) listener.onEvent(decoded.data);
+        const event = readFrame(JSON.stringify(frame), notifyUpdate);
+        if (event !== null) deliverEvent(event, listener);
       }
     }, 500);
     return { setTranscriptFollows: () => undefined, stop: () => undefined };

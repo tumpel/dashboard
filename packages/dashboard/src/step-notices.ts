@@ -1,22 +1,37 @@
 import type { EventPage, Session, SessionSummary, TumpelApi } from "./api/port.ts";
 import { formatTime } from "./fleet.ts";
+import { cursorKeptAfter } from "./triggers.ts";
 
 export type StepNotice = Extract<EventPage["events"][number], { event: "SessionStepScheduled" }>;
 
 export const isStepNotice = (event: EventPage["events"][number]): event is StepNotice =>
   event.event === "SessionStepScheduled";
 
+export const STEP_NOTICE_WINDOW = 5;
+
+export interface StepNoticeFeed {
+  cursor: number;
+  notices: StepNotice[];
+}
+
 export const readStepNotices = async (
   listEvents: TumpelApi["listEvents"],
   sessionId: string,
-): Promise<StepNotice[]> => {
-  const notices: StepNotice[] = [];
-  let afterEventId = 0;
+  previous: StepNoticeFeed | undefined,
+): Promise<StepNoticeFeed> => {
+  let cursor = previous?.cursor ?? 0;
+  let notices = previous?.notices ?? [];
   for (;;) {
-    const page = await listEvents({ afterEventId, sessionId, event: ["SessionStepScheduled"] });
-    if (page.events.length === 0) return notices.reverse();
-    notices.push(...page.events.filter(isStepNotice));
-    afterEventId = page.lastEventId;
+    const page = await listEvents({ afterEventId: cursor, sessionId, event: ["SessionStepScheduled"] }).catch(
+      (error: unknown) => cursorKeptAfter(error, cursor),
+    );
+    if (typeof page === "number") {
+      cursor = page;
+      continue;
+    }
+    if (page.events.length === 0) return { cursor, notices };
+    notices = [...notices, ...page.events.filter(isStepNotice)].slice(-STEP_NOTICE_WINDOW);
+    cursor = page.lastEventId;
   }
 };
 

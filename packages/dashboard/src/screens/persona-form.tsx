@@ -54,11 +54,11 @@ const maxIdleOf = (text: string): number | null => (text === "" ? 0 : wholeNumbe
 const PERSONA_BYTES = PersonaFileLimit.PersonaBytes;
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 const sizeOf = (draft: FileDraft): number => (draft.kind === "Stored" ? draft.file.sizeBytes : draft.bytes.byteLength);
 
-const strictDecoder = new TextDecoder("utf-8", { fatal: true });
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 const storedText = (draft: FileDraft | undefined): string | null => {
   if (draft?.kind !== "Stored" || draft.file.source !== "Inline") return null;

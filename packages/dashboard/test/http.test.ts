@@ -202,6 +202,7 @@ before(async () => {
               ? prebuild
               : {
                   ...prebuild,
+                  startedBy: undefined,
                   prebuildId: "pbd_second_page",
                   repository:
                     url.pathname === "/v1/prebuilds/latest" ? "https://github.com/owner/second" : prebuild.repository,
@@ -326,7 +327,7 @@ after(async () => {
   await unregisterDom();
 });
 
-test("latest prebuild pages keep rows without a provider and extra fields raise no notice", async () => {
+test("latest prebuild pages read the current contract and the previous one without startedBy", async () => {
   const api = apiWithNotices();
   const prebuilds = await api.listLatestPrebuilds();
   assert.deepEqual(

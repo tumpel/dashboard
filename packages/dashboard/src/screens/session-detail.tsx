@@ -478,10 +478,10 @@ const NextStepNote = ({ session }: { session: Session }) => {
 
 const StepNotices = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
   const notices = useStepNotices(tenantId, sessionId);
-  if (!notices.isSuccess || notices.data.length === 0) return null;
+  if (!notices.isSuccess || notices.data.notices.length === 0) return null;
   return (
     <ul className="mb-4 grid gap-1 text-sm text-muted-foreground" aria-label="Step notices">
-      {notices.data.slice(0, 5).map((notice) => (
+      {notices.data.notices.toReversed().map((notice) => (
         <li key={notice.eventId} className="wrap-anywhere">
           Notice: this session {stepText(notice.step, notice.dueAt)}.
         </li>

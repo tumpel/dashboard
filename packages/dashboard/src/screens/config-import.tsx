@@ -77,11 +77,12 @@ const RESOURCE_NOUNS: Record<string, string> = {
   Trigger: "trigger",
   Arbiter: "arbiter",
   Crew: "crew",
+  HarnessPin: "harness pin",
 };
 
 const omitted = (plan: ConfigPlan): string[] =>
   plan.changes
-    .filter((change) => change.action === "Delete" && change.resource !== "HarnessPin")
+    .filter((change) => change.action === "Delete")
     .map((change) => {
       const noun = RESOURCE_NOUNS[change.resource];
       return noun === undefined ? change.description : `${noun} ${change.name}`;

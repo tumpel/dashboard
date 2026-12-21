@@ -20,7 +20,7 @@ const UTF8_APPLICATION_TYPES: ReadonlySet<string> = new Set([
   "application/x-www-form-urlencoded",
 ]);
 
-const strictDecoder = new TextDecoder("utf-8", { fatal: true });
+const strictDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export const selectsUtf8 = (mediaType: string): boolean => {
   const [type = "", subtype = ""] = mediaType.toLowerCase().split("/");

@@ -146,7 +146,7 @@ export const filterSummary = (source: Trigger["source"]): string => {
 export const isRefusal = (event: EventPage["events"][number]): event is TriggerStartRefused =>
   event.event === "TriggerStartRefused";
 
-const cursorKeptAfter = (error: unknown, afterEventId: number): number => {
+export const cursorKeptAfter = (error: unknown, afterEventId: number): number => {
   if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") throw error;
   const problem = error.failure.problem;
   if (problem.code !== "EventCursorExpired" || !("oldestEventId" in problem)) throw error;

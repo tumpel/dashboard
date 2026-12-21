@@ -43,7 +43,7 @@ import {
 import type { PrebuildListState } from "./prebuild-rows.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
-import { readStepNotices } from "./step-notices.ts";
+import { readStepNotices, type StepNoticeFeed } from "./step-notices.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -192,9 +192,11 @@ export const useSession = (tenantId: string, sessionId: string) => {
 
 export const useStepNotices = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const queryKey = keys.stepNotices(tenantId, sessionId);
   return useQuery({
-    queryKey: keys.stepNotices(tenantId, sessionId),
-    queryFn: () => readStepNotices(api.listEvents, sessionId),
+    queryKey,
+    queryFn: () => readStepNotices(api.listEvents, sessionId, queryClient.getQueryData<StepNoticeFeed>(queryKey)),
   });
 };
 
