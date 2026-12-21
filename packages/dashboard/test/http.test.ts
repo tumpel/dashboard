@@ -149,6 +149,16 @@ before(async () => {
       );
       return;
     }
+    if (url.pathname === "/v1/sessions/ses_older/turns") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify([
+          { ...turnSummary("trn_older_first", 1), prompt: "First." },
+          { ...turnSummary("trn_older_second", 2), prompt: "Second." },
+        ]),
+      );
+      return;
+    }
     if (url.pathname === "/v1/turns/trn_latest") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify({ ...turnSummary("trn_latest", 2), prompt: "Ship the latest turn." }));
@@ -544,6 +554,19 @@ test("turns read every summary page oldest first and the latest prompt from its 
   const latest = turns.at(-1);
   assert.ok(latest !== undefined);
   assert.equal((await api.getTurn(latest.turnId)).prompt, "Ship the latest turn.");
+  assert.deepEqual(notices, []);
+});
+
+test("a turn list from an older control plane that answers a bare array still loads", async () => {
+  const api = apiWithNotices();
+  const turns = await api.listTurns("ses_older");
+  assert.deepEqual(
+    turns.map((turn) => [turn.turnId, "prompt" in turn]),
+    [
+      ["trn_older_first", false],
+      ["trn_older_second", false],
+    ],
+  );
   assert.deepEqual(notices, []);
 });
 

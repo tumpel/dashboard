@@ -13,6 +13,7 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   SESSION_PAGE_SIZE,
+  type SessionPage,
   type TumpelApi,
 } from "./port.ts";
 
@@ -76,6 +77,8 @@ const answered = async (
   });
 };
 
+const pageOf = (data: unknown): unknown => (Array.isArray(data) ? { items: data, nextCursor: null } : data);
+
 const settling = (notify: (unrecognised: unknown[]) => void) => {
   const decoded = <T>(operation: string, result: DecodeResult<T>): T => {
     if (!result.success)
@@ -103,11 +106,17 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       const items: T[] = [];
       let after: string | undefined;
       do {
-        const page = decoded(operation, decodePage(await answered(operation, request(after), notify)));
+        const data = await answered(operation, request(after), notify);
+        const page = decoded(operation, decodePage(after === undefined ? pageOf(data) : data));
         items.push(...page.items);
         after = page.nextCursor ?? undefined;
       } while (after !== undefined);
       return items;
+    },
+    settleSessionPage: async (sent: Promise<Sent>, first: boolean): Promise<SessionPage> => {
+      const operation = "Sessions_list";
+      const data = await answered(operation, sent, notify);
+      return decoded(operation, decode("SessionPageSchema", first ? pageOf(data) : data));
     },
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
       answered(operation, sent, notify).then(() => undefined),
@@ -164,7 +173,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settlePages, settleEmpty } = settling(notify);
+  const { settle, settlePages, settleSessionPage, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -207,12 +216,11 @@ export const createHttpApi = (
         client.POST("/v1/enrolment-tokens", { body: { expiresInSeconds } }),
       ),
     listSessions: ({ after, ...query }) =>
-      settle(
-        "Sessions_list",
-        "SessionPageSchema",
+      settleSessionPage(
         client.GET("/v1/sessions", {
           params: { query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, after } },
         }),
+        after === undefined,
       ),
     getSession: (sessionId) =>
       settle(
