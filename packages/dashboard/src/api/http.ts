@@ -1,10 +1,10 @@
 import type { paths } from "@tumpel/openapi/paths";
-import { decode } from "@tumpel/schemas";
+import { decode, PersonaFileSummarySchema } from "@tumpel/schemas";
 import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
 import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import type { paths as V90Paths } from "@tumpel/v90-openapi/paths";
 import createClient from "openapi-fetch";
-import type { ZodError } from "zod";
+import { type ZodError, z } from "zod";
 import type { TokenLookup } from "../auth/oauth";
 import { followEvents } from "./event-tab.ts";
 import {
@@ -13,7 +13,6 @@ import {
   type DecodeKey,
   type PersonaFileUpload,
   SESSION_PAGE_SIZE,
-  type SessionPage,
   type TumpelApi,
 } from "./port.ts";
 
@@ -77,7 +76,48 @@ const answered = async (
   });
 };
 
-const pageOf = (data: unknown): unknown => (Array.isArray(data) ? { items: data, nextCursor: null } : data);
+const PAGE_ITEM_LIMIT = 100;
+const UNRECOGNISED = "Unrecognised";
+
+const chunksOf = (rows: readonly unknown[]): unknown[][] =>
+  Array.from({ length: Math.ceil(rows.length / PAGE_ITEM_LIMIT) }, (_, index) =>
+    rows.slice(index * PAGE_ITEM_LIMIT, (index + 1) * PAGE_ITEM_LIMIT),
+  );
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const rowsOf = (data: unknown): unknown[] => (isRecord(data) && Array.isArray(data.items) ? data.items : []);
+
+const withRows = (data: unknown, row: (item: Record<string, unknown>) => unknown): unknown =>
+  isRecord(data) && Array.isArray(data.items)
+    ? { ...data, items: data.items.map((item: unknown) => (isRecord(item) ? row(item) : item)) }
+    : data;
+
+const olderPrebuild = (row: Record<string, unknown>): unknown =>
+  "startedBy" in row ? row : { ...row, startedBy: { kind: UNRECOGNISED } };
+
+const OlderPersonaFilesSchema = z.array(z.array(PersonaFileSummarySchema.omit({ mediaType: true })).nullable());
+
+const olderFilesOf = (row: unknown): unknown[] | null =>
+  isRecord(row) && Array.isArray(row.files) && row.files.some((file) => isRecord(file) && !("mediaType" in file))
+    ? row.files
+    : null;
+
+const decodePersonaPage = (data: unknown): DecodeResult<Decoded<"PersonaPageSchema">> => {
+  const older = OlderPersonaFilesSchema.safeParse(rowsOf(data).map(olderFilesOf));
+  if (!older.success) return older;
+  const page = decode(
+    "PersonaPageSchema",
+    withRows(data, (row) => (olderFilesOf(row) === null ? row : { ...row, files: [] })),
+  );
+  if (!page.success) return page;
+  const items = page.data.items.map((item, index) => {
+    const files = older.data[index];
+    return files == null ? item : { ...item, files: files.map((file) => ({ ...file, mediaType: UNRECOGNISED })) };
+  });
+  return { ...page, data: { ...page.data, items } };
+};
 
 const settling = (notify: (unrecognised: unknown[]) => void) => {
   const decoded = <T>(operation: string, result: DecodeResult<T>): T => {
@@ -103,20 +143,18 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       decodePage: (data: unknown) => DecodeResult<{ items: T[]; nextCursor: string | null }>,
       request: (after?: string) => Promise<Sent>,
     ): Promise<T[]> => {
+      let data = await answered(operation, request(), notify);
+      if (Array.isArray(data))
+        return chunksOf(data).flatMap(
+          (rows) => decoded(operation, decodePage({ items: rows, nextCursor: null })).items,
+        );
       const items: T[] = [];
-      let after: string | undefined;
-      do {
-        const data = await answered(operation, request(after), notify);
-        const page = decoded(operation, decodePage(after === undefined ? pageOf(data) : data));
+      for (;;) {
+        const page = decoded(operation, decodePage(data));
         items.push(...page.items);
-        after = page.nextCursor ?? undefined;
-      } while (after !== undefined);
-      return items;
-    },
-    settleSessionPage: async (sent: Promise<Sent>, first: boolean): Promise<SessionPage> => {
-      const operation = "Sessions_list";
-      const data = await answered(operation, sent, notify);
-      return decoded(operation, decode("SessionPageSchema", first ? pageOf(data) : data));
+        if (page.nextCursor === null) return items;
+        data = await answered(operation, request(page.nextCursor), notify);
+      }
     },
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
       answered(operation, sent, notify).then(() => undefined),
@@ -173,7 +211,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settlePages, settleSessionPage, settleEmpty } = settling(notify);
+  const { settle, settlePages, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -216,11 +254,12 @@ export const createHttpApi = (
         client.POST("/v1/enrolment-tokens", { body: { expiresInSeconds } }),
       ),
     listSessions: ({ after, ...query }) =>
-      settleSessionPage(
+      settle(
+        "Sessions_list",
+        "SessionPageSchema",
         client.GET("/v1/sessions", {
           params: { query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, after } },
         }),
-        after === undefined,
       ),
     getSession: (sessionId) =>
       settle(
@@ -302,10 +341,8 @@ export const createHttpApi = (
           client.GET("/v1/sessions/{sessionId}/stop-failures", { params: { path: { sessionId }, query: { after } } }),
       ),
     listPersonas: () =>
-      settlePages(
-        "Personas_list",
-        (data) => decode("PersonaPageSchema", data),
-        (after) => client.GET("/v1/personas", { params: { query: { after } } }),
+      settlePages("Personas_list", decodePersonaPage, (after) =>
+        client.GET("/v1/personas", { params: { query: { after } } }),
       ),
     getGitHubConnection: () =>
       settle("GitHubConnections_get", "GitHubConnectionSchema", client.GET("/v1/github-connection")),
@@ -465,13 +502,13 @@ export const createHttpApi = (
     listPrebuilds: (repository) =>
       settlePages(
         "Prebuilds_list",
-        (data) => decode("PrebuildPageSchema", data),
+        (data) => decode("PrebuildPageSchema", withRows(data, olderPrebuild)),
         (after) => client.GET("/v1/prebuilds", { params: { query: { repository, after } } }),
       ),
     listLatestPrebuilds: (state) =>
       settlePages(
         "Prebuilds_listLatest",
-        (data) => decode("PrebuildPageSchema", data),
+        (data) => decode("PrebuildPageSchema", withRows(data, olderPrebuild)),
         (after) => client.GET("/v1/prebuilds/latest", { params: { query: { state, after } } }),
       ),
     startPrebuild: (body) => settle("Prebuilds_start", "PrebuildSchema", client.POST("/v1/prebuilds", { body })),

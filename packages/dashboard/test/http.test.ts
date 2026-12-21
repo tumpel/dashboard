@@ -31,6 +31,33 @@ const prebuildRepository = "https://github.com/owner/control-plane-prebuild";
 const listCursor = "next+page/=";
 const latestStates: (string | null)[] = [];
 const turnOrders: (string | null)[] = [];
+const OLDER_TURN_COUNT = 101;
+let olderControlPlane = false;
+const olderPersona = {
+  personaId: "per_older",
+  tenantId: "tenant-a",
+  name: "older",
+  harness: "ClaudeCode",
+  secretSetId: "sst_older",
+  secretSetIds: ["sst_older"],
+  connectorIds: [],
+  toolIds: [],
+  boxRetention: "Auto",
+  tumpelMcp: true,
+  files: [
+    {
+      source: "Inline",
+      path: "CLAUDE.md",
+      content: "",
+      digest: "0".repeat(64),
+      sizeBytes: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+  ],
+  createdAt: 1,
+  updatedAt: 1,
+};
 const turnSummary = (turnId: string, createdAt: number) => ({
   turnId,
   tenantId: "tenant-a",
@@ -152,10 +179,12 @@ before(async () => {
     if (url.pathname === "/v1/sessions/ses_older/turns") {
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
-        JSON.stringify([
-          { ...turnSummary("trn_older_first", 1), prompt: "First." },
-          { ...turnSummary("trn_older_second", 2), prompt: "Second." },
-        ]),
+        JSON.stringify(
+          Array.from({ length: OLDER_TURN_COUNT }, (_, index) => ({
+            ...turnSummary(`trn_older_${index}`, index),
+            prompt: "An older prompt.",
+          })),
+        ),
       );
       return;
     }
@@ -212,7 +241,7 @@ before(async () => {
     }
     if (request.method === "GET" && request.url === "/v1/personas") {
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ items: [], nextCursor: null }));
+      response.end(JSON.stringify(olderControlPlane ? [olderPersona] : { items: [], nextCursor: null }));
       return;
     }
     if (url.pathname === "/v1/prebuilds/latest") latestStates.push(url.searchParams.get("state"));
@@ -233,7 +262,7 @@ before(async () => {
         status: { state: "Building" },
         startedAt: "2026-11-15T13:02:00Z",
         logUrl: "https://api.example.com/v1/sessions/ses_prebuild/transcript",
-        startedBy: { kind: "Person", principalId: "prn_1" },
+        ...(olderControlPlane ? {} : { startedBy: { kind: "Person", principalId: "prn_1" } }),
         createdAt: Date.parse("2026-11-15T13:02:00Z"),
         updatedAt: Date.parse("2026-11-15T13:02:00Z"),
         fieldFromANewerControlPlane: "ignored",
@@ -557,14 +586,35 @@ test("turns read every summary page oldest first and the latest prompt from its 
   assert.deepEqual(notices, []);
 });
 
-test("a turn list from an older control plane that answers a bare array still loads", async () => {
+test("a turn list over a page long from an older control plane that answers a bare array still loads", async () => {
   const api = apiWithNotices();
   const turns = await api.listTurns("ses_older");
+  assert.equal(turns.length, OLDER_TURN_COUNT);
+  assert.equal(turns.at(-1)?.turnId, `trn_older_${OLDER_TURN_COUNT - 1}`);
+  assert.equal(
+    turns.some((turn) => "prompt" in turn),
+    false,
+  );
+  assert.deepEqual(notices, []);
+});
+
+test("an older control plane persona file without a media type and prebuild without a starter load as unknown", async (t) => {
+  olderControlPlane = true;
+  t.after(() => {
+    olderControlPlane = false;
+  });
+  const api = apiWithNotices();
+  const personas = await api.listPersonas();
+  const prebuilds = await api.listLatestPrebuilds();
   assert.deepEqual(
-    turns.map((turn) => [turn.turnId, "prompt" in turn]),
+    personas.map(({ personaId, files }) => [personaId, files.map(({ path, mediaType }) => [path, mediaType])]),
+    [["per_older", [["CLAUDE.md", "Unrecognised"]]]],
+  );
+  assert.deepEqual(
+    prebuilds.map(({ prebuildId, startedBy }) => [prebuildId, startedBy.kind]),
     [
-      ["trn_older_first", false],
-      ["trn_older_second", false],
+      ["pbd_control_plane", "Unrecognised"],
+      ["pbd_second_page", "Unrecognised"],
     ],
   );
   assert.deepEqual(notices, []);
