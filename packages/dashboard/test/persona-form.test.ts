@@ -113,7 +113,7 @@ after(async () => {
   await unregisterDom();
 });
 
-test("saving a persona keeps its 1024 MiB box disk and sends no lifecycle times of its own", async () => {
+test("saving a persona keeps its 1024 MiB box disk and omits the lifecycle times it did not touch", async () => {
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
 
@@ -126,7 +126,6 @@ test("saving a persona keeps its 1024 MiB box disk and sends no lifecycle times 
       secretSetId: "sst_a",
       connectorIds: [],
       files: [],
-      sessionLifecycle: {},
       tumpelMcp: false,
       boxDiskMib: 1024,
     },

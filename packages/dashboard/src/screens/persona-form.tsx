@@ -363,6 +363,7 @@ const PersonaEditor = ({
   const [secretSetId, setSecretSetId] = useState(persona?.secretSetId ?? secretSets[0]?.secretSetId ?? "");
   const [connectorIds, setConnectorIds] = useState<string[]>(persona?.connectorIds ?? []);
   const [lifecycleDrafts, setLifecycleDrafts] = useState<LifecycleDrafts>(draftsOf(persona?.sessionLifecycle ?? {}));
+  const [lifecycleTouched, setLifecycleTouched] = useState(false);
   const [drafts, setDrafts] = useState<Drafts>(() => storedDrafts(persona));
   const [dirty, setDirty] = useState(false);
   const [upload, setUpload] = useState<Upload | null>(null);
@@ -381,7 +382,9 @@ const PersonaEditor = ({
   const missing = [
     name.trim() === "" ? "a name" : null,
     secretSetId === "" ? "a secret set" : null,
-    LIFECYCLE_KEYS.some((key) => draftError(lifecycleDrafts[key]) !== null) ? "valid session lifecycle times" : null,
+    LIFECYCLE_KEYS.some((key) => draftError(key, lifecycleDrafts[key]) !== null)
+      ? "valid session lifecycle times"
+      : null,
   ].filter((item) => item !== null);
 
   const edit = (apply: () => void) => {
@@ -423,11 +426,12 @@ const PersonaEditor = ({
         secretSetId,
         connectorIds,
         files,
-        sessionLifecycle: settingOf(lifecycleDrafts),
       };
-      if (persona === null) return api.createPersona({ ...fields, harness: chosenHarness });
+      const sessionLifecycle = settingOf(lifecycleDrafts);
+      if (persona === null) return api.createPersona({ ...fields, sessionLifecycle, harness: chosenHarness });
       return api.updatePersona(persona.personaId, {
         ...fields,
+        ...(lifecycleTouched ? { sessionLifecycle } : {}),
         tumpelMcp: persona.tumpelMcp,
         boxDiskMib: persona.boxDiskMib,
       });
@@ -544,7 +548,12 @@ const PersonaEditor = ({
               <LifecycleTimeoutFields
                 drafts={lifecycleDrafts}
                 inherited={inheritedOf(lifecycle)}
-                onChange={(key, text) => edit(() => setLifecycleDrafts({ ...lifecycleDrafts, [key]: text }))}
+                onChange={(key, text) =>
+                  edit(() => {
+                    setLifecycleDrafts({ ...lifecycleDrafts, [key]: text });
+                    setLifecycleTouched(true);
+                  })
+                }
               />
             </CardContent>
           </Card>

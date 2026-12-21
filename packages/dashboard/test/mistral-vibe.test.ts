@@ -42,8 +42,6 @@ const persona: PersonaSummary = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
-  sessionLifecycle: {},
-  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
   files: [],
   createdAt: 0,

@@ -1,7 +1,9 @@
+import { SessionLifecycleTimeoutsSchema } from "@tumpel/schemas";
 import { useId } from "react";
 import type { SessionLifecycleRead, SessionLifecycleTimeouts } from "../api/port";
 import { Field } from "../components/field";
 import { Input } from "../components/ui/input";
+import { wholeNumberOf } from "../fleet";
 
 export const LIFECYCLE_KEYS = ["idleSeconds", "suspendedSeconds", "stoppedSeconds"] as const;
 export type LifecycleKey = (typeof LIFECYCLE_KEYS)[number];
@@ -50,14 +52,15 @@ export const secondsLabel = (seconds: number): string => {
   return `${seconds} seconds`;
 };
 
-const MAX_SECONDS = 2_147_483_647;
+const TIMEOUT_SCHEMAS = {
+  idleSeconds: SessionLifecycleTimeoutsSchema.shape.idleSeconds.unwrap(),
+  suspendedSeconds: SessionLifecycleTimeoutsSchema.shape.suspendedSeconds.unwrap(),
+  stoppedSeconds: SessionLifecycleTimeoutsSchema.shape.stoppedSeconds.unwrap(),
+};
 
-export const draftError = (text: string): string | null => {
-  if (text === "") return null;
-  if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > MAX_SECONDS) {
-    return "Enter whole seconds, 1 or more, for example 300.";
-  }
-  return null;
+export const draftError = (key: LifecycleKey, text: string): string | null => {
+  if (text === "" || wholeNumberOf(text, TIMEOUT_SCHEMAS[key]) !== null) return null;
+  return "Enter whole seconds, 1 or more, for example 300.";
 };
 
 const hintOf = (key: LifecycleKey, inherited: Inherited): string => {
@@ -86,7 +89,7 @@ export const LifecycleTimeoutFields = ({
     <>
       {LIFECYCLE_KEYS.map((key) => {
         const id = `${base}-${key}`;
-        const error = errors[key] ?? draftError(drafts[key]);
+        const error = errors[key] ?? draftError(key, drafts[key]);
         return (
           <Field
             key={key}

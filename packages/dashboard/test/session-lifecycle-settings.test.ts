@@ -99,7 +99,28 @@ test("an Owner who sets idle to 900 seconds sends 900 idle seconds and keeps the
   fireEvent.click(edit);
   const field = await screen.findByLabelText("Idle to suspended (seconds)");
   fireEvent.change(field, { target: { value: "900" } });
-  fireEvent.blur(field);
+  fireEvent.focusOut(field);
   await waitFor(() => assert.deepEqual(puts, [{ idleSeconds: 900, stoppedSeconds: 86_400 }]));
   await screen.findByText("900 seconds (15 minutes)");
+  root.unmount();
+});
+
+test("an invalid idle draft stays local while a valid stopped change sends the stored idle time", async () => {
+  role = "Owner";
+  puts = [];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/settings");
+
+  const edit = await screen.findByRole<HTMLButtonElement>("button", { name: "Edit" });
+  await waitFor(() => assert.equal(edit.disabled, false));
+  fireEvent.click(edit);
+  const idle = await screen.findByLabelText("Idle to suspended (seconds)");
+  fireEvent.change(idle, { target: { value: "soon" } });
+  fireEvent.focusOut(idle);
+  const stopped = screen.getByLabelText("Stopped to archived (seconds)");
+  fireEvent.change(stopped, { target: { value: "7200" } });
+  fireEvent.focusOut(stopped);
+  await waitFor(() => assert.deepEqual(puts, [{ idleSeconds: 600, stoppedSeconds: 7200 }]));
+  assert.equal((idle as HTMLInputElement).value, "soon");
+  root.unmount();
 });

@@ -1,7 +1,8 @@
 import { PencilIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SessionLifecycleRead } from "../api/port";
 import { Button } from "../components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import {
   DEFAULT_LIFECYCLE_SECONDS,
@@ -15,7 +16,6 @@ import {
   type LifecycleSetting,
   LifecycleTimeoutFields,
   secondsLabel,
-  settingOf,
 } from "./lifecycle-timeouts";
 
 const builtIn = ({ timeouts, resolved }: SessionLifecycleRead, key: LifecycleKey): Inherited[LifecycleKey] => ({
@@ -36,12 +36,39 @@ export const SessionLifecycleSettings = ({
 }: {
   read: SessionLifecycleRead;
   isOwner: boolean;
-  onSave: (next: LifecycleSetting) => Promise<unknown>;
+  onSave: (next: LifecycleSetting) => Promise<SessionLifecycleRead>;
 }) => {
   const setting = read.timeouts;
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<LifecycleDrafts>(draftsOf(setting));
   const [failed, setFailed] = useState<LifecycleKey | null>(null);
+  const confirmed = useRef(setting);
+  confirmed.current = setting;
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const open = () => {
+    setDrafts(draftsOf(setting));
+    setFailed(null);
+    setEditing(true);
+  };
+
+  const commit = (key: LifecycleKey, text: string) => {
+    if (draftError(key, text) !== null) return;
+    queue.current = queue.current.then(() => {
+      const { [key]: stored, ...rest } = confirmed.current;
+      const next: LifecycleSetting = text === "" ? rest : { ...rest, [key]: Number(text) };
+      if (stored === next[key]) return;
+      return onSave(next).then(
+        (saved) => {
+          confirmed.current = saved.timeouts;
+          setFailed(null);
+        },
+        () => setFailed(key),
+      );
+    });
+  };
+
+  return (| null>(null);
 
   const commit = (key: LifecycleKey, next: LifecycleDrafts) => {
     if (draftError(next[key]) !== null || next[key] === draftsOf(setting)[key]) return;
@@ -50,44 +77,44 @@ export const SessionLifecycleSettings = ({
   };
 
   return (
-    <section aria-labelledby="session-lifecycle-heading" className="grid max-w-2xl gap-4 rounded-lg border bg-card p-4">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 id="session-lifecycle-heading" className="font-semibold">
-            Session lifecycle
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            How long a session waits in each state before it moves on. A persona can set its own times.
+    <Card className="max-w-2xl">
+      <CardHeader>
+        <CardTitle>Session lifecycle</CardTitle>
+        <CardDescription>
+          How long a session waits in each state before it moves on. A persona can set its own times.
+        </CardDescription>
+        <CardAction>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!isOwner}
+            aria-describedby={isOwner ? undefined : "session-lifecycle-owner-only"}
+            onClick={open}
+          >
+            <PencilIcon aria-hidden /> Edit
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {!isOwner && (
+          <p id="session-lifecycle-owner-only" className="text-sm text-muted-foreground">
+            Only an Owner changes these times.
           </p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!isOwner}
-          aria-describedby={isOwner ? undefined : "session-lifecycle-owner-only"}
-          onClick={() => setEditing(true)}
-        >
-          <PencilIcon aria-hidden /> Edit
-        </Button>
-      </div>
-      {!isOwner && (
-        <p id="session-lifecycle-owner-only" className="text-sm text-muted-foreground">
-          Only an Owner changes these times.
-        </p>
-      )}
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[12rem_minmax(0,1fr)]">
-        {LIFECYCLE_KEYS.map((key) => (
-          <div key={key} className="contents">
-            <dt className="text-muted-foreground">{LIFECYCLE_LABELS[key].label}</dt>
-            <dd className="grid gap-0.5">
-              <span className="font-medium">{secondsLabel(read.resolved[key])}</span>
-              <span className="text-xs text-muted-foreground">
-                {setting[key] === undefined ? "Built-in default" : "Set for the tenant"}
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+        )}
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[12rem_minmax(0,1fr)]">
+          {LIFECYCLE_KEYS.map((key) => (
+            <div key={key} className="contents">
+              <dt className="text-muted-foreground">{LIFECYCLE_LABELS[key].label}</dt>
+              <dd className="grid gap-0.5">
+                <span className="font-medium">{secondsLabel(read.resolved[key])}</span>
+                <span className="text-xs text-muted-foreground">
+                  {setting[key] === undefined ? "Built-in default" : "Set for the tenant"}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
       <Sheet open={editing} onOpenChange={setEditing}>
         <SheetContent className="overflow-y-auto sm:max-w-md">
           <SheetHeader>
@@ -102,11 +129,11 @@ export const SessionLifecycleSettings = ({
               inherited={builtInDefaults(read)}
               errors={failed === null ? {} : { [failed]: "The change did not save." }}
               onChange={(key, text) => setDrafts({ ...drafts, [key]: text })}
-              onCommit={(key) => commit(key, drafts)}
+              onCommit={(key) => commit(key, drafts[key])}
             />
             {failed !== null && (
               <div>
-                <Button size="sm" variant="outline" onClick={() => commit(failed, drafts)}>
+                <Button size="sm" variant="outline" onClick={() => commit(failed, drafts[failed])}>
                   Retry
                 </Button>
               </div>
@@ -114,6 +141,6 @@ export const SessionLifecycleSettings = ({
           </div>
         </SheetContent>
       </Sheet>
-    </section>
+    </Card>
   );
 };

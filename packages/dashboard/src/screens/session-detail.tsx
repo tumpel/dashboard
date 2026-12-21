@@ -198,12 +198,19 @@ const TranscriptLines = ({ prompt, lines }: { prompt: string; lines: TranscriptT
   </ol>
 );
 
+const evictedFix = (session: Session): string =>
+  session.state === "Archived"
+    ? "Nothing to fix. The snapshots are gone after archive. The next turn starts a fresh box from the transcript."
+    : "Nothing to fix. The session keeps a snapshot of this turn. Send the next prompt to resume from it.";
+
 const TurnFailureBlock = ({
+  session,
   label,
   turn,
   fix,
 }: {
   label: string;
+  session: Session;
   turn: Extract<TurnSummary, { state: "Failed" }>;
   fix: string;
 }) => (
@@ -213,7 +220,7 @@ const TurnFailureBlock = ({
         ? {
             title: `${label} stopped: the host ran short of memory`,
             detail: turn.detail,
-            fix: "Nothing to fix. The session keeps a snapshot of this turn. Send the next prompt to resume from it.",
+            fix: evictedFix(session),
           }
         : {
             title: `${label} failed: ${turn.reason === "Unrecognised" ? UNRECOGNISED_LABEL : turn.reason}`,
@@ -350,6 +357,7 @@ const TranscriptPanel = ({
       {transcript.isError && !signedOut && <ProblemBlock error={transcript.error} />}
       {finished && turn.state === "Failed" && (
         <TurnFailureBlock
+          session={session}
           label={label}
           turn={turn}
           fix="Fix what the detail names, then send the next prompt to start a new turn."
@@ -359,8 +367,10 @@ const TranscriptPanel = ({
   );
 };
 
-const QueuedNote = ({ label, turn }: { label: string; turn: TurnSummary }) => {
-  if (turn.state === "Failed") return <TurnFailureBlock label={label} turn={turn} fix="Start a new session." />;
+const QueuedNote = ({ session, label, turn }: { session: Session; label: string; turn: TurnSummary }) => {
+  if (turn.state === "Failed") {
+    return <TurnFailureBlock session={session} label={label} turn={turn} fix="Start a new session." />;
+  }
   return (
     <div className="rounded-lg border bg-muted p-3">
       <p className="font-semibold">Queued. No host has room for this session yet.</p>
@@ -765,7 +775,7 @@ export const SessionDetailScreen = () => {
         <div className="grid min-w-0 content-start gap-3">
           <SessionStartupCard tenantId={tenantId} session={data} turns={turnList} turnId={turnId} />
           {data.state === "Queued" ? (
-            <QueuedNote label={label} turn={turn} />
+            <QueuedNote session={data} label={label} turn={turn} />
           ) : (
             <TranscriptPanel
               key={`${turnId}-${compact}`}
