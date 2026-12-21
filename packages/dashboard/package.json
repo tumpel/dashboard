@@ -34,7 +34,6 @@
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-table": "^8.21.3",
     "@testing-library/dom": "^10.4.2",
-    "@tumpel/api": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.34/tumpel-api-2.0.0-rc.34.tgz",
     "@tumpel/openapi": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.34/tumpel-openapi-2.0.0-rc.34.tgz",
     "@tumpel/pages": "*",
     "@tumpel/schemas": "https://github.com/tumpel/protocol/releases/download/v2.0.0-rc.34/tumpel-schemas-2.0.0-rc.34.tgz",

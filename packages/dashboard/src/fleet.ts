@@ -1,5 +1,4 @@
-import { MCP_PATH } from "@tumpel/api/constants";
-import { type CredentialProblem, checkCredential, credentialProblem } from "@tumpel/api/credentials";
+import { type CredentialProblem, checkCredential, credentialProblem } from "./credentials.ts";
 import { PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type {
@@ -168,7 +167,7 @@ export const SECRET_KIND_NAMES: Record<SecretKey["kind"], string> = {
 
 export const formatDate = (epochMs: number): string => formatTime(epochMs).slice(0, 10);
 
-export const mcpUrl = (apiOrigin: string): string => `${apiOrigin}${MCP_PATH}`;
+export const mcpUrl = (apiOrigin: string): string => `${apiOrigin}/mcp`;
 
 export interface AdmissionBudget {
   applied: boolean;

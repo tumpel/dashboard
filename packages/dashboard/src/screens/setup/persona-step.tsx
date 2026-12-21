@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { CredentialProblem } from "@tumpel/api/credentials";
+import type { CredentialProblem } from "../../credentials.ts";
 import { type FormEvent, useId, useState } from "react";
 import type { KnownSecretSet, PersonaSummary, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
