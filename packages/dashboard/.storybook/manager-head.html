@@ -1,0 +1,6 @@
+<script>
+  // The Storybook build uses relative paths, so it needs a trailing slash when served below a path such as /a/<name>.
+  if (!location.pathname.endsWith("/") && !location.pathname.endsWith(".html")) {
+    location.replace(`${location.pathname}/${location.search}${location.hash}`);
+  }
+</script>
