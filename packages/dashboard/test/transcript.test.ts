@@ -67,7 +67,8 @@ test("lines group into messages, and a line without parts is one agent message",
       },
       { lineSeq: 2, text: "", parts: [{ kind: "ToolCall", tool: "Edit", argument: "a.ts" }] },
       { lineSeq: 3, text: "[Bash] npm test" },
-      { lineSeq: 4, text: "", parts: [{ kind: "Report", text: "Done in 2 min." }] },
+      { lineSeq: 4, text: "", parts: [{ kind: "Report", text: "[error] Credit balance is too low" }] },
+      { lineSeq: 5, text: "", parts: [{ kind: "Report", text: "[result] 10 in", usage: {} }] },
     ],
   });
 
@@ -83,8 +84,32 @@ test("lines group into messages, and a line without parts is one agent message",
       ],
     },
     { kind: "Agent", id: "trn_1-3-0", texts: [{ id: "trn_1-3-0", text: "[Bash] npm test" }] },
-    { kind: "Note", id: "trn_1-4-0", text: "Done in 2 min." },
+    { kind: "Note", id: "trn_1-4-0", text: "[error] Credit balance is too low" },
   ]);
+});
+
+test("a completed turn closes with its time and summed cost, and with no cost while lines are missing or unpriced", () => {
+  const priced = [
+    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 300_000 } }] },
+    { lineSeq: 2, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 120_000 } }] },
+  ];
+  const unpriced = [{ lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: {} }] }];
+  const turn = { turnId: "trn_1", prompt: undefined, promptedAt: 1, steers: [] };
+
+  assert.deepEqual(
+    [
+      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 960_000, linesComplete: true } }),
+      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 7_500_000, linesComplete: false } }),
+      blocksOf({ ...turn, lines: unpriced, ended: { name: "This turn", spentMs: 45_000, linesComplete: true } }),
+      blocksOf({ ...turn, lines: priced }),
+    ],
+    [
+      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 16 min. $0.42" }],
+      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 2 h 5 min." }],
+      [{ kind: "Note", id: "trn_1-end", text: "This turn finished in 45 s." }],
+      [],
+    ],
+  );
 });
 
 test("a steer sits before the lines that arrived after it was sent, whatever its state", () => {

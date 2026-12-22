@@ -54,6 +54,14 @@ export const drainTranscript =
 const partsOf = ({ parts, text }: TranscriptText): NonNullable<TranscriptText["parts"]> =>
   parts === undefined || parts.some((part) => part.kind === "Unrecognised") ? [{ kind: "Text", text }] : parts;
 
+const timeSpent = (ms: number): string => {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
+
 const steerBlock = ({ steerId, prompt, createdAt, state }: Steer): TranscriptBlock => ({
   kind: "Steer",
   id: steerId,
@@ -68,13 +76,16 @@ export const blocksOf = ({
   promptedAt,
   steers,
   lines,
+  ended,
 }: {
   turnId: string;
   prompt: string | undefined;
   promptedAt: number;
   steers: readonly Steer[];
   lines: readonly TranscriptText[];
+  ended?: { name: string; spentMs: number; linesComplete: boolean };
 }): TranscriptBlock[] => {
+  let costMicroUsd: number | undefined;
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
   let placed = 0;
@@ -91,7 +102,10 @@ export const blocksOf = ({
     for (const [position, part] of partsOf(line).entries()) {
       const last = blocks.at(-1);
       const id = `${turnId}-${line.lineSeq}-${position}`;
-      if (part.kind === "Report") blocks.push({ kind: "Note", id, text: part.text });
+      if (part.kind === "Report") {
+        if (part.usage === undefined) blocks.push({ kind: "Note", id, text: part.text });
+        else if (part.usage.costMicroUsd !== undefined) costMicroUsd = (costMicroUsd ?? 0) + part.usage.costMicroUsd;
+      }
       if (part.kind === "Text") {
         if (last?.kind === "Agent") last.texts.push({ id, text: part.text });
         else blocks.push({ kind: "Agent", id, texts: [{ id, text: part.text }] });
@@ -102,5 +116,11 @@ export const blocksOf = ({
       }
     }
   }
-  return [...blocks, ...steers.slice(placed).map(steerBlock)];
+  blocks.push(...steers.slice(placed).map(steerBlock));
+  if (ended !== undefined) {
+    const cost = ended.linesComplete && costMicroUsd !== undefined ? ` $${(costMicroUsd / 1_000_000).toFixed(2)}` : "";
+    const text = `${ended.name} finished in ${timeSpent(ended.spentMs)}.${cost}`;
+    blocks.push({ kind: "Note", id: `${turnId}-end`, text });
+  }
+  return blocks;
 };
