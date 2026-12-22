@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   BotIcon,
@@ -18,10 +19,12 @@ import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
 import { MessageScrollerProvider, useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
+import { useTenantApi } from "../context";
 import { personaName, queuedStartFailed, repositoryLabel, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { useHarnessCatalog, useSessions, useSessionView, useSharedPersonas, useTurn } from "../queries";
+import { useHarnessCatalog, useSessions, useSessionView, useSharedPersonas } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
+import { turnOptions } from "../transcript-queries";
 import { SessionActionDialogs } from "./session-actions";
 import { Composer, useSendTurn } from "./session-composer";
 import { SessionPanel } from "./session-panel";
@@ -95,7 +98,13 @@ const LastTurnFailed = ({
 }) => {
   const { scrollToEnd } = useMessageScroller();
   const retry = useSendTurn(tenantId, session.sessionId, scrollToEnd);
-  const prompt = useTurn(tenantId, lastTurn.turnId).data?.prompt;
+  const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const readPrompt = useMutation({
+    mutationFn: () => queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurn.turnId)),
+    onSuccess: ({ prompt }) => retry.mutate(prompt),
+  });
+  const failed = [readPrompt, retry].find(({ isError }) => isError);
   const { title, advice } = queuedStartFailed(session)
     ? { title: "This session did not start", advice: "" }
     : (FAILURES[lastTurn.reason] ?? OTHER_FAILURE);
@@ -111,8 +120,8 @@ const LastTurnFailed = ({
             size="sm"
             variant="secondary"
             className="mt-2 justify-self-start"
-            disabled={prompt === undefined || retry.isPending}
-            onClick={() => prompt !== undefined && retry.mutate(prompt)}
+            disabled={readPrompt.isPending || retry.isPending}
+            onClick={() => readPrompt.mutate()}
           >
             <RotateCwIcon aria-hidden /> Try again
           </Button>
@@ -123,7 +132,7 @@ const LastTurnFailed = ({
           </Button>
         </AlertAction>
       </Alert>
-      {retry.isError && <ProblemBlock error={retry.error} />}
+      {failed !== undefined && <ProblemBlock error={failed.error} />}
     </>
   );
 };

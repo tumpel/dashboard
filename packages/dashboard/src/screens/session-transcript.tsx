@@ -17,6 +17,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
 import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
+import { isUnfinished } from "../session-view";
 import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
 
 const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
@@ -288,7 +289,7 @@ const OneTurn = ({
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
-  const [reads] = useTurnReads(tenantId, turn.sessionId, [turn.turnId], compact);
+  const [reads] = useTurnReads(tenantId, turn.sessionId, [turn], compact);
   if (reads === undefined || !isSettled(reads)) return <LoadingTranscript />;
   return (
     <Frame>
@@ -355,28 +356,29 @@ const SessionTurns = ({
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
-  const older = useOlderTurns(tenantId, session.sessionId, turns.nextCursor);
-  const [oldestAsked, setOldestAsked] = useState(target ?? turns.items[0]?.turnId);
-  const listed = [...(older.data ?? []), ...turns.items.toReversed()];
-  const asked = older.data === undefined ? listed.findIndex(({ turnId }) => turnId === oldestAsked) : 0;
-  const newest = listed.at(-1);
-  if (asked === -1 && newest !== undefined) setOldestAsked(newest.turnId);
-  const first = asked === -1 ? Math.max(0, listed.length - 1) : asked;
-  const reads = useTurnReads(
-    tenantId,
-    session.sessionId,
-    listed.slice(first).map(({ turnId }) => turnId),
-    compact,
+  const older = useOlderTurns(tenantId, session.sessionId);
+  const [oldestAsked, setOldestAsked] = useState(
+    () => (turns.items.findLast((turn) => turn.turnId === target || isUnfinished(turn)) ?? turns.items[0])?.turnId,
   );
+  const listed = turns.items.toReversed();
+  const first = Math.max(
+    0,
+    listed.findIndex(({ turnId }) => turnId === oldestAsked),
+  );
+  const newest = listed.at(-1);
+  const reads = useTurnReads(tenantId, session.sessionId, listed.slice(first), compact);
   const settled = reads.map(isSettled);
   const [opened, setOpened] = useState(false);
   if (!opened && settled.at(-1) === true) setOpened(true);
   const end = settled.lastIndexOf(true) + 1;
   const start = settled.lastIndexOf(false, end - 1) + 1;
-  const hasEarlier = first > 0 || older.hasMore;
+  const { nextCursor } = turns;
+  const hasEarlier = first > 0 || nextCursor !== null;
+  const failedEarlier = older.isError && nextCursor !== null;
   const askEarlier = () => {
     if (first > 0) setOldestAsked(listed[Math.max(0, first - TURN_PAGE_SIZE)]?.turnId);
-    else void older.fetchNextPage({ cancelRefetch: false });
+    else if (nextCursor !== null)
+      older.mutate(nextCursor, { onSuccess: ({ items }) => setOldestAsked(items.at(-1)?.turnId) });
   };
 
   if (listed.length === 0) {
@@ -385,11 +387,9 @@ const SessionTurns = ({
   if (!opened || end === 0) return <LoadingTranscript />;
   return (
     <Frame>
-      {older.isError && (
-        <ProblemBlock className="mb-5 max-w-4xl" error={older.error} onRetry={() => void older.fetchNextPage()} />
-      )}
-      {!older.isError && (start > 0 || hasEarlier) && (
-        <EarlierTurns ready={start === 0 && hasEarlier && !older.isFetching} onSeen={askEarlier} />
+      {failedEarlier && <ProblemBlock className="mb-5 max-w-4xl" error={older.error} onRetry={askEarlier} />}
+      {!failedEarlier && (start > 0 || hasEarlier) && (
+        <EarlierTurns ready={start === 0 && hasEarlier && !older.isPending} onSeen={askEarlier} />
       )}
       {start === 0 && !hasEarlier && listed.length > TURN_PAGE_SIZE && (
         <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
@@ -402,7 +402,7 @@ const SessionTurns = ({
             <TurnItems
               key={turn.turnId}
               turn={turn}
-              name={older.hasMore ? "This turn" : `Turn ${first + start + position + 1}`}
+              name={nextCursor !== null ? "This turn" : `Turn ${first + start + position + 1}`}
               reads={read}
               principalId={whoami.data?.principal.principalId}
               now={now}

@@ -184,8 +184,8 @@ export const SessionPanel = ({
   const handovers = useCredentialHandovers(tenantId, view);
   const stopFailures = useStopFailures(tenantId, view);
   const turnName = (turnId: string): string => {
-    const index = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
-    return index === -1 ? "Turn" : `Turn ${index + 1}`;
+    const newer = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
+    return turns.data === undefined || newer === -1 ? "Turn" : `Turn ${turns.data.length - newer}`;
   };
   return (
     <RightPanel title={sessionLabel(session)} description={repositoryLabel(session.repository)} onClose={onClose}>
@@ -213,7 +213,7 @@ export const SessionPanel = ({
         <SessionStartup tenantId={tenantId} session={session} turnName={turnName} />
       </ReadSection>
       <ReadSection title="Cost" description="What the turns cost so far.">
-        <ReadRows read={turns}>{(found) => <SessionCost turns={found} turnName={turnName} />}</ReadRows>
+        <ReadRows read={turns}>{(found) => <SessionCost turns={found.toReversed()} turnName={turnName} />}</ReadRows>
       </ReadSection>
       <ReadSection title="Snapshots" description="The files saved after each turn. A new box starts from the latest.">
         <ReadRows read={snapshots}>

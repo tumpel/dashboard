@@ -125,7 +125,7 @@ const RAW = COMPACT.map((text) =>
 export const turnFakes = (
   turns: Turn[],
 ): Pick<TumpelApi, "listTurns" | "getTurn" | "listSnapshots" | "listCredentialHandovers"> => ({
-  listTurns: async () => turns,
+  listTurns: async () => turns.toReversed(),
   listSnapshots: async () => [],
   listCredentialHandovers: async () => [],
   getTurn: async (turnId) => {
@@ -159,7 +159,7 @@ export const viewOf =
   ): TumpelApi["getSessionView"] =>
   async (sessionId) => {
     const whole = <T>(items: T[]) => ({ items, nextCursor: null });
-    const turns = (await api.listTurns(sessionId)).toReversed();
+    const turns = await api.listTurns(sessionId);
     const newest = turns.slice(0, VIEW_PAGE_SIZE);
     return {
       session: await api.getSession(sessionId),
@@ -261,7 +261,7 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
       const { name: _, ...archived } = find(sessionId);
       return { ...archived, state: "Archived" };
     },
-    listTurns: async (sessionId) => turnsFor(find(sessionId)),
+    listTurns: async (sessionId) => turnsFor(find(sessionId)).toReversed(),
     listSteers: async () => [],
     getTurn: async (turnId) => {
       const turn = sessions.flatMap((session) => turnsFor(session)).find((item) => item.turnId === turnId);

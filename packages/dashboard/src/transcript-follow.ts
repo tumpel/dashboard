@@ -1,7 +1,18 @@
-import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
+import {
+  focusManager,
+  type InvalidateQueryFilters,
+  type QueryCacheNotifyEvent,
+  type QueryClient,
+} from "@tanstack/react-query";
 import type { EventSubscription, Steer, TranscriptFollowPair, TranscriptFrame } from "./api/port.ts";
 import { mergePage, type TranscriptView } from "./transcript.ts";
 import { isTranscriptKey, steersKey, transcriptKey } from "./transcript-queries.ts";
+
+const OBSERVER_CHANGES: ReadonlySet<QueryCacheNotifyEvent["type"]> = new Set([
+  "observerAdded",
+  "observerRemoved",
+  "observerOptionsUpdated",
+]);
 
 const samePair = (left: TranscriptFollowPair, right: TranscriptFollowPair): boolean =>
   left.sessionId === right.sessionId && left.compact === right.compact;
@@ -42,7 +53,7 @@ export const followTranscripts = (
     });
 
   const stopCache = client.getQueryCache().subscribe(({ type, query }) => {
-    if ((type === "observerAdded" || type === "observerRemoved") && isTranscriptKey(query.queryKey)) sync();
+    if (OBSERVER_CHANGES.has(type) && isTranscriptKey(query.queryKey)) sync();
   });
   const stopFocus = focusManager.subscribe(sync);
   sync();

@@ -1,45 +1,98 @@
-import { type InfiniteData, infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
-import type { SessionSummary, SessionView, StartedSession, TumpelApi, Turn, TurnPage } from "./api/port.ts";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import type {
+  SessionSummary,
+  SessionView,
+  StartedSession,
+  TumpelApi,
+  Turn,
+  TurnPage,
+  TurnSummary,
+} from "./api/port.ts";
 import { sessionKey } from "./session-list.ts";
 import { turnKey } from "./transcript-queries.ts";
 
 export const sessionViewKey = (tenantId: string, sessionId: string) =>
   [...sessionKey(tenantId, sessionId), "view"] as const;
 
-const keepingEarlierTurns = (known: TurnPage | undefined, read: TurnPage): TurnPage => {
-  const oldestRead = read.items.at(-1)?.turnId;
-  const earlier = known?.items.slice(known.items.findIndex(({ turnId }) => turnId === oldestRead) + 1) ?? [];
-  if (known === undefined || earlier.length === 0 || earlier.length === known.items.length) return read;
-  if (earlier.some(({ state }) => state === "Offered" || state === "Running")) return read;
-  return { items: [...read.items, ...earlier], nextCursor: known.nextCursor };
+export type ListName = "turns" | "snapshots" | "credentialHandovers" | "stopFailures";
+
+interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+const joined = <T>(known: Page<T> | undefined, read: Page<T>, idOf: (item: T) => string): Page<T> | undefined => {
+  if (known === undefined || known.items.length === 0 || read.nextCursor === null) return read;
+  const readIds = new Set(read.items.map(idOf));
+  const reached = known.items.findLastIndex((item) => readIds.has(idOf(item)));
+  if (reached === -1) return undefined;
+  const earlier = known.items.slice(reached + 1);
+  return earlier.length === 0 ? read : { items: [...read.items, ...earlier], nextCursor: known.nextCursor };
 };
 
-export const sessionViewOptions = (api: Pick<TumpelApi, "getSessionView">, tenantId: string, sessionId: string) => {
+export const isUnfinished = ({ state }: TurnSummary): boolean => state === "Offered" || state === "Running";
+
+const joinedTurns = async (
+  known: () => TurnPage | undefined,
+  first: TurnPage,
+  readOlder: (after: string) => Promise<TurnPage>,
+): Promise<TurnPage> => {
+  let read = first;
+  while (read.nextCursor !== null) {
+    const turns = joined(known(), read, ({ turnId }) => turnId);
+    if (turns !== undefined && !turns.items.slice(read.items.length).some(isUnfinished)) return turns;
+    const older = await readOlder(read.nextCursor);
+    read = { items: [...read.items, ...older.items], nextCursor: older.nextCursor };
+  }
+  return read;
+};
+
+export const sessionViewOptions = (
+  api: Pick<TumpelApi, "getSessionView" | "listOlderTurns">,
+  tenantId: string,
+  sessionId: string,
+) => {
   const queryKey = sessionViewKey(tenantId, sessionId);
   return queryOptions({
     queryKey,
-    queryFn: async ({ client }) => {
-      const view = await api.getSessionView(sessionId);
-      return { ...view, turns: keepingEarlierTurns(client.getQueryData<SessionView>(queryKey)?.turns, view.turns) };
+    queryFn: async ({ client }): Promise<SessionView> => {
+      const known = () => client.getQueryData<SessionView>(queryKey);
+      const read = await api.getSessionView(sessionId);
+      const turns = await joinedTurns(
+        () => known()?.turns,
+        read.turns,
+        (after) => api.listOlderTurns(sessionId, after),
+      );
+      const { snapshots, credentialHandovers, stopFailures } = read;
+      return {
+        ...read,
+        turns,
+        snapshots: joined(known()?.snapshots, snapshots, ({ snapshotId }) => snapshotId) ?? snapshots,
+        credentialHandovers:
+          joined(
+            known()?.credentialHandovers,
+            credentialHandovers,
+            ({ credentialHandoverId }) => credentialHandoverId,
+          ) ?? credentialHandovers,
+        stopFailures: joined(known()?.stopFailures, stopFailures, ({ stopFailureId }) => stopFailureId) ?? stopFailures,
+      };
     },
   });
 };
 
-export const olderTurnsOptions = (
-  api: Pick<TumpelApi, "listOlderTurns">,
-  tenantId: string,
-  sessionId: string,
+export const addOlder = <K extends ListName>(
+  client: QueryClient,
+  queryKey: ReturnType<typeof sessionViewKey>,
+  name: K,
   after: string,
-) =>
-  infiniteQueryOptions({
-    queryKey: [...sessionKey(tenantId, sessionId), "olderTurns", after],
-    enabled: false,
-    gcTime: 0,
-    initialPageParam: after,
-    queryFn: ({ pageParam }) => api.listOlderTurns(sessionId, pageParam),
-    getNextPageParam: (lastPage) => lastPage.nextCursor,
-    select: (data: InfiniteData<TurnPage>) => data.pages.flatMap((page) => page.items).reverse(),
-  });
+  items: SessionView[K]["items"],
+  nextCursor: string | null,
+): void =>
+  void client.setQueryData<SessionView>(queryKey, (known) =>
+    known?.[name].nextCursor === after
+      ? { ...known, [name]: { items: [...known[name].items, ...items], nextCursor } }
+      : known,
+  );
 
 const NOTHING_YET = { items: [], nextCursor: null };
 

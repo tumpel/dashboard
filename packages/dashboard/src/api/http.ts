@@ -312,13 +312,13 @@ export const createHttpApi = (
         "SessionSchema",
         client.POST("/v1/sessions/{sessionId}/archive", { params: { path: { sessionId } } }),
       ),
-    listTurns: (sessionId) =>
+    listTurns: (sessionId, from) =>
       settlePages(
         "Turns_list",
         (data) => decode("TurnPageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/turns", {
-            params: { path: { sessionId }, query: { order: "CreatedAscending", after } },
+            params: { path: { sessionId }, query: { order: "CreatedDescending", after } },
           }),
       ),
     listOlderTurns: (sessionId, after) =>
@@ -358,27 +358,27 @@ export const createHttpApi = (
         "TranscriptPageSchema",
         client.GET("/v1/sessions/{sessionId}/transcript", { params: { path: { sessionId }, query }, signal }),
       ),
-    listSnapshots: (sessionId) =>
+    listSnapshots: (sessionId, from) =>
       settlePages(
         "Snapshots_list",
         (data) => decode("SnapshotPageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/snapshots", { params: { path: { sessionId }, query: { after } } }),
       ),
-    listCredentialHandovers: (sessionId) =>
+    listCredentialHandovers: (sessionId, from) =>
       settlePages(
         "Sessions_listCredentialHandovers",
         (data) => decode("CredentialHandoverPageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/credential-handovers", {
             params: { path: { sessionId }, query: { after } },
           }),
       ),
-    listStopFailures: (sessionId) =>
+    listStopFailures: (sessionId, from) =>
       settlePages(
         "Sessions_listStopFailures",
         (data) => decode("StopFailurePageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/stop-failures", { params: { path: { sessionId }, query: { after } } }),
       ),
     getSessionLifecycle: () =>

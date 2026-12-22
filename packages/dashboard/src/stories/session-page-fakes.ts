@@ -54,6 +54,10 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     if (found === undefined) throw new Error(`No design session ${sessionId}; add it to session-page-fixtures.ts`);
     return found;
   };
+  const newestTurns = (sessionId: string): Turn[] =>
+    find(sessionId)
+      .transcript.map(({ turn }) => turn)
+      .toReversed();
   const findTurn = (turnId: string): TurnTranscript => {
     const found = [...sessions.values()]
       .flatMap(({ transcript }) => transcript)
@@ -99,16 +103,10 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     getSession: async (sessionId) => find(sessionId).session,
     stopSession: async (sessionId) => ({ ...find(sessionId).session, state: "Stopping" }) as Session,
     archiveSession: async (sessionId) => ({ ...find(sessionId).session, state: "Archived" }) as Session,
-    listTurns: async (sessionId) => find(sessionId).transcript.map(({ turn }) => turn),
+    listTurns: async (sessionId, after) =>
+      pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, Number.POSITIVE_INFINITY, after).items,
     listOlderTurns: async (sessionId, after) =>
-      pageAfter(
-        find(sessionId)
-          .transcript.map(({ turn }) => turn)
-          .toReversed(),
-        ({ turnId }) => turnId,
-        TURN_PAGE_SIZE,
-        after,
-      ),
+      pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, TURN_PAGE_SIZE, after),
     getTurn: async (turnId) => findTurn(turnId).turn,
     listSteers: async (turnId) => findTurn(turnId).steers,
     steerTurn: async (turnId, prompt) => {
