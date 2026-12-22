@@ -37,19 +37,17 @@ export interface MetricsView {
   offsetMinutes: number;
   custom: boolean;
   range: MetricRange;
-  now: number;
   updatedAt: number;
 }
 
 const REFRESH_MS = 60_000;
 
-const useLiveNow = (live: boolean): { now: number; updatedAt: number } => {
+const useUpdatedAt = (): number => {
   const clock = useClock();
-  const [now, setNow] = useState(clock);
+  const [updatedAt, setUpdatedAt] = useState(clock);
   useEffect(() => {
-    if (!live) return;
     const refresh = () => {
-      if (document.visibilityState === "visible") setNow(clock());
+      if (document.visibilityState === "visible") setUpdatedAt(clock());
     };
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
@@ -57,18 +55,18 @@ const useLiveNow = (live: boolean): { now: number; updatedAt: number } => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [clock, live]);
-  return { now, updatedAt: now };
+  }, [clock]);
+  return updatedAt;
 };
 
 export const useMetricsView = (tenantId: string, search: MetricsSearch): MetricsView => {
   const requested = { from: Date.parse(search.from[0] ?? ""), to: Date.parse(search.to[0] ?? "") };
-  const clock = useClock();
-  const custom = customRangeValid(requested, clock());
-  const { now, updatedAt } = useLiveNow(!custom);
+  const now = useClock()();
+  const updatedAt = useUpdatedAt();
+  const custom = customRangeValid(requested, now);
   const offsetMinutes = -new Date(now).getTimezoneOffset();
   const range: MetricRange = search.range[0] ?? "24h";
-  const span = custom ? requested : spanFor(range, now);
+  const span = custom ? requested : spanFor(range, updatedAt);
   return {
     tenantId,
     search,
@@ -79,7 +77,6 @@ export const useMetricsView = (tenantId: string, search: MetricsSearch): Metrics
     offsetMinutes,
     custom,
     range,
-    now,
     updatedAt,
   };
 };
@@ -125,10 +122,11 @@ export const ZoomControls = ({ view }: { view: MetricsView }) => {
 
 export const useZoom = (view: MetricsView): ((from: number, to: number) => void) => {
   const set = useSetSearch();
+  const clock = useClock();
   return (from, to) =>
     set({
       from: [zoned(from, view.offsetMinutes)],
-      to: [zoned(endByNow(to, view.now), view.offsetMinutes)],
+      to: [zoned(endByNow(to, clock()), view.offsetMinutes)],
       bucket: [],
       back:
         view.search.back.length > 0
@@ -141,10 +139,11 @@ export const useZoom = (view: MetricsView): ((from: number, to: number) => void)
 
 const CustomRange = ({ view, onApply }: { view: MetricsView; onApply: () => void }) => {
   const set = useSetSearch();
+  const now = useClock()();
   const [from, setFrom] = useState(localInput(view.span.from, view.offsetMinutes));
-  const [to, setTo] = useState(localInput(endByNow(view.span.to, view.now), view.offsetMinutes));
+  const [to, setTo] = useState(localInput(endByNow(view.span.to, now), view.offsetMinutes));
   const span = { from: parseLocalInput(from, view.offsetMinutes), to: parseLocalInput(to, view.offsetMinutes) };
-  const valid = customRangeValid(span, view.now);
+  const valid = customRangeValid(span, now);
   return (
     <form
       className="grid gap-2 border-t p-3"
