@@ -80,6 +80,8 @@ type TurnEnd =
   | { state: "Completed" | "Running" | "Offered" }
   | { state: "Failed"; reason: "TurnTimedOut"; detail: string };
 
+const COSTS = [510_000, 420_000, 790_000, 260_000];
+
 const turn = (
   sessionId: string,
   index: number,
@@ -101,6 +103,9 @@ const turn = (
     lineCount: parts.length,
     createdAt: at(startedAgo),
     updatedAt: at(startedAgo - minutes),
+    ...((end.state === "Completed" || end.state === "Failed") && {
+      cost: { costBasis: "Billed" as const, costMicroUsd: COSTS[index % COSTS.length] ?? 0 },
+    }),
   };
   return {
     turn: end.state === "Failed" ? { ...base, ...end, failedAt: isoAt(startedAgo - minutes) } : { ...base, ...end },

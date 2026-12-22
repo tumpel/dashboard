@@ -7,7 +7,6 @@ import {
   bucketLabel,
   bucketRows,
   bucketWindow,
-  costByTurn,
   customRangeValid,
   entityColor,
   failureShare,
@@ -155,27 +154,19 @@ test("values read in the metric's unit", () => {
   assert.equal(formatValue(3.5, "{turn}", "Count"), "4");
 });
 
-const costPoint = (turnId: string, value: number, costBasis: string) => ({
-  turnId,
-  sessionId: "ses_a",
-  at: "2026-11-15T14:00:00+01:00",
-  value,
-  dimensions: { costBasis },
-});
-
-test("cost splits billed from not billed, and a NotReported point leaves the turn unreported", () => {
-  const tallies = costByTurn([
-    costPoint("trn_1", 100, "Billed"),
-    costPoint("trn_1", 50, "NotBilled"),
-    costPoint("trn_2", 30, "NotBilled"),
-    costPoint("trn_3", 0, "NotReported"),
-    costPoint("trn_4", 20, "Unknown"),
-  ]);
-  assert.deepEqual(tallies.get("trn_1"), { billed: 100, notBilled: 50, reported: true });
-  assert.deepEqual(tallies.get("trn_3"), { billed: 0, notBilled: 0, reported: false });
-  assert.deepEqual(tallies.get("trn_4"), { billed: 0, notBilled: 0, reported: false });
-  assert.deepEqual(sessionCost(tallies.values()), { billed: 100, notBilled: 80, reported: true });
-  assert.deepEqual(sessionCost([]), { billed: 0, notBilled: 0, reported: false });
+test("a session's cost adds up its turns by what was billed, and is not reported when no turn carries a known cost", () => {
+  const unknown = { cost: { costBasis: "Unrecognised" as const } };
+  assert.deepEqual(
+    sessionCost([
+      { cost: { costBasis: "Billed", costMicroUsd: 1_850_000 } },
+      { cost: { costBasis: "Billed", costMicroUsd: 150_000 } },
+      { cost: { costBasis: "NotBilled", costMicroUsd: 30 } },
+      unknown,
+      {},
+    ]),
+    { billed: 2_000_000, notBilled: 30, reported: true },
+  );
+  assert.deepEqual(sessionCost([{}, unknown]), { billed: 0, notBilled: 0, reported: false });
 });
 
 test("a tile reads each group's newest bucket and skips groups with no points", () => {
