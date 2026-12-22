@@ -41,7 +41,7 @@ import { DeleteTriggerDialog } from "./trigger-form";
 const ROUTE = "/t/$tenantId/triggers/$triggerId";
 
 const modelText = ({ model, sessionId }: Pick<Trigger, "model" | "sessionId">): string =>
-  model ?? (sessionId === undefined ? "model follows the persona" : "model follows the session");
+  sessionId === undefined ? (model ?? "model follows the persona") : "model follows the session";
 
 const Status = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid content-start gap-1">

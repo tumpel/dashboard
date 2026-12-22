@@ -381,6 +381,8 @@ const TriggerEditor = ({
   const untargeted = trigger?.sessionId === undefined;
   const [model, setModel] = useState(trigger?.model ?? "");
   const modelRequired = trigger?.model !== undefined;
+  const namedHint = modelRequired ? "Every session this trigger starts runs the model named here." : MODEL_HINT;
+  const modelHint = untargeted ? namedHint : "Each turn runs the model its session has when the trigger fires.";
   const [promptText, setPromptText] = useState(trigger?.prompt ?? "");
   const [dirty, setDirty] = useState(false);
   const guard = useUnsavedGuard(dirty);
@@ -699,11 +701,7 @@ const TriggerEditor = ({
                   id={ids.model}
                   label={modelRequired ? "Model" : "Model (optional)"}
                   error={refusal("model")}
-                  hint={
-                    modelRequired
-                      ? "This trigger names its own model. To follow the persona instead, create a new trigger without a model."
-                      : MODEL_HINT
-                  }
+                  hint={modelHint}
                 >
                   <Input
                     id={ids.model}

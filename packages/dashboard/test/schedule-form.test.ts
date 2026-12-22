@@ -277,7 +277,7 @@ test("a one-off wake-up at a repeated local time asks for the offset and sends t
       },
     },
   ]);
-  assert.match(status.textContent ?? "", /TargetSends a turn to ses_a/);
+  assert.match(status.textContent ?? "", /TargetSends a turn to ses_a.*model follows the session/);
   await screen.findByText("No refused run yet.");
 });
 
