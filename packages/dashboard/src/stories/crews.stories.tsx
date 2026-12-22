@@ -51,7 +51,7 @@ export const OlderControlPlane: Story = {
             400,
             "InvalidRequest",
             "Invalid list query",
-            "subscriptions.list refused the query: body: Unrecognized key",
+            'subscriptions.list refused the query: body: Unrecognized key: "crewId"',
             "Use a listed order",
           ),
         ),

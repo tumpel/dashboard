@@ -26,7 +26,7 @@ export const workTitle = (work: SubscriptionSummary, now: number): string =>
 export const cannotListByCrew = (error: unknown): boolean => {
   if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") return false;
   const { code, detail } = error.failure.problem;
-  return code === "InvalidRequest" && detail.includes("Unrecognized key");
+  return code === "InvalidRequest" && detail.includes('Unrecognized key: "crewId"');
 };
 
 export const END_REASONS: Record<SubscriptionEndReason, string> = {

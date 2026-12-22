@@ -108,22 +108,20 @@ test("work without a goal shows when it started, and without crew tags it lists 
   assert.equal(requests.includes("GET /v1/sessions"), false);
 });
 
-test("a control plane that cannot filter by crew tells the person to update it", async (t) => {
-  await open(t, "/t/tnt_a/crews/crw_a", {
-    "GET /v1/crews/crw_a": () => [200, crew],
-    "GET /v1/subscriptions": () => [
-      400,
-      {
-        code: "InvalidRequest",
-        title: "Invalid list query",
-        detail: 'subscriptions.list refused the query: body: Unrecognized key: "crewId"',
-        fix: "",
-      },
-    ],
-  });
+for (const { key, title } of [
+  { key: "crewId", title: "Your control plane cannot list a crew's work yet" },
+  { key: "limit", title: "Invalid list query" },
+]) {
+  test(`a control plane that refuses the ${key} query field shows "${title}"`, async (t) => {
+    const detail = `subscriptions.list refused the query: body: Unrecognized key: "${key}"`;
+    await open(t, "/t/tnt_a/crews/crw_a", {
+      "GET /v1/crews/crw_a": () => [200, crew],
+      "GET /v1/subscriptions": () => [400, { code: "InvalidRequest", title: "Invalid list query", detail, fix: "" }],
+    });
 
-  await screen.findByText("Your control plane cannot list a crew's work yet", undefined, WAIT);
-});
+    await screen.findByRole("heading", { name: title }, WAIT);
+  });
+}
 
 test("a link to another crew's work offers no pause", async (t) => {
   await open(t, "/t/tnt_a/crews/crw_a#work-sub_a", {
