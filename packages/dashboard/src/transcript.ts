@@ -54,6 +54,14 @@ export const drainTranscript =
 const partsOf = ({ parts, text }: TranscriptText): NonNullable<TranscriptText["parts"]> =>
   parts === undefined || parts.some((part) => part.kind === "Unrecognised") ? [{ kind: "Text", text }] : parts;
 
+const steerBlock = ({ steerId, prompt, createdAt, state }: Steer): TranscriptBlock => ({
+  kind: "Steer",
+  id: steerId,
+  text: prompt,
+  at: createdAt,
+  state,
+});
+
 export const blocksOf = ({
   turnId,
   prompt,
@@ -69,14 +77,13 @@ export const blocksOf = ({
 }): TranscriptBlock[] => {
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
-  const unplaced = [...steers];
-  const placeSteersBefore = (time: number): void => {
-    const later = unplaced.findIndex(({ createdAt }) => createdAt >= time);
-    for (const { steerId, prompt: text, createdAt, state } of unplaced.splice(0, later === -1 ? Infinity : later))
-      blocks.push({ kind: "Steer", id: steerId, text, at: createdAt, state });
-  };
+  let placed = 0;
   for (const line of lines) {
-    if (line.createdAt !== undefined) placeSteersBefore(line.createdAt);
+    const { createdAt = 0 } = line;
+    for (let next = steers[placed]; next !== undefined && next.createdAt < createdAt; next = steers[placed]) {
+      blocks.push(steerBlock(next));
+      placed += 1;
+    }
     for (const [position, part] of partsOf(line).entries()) {
       const last = blocks.at(-1);
       const id = `${turnId}-${line.lineSeq}-${position}`;
@@ -91,6 +98,5 @@ export const blocksOf = ({
       }
     }
   }
-  placeSteersBefore(Infinity);
-  return blocks;
+  return [...blocks, ...steers.slice(placed).map(steerBlock)];
 };

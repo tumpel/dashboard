@@ -183,18 +183,21 @@ const detailsOf = (transcript: TurnTranscript[]): SessionDetails => {
       createdAt: turn.updatedAt,
       updatedAt: turn.updatedAt,
     })),
-    handovers: started.toReversed().map(({ turn }, index) => ({
-      credentialHandoverId: `chd_${turn.turnId}`,
-      tenantId: TENANT_ID,
-      sessionId: turn.sessionId,
-      turnId: turn.turnId,
-      hostId: "hst_placeholder01",
-      boxId: turn.boxId,
-      variableNames:
-        index === started.length - 1 ? ["CLAUDE_CODE_OAUTH_TOKEN"] : ["CLAUDE_CODE_OAUTH_TOKEN", "NPM_TOKEN"],
-      repositoryCredentialSource: "GitHubApp",
-      createdAt: turn.createdAt,
-    })),
+    handovers: started
+      .map(
+        ({ turn }, index): CredentialHandover => ({
+          credentialHandoverId: `chd_${turn.turnId}`,
+          tenantId: TENANT_ID,
+          sessionId: turn.sessionId,
+          turnId: turn.turnId,
+          hostId: "hst_placeholder01",
+          boxId: turn.boxId,
+          variableNames: index === 0 ? ["CLAUDE_CODE_OAUTH_TOKEN"] : ["CLAUDE_CODE_OAUTH_TOKEN", "NPM_TOKEN"],
+          repositoryCredentialSource: "GitHubApp",
+          createdAt: turn.createdAt,
+        }),
+      )
+      .toReversed(),
     stopFailures: [],
     subscription: null,
   };

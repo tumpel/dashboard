@@ -87,7 +87,7 @@ test("lines group into messages, and a line without parts is one agent message",
   ]);
 });
 
-test("a steer sits where it was sent, whatever its state", () => {
+test("a steer sits before the lines that arrived after it was sent, whatever its state", () => {
   const blocks = blocksOf({
     turnId: "trn_1",
     prompt: "Fix it",
@@ -96,7 +96,7 @@ test("a steer sits where it was sent, whatever its state", () => {
     lines: [
       { lineSeq: 1, text: "one", createdAt: 10 },
       { lineSeq: 2, text: "two", createdAt: 20 },
-      { lineSeq: 3, text: "three", createdAt: 30 },
+      { lineSeq: 3, text: "three", createdAt: 20 },
     ],
   });
 
