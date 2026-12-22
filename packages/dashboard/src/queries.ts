@@ -28,6 +28,7 @@ import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./c
 import { useTenantApi } from "./context.tsx";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
+import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
@@ -451,6 +452,9 @@ export const useSessionPoints = (
 
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
+  if (event.event === "PrebuildDone" || event.event === "PrebuildFailed" || event.event === "PrebuildStartRefused") {
+    return [{ queryKey: prebuildKeys.all(tenantId) }];
+  }
   if ("sessionId" in event) return [];
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [];

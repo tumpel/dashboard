@@ -2,7 +2,7 @@ import { CircleDashedIcon, PackageCheckIcon, PackageIcon, PackageXIcon } from "l
 import type { ReactNode } from "react";
 import { type PrebuildLayerAbsence, type SessionPrebuildLayer, shortDigest } from "./model";
 
-const ABSENCE_TEXT: Record<PrebuildLayerAbsence, string> = {
+const ABSENCE_TEXT: Partial<Record<PrebuildLayerAbsence, string>> = {
   BuildsPrebuild: "This session builds the repository's prebuild.",
   HostNotAmd64: "The host is not Amd64, and prebuilds only run on Amd64 hosts.",
   HostOutdated: "The host's supervisor is too old for prebuilds. Update the supervisor on the host.",
@@ -47,9 +47,16 @@ export const SessionPrebuildNote = ({ layer }: { layer: SessionPrebuildLayer | n
       </Line>
     );
   }
+  if (layer.layer === "None") {
+    return (
+      <Line icon={<PackageIcon className="size-4" aria-hidden />} label="No prebuild">
+        Started on the plain base image. {ABSENCE_TEXT[layer.reason] ?? layer.detail}
+      </Line>
+    );
+  }
   return (
-    <Line icon={<PackageIcon className="size-4" aria-hidden />} label="No prebuild">
-      Started on the plain base image. {ABSENCE_TEXT[layer.reason]}
+    <Line icon={<PackageIcon className="size-4" aria-hidden />} label="Prebuild">
+      This dashboard does not recognise how this box started. Reload the page; an update likely fixes it.
     </Line>
   );
 };

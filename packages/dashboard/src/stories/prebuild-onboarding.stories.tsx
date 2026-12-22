@@ -1,8 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ComponentProps } from "react";
+import type { ComponentProps } from "react";
 import { userEvent, within } from "storybook/test";
 import { OnboardingWizard } from "../screens/prebuild/onboarding-wizard";
+import { TENANT_ID } from "./harness";
 import { MOBILE_390, Page, PREVIEW, PREVIEW_FINDINGS, SECRET_SETS } from "./prebuild-fixtures";
+
+const template = (prebuildTemplateId: string, label: string) => ({
+  prebuildTemplateId,
+  prebuildTemplateVersion: 1,
+  label,
+});
+
+const NODE = template("node-npm", "Node with npm");
+const TEMPLATES = [NODE, template("rust-cargo", "Rust with Cargo"), template("python-uv", "Python with uv")];
 
 const Wizard = (props: ComponentProps<typeof OnboardingWizard>) => (
   <Page>
@@ -16,6 +26,7 @@ export default meta;
 type Story = StoryObj<typeof Wizard>;
 
 const base: ComponentProps<typeof OnboardingWizard> = {
+  tenantId: TENANT_ID,
   initialStep: 0,
   initialDraft: {
     repository: "owner/repo-name",
@@ -28,6 +39,11 @@ const base: ComponentProps<typeof OnboardingWizard> = {
   secretSets: SECRET_SETS,
   maxSecretSets: 100,
   refusal: null,
+  pullRequest: { onOpen: () => undefined, onCheckAgain: () => undefined, pending: false, error: null },
+  onboarding: false,
+  onCheck: () => undefined,
+  onOnboard: () => undefined,
+  onExit: () => undefined,
 };
 
 export const Repository: Story = { args: base };
@@ -43,7 +59,7 @@ export const NoCacheKey: Story = {
     check: {
       kind: "Missing",
       missing: "CacheKey",
-      templates: ["Node with npm", "Rust with Cargo", "Python with uv"],
+      templates: TEMPLATES,
       pullRequest: null,
     },
   },
@@ -55,8 +71,15 @@ export const TemplatePullRequestOpen: Story = {
     check: {
       kind: "Missing",
       missing: "Devcontainer",
-      templates: ["Node with npm"],
-      pullRequest: { number: 42, url: "https://github.com/owner/repo-name/pull/42", state: "Open" },
+      templates: [NODE],
+      pullRequest: {
+        repository: "https://github.com/owner/repo-name",
+        branch: "tumpel/devcontainer",
+        baseBranch: "main",
+        pullRequestNumber: 42,
+        url: "https://github.com/owner/repo-name/pull/42",
+        state: "Open",
+      },
     },
   },
 };
@@ -90,7 +113,7 @@ export const ReviewCheckNotPassed: Story = {
   args: {
     ...base,
     initialStep: 4,
-    check: { kind: "Missing", missing: "CacheKey", templates: ["Node with npm"], pullRequest: null },
+    check: { kind: "Missing", missing: "CacheKey", templates: [NODE], pullRequest: null },
   },
 };
 export const AlreadyOnboarded: Story = {

@@ -607,6 +607,8 @@ const inlineFile = (path: string, text: string): Persona["files"][number] => ({
 
 const file = (path: string, kib: number, seed: string) => storedFile(path, digest(seed), kib * 1024);
 
+export const PREBUILD_SETTINGS = { failureLimit: 10, keptBaseImages: 3, maxSecretSets: 100 };
+
 const RESOLVED_LIFECYCLE = { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 };
 
 const persona = (
@@ -817,6 +819,58 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
         stoppedSeconds: timeouts.stoppedSeconds ?? RESOLVED_LIFECYCLE.stoppedSeconds,
       },
     }),
+    listPrebuildConfigurations: async () => [],
+    getPrebuildConfiguration: async (prebuildConfigurationId) => {
+      throw problem(
+        404,
+        "NotFound",
+        "No such configuration",
+        `${prebuildConfigurationId} is not onboarded.`,
+        "Onboard it.",
+      );
+    },
+    createPrebuildConfiguration: async (created) => ({
+      prebuildConfigurationId: "pbc_placeholder01",
+      repository: created.repository,
+      branch: created.branch ?? "main",
+      secretSetIds: created.secretSetIds,
+      automaticBuilds: created.automaticBuilds,
+      rebuildOnBaseImageChange: created.rebuildOnBaseImageChange,
+      status: { state: "Pending", prebuildId: null },
+      principalId: "prn_placeholder01",
+      onboardedAt: new Date(NOW).toISOString(),
+      createdAt: NOW,
+      updatedAt: NOW,
+    }),
+    updatePrebuildConfiguration: async (prebuildConfigurationId) => {
+      throw problem(
+        404,
+        "NotFound",
+        "No such configuration",
+        `${prebuildConfigurationId} is not onboarded.`,
+        "Onboard it.",
+      );
+    },
+    setPrebuildConfigurationStatus: async (prebuildConfigurationId) => {
+      throw problem(
+        404,
+        "NotFound",
+        "No such configuration",
+        `${prebuildConfigurationId} is not onboarded.`,
+        "Onboard it.",
+      );
+    },
+    deletePrebuildConfiguration: async () => undefined,
+    getPrebuildSettings: async () => PREBUILD_SETTINGS,
+    updatePrebuildSettings: async (patch) => ({ ...PREBUILD_SETTINGS, ...patch }),
+    newestPrebuild: async () => null,
+    getPrebuildFailure: async (prebuildId) => {
+      throw problem(404, "NotFound", "No failure", `${prebuildId} did not fail.`, "Open the prebuild.");
+    },
+    previewPrebuild: never,
+    listPrebuildTemplates: async () => [],
+    openPrebuildTemplatePullRequest: never,
+    getPrebuildTemplatePullRequest: async () => null,
     getPersona: async (personaId) => findPersona(personaId),
     createPersona: async (created) => ({
       ...persona("prs_placeholder09", created.name, created.harness, created.secretSetId, []),

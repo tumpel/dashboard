@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ConfigurationRow, ConfigurationList } from "../screens/prebuild/configuration-list";
+import { ConfigurationList, type ConfigurationRow } from "../screens/prebuild/configuration-list";
+import { TENANT_ID } from "./harness";
 import { CONFIGURATION_ROWS, MOBILE_390, Page } from "./prebuild-fixtures";
 
 const ListPage = ({ rows, isOwner }: { rows: ConfigurationRow[] | null; isOwner: boolean }) => (
   <Page>
-    <ConfigurationList rows={rows} isOwner={isOwner} />
+    <ConfigurationList tenantId={TENANT_ID} rows={rows} isOwner={isOwner} />
   </Page>
 );
 

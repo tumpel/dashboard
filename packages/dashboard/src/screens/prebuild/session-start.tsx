@@ -1,11 +1,12 @@
+import { Link } from "@tanstack/react-router";
 import type { Wording } from "../../api/wording";
 import { ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
-import type { PrebuildState } from "./model";
+import type { PrebuildConfiguration, PrebuildState } from "./model";
 import { PrebuildStatusBadge } from "./status";
 
-const CHOICE_HINT: Record<PrebuildState | "None", string> = {
+const CHOICE_HINT: Partial<Record<PrebuildState | "None", string>> = {
   None: "This repository has no prebuild, so the session installs its dependencies itself.",
   Pending: "The first prebuild is still building, so the session installs its dependencies itself.",
   Active: "The session starts from the newest prebuild and skips the install when the key files match.",
@@ -15,53 +16,87 @@ const CHOICE_HINT: Record<PrebuildState | "None", string> = {
 };
 
 export const NoPrebuildChoice = ({
-  state,
+  tenantId,
+  configuration,
   checked,
   onChange,
 }: {
-  state: PrebuildState | "None";
+  tenantId: string;
+  configuration: PrebuildConfiguration | null;
   checked: boolean;
   onChange: (checked: boolean) => void;
-}) => (
-  <div className="grid gap-2 text-sm">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="font-medium">Prebuild</span>
-      {state === "None" ? (
-        <span className="text-muted-foreground">none</span>
-      ) : (
-        <>
-          <PrebuildStatusBadge state={state} />
-          <a href="#configuration" className="text-primary underline-offset-4 hover:underline">
-            Open
-          </a>
-        </>
-      )}
-    </div>
-    <label className="flex items-start gap-3">
-      <Checkbox className="mt-0.5" checked={checked} onCheckedChange={onChange} />
-      <span className="grid gap-0.5">
-        <span className="font-medium">Start without prebuild</span>
-        <span className="text-xs text-muted-foreground">
-          {checked
-            ? "The session starts on the plain base image and installs everything itself, on every box it ever boots."
-            : CHOICE_HINT[state]}
+}) => {
+  const state = configuration === null ? "None" : configuration.status.state;
+  return (
+    <div className="grid gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">Prebuild</span>
+        {configuration === null ? (
+          <span className="text-muted-foreground">none</span>
+        ) : (
+          <>
+            <PrebuildStatusBadge state={configuration.status.state} />
+            <Link
+              to="/t/$tenantId/prebuilds/$prebuildConfigurationId"
+              params={{ tenantId, prebuildConfigurationId: configuration.prebuildConfigurationId }}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              Open
+            </Link>
+          </>
+        )}
+      </div>
+      <label htmlFor="start-without-prebuild" className="flex items-start gap-3">
+        <Checkbox id="start-without-prebuild" className="mt-0.5" checked={checked} onCheckedChange={onChange} />
+        <span className="grid gap-0.5">
+          <span className="font-medium">Start without prebuild</span>
+          <span className="text-xs text-muted-foreground">
+            {checked
+              ? "The session starts on the plain base image and installs everything itself, on every box it ever boots."
+              : (CHOICE_HINT[state] ?? "The dashboard does not recognise this prebuild's status.")}
+          </span>
         </span>
-      </span>
-    </label>
-  </div>
-);
+      </label>
+    </div>
+  );
+};
 
-export const PrebuildRefusal = ({ wording, pending }: { wording: Wording; pending: boolean }) => (
+export const PREBUILD_REFUSAL_CODES: ReadonlySet<string> = new Set(["PrebuildFailing", "PrebuildFailed"]);
+
+export const PrebuildRefusal = ({
+  tenantId,
+  wording,
+  configuration,
+  pending,
+  onStartWithoutPrebuild,
+}: {
+  tenantId: string;
+  wording: Wording;
+  configuration: PrebuildConfiguration | null;
+  pending: boolean;
+  onStartWithoutPrebuild: () => void;
+}) => (
   <ProblemCard
     wording={wording}
     actions={
       <>
-        <Button size="sm" disabled={pending}>
+        <Button size="sm" disabled={pending} onClick={onStartWithoutPrebuild}>
           {pending ? "Starting..." : "Start without prebuild"}
         </Button>
-        <Button size="sm" variant="outline" render={<a href="#configuration" />}>
-          Open prebuild
-        </Button>
+        {configuration !== null && (
+          <Button
+            size="sm"
+            variant="outline"
+            render={
+              <Link
+                to="/t/$tenantId/prebuilds/$prebuildConfigurationId"
+                params={{ tenantId, prebuildConfigurationId: configuration.prebuildConfigurationId }}
+              />
+            }
+          >
+            Open prebuild
+          </Button>
+        )}
       </>
     }
   />

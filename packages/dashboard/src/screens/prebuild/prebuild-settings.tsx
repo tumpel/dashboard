@@ -1,5 +1,6 @@
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
+import type { PrebuildSettingsPatch } from "../../api/port";
 import { Field } from "../../components/field";
 import { Button } from "../../components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
@@ -36,15 +37,23 @@ const fieldError = (text: string, min: number): string | null =>
 export const PrebuildSettingsCard = ({
   settings,
   isOwner,
+  onSave,
   initialEditing = false,
-  failedKey = null,
+  initialFailedKey = null,
 }: {
   settings: PrebuildSettings;
   isOwner: boolean;
+  onSave: (patch: PrebuildSettingsPatch) => Promise<unknown>;
   initialEditing?: boolean;
-  failedKey?: SettingKey | null;
+  initialFailedKey?: SettingKey | null;
 }) => {
   const [editing, setEditing] = useState(initialEditing);
+  const [failedKey, setFailedKey] = useState(initialFailedKey);
+  const save = (key: SettingKey, text: string, min: number) => {
+    if (fieldError(text, min) !== null || (Number(text) === settings[key] && failedKey !== key)) return;
+    setFailedKey(null);
+    onSave({ [key]: Number(text) }).catch(() => setFailedKey(key));
+  };
   const [drafts, setDrafts] = useState<Record<SettingKey, string>>({
     failureLimit: String(settings.failureLimit),
     keptBaseImages: String(settings.keptBaseImages),
@@ -97,12 +106,7 @@ export const PrebuildSettingsCard = ({
               const error = invalid ?? (failedKey === setting.key ? "The change did not save." : null);
               return (
                 <div key={setting.key} className="grid gap-2">
-                  <Field
-                    id={id}
-                    label={setting.label}
-                    error={error}
-                    hint={setting.hint}
-                  >
+                  <Field id={id} label={setting.label} error={error} hint={setting.hint}>
                     <Input
                       id={id}
                       inputMode="numeric"
@@ -110,11 +114,16 @@ export const PrebuildSettingsCard = ({
                       aria-invalid={error !== null}
                       value={drafts[setting.key]}
                       onChange={(event) => setDrafts({ ...drafts, [setting.key]: event.target.value })}
+                      onBlur={() => save(setting.key, drafts[setting.key], setting.min)}
                     />
                   </Field>
                   {failedKey === setting.key && invalid === null && (
                     <div>
-                      <Button size="sm" variant="outline">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => save(setting.key, drafts[setting.key], setting.min)}
+                      >
                         Retry
                       </Button>
                     </div>

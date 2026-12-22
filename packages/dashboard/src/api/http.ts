@@ -357,6 +357,107 @@ export const createHttpApi = (
         "SessionLifecycleReadSchema",
         client.PUT("/v1/session-lifecycle", { body: timeouts }),
       ),
+    listPrebuildConfigurations: (repository) =>
+      settlePages(
+        "PrebuildConfigurations_list",
+        (data) => decode("PrebuildConfigurationPageSchema", data),
+        (after) => client.GET("/v1/prebuild-configurations", { params: { query: { repository, after } } }),
+      ),
+    getPrebuildConfiguration: (prebuildConfigurationId) =>
+      settle(
+        "PrebuildConfigurations_get",
+        "PrebuildConfigurationSchema",
+        client.GET("/v1/prebuild-configurations/{prebuildConfigurationId}", {
+          params: { path: { prebuildConfigurationId } },
+        }),
+      ),
+    createPrebuildConfiguration: (body) =>
+      settle(
+        "PrebuildConfigurations_create",
+        "PrebuildConfigurationSchema",
+        client.POST("/v1/prebuild-configurations", { body }),
+      ),
+    updatePrebuildConfiguration: (prebuildConfigurationId, body) =>
+      settle(
+        "PrebuildConfigurations_update",
+        "PrebuildConfigurationSchema",
+        client.PATCH("/v1/prebuild-configurations/{prebuildConfigurationId}", {
+          params: { path: { prebuildConfigurationId } },
+          body,
+        }),
+      ),
+    setPrebuildConfigurationStatus: (prebuildConfigurationId, status) =>
+      settle(
+        "PrebuildConfigurations_setStatus",
+        "PrebuildConfigurationSchema",
+        client.PUT("/v1/prebuild-configurations/{prebuildConfigurationId}/status", {
+          params: { path: { prebuildConfigurationId } },
+          body: { status },
+        }),
+      ),
+    deletePrebuildConfiguration: (prebuildConfigurationId) =>
+      settleEmpty(
+        "PrebuildConfigurations_delete",
+        client.DELETE("/v1/prebuild-configurations/{prebuildConfigurationId}", {
+          params: { path: { prebuildConfigurationId } },
+        }),
+      ),
+    getPrebuildSettings: () =>
+      settle("PrebuildSettingsOperations_get", "PrebuildSettingsSchema", client.GET("/v1/prebuild-settings")),
+    updatePrebuildSettings: (body) =>
+      settle(
+        "PrebuildSettingsOperations_update",
+        "PrebuildSettingsSchema",
+        client.PATCH("/v1/prebuild-settings", { body }),
+      ),
+    newestPrebuild: (repository) =>
+      settle(
+        "Prebuilds_list",
+        "PrebuildPageSchema",
+        client.GET("/v1/prebuilds", { params: { query: { repository, order: "CreatedDescending", limit: 1 } } }),
+      ).then((page) => page.items[0] ?? null),
+    getPrebuildFailure: (prebuildId) =>
+      settle(
+        "Prebuilds_getFailure",
+        "PrebuildFailureSchema",
+        client.GET("/v1/prebuilds/{prebuildId}/failure", { params: { path: { prebuildId } } }),
+      ),
+    previewPrebuild: (repository, branch) =>
+      settle(
+        "Prebuilds_preview",
+        "PrebuildPreviewSchema",
+        client.POST("/v1/prebuilds/preview", {
+          body: { source: "RepositoryFile", repository, branch: branch === "" ? undefined : branch },
+        }),
+      ),
+    listPrebuildTemplates: () =>
+      settlePages(
+        "PrebuildTemplates_list",
+        (data) => decode("PrebuildTemplatePageSchema", data),
+        (after) => client.GET("/v1/prebuild-templates", { params: { query: { after } } }),
+      ),
+    openPrebuildTemplatePullRequest: (body) =>
+      settle(
+        "PrebuildTemplates_openPullRequest",
+        "PrebuildTemplatePullRequestSchema",
+        client.POST("/v1/prebuild-templates/pull-request", { body }),
+      ),
+    getPrebuildTemplatePullRequest: (repository, branch) =>
+      settle(
+        "PrebuildTemplates_getPullRequest",
+        "PrebuildTemplatePullRequestSchema",
+        client.GET("/v1/prebuild-templates/pull-request", {
+          params: { query: { repository, branch: branch === "" ? undefined : branch } },
+        }),
+      ).catch((error: unknown) => {
+        if (
+          error instanceof ApiFailure &&
+          error.failure.kind === "Problem" &&
+          error.failure.problem.code === "NotFound"
+        )
+          return null;
+        throw error;
+      }),
     listPersonas: () =>
       settlePages("Personas_list", decodePersonaPage, (after) =>
         client.GET("/v1/personas", { params: { query: { after } } }),

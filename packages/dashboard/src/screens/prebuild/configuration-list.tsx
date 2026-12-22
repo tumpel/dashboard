@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
 import { EmptyState } from "../../components/empty-state";
@@ -10,6 +11,7 @@ import { type PrebuildConfiguration, repositoryName } from "./model";
 import { PrebuildStatusBadge } from "./status";
 
 export interface ConfigurationRow {
+  tenantId: string;
   configuration: PrebuildConfiguration;
   newestBuildAt: string | null;
 }
@@ -27,9 +29,16 @@ const COLUMNS = [
     header: "Repository",
     enableHiding: false,
     cell: ({ row }) => (
-      <a href="#configuration" className="font-medium wrap-anywhere hover:underline">
+      <Link
+        to="/t/$tenantId/prebuilds/$prebuildConfigurationId"
+        params={{
+          tenantId: row.original.tenantId,
+          prebuildConfigurationId: row.original.configuration.prebuildConfigurationId,
+        }}
+        className="font-medium wrap-anywhere hover:underline"
+      >
         {repositoryName(row.original.configuration.repository)}
-      </a>
+      </Link>
     ),
   }),
   column.display({
@@ -59,13 +68,26 @@ const COLUMNS = [
   }),
 ];
 
-const OnboardButton = ({ isOwner }: { isOwner: boolean }) => (
-  <Button disabled={!isOwner} aria-describedby={isOwner ? undefined : "prebuild-owner-only"}>
-    <PlusIcon aria-hidden /> Onboard a repository
-  </Button>
-);
+const OnboardButton = ({ tenantId, isOwner }: { tenantId: string; isOwner: boolean }) =>
+  isOwner ? (
+    <Button render={<Link to="/t/$tenantId/prebuilds/new" params={{ tenantId }} />}>
+      <PlusIcon aria-hidden /> Onboard a repository
+    </Button>
+  ) : (
+    <Button disabled aria-describedby="prebuild-owner-only">
+      <PlusIcon aria-hidden /> Onboard a repository
+    </Button>
+  );
 
-export const ConfigurationList = ({ rows, isOwner }: { rows: ConfigurationRow[] | null; isOwner: boolean }) => (
+export const ConfigurationList = ({
+  tenantId,
+  rows,
+  isOwner,
+}: {
+  tenantId: string;
+  rows: ConfigurationRow[] | null;
+  isOwner: boolean;
+}) => (
   <>
     <PageHeader
       title="Prebuilds"
@@ -74,7 +96,7 @@ export const ConfigurationList = ({ rows, isOwner }: { rows: ConfigurationRow[] 
           A prebuild holds a repository's installed dependencies, so a session starts without installing them.
         </p>
       }
-      actions={<OnboardButton isOwner={isOwner} />}
+      actions={<OnboardButton tenantId={tenantId} isOwner={isOwner} />}
     />
     {!isOwner && (
       <p id="prebuild-owner-only" className="mb-3 text-sm text-muted-foreground">
@@ -86,7 +108,7 @@ export const ConfigurationList = ({ rows, isOwner }: { rows: ConfigurationRow[] 
       <EmptyState
         title="No prebuilds yet"
         detail="Onboard a repository and its sessions start with their dependencies already installed."
-        action={<OnboardButton isOwner={isOwner} />}
+        action={<OnboardButton tenantId={tenantId} isOwner={isOwner} />}
       />
     )}
     {rows !== null && rows.length > 0 && (

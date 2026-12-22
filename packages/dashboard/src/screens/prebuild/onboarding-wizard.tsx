@@ -1,22 +1,24 @@
+import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, CircleCheckIcon, ExternalLinkIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import type { Wording } from "../../api/wording";
 import { Field } from "../../components/field";
-import { ProblemCard } from "../../components/problem-block";
+import { ProblemBlock, ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
+import { DescriptionList } from "../../components/ui/description-list";
 import { Input } from "../../components/ui/input";
 import { NativeSelect } from "../../components/ui/native-select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Switch } from "../../components/ui/switch";
 import { cn } from "../../lib";
-import type { PrebuildPreview } from "./model";
+import type { PrebuildPreview, PrebuildTemplatePullRequest } from "./model";
 
-export interface TemplatePullRequest {
-  number: number;
-  url: string;
-  state: "Open" | "Merged";
+export interface TemplateChoice {
+  prebuildTemplateId: string;
+  prebuildTemplateVersion: number;
+  label: string;
 }
 
 export type BranchCheck =
@@ -25,10 +27,17 @@ export type BranchCheck =
   | {
       kind: "Missing";
       missing: "Devcontainer" | "CacheKey";
-      templates: string[];
-      pullRequest: TemplatePullRequest | null;
+      templates: TemplateChoice[];
+      pullRequest: PrebuildTemplatePullRequest | null;
     }
   | { kind: "Blocked"; wording: Wording };
+
+export interface PullRequestControl {
+  onOpen: (template: TemplateChoice) => void;
+  onCheckAgain: () => void;
+  pending: boolean;
+  error: Error | null;
+}
 
 export interface SecretSetChoice {
   secretSetId: string;
@@ -107,9 +116,9 @@ const Findings = ({ preview }: { preview: PrebuildPreview }) => (
       <h3 className="text-sm font-medium">Setup commands</h3>
       <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[11rem_minmax(0,1fr)]">
         {preview.commands.map((command) => (
-          <div key={command.label} className="contents">
+          <div key={`${command.lifecycle}-${command.label}`} className="contents">
             <dt className="text-muted-foreground">{command.label}</dt>
-            <dd className="min-w-0 font-mono text-[13px] wrap-anywhere">{command.command}</dd>
+            <dd className="min-w-0 font-mono text-[13px] wrap-anywhere">{command.argv.join(" ")}</dd>
           </div>
         ))}
       </dl>
@@ -141,62 +150,88 @@ const MissingConfig = ({
   check,
   repository,
   branch,
+  control,
 }: {
   check: Extract<BranchCheck, { kind: "Missing" }>;
   repository: string;
   branch: string;
-}) => (
-  <div className="grid gap-4">
-    <p className="text-sm">
-      {check.missing === "Devcontainer"
-        ? `${branch} has no devcontainer config, so Tumpel does not know how to install ${repository}.`
-        : `The devcontainer config on ${branch} names no cache key files, so Tumpel cannot tell when a prebuild is out of date.`}
-    </p>
-    {check.pullRequest === null ? (
-      <>
-        <Field
-          id="prebuild-template"
-          label="Template"
-          error={null}
-          hint={`Tumpel opens a pull request on ${branch} that adds it.`}
-        >
-          <NativeSelect id="prebuild-template" defaultValue={check.templates[0]}>
-            {check.templates.map((template) => (
-              <option key={template} value={template}>
-                {template}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        <div>
-          <Button>Open pull request</Button>
-        </div>
-      </>
-    ) : (
-      <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
-        <p>
-          Pull request{" "}
-          <a
-            href={check.pullRequest.url}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-primary hover:underline"
+  control: PullRequestControl;
+}) => {
+  const [templateIndex, setTemplateIndex] = useState(0);
+  const template = check.templates[templateIndex];
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm">
+        {check.missing === "Devcontainer"
+          ? `${branch} has no devcontainer config, so Tumpel does not know how to install ${repository}.`
+          : `The devcontainer config on ${branch} names no cache key files, so Tumpel cannot tell when a prebuild is out of date.`}
+      </p>
+      {check.pullRequest === null ? (
+        <>
+          <Field
+            id="prebuild-template"
+            label="Template"
+            error={null}
+            hint={`Tumpel opens a pull request on ${branch} that adds it.`}
           >
-            #{check.pullRequest.number} <ExternalLinkIcon className="inline size-3.5" aria-hidden />
-          </a>{" "}
-          {check.pullRequest.state === "Open" ? "is open. Merge it on GitHub, then check again." : "is merged."}
-        </p>
-        <div>
-          <Button size="sm" variant="outline">
-            Check again
-          </Button>
+            <NativeSelect
+              id="prebuild-template"
+              value={String(templateIndex)}
+              onChange={(event) => setTemplateIndex(Number(event.target.value))}
+            >
+              {check.templates.map((choice, index) => (
+                <option key={`${choice.prebuildTemplateId}@${choice.prebuildTemplateVersion}`} value={String(index)}>
+                  {choice.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <div>
+            <Button
+              disabled={template === undefined || control.pending}
+              onClick={() => template !== undefined && control.onOpen(template)}
+            >
+              {control.pending ? "Opening..." : "Open pull request"}
+            </Button>
+          </div>
+          {control.error !== null && <ProblemBlock error={control.error} />}
+        </>
+      ) : (
+        <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+          <p>
+            Pull request{" "}
+            <a
+              href={check.pullRequest.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-primary hover:underline"
+            >
+              #{check.pullRequest.pullRequestNumber} <ExternalLinkIcon className="inline size-3.5" aria-hidden />
+            </a>{" "}
+            {check.pullRequest.state === "Open" ? "is open. Merge it on GitHub, then check again." : "is merged."}
+          </p>
+          <div>
+            <Button size="sm" variant="outline" onClick={control.onCheckAgain}>
+              Check again
+            </Button>
+          </div>
         </div>
-      </div>
-    )}
-  </div>
-);
+      )}
+    </div>
+  );
+};
 
-const CheckStep = ({ check, repository, branch }: { check: BranchCheck; repository: string; branch: string }) => {
+const CheckStep = ({
+  check,
+  repository,
+  branch,
+  control,
+}: {
+  check: BranchCheck;
+  repository: string;
+  branch: string;
+  control: PullRequestControl;
+}) => {
   if (check.kind === "Checking") {
     return (
       <div aria-busy className="grid gap-2">
@@ -208,8 +243,10 @@ const CheckStep = ({ check, repository, branch }: { check: BranchCheck; reposito
     );
   }
   if (check.kind === "Ready") return <Findings preview={check.preview} />;
-  if (check.kind === "Missing") return <MissingConfig check={check} repository={repository} branch={branch} />;
-  return <ProblemCard wording={check.wording} onRetry={() => undefined} retryLabel="Check again" />;
+  if (check.kind === "Missing") {
+    return <MissingConfig check={check} repository={repository} branch={branch} control={control} />;
+  }
+  return <ProblemCard wording={check.wording} onRetry={control.onCheckAgain} retryLabel="Check again" />;
 };
 
 const SecretSetsStep = ({
@@ -229,8 +266,13 @@ const SecretSetsStep = ({
       {maxSecretSets}.
     </legend>
     {secretSets.map((set) => (
-      <label key={set.secretSetId} className="flex items-start gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted">
+      <label
+        key={set.secretSetId}
+        htmlFor={`prebuild-secret-${set.secretSetId}`}
+        className="flex items-start gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted"
+      >
         <Checkbox
+          id={`prebuild-secret-${set.secretSetId}`}
           className="mt-0.5"
           checked={chosen.includes(set.secretSetId)}
           onCheckedChange={() => onToggle(set.secretSetId)}
@@ -299,31 +341,32 @@ export const BuildSettingsFields = ({
   </div>
 );
 
-const Summary = ({ rows }: { rows: { label: string; value: ReactNode }[] }) => (
-  <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-    {rows.map((row) => (
-      <div key={row.label} className="contents">
-        <dt className="text-muted-foreground">{row.label}</dt>
-        <dd className="min-w-0 wrap-anywhere">{row.value}</dd>
-      </div>
-    ))}
-  </dl>
-);
-
 export const OnboardingWizard = ({
+  tenantId,
   initialStep,
   initialDraft,
   check,
   secretSets,
   maxSecretSets,
   refusal,
+  pullRequest,
+  onboarding,
+  onCheck,
+  onOnboard,
+  onExit,
 }: {
+  tenantId: string;
   initialStep: number;
   initialDraft: OnboardingDraft;
   check: BranchCheck;
   secretSets: SecretSetChoice[];
   maxSecretSets: number;
   refusal: Wording | null;
+  pullRequest: PullRequestControl;
+  onboarding: boolean;
+  onCheck: (repository: string, branch: string) => void;
+  onOnboard: (draft: OnboardingDraft) => void;
+  onExit: () => void;
 }) => {
   const [step, setStep] = useState(initialStep);
   const [draft, setDraft] = useState(initialDraft);
@@ -332,6 +375,7 @@ export const OnboardingWizard = ({
   const invalid = new Set(checkPassed || step < 1 ? [] : [1]);
   const current = STEPS[step] ?? STEPS[0];
   const go = (index: number) => {
+    if (index >= 1) onCheck(draft.repository.trim(), draft.branch.trim());
     setStep(index);
     setStepsOpen(false);
   };
@@ -348,7 +392,7 @@ export const OnboardingWizard = ({
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center gap-3 py-1">
         <span className="text-sm text-muted-foreground">Onboard a repository</span>
-        <Button variant="ghost" size="sm" className="ml-auto">
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={onExit}>
           <XIcon aria-hidden /> Exit
         </Button>
       </header>
@@ -396,7 +440,9 @@ export const OnboardingWizard = ({
               </Field>
             </div>
           )}
-          {step === 1 && <CheckStep check={check} repository={draft.repository} branch={draft.branch} />}
+          {step === 1 && (
+            <CheckStep check={check} repository={draft.repository} branch={draft.branch} control={pullRequest} />
+          )}
           {step === 2 && (
             <SecretSetsStep
               secretSets={secretSets}
@@ -415,8 +461,8 @@ export const OnboardingWizard = ({
           )}
           {step === 4 && (
             <div className="grid gap-4">
-              <Summary
-                rows={[
+              <DescriptionList
+                items={[
                   { label: "Repository", value: draft.repository },
                   { label: "Build branch", value: <span className="font-mono text-[13px]">{draft.branch}</span> },
                   { label: "Check", value: checkPassed ? "The branch can build" : "Not passed yet" },
@@ -432,8 +478,12 @@ export const OnboardingWizard = ({
                 <ProblemCard
                   wording={refusal}
                   actions={
-                    <Button size="sm" variant="outline">
-                      Open its prebuild
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      render={<Link to="/t/$tenantId/prebuilds" params={{ tenantId }} />}
+                    >
+                      Open prebuilds
                     </Button>
                   }
                 />
@@ -454,10 +504,11 @@ export const OnboardingWizard = ({
             {step === STEPS.length - 1 && (
               <Button
                 className="max-sm:h-12 max-sm:flex-1"
-                disabled={!checkPassed}
+                disabled={!checkPassed || onboarding}
                 aria-describedby={checkPassed ? undefined : "prebuild-onboard-blocked"}
+                onClick={() => onOnboard(draft)}
               >
-                Onboard
+                {onboarding ? "Onboarding..." : "Onboard"}
               </Button>
             )}
           </div>

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createContext, type ReactNode, useContext } from "react";
 import { createSignedOutStore, DashboardProvider } from "../context";
 import type { Prebuild, PrebuildConfiguration, PrebuildPreview } from "../screens/prebuild/model";
 import type { SecretSetChoice } from "../screens/prebuild/onboarding-wizard";
-import { fakeApi, fakeAuth } from "./harness";
+import { fakeApi, fakeAuth, TENANT_ID } from "./harness";
 
 export const MOBILE_390 = { viewport: { value: "390-844", isRotated: false } };
 
@@ -14,9 +15,22 @@ const ports = {
   now: () => Date.parse("2026-12-21T14:02:11+01:00"),
 };
 
+const PageContent = createContext<ReactNode>(null);
+
+const PageBody = () => (
+  <div className="min-h-screen bg-background p-4 text-foreground sm:p-6">{useContext(PageContent)}</div>
+);
+
+const router = createRouter({
+  routeTree: createRootRoute({ component: PageBody }),
+  history: createMemoryHistory(),
+});
+
 export const Page = ({ children }: { children: ReactNode }) => (
   <DashboardProvider value={{ ports, signedOut: createSignedOutStore() }}>
-    <div className="min-h-screen bg-background p-4 text-foreground sm:p-6">{children}</div>
+    <PageContent.Provider value={children}>
+      <RouterProvider router={router} />
+    </PageContent.Provider>
   </DashboardProvider>
 );
 
@@ -38,6 +52,8 @@ const configuration = (
   status,
   principalId: "prn_placeholder01",
   onboardedAt: "2026-12-02T10:14:00+01:00",
+  createdAt: Date.parse("2026-12-02T10:14:00+01:00"),
+  updatedAt: Date.parse("2026-12-21T11:03:00+01:00"),
   ...overrides,
 });
 
@@ -71,11 +87,11 @@ export const FAILED = configuration("owner/data-pipeline-with-a-long-repository-
 });
 
 export const CONFIGURATION_ROWS = [
-  { configuration: FAILED, newestBuildAt: "2026-11-30T09:12:00+01:00" },
-  { configuration: FAILING, newestBuildAt: "2026-12-20T16:40:00+01:00" },
-  { configuration: PENDING, newestBuildAt: null },
-  { configuration: ACTIVE, newestBuildAt: "2026-12-21T11:03:00+01:00" },
-  { configuration: INACTIVE, newestBuildAt: "2026-10-04T08:00:00+02:00" },
+  { tenantId: TENANT_ID, configuration: FAILED, newestBuildAt: "2026-11-30T09:12:00+01:00" },
+  { tenantId: TENANT_ID, configuration: FAILING, newestBuildAt: "2026-12-20T16:40:00+01:00" },
+  { tenantId: TENANT_ID, configuration: PENDING, newestBuildAt: null },
+  { tenantId: TENANT_ID, configuration: ACTIVE, newestBuildAt: "2026-12-21T11:03:00+01:00" },
+  { tenantId: TENANT_ID, configuration: INACTIVE, newestBuildAt: "2026-10-04T08:00:00+02:00" },
 ];
 
 export const SECRET_SETS: SecretSetChoice[] = [
@@ -85,10 +101,19 @@ export const SECRET_SETS: SecretSetChoice[] = [
 ];
 
 export const PREVIEW: PrebuildPreview = {
+  repository: "https://github.com/owner/repo-name",
+  configSource: "RepositoryFile",
+  branch: "main",
+  inputDigest: digest("d4"),
+  containerEnv: {},
   keyFiles: ["package-lock.json", ".nvmrc", "packages/*/package.json"],
   commands: [
-    { label: "onCreateCommand", command: "npm ci" },
-    { label: "updateContentCommand", command: "npm run build --if-present" },
+    { lifecycle: "OnCreateCommand", label: "onCreateCommand", argv: ["npm", "ci"] },
+    {
+      lifecycle: "UpdateContentCommand",
+      label: "updateContentCommand",
+      argv: ["npm", "run", "build", "--if-present"],
+    },
   ],
   findings: [],
 };
@@ -107,26 +132,36 @@ export const PREVIEW_FINDINGS: PrebuildPreview = {
 
 const build = (overrides: Partial<Prebuild>): Prebuild => ({
   prebuildId: "pbd_active",
+  tenantId: TENANT_ID,
+  prebuildConfigurationId: ACTIVE.prebuildConfigurationId,
+  repository: ACTIVE.repository,
   branch: "main",
   headSha: "4f2a9c1e0b7d",
   key: { inputDigest: digest("d4"), guestImageDigest: digest("4b") },
-  state: "Done",
+  status: {
+    state: "Done",
+    layerDigest: digest("a3"),
+    layerSizeBytes: 812_000_000,
+    finishedAt: "2026-12-21T11:09:00+01:00",
+  },
   startedBy: { kind: "Merge", deliveryId: "dlv_placeholder" },
   startedAt: "2026-12-21T11:03:00+01:00",
-  logUrl: "https://example.com/log",
+  logUrl: "https://api.example.com/v1/sessions/ses_placeholder01/transcript",
+  createdAt: Date.parse("2026-12-21T11:03:00+01:00"),
+  updatedAt: Date.parse("2026-12-21T11:09:00+01:00"),
   ...overrides,
 });
 
 export const BUILD_DONE = build({});
 export const BUILD_RUNNING = build({
   prebuildId: "pbd_first",
-  state: "Building",
+  status: { state: "Building" },
   startedBy: { kind: "Onboarding", principalId: "prn_placeholder01" },
   startedAt: "2026-12-21T13:58:00+01:00",
 });
 export const BUILD_FAILED = build({
   prebuildId: "pbd_failed",
-  state: "Failed",
+  status: { state: "Failed", phase: "Build", finishedAt: "2026-12-21T10:04:00+01:00" },
   key: FAILED_KEY,
   startedBy: { kind: "Person", principalId: "prn_placeholder01" },
 });

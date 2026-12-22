@@ -38,6 +38,7 @@ import { MetricsStartupScreen } from "./screens/metrics-startup";
 import { OverviewScreen } from "./screens/overview";
 import { NewPersonaScreen, PersonaScreen } from "./screens/persona-form";
 import { PersonasListScreen } from "./screens/personas-list";
+import { OnboardPrebuildScreen, PrebuildConfigurationScreen, PrebuildsScreen } from "./screens/prebuilds";
 import { SecretSetDetailScreen } from "./screens/secret-set-detail";
 import { EditSecretSetScreen } from "./screens/secret-set-form";
 import { AddSecretScreen, NewSecretSetScreen, SECRET_CHOICES, type SecretChoice } from "./screens/secret-set-wizard";
@@ -420,6 +421,24 @@ const accountRoute = createRoute({
   component: AccountScreen,
 });
 
+const prebuildsRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/prebuilds",
+  component: PrebuildsScreen,
+});
+
+const onboardPrebuildRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/prebuilds/new",
+  component: OnboardPrebuildScreen,
+});
+
+const prebuildConfigurationRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/prebuilds/$prebuildConfigurationId",
+  component: PrebuildConfigurationScreen,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/settings",
@@ -481,6 +500,9 @@ const routeTree = rootRoute.addChildren([
     connectionsRoute,
     connectorsRoute,
     membersRoute,
+    prebuildsRoute,
+    onboardPrebuildRoute,
+    prebuildConfigurationRoute,
     settingsRoute,
     accountRoute,
   ]),

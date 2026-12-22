@@ -7,10 +7,11 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
-import type { PrebuildState, SessionPrebuildLayer } from "../screens/prebuild/model";
-import { NoPrebuildChoice, PrebuildRefusal } from "../screens/prebuild/session-start";
+import type { PrebuildConfiguration, SessionPrebuildLayer } from "../screens/prebuild/model";
 import { SessionPrebuildNote } from "../screens/prebuild/session-layer";
-import { FAILED_KEY, MOBILE_390, Page } from "./prebuild-fixtures";
+import { NoPrebuildChoice, PrebuildRefusal } from "../screens/prebuild/session-start";
+import { TENANT_ID } from "./harness";
+import { ACTIVE, FAILED_KEY, FAILING, MOBILE_390, Page } from "./prebuild-fixtures";
 
 const REFUSAL = {
   title: "This repository's prebuild is failing",
@@ -19,12 +20,12 @@ const REFUSAL = {
 };
 
 const StartForm = ({
-  state,
+  configuration,
   noPrebuild,
   refused,
   pending,
 }: {
-  state: PrebuildState | "None";
+  configuration: PrebuildConfiguration | null;
   noPrebuild: boolean;
   refused: boolean;
   pending: boolean;
@@ -38,11 +39,24 @@ const StartForm = ({
           <Field id="start-repository" label="Repository" error={null} hint={null}>
             <Input id="start-repository" defaultValue="owner/web-app" />
           </Field>
-          <NoPrebuildChoice state={state} checked={checked} onChange={setChecked} />
+          <NoPrebuildChoice
+            tenantId={TENANT_ID}
+            configuration={configuration}
+            checked={checked}
+            onChange={setChecked}
+          />
           <Field id="start-prompt" label="Prompt" error={null} hint={null}>
             <Textarea id="start-prompt" rows={3} defaultValue="Remove the image field from the devcontainer config." />
           </Field>
-          {refused && <PrebuildRefusal wording={REFUSAL} pending={pending} />}
+          {refused && (
+            <PrebuildRefusal
+              tenantId={TENANT_ID}
+              wording={REFUSAL}
+              configuration={configuration}
+              pending={pending}
+              onStartWithoutPrebuild={() => setChecked(true)}
+            />
+          )}
           {!refused && (
             <div>
               <Button>{checked ? "Start without prebuild" : "Start session"}</Button>
@@ -59,15 +73,15 @@ export default meta;
 
 type Story = StoryObj<typeof StartForm>;
 
-export const Active: Story = { args: { state: "Active", noPrebuild: false, refused: false, pending: false } };
+export const Active: Story = { args: { configuration: ACTIVE, noPrebuild: false, refused: false, pending: false } };
 export const ActiveWithoutPrebuild: Story = {
-  args: { state: "Active", noPrebuild: true, refused: false, pending: false },
+  args: { configuration: ACTIVE, noPrebuild: true, refused: false, pending: false },
 };
-export const Failing: Story = { args: { state: "Failing", noPrebuild: false, refused: false, pending: false } };
-export const NotOnboarded: Story = { args: { state: "None", noPrebuild: false, refused: false, pending: false } };
-export const Refused: Story = { args: { state: "Failing", noPrebuild: false, refused: true, pending: false } };
+export const Failing: Story = { args: { configuration: FAILING, noPrebuild: false, refused: false, pending: false } };
+export const NotOnboarded: Story = { args: { configuration: null, noPrebuild: false, refused: false, pending: false } };
+export const Refused: Story = { args: { configuration: FAILING, noPrebuild: false, refused: true, pending: false } };
 export const RetryingWithoutPrebuild: Story = {
-  args: { state: "Failing", noPrebuild: true, refused: true, pending: true },
+  args: { configuration: FAILING, noPrebuild: true, refused: true, pending: true },
 };
 
 export const Active390Px: Story = { ...Active, globals: MOBILE_390 };
@@ -82,10 +96,13 @@ const LAYERS: { name: string; layer: SessionPrebuildLayer | null }[] = [
     layer: { layer: "Miss", prebuildId: "pbd_active", layerDigest: "a3".repeat(32), inputDigest: "c9".repeat(32) },
   },
   { name: "Waiting", layer: null },
-  { name: "None, started without prebuild", layer: { layer: "None", reason: "NoPrebuildRequested", detail: "" } },
-  { name: "None, not onboarded", layer: { layer: "None", reason: "NotOnboarded", detail: "" } },
-  { name: "None, failing", layer: { layer: "None", reason: "Failing", detail: "" } },
-  { name: "None, host outdated", layer: { layer: "None", reason: "HostOutdated", detail: "" } },
+  {
+    name: "None, started without prebuild",
+    layer: { layer: "None", reason: "NoPrebuildRequested", detail: "started with noPrebuild" },
+  },
+  { name: "None, not onboarded", layer: { layer: "None", reason: "NotOnboarded", detail: "no configuration" } },
+  { name: "None, failing", layer: { layer: "None", reason: "Failing", detail: "the configuration is Failing" } },
+  { name: "None, host outdated", layer: { layer: "None", reason: "HostOutdated", detail: "the host is outdated" } },
 ];
 
 const SessionHeader = ({ layer }: { layer: SessionPrebuildLayer | null }) => (

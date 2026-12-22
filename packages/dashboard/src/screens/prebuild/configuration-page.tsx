@@ -1,41 +1,37 @@
-import { ExternalLinkIcon, PencilIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { ConfirmDialog } from "../../components/confirm-dialog";
+import { Link } from "@tanstack/react-router";
+import { PencilIcon } from "lucide-react";
+import { useState } from "react";
+import type { PrebuildConfigurationPatch, PrebuildStatusChoice } from "../../api/port";
+import { ConfirmDialog, type ConfirmMutation } from "../../components/confirm-dialog";
 import { Field } from "../../components/field";
 import { PageHeader } from "../../components/page-header";
+import { ProblemBlock } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Checkbox } from "../../components/ui/checkbox";
+import { DescriptionList } from "../../components/ui/description-list";
 import { Input } from "../../components/ui/input";
+import { LogTail } from "../../components/ui/log-tail";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { formatTime } from "../../fleet";
-import { type Prebuild, type PrebuildConfiguration, type PrebuildStartedBy, repositoryName } from "./model";
+import {
+  isBroken,
+  type Prebuild,
+  type PrebuildConfiguration,
+  type PrebuildFailure,
+  type PrebuildStartedBy,
+  repositoryName,
+} from "./model";
 import { BuildSettingsFields, type SecretSetChoice } from "./onboarding-wizard";
-import { BuildStateBadge, FailureSummary, KeyDigests, PrebuildStatusBadge, STATUS_MEANING } from "./status";
-
-export interface BuildFailure {
-  phase: "Dispatch" | "Build" | "Upload" | "Conversion";
-  detail: string;
-  fix: string;
-}
+import { BuildStateBadge, FailureSummary, KeyDigests, PrebuildStatusBadge, statusMeaning } from "./status";
 
 const startedByText = (startedBy: PrebuildStartedBy): string => {
   if (startedBy.kind === "Onboarding") return "Onboarding";
   if (startedBy.kind === "Person") return "An Owner set Active";
   if (startedBy.kind === "Merge") return "A merge changed the key files";
-  return `Tumpel release ${startedBy.releaseVersion}`;
+  if (startedBy.kind === "BaseImageRelease") return `Tumpel release ${startedBy.releaseVersion}`;
+  return "Unknown";
 };
-
-const Rows = ({ rows }: { rows: { label: string; value: ReactNode }[] }) => (
-  <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-    {rows.map((row) => (
-      <div key={row.label} className="contents">
-        <dt className="text-muted-foreground">{row.label}</dt>
-        <dd className="min-w-0 wrap-anywhere">{row.value}</dd>
-      </div>
-    ))}
-  </dl>
-);
 
 const OwnerOnly = ({ id, isOwner, children }: { id: string; isOwner: boolean; children: string }) =>
   isOwner ? null : (
@@ -44,44 +40,55 @@ const OwnerOnly = ({ id, isOwner, children }: { id: string; isOwner: boolean; ch
     </p>
   );
 
+export interface StatusControl {
+  onSet: (status: PrebuildStatusChoice) => void;
+  pending: PrebuildStatusChoice | null;
+  error: Error | null;
+}
+
 const StatusCard = ({
   configuration,
   failureLimit,
   isOwner,
+  control,
 }: {
   configuration: PrebuildConfiguration;
   failureLimit: number;
   isOwner: boolean;
+  control: StatusControl;
 }) => {
   const { status } = configuration;
-  const broken = status.state === "Failing" || status.state === "Failed";
+  const broken = isBroken(status);
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           Status <PrebuildStatusBadge state={status.state} />
         </CardTitle>
-        <CardDescription>{STATUS_MEANING[status.state]}</CardDescription>
+        <CardDescription>{statusMeaning(status.state)}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {broken && <FailureSummary status={status} failureLimit={failureLimit} />}
+        {isBroken(status) && <FailureSummary status={status} failureLimit={failureLimit} />}
         <div className="grid gap-2">
           <div className="flex flex-wrap gap-2">
             <Button
               variant={broken || status.state === "Inactive" ? "default" : "secondary"}
-              disabled={!isOwner}
+              disabled={!isOwner || control.pending !== null}
               aria-describedby={isOwner ? "prebuild-active-hint" : "prebuild-status-owner-only"}
+              onClick={() => control.onSet("Active")}
             >
-              Set Active
+              {control.pending === "Active" ? "Setting Active..." : "Set Active"}
             </Button>
             <Button
               variant="secondary"
-              disabled={!isOwner || status.state === "Inactive"}
+              disabled={!isOwner || status.state === "Inactive" || control.pending !== null}
               aria-describedby={isOwner ? "prebuild-inactive-hint" : "prebuild-status-owner-only"}
+              onClick={() => control.onSet("Inactive")}
             >
-              Set Inactive
+              {control.pending === "Inactive" ? "Setting Inactive..." : "Set Inactive"}
             </Button>
           </div>
+          {control.error !== null && <ProblemBlock error={control.error} />}
           {isOwner && (
             <ul className="grid gap-0.5 text-xs text-muted-foreground">
               <li id="prebuild-active-hint">
@@ -103,49 +110,30 @@ const StatusCard = ({
   );
 };
 
-const LogTail = ({ lines }: { lines: string[] }) => (
-  <pre
-    tabIndex={0}
-    aria-label="Build log, last lines"
-    className="max-h-72 overflow-y-auto rounded-md bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all"
-  >
-    {lines.join("\n")}
-  </pre>
-);
-
 const BuildCard = ({
   build,
   failure,
   log,
+  logUrl,
 }: {
   build: Prebuild | null;
-  failure: BuildFailure | null;
+  failure: PrebuildFailure | null;
   log: string[];
+  logUrl: string | null;
 }) => (
   <Card>
     <CardHeader>
       <CardTitle className="flex items-center gap-2">
-        Newest build {build !== null && <BuildStateBadge state={build.state} />}
+        Newest build {build !== null && <BuildStateBadge state={build.status.state} />}
       </CardTitle>
-      {build !== null && (
-        <CardAction>
-          <Button
-            variant="outline"
-            size="sm"
-            render={<a href={build.logUrl} target="_blank" rel="noreferrer" aria-label="Open the full build log" />}
-          >
-            Full log <ExternalLinkIcon aria-hidden />
-          </Button>
-        </CardAction>
-      )}
     </CardHeader>
     <CardContent className="grid gap-4">
       {build === null ? (
         <p className="text-sm text-muted-foreground">No build yet.</p>
       ) : (
         <>
-          <Rows
-            rows={[
+          <DescriptionList
+            items={[
               { label: "Started by", value: startedByText(build.startedBy) },
               { label: "Started", value: formatTime(Date.parse(build.startedAt)) },
               {
@@ -161,12 +149,16 @@ const BuildCard = ({
           <KeyDigests prebuildKey={build.key} />
           {failure !== null && (
             <div className="grid gap-1 text-sm">
-              <h3 className="font-medium">Failed in the {failure.phase.toLowerCase()} step</h3>
+              <h3 className="font-medium">
+                {failure.phase === "Unrecognised" ? "Failed" : `Failed in the ${failure.phase.toLowerCase()} step`}
+              </h3>
               <p className="wrap-anywhere">{failure.detail}</p>
               <p className="text-muted-foreground">{failure.fix}</p>
             </div>
           )}
-          {log.length > 0 && <LogTail lines={log} />}
+          {(log.length > 0 || logUrl !== null) && (
+            <LogTail lines={log} label="Build log, last lines" fullLogUrl={logUrl ?? undefined} />
+          )}
         </>
       )}
     </CardContent>
@@ -202,8 +194,8 @@ const SettingsCard = ({
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-3">
-        <Rows
-          rows={[
+        <DescriptionList
+          items={[
             { label: "Build branch", value: <span className="font-mono text-[13px]">{configuration.branch}</span> },
             { label: "Secret sets", value: names.length === 0 ? "None" : names.join(", ") },
             { label: "Build on merge", value: configuration.automaticBuilds ? "On" : "Off" },
@@ -219,18 +211,29 @@ const SettingsCard = ({
   );
 };
 
+export interface EditControl {
+  onSave: (patch: PrebuildConfigurationPatch) => void;
+  error: Error | null;
+}
+
 const EditSheet = ({
   open,
   onOpenChange,
   configuration,
   secretSets,
+  control,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   configuration: PrebuildConfiguration;
   secretSets: SecretSetChoice[];
+  control: EditControl;
 }) => {
   const [draft, setDraft] = useState(configuration);
+  const save = (patch: PrebuildConfigurationPatch) => {
+    setDraft({ ...draft, ...patch });
+    control.onSave(patch);
+  };
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto sm:max-w-md">
@@ -249,6 +252,10 @@ const EditSheet = ({
               id="prebuild-edit-branch"
               value={draft.branch}
               onChange={(event) => setDraft({ ...draft, branch: event.target.value })}
+              onBlur={() => {
+                const branch = draft.branch.trim();
+                if (branch !== "" && branch !== configuration.branch) save({ branch });
+              }}
             />
           </Field>
           <fieldset className="grid gap-1">
@@ -256,13 +263,14 @@ const EditSheet = ({
             {secretSets.map((set) => (
               <label
                 key={set.secretSetId}
+                htmlFor={`prebuild-edit-secret-${set.secretSetId}`}
                 className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
               >
                 <Checkbox
+                  id={`prebuild-edit-secret-${set.secretSetId}`}
                   checked={draft.secretSetIds.includes(set.secretSetId)}
                   onCheckedChange={(checked) =>
-                    setDraft({
-                      ...draft,
+                    save({
                       secretSetIds: checked
                         ? [...draft.secretSetIds, set.secretSetId]
                         : draft.secretSetIds.filter((id) => id !== set.secretSetId),
@@ -277,8 +285,9 @@ const EditSheet = ({
             branch={draft.branch}
             automaticBuilds={draft.automaticBuilds}
             rebuildOnBaseImageChange={draft.rebuildOnBaseImageChange}
-            onChange={(change) => setDraft({ ...draft, ...change })}
+            onChange={save}
           />
+          {control.error !== null && <ProblemBlock error={control.error} />}
         </div>
       </SheetContent>
     </Sheet>
@@ -321,22 +330,32 @@ const OffboardCard = ({
 );
 
 export const ConfigurationPage = ({
+  tenantId,
   configuration,
   build,
   failure,
   log,
+  logUrl,
   secretSets,
   failureLimit,
   isOwner,
+  status,
+  edit,
+  offboard,
   initialPanel = null,
 }: {
+  tenantId: string;
   configuration: PrebuildConfiguration;
   build: Prebuild | null;
-  failure: BuildFailure | null;
+  failure: PrebuildFailure | null;
   log: string[];
+  logUrl: string | null;
   secretSets: SecretSetChoice[];
   failureLimit: number;
   isOwner: boolean;
+  status: StatusControl;
+  edit: EditControl;
+  offboard: ConfirmMutation & { onConfirm: () => void };
   initialPanel?: "edit" | "offboard" | null;
 }) => {
   const [panel, setPanel] = useState(initialPanel);
@@ -345,15 +364,15 @@ export const ConfigurationPage = ({
     <>
       <PageHeader
         crumb={
-          <a href="#prebuilds" className="hover:underline">
+          <Link to="/t/$tenantId/prebuilds" params={{ tenantId }} className="hover:underline">
             Prebuilds /
-          </a>
+          </Link>
         }
         title={repository}
       />
       <div className="grid max-w-5xl gap-4 lg:grid-cols-2">
         <div className="grid content-start gap-4">
-          <StatusCard configuration={configuration} failureLimit={failureLimit} isOwner={isOwner} />
+          <StatusCard configuration={configuration} failureLimit={failureLimit} isOwner={isOwner} control={status} />
           <SettingsCard
             configuration={configuration}
             secretSets={secretSets}
@@ -362,7 +381,7 @@ export const ConfigurationPage = ({
           />
         </div>
         <div className="grid content-start gap-4">
-          <BuildCard build={build} failure={failure} log={log} />
+          <BuildCard build={build} failure={failure} log={log} logUrl={logUrl} />
           <OffboardCard repository={repository} isOwner={isOwner} onOffboard={() => setPanel("offboard")} />
         </div>
       </div>
@@ -371,6 +390,7 @@ export const ConfigurationPage = ({
         onOpenChange={(open) => setPanel(open ? "edit" : null)}
         configuration={configuration}
         secretSets={secretSets}
+        control={edit}
       />
       <ConfirmDialog
         open={panel === "offboard"}
@@ -388,9 +408,9 @@ export const ConfigurationPage = ({
         destructive
         confirmDisabled={false}
         requireName={repository}
-        mutation={null}
+        mutation={offboard}
         refusalActions={null}
-        onConfirm={() => setPanel(null)}
+        onConfirm={offboard.onConfirm}
       />
     </>
   );

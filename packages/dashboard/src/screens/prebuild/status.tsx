@@ -1,15 +1,9 @@
 import { CircleAlertIcon } from "lucide-react";
 import { StateBadge } from "../../components/status-badge";
-import type {
-  PrebuildBuildState,
-  PrebuildConfigurationStatus,
-  PrebuildFailingReason,
-  PrebuildKey,
-  PrebuildState,
-} from "./model";
+import type { BrokenStatus, PrebuildBuildState, PrebuildFailingReason, PrebuildKey, PrebuildState } from "./model";
 import { shortDigest } from "./model";
 
-const STATUS_TINT: Record<PrebuildState, string> = {
+const STATUS_TINT: Partial<Record<PrebuildState, string>> = {
   Pending: "[--c:var(--fabric-accent)]",
   Active: "[--c:var(--fabric-good)]",
   Inactive: "[--c:var(--fabric-faint)]",
@@ -17,7 +11,7 @@ const STATUS_TINT: Record<PrebuildState, string> = {
   Failed: "[--c:var(--fabric-bad)]",
 };
 
-const BUILD_TINT: Record<PrebuildBuildState, string> = {
+const BUILD_TINT: Partial<Record<PrebuildBuildState, string>> = {
   Dispatched: "[--c:var(--fabric-accent)]",
   Building: "[--c:var(--fabric-live)]",
   Converting: "[--c:var(--fabric-live)]",
@@ -43,7 +37,7 @@ export const BuildStateBadge = ({ state }: { state: PrebuildBuildState }) => (
   />
 );
 
-export const STATUS_MEANING: Record<PrebuildState, string> = {
+const STATUS_MEANING: Partial<Record<PrebuildState, string>> = {
   Pending: "The first build is running. Sessions start on the plain base image until it is done.",
   Active: "Sessions start from the newest prebuild. A merge that changes the key files builds a new one.",
   Inactive: "Tumpel builds nothing and sessions start on the plain base image. The newest prebuild is kept.",
@@ -51,7 +45,10 @@ export const STATUS_MEANING: Record<PrebuildState, string> = {
   Failed: "Builds failed too often in a row, so Tumpel stopped building. New sessions are refused.",
 };
 
-export const REASON_TITLE: Record<PrebuildFailingReason, string> = {
+export const statusMeaning = (state: PrebuildState): string =>
+  STATUS_MEANING[state] ?? "This dashboard does not recognise this status. Reload the page; an update likely fixes it.";
+
+const REASON_TITLE: Partial<Record<PrebuildFailingReason, string>> = {
   BuildFailed: "The build failed",
   ConfigInvalid: "The devcontainer config cannot build",
   ConfigRemoved: "The devcontainer config is gone",
@@ -68,16 +65,12 @@ export const KeyDigests = ({ prebuildKey }: { prebuildKey: PrebuildKey }) => (
   </dl>
 );
 
-export const FailureSummary = ({
-  status,
-  failureLimit,
-}: {
-  status: Extract<PrebuildConfigurationStatus, { state: "Failing" | "Failed" }>;
-  failureLimit: number;
-}) => (
+export const FailureSummary = ({ status, failureLimit }: { status: BrokenStatus; failureLimit: number }) => (
   <div className="grid gap-3">
     <div className="grid gap-1">
-      <h3 className="font-semibold">{status.state === "Failed" ? "Builds stopped" : REASON_TITLE[status.reason]}</h3>
+      <h3 className="font-semibold">
+        {status.state === "Failed" ? "Builds stopped" : (REASON_TITLE[status.reason] ?? "The prebuild is failing")}
+      </h3>
       <p className="text-sm wrap-anywhere">{status.detail}</p>
       <p className="text-sm text-muted-foreground">
         {status.failedBuilds} of {failureLimit} failed builds in a row.

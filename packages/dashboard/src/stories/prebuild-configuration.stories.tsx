@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ComponentProps } from "react";
 import { ConfigurationPage } from "../screens/prebuild/configuration-page";
+import { TENANT_ID } from "./harness";
 import {
   ACTIVE,
   BUILD_DONE,
@@ -29,20 +30,30 @@ export default meta;
 
 type Story = StoryObj<typeof Configuration>;
 
+const LOG_URL = `/t/${TENANT_ID}/sessions/ses_placeholder01`;
+
 const base: ComponentProps<typeof ConfigurationPage> = {
+  tenantId: TENANT_ID,
   configuration: ACTIVE,
   build: BUILD_DONE,
   failure: null,
   log: [],
+  logUrl: LOG_URL,
   secretSets: SECRET_SETS,
   failureLimit: 10,
   isOwner: true,
+  status: { onSet: () => undefined, pending: null, error: null },
+  edit: { onSave: () => undefined, error: null },
+  offboard: { isPending: false, error: null, reset: () => undefined, onConfirm: () => undefined },
 };
 
 const buildFailure = {
+  prebuildId: "pbd_failed",
+  tenantId: TENANT_ID,
   phase: "Build" as const,
   detail: "onCreateCommand npm ci exited with code 1.",
   fix: "Attach the secret set that holds the registry token, then set Active.",
+  createdAt: Date.parse("2026-12-21T10:04:00+01:00"),
 };
 
 export const Active: Story = { args: base };
