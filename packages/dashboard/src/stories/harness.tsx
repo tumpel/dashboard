@@ -28,7 +28,7 @@ import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
 import { mistralFakes } from "./mistral-fixtures";
 import { openRouterFakes } from "./openrouter-fixtures";
-import { type PlacedSession, sessionFakes } from "./session-fixtures";
+import { type PlacedSession, sessionFakes, viewOf } from "./session-fixtures";
 import { triggerFakes } from "./trigger-fixtures";
 
 export const NOW = Date.parse("2026-11-15T14:02:11+01:00");
@@ -750,7 +750,7 @@ const findHost = (hostId: string): Host => {
 
 export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [...HOSTS]): TumpelApi => {
   let hosts = listed;
-  return {
+  const api: Omit<TumpelApi, "getSessionView"> = {
     whoami: async () => ({
       tenant: { tenantId: TENANT_ID, name: "Tenant name", tier: "Free", createdAt: NOW, updatedAt: NOW },
       principal: {
@@ -793,6 +793,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       };
     },
     ...sessionFakes(SESSIONS, PERSONAS, NOW),
+    listOlderTurns: async () => ({ items: [], nextCursor: null }),
     listHarnessCatalog: async () => CATALOG,
     currentRelease: async () => RELEASE,
     getSessionLifecycle: async () => ({ timeouts: {}, resolved: RESOLVED_LIFECYCLE }),
@@ -947,6 +948,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     }),
     ...overrides,
   };
+  return { ...api, getSessionView: viewOf(api) };
 };
 
 export const memberWhoami: TumpelApi["whoami"] = async () => {

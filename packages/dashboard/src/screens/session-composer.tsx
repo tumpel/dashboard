@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeftIcon, PlusIcon, SendIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { problemCode, type Session, type TurnSummary } from "../api/port";
+import { problemCode, type SessionSummary, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { StartSessionLink } from "../components/start-session-link";
 import { Button } from "../components/ui/button";
@@ -9,14 +9,14 @@ import { useMessageScroller } from "../components/ui/message-scroller";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { BUSY, takesPrompts } from "../fleet";
-import { keys } from "../queries";
-import { addSentTurn, steersKey } from "../transcript-queries";
+import { addSentTurn } from "../session-view";
+import { steersKey } from "../transcript-queries";
 
 const FRAME = "grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-3 pb-24 md:px-8 md:pb-4";
 
 const STEER_REFUSALS: ReadonlySet<ReturnType<typeof problemCode>> = new Set(["TurnNotRunning", "SteerUnsupported"]);
 
-const closedNote = (session: Session): string => {
+const closedNote = (session: SessionSummary): string => {
   if (session.state === "Archived") return "This session is archived, so it takes no more prompts.";
   if (session.state === "Queued") return "This session never started, so it takes no prompts.";
   if (session.state === "Unrecognised")
@@ -24,7 +24,7 @@ const closedNote = (session: Session): string => {
   return "This session failed, so it takes no more prompts.";
 };
 
-const Closed = ({ tenantId, session }: { tenantId: string; session: Session }) => (
+const Closed = ({ tenantId, session }: { tenantId: string; session: SessionSummary }) => (
   <div className={FRAME}>
     <p className="text-sm text-muted-foreground">{closedNote(session)}</p>
     <div className="flex items-end gap-2">
@@ -43,7 +43,6 @@ export const useSendTurn = (tenantId: string, sessionId: string, onSent: () => v
     mutationFn: (prompt: string) => api.sendTurn(sessionId, prompt),
     onSuccess: (turn) => {
       addSentTurn(queryClient, tenantId, turn);
-      void queryClient.invalidateQueries({ queryKey: keys.session(tenantId, sessionId), exact: true });
       onSent();
     },
   });
@@ -56,7 +55,7 @@ export const Composer = ({
   onSent,
 }: {
   tenantId: string;
-  session: Session;
+  session: SessionSummary;
   running: TurnSummary | undefined;
   onSent: () => void;
 }) => {

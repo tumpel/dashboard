@@ -93,6 +93,7 @@ export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
 export type SessionPage = Decoded<"SessionPageSchema">;
 export type SessionSummary = SessionPage["items"][number];
+export type SessionView = Decoded<"SessionViewSchema">;
 export const SESSION_PAGE_SIZE = 50;
 
 export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
@@ -273,14 +274,15 @@ export interface TumpelApi {
   revokeHost(hostId: string): Promise<Host>;
   removeHost(hostId: string): Promise<void>;
   mintEnrolmentToken(expiresInSeconds: number): Promise<MintedEnrolmentToken>;
-  listSessions(query: Omit<SessionListQuery, "limit">): Promise<SessionPage>;
+  listSessions(query: Omit<SessionListQuery, "limit" | "withTotal">): Promise<SessionPage>;
   getSession(sessionId: string): Promise<Session>;
+  getSessionView(sessionId: string): Promise<SessionView>;
   startSession(body: SessionStart): Promise<StartedSession>;
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;
   listTurns(sessionId: string): Promise<TurnSummary[]>;
-  listNewestTurns(sessionId: string, after?: string): Promise<TurnPage>;
+  listOlderTurns(sessionId: string, after: string): Promise<TurnPage>;
   getTurn(turnId: string): Promise<Turn>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;

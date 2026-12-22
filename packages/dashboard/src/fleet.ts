@@ -237,7 +237,7 @@ export const sessionLabel = ({ origin, name, sessionId }: Pick<Session, "session
 
 export const BUSY: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
 
-export const takesPrompts = (session: Session): boolean =>
+export const takesPrompts = (session: SessionSummary): boolean =>
   !["Archived", "Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
 
 export const lastTurnFailed = (session: SessionSummary): boolean =>

@@ -11,6 +11,7 @@ import type {
 import { TURN_PAGE_SIZE } from "../api/port";
 import { sessionLabel } from "../fleet";
 import { fakeApi, NOW, PERSONAS, TENANT_ID } from "./harness";
+import { viewOf } from "./session-fixtures";
 import { type DesignSession, PERSONA_NAMES, type TurnTranscript } from "./session-page-fixtures";
 import { personaSummary } from "./summaries";
 
@@ -82,7 +83,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
       });
     }
   };
-  return {
+  const api: TumpelApi = {
     ...base,
     listPersonas: async () =>
       PERSONA_NAMES.flatMap((names) =>
@@ -99,7 +100,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     stopSession: async (sessionId) => ({ ...find(sessionId).session, state: "Stopping" }) as Session,
     archiveSession: async (sessionId) => ({ ...find(sessionId).session, state: "Archived" }) as Session,
     listTurns: async (sessionId) => find(sessionId).transcript.map(({ turn }) => turn),
-    listNewestTurns: async (sessionId, after) =>
+    listOlderTurns: async (sessionId, after) =>
       pageAfter(
         find(sessionId)
           .transcript.map(({ turn }) => turn)
@@ -192,4 +193,5 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     },
     ...overrides,
   };
+  return { ...api, getSessionView: viewOf(api) };
 };

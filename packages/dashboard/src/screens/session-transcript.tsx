@@ -1,5 +1,5 @@
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type Session, TURN_PAGE_SIZE, type Turn, type TurnSummary } from "../api/port";
+import { type SessionSummary, TURN_PAGE_SIZE, type Turn, type TurnPage, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
 import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
@@ -16,7 +16,7 @@ import {
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
-import { type useNewestTurns, useTurn, useTurnReads, useWhoami } from "../queries";
+import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
 
 const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
@@ -27,7 +27,7 @@ const STEER_NOTES: Partial<Record<Extract<TranscriptBlock, { kind: "Steer" }>["s
   TurnEnded: "The turn ended before the agent read this",
 };
 
-const ACTIVITY: Partial<Record<Session["state"], string>> = {
+const ACTIVITY: Partial<Record<SessionSummary["state"], string>> = {
   Starting: "Starting...",
   Running: "Working...",
   Stopping: "Saving the files, then stopping...",
@@ -198,7 +198,7 @@ const LoadingTurns = ({ label }: { label: string }) => (
   </div>
 );
 
-const EarlierTurns = ({ ready, refreshing, onSeen }: { ready: boolean; refreshing: boolean; onSeen: () => void }) => {
+const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void }) => {
   const loader = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   const seen = useRef(onSeen);
@@ -218,8 +218,8 @@ const EarlierTurns = ({ ready, refreshing, onSeen }: { ready: boolean; refreshin
     };
   }, [ready]);
   useEffect(() => {
-    if (ready && inView && !refreshing) seen.current();
-  }, [ready, inView, refreshing]);
+    if (ready && inView) seen.current();
+  }, [ready, inView]);
   return (
     <div ref={loader}>
       <LoadingTurns label="Loading earlier turns..." />
@@ -253,7 +253,7 @@ const LoadingTranscript = () => (
   </div>
 );
 
-const Activity = ({ session }: { session: Session }) => {
+const Activity = ({ session }: { session: SessionSummary }) => {
   const activity = ACTIVITY[session.state];
   if (activity === undefined) return null;
   return (
@@ -348,18 +348,24 @@ const SessionTurns = ({
   compact,
 }: {
   tenantId: string;
-  session: Session;
-  turns: ReturnType<typeof useNewestTurns>;
+  session: SessionSummary;
+  turns: TurnPage;
   target: string | undefined;
   compact: boolean;
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
-  const listed = turns.data ?? [];
+  const older = useOlderTurns(tenantId, session.sessionId, turns.nextCursor);
+  const [oldestAsked, setOldestAsked] = useState(target ?? turns.items[0]?.turnId);
+  const listed = [...(older.data ?? []), ...turns.items.toReversed()];
+  const asked = older.data === undefined ? listed.findIndex(({ turnId }) => turnId === oldestAsked) : 0;
+  const newest = listed.at(-1);
+  if (asked === -1 && newest !== undefined) setOldestAsked(newest.turnId);
+  const first = asked === -1 ? Math.max(0, listed.length - 1) : asked;
   const reads = useTurnReads(
     tenantId,
     session.sessionId,
-    listed.map(({ turnId }) => turnId),
+    listed.slice(first).map(({ turnId }) => turnId),
     compact,
   );
   const settled = reads.map(isSettled);
@@ -367,37 +373,36 @@ const SessionTurns = ({
   if (!opened && settled.at(-1) === true) setOpened(true);
   const end = settled.lastIndexOf(true) + 1;
   const start = settled.lastIndexOf(false, end - 1) + 1;
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isRefetching, fetchNextPage } = turns;
+  const hasEarlier = first > 0 || older.hasMore;
+  const askEarlier = () => {
+    if (first > 0) setOldestAsked(listed[Math.max(0, first - TURN_PAGE_SIZE)]?.turnId);
+    else void older.fetchNextPage({ cancelRefetch: false });
+  };
 
   if (listed.length === 0) {
     return <p className="flex-1 px-7 pt-3 text-sm text-muted-foreground md:px-11">This session has no turn yet.</p>;
   }
   if (!opened || end === 0) return <LoadingTranscript />;
-  const newest = listed.at(-1);
   return (
     <Frame>
-      {isFetchNextPageError && (
-        <ProblemBlock className="mb-5 max-w-4xl" error={turns.error} onRetry={() => void fetchNextPage()} />
+      {older.isError && (
+        <ProblemBlock className="mb-5 max-w-4xl" error={older.error} onRetry={() => void older.fetchNextPage()} />
       )}
-      {!isFetchNextPageError && (start > 0 || hasNextPage) && (
-        <EarlierTurns
-          ready={start === 0 && hasNextPage && !isFetchingNextPage}
-          refreshing={isRefetching}
-          onSeen={() => void fetchNextPage({ cancelRefetch: false })}
-        />
+      {!older.isError && (start > 0 || hasEarlier) && (
+        <EarlierTurns ready={start === 0 && hasEarlier && !older.isFetching} onSeen={askEarlier} />
       )}
-      {start === 0 && !hasNextPage && listed.length > TURN_PAGE_SIZE && (
+      {start === 0 && !hasEarlier && listed.length > TURN_PAGE_SIZE && (
         <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
       )}
       <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
-        {listed.slice(start, end).map((turn, position) => {
+        {listed.slice(first + start, first + end).map((turn, position) => {
           const read = reads[start + position];
           if (read === undefined) return null;
           return (
             <TurnItems
               key={turn.turnId}
               turn={turn}
-              name={hasNextPage ? "This turn" : `Turn ${start + position + 1}`}
+              name={older.hasMore ? "This turn" : `Turn ${first + start + position + 1}`}
               reads={read}
               principalId={whoami.data?.principal.principalId}
               now={now}
@@ -428,17 +433,13 @@ export const Transcript = ({
   onWhole,
 }: {
   tenantId: string;
-  session: Session;
-  turns: ReturnType<typeof useNewestTurns>;
+  session: SessionSummary;
+  turns: TurnPage;
   target: string | undefined;
   compact: boolean;
   onWhole: () => void;
 }) => {
-  const [alone, setAlone] = useState<boolean>();
-  if (alone === undefined && !turns.isPending) {
-    setAlone(target !== undefined && turns.data?.some(({ turnId }) => turnId === target) !== true);
-  }
-  if (alone === undefined) return <LoadingTranscript />;
+  const [alone] = useState(!turns.items.slice(0, TURN_PAGE_SIZE).some(({ turnId }) => turnId === target));
   if (alone && target !== undefined) {
     return (
       <LinkedTurn
@@ -448,13 +449,6 @@ export const Transcript = ({
         compact={compact}
         onWhole={onWhole}
       />
-    );
-  }
-  if (turns.isError && turns.data === undefined) {
-    return (
-      <div className="flex-1 px-4 pt-3 md:px-8">
-        <ProblemBlock error={turns.error} onRetry={() => void turns.refetch()} />
-      </div>
     );
   }
   return <SessionTurns tenantId={tenantId} session={session} turns={turns} target={target} compact={compact} />;

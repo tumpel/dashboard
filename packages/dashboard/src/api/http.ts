@@ -268,7 +268,9 @@ export const createHttpApi = (
         "Sessions_list",
         "SessionPageSchema",
         client.GET("/v1/sessions", {
-          params: { query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, after } },
+          params: {
+            query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, withTotal: false, after },
+          },
         }),
       ),
     getSession: (sessionId) =>
@@ -276,6 +278,12 @@ export const createHttpApi = (
         "Sessions_get",
         "SessionSchema",
         client.GET("/v1/sessions/{sessionId}", { params: { path: { sessionId } } }),
+      ),
+    getSessionView: (sessionId) =>
+      settle(
+        "SessionViews_read",
+        "SessionViewSchema",
+        client.GET("/v1/sessions/{sessionId}/view", { params: { path: { sessionId } } }),
       ),
     startSession: (body) => settle("Sessions_start", "StartedSessionSchema", client.POST("/v1/sessions", { body })),
     startSessionFromIssue: (body) =>
@@ -307,7 +315,7 @@ export const createHttpApi = (
             params: { path: { sessionId }, query: { order: "CreatedAscending", after } },
           }),
       ),
-    listNewestTurns: (sessionId, after) =>
+    listOlderTurns: (sessionId, after) =>
       settle(
         "Turns_list",
         "TurnPageSchema",

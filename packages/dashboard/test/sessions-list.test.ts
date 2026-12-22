@@ -52,9 +52,9 @@ const session = (index: number) => {
 test("the sessions screen loads one page at a time and fetches the next page only when asked for more", async (t) => {
   const all = Array.from({ length: 51 }, (_, index) => session(index));
   const nextCursor = "12345:boundary+id";
-  const nextRequest = `/v1/sessions?order=UpdatedDescending&limit=50&after=${encodeURIComponent(nextCursor)}`;
+  const nextRequest = `/v1/sessions?order=UpdatedDescending&limit=50&withTotal=false&after=${encodeURIComponent(nextCursor)}`;
   const pages: Record<string, unknown> = {
-    "/v1/sessions?order=UpdatedDescending&limit=50": { items: all.slice(0, 49), nextCursor },
+    "/v1/sessions?order=UpdatedDescending&limit=50&withTotal=false": { items: all.slice(0, 49), nextCursor },
     [nextRequest]: { items: all.slice(49), nextCursor: null },
   };
   const requests: string[] = [];
@@ -93,11 +93,11 @@ test("the sessions screen loads one page at a time and fetches the next page onl
   root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
   const loadMore = await screen.findByText("Show more sessions", { selector: "button" }, { timeout: 60_000 });
-  assert.deepEqual(requests, ["/v1/sessions?order=UpdatedDescending&limit=50"]);
+  assert.deepEqual(requests, ["/v1/sessions?order=UpdatedDescending&limit=50&withTotal=false"]);
   assert.equal(screen.queryByText("old by"), null);
 
   fireEvent.click(loadMore);
   await screen.findByText("old by", undefined, { timeout: 10_000 });
-  assert.deepEqual(requests, ["/v1/sessions?order=UpdatedDescending&limit=50", nextRequest]);
+  assert.deepEqual(requests, ["/v1/sessions?order=UpdatedDescending&limit=50&withTotal=false", nextRequest]);
   assert.equal(screen.queryByText("Show more sessions", { selector: "button" }), null);
 });
