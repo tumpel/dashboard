@@ -97,7 +97,7 @@ export const HarnessesScreen = () => {
     <>
       <PageHeader title="Harnesses" />
       <p className="mb-3 text-sm text-muted-foreground">
-        New sessions run the version listed here. A session moves to a new version when its next box starts.
+        The harnesses a persona can run and the version of each in the catalog.
       </p>
       {body()}
     </>

@@ -302,47 +302,45 @@ export const signedOutFailure = problem(
 
 const digest = (seed: string): string => seed.repeat(64).slice(0, 64);
 
-const claudeCode = (harnessVersion: string): HarnessCatalogEntry => ({
-  harness: "ClaudeCode",
-  harnessVersion,
-  credentialChoice: "CatalogOrder",
-  credentials: [
-    {
-      provider: "Anthropic",
-      kind: "ApiKey",
-      variable: "ANTHROPIC_API_KEY",
-      fixed: [],
-      arguments: [],
-      costBasis: "Billed",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-    {
-      provider: "Anthropic",
-      kind: "SubscriptionToken",
-      variable: "CLAUDE_CODE_OAUTH_TOKEN",
-      fixed: [],
-      arguments: [],
-      costBasis: "NotBilled",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-    {
-      provider: "OpenRouter",
-      kind: "ApiKey",
-      variable: "ANTHROPIC_AUTH_TOKEN",
-      fixed: [{ name: "ANTHROPIC_BASE_URL", value: "https://openrouter.ai/api" }],
-      arguments: [],
-      costBasis: "Billed",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-  ],
-  personaFilePaths: [".claude/CLAUDE.md", ".claude/settings.json", ".claude/agents/reviewer.md"],
-  installRecipe: { kind: "Npm", package: "placeholder-claude-code", packageVersion: harnessVersion },
-  compactTranscript: true,
-  goals: false,
-});
-
 export const CATALOG: HarnessCatalogEntry[] = [
-  claudeCode("2.1.4"),
+  {
+    harness: "ClaudeCode",
+    harnessVersion: "2.1.4",
+    credentialChoice: "CatalogOrder",
+    credentials: [
+      {
+        provider: "Anthropic",
+        kind: "ApiKey",
+        variable: "ANTHROPIC_API_KEY",
+        fixed: [],
+        arguments: [],
+        costBasis: "Billed",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+      {
+        provider: "Anthropic",
+        kind: "SubscriptionToken",
+        variable: "CLAUDE_CODE_OAUTH_TOKEN",
+        fixed: [],
+        arguments: [],
+        costBasis: "NotBilled",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+      {
+        provider: "OpenRouter",
+        kind: "ApiKey",
+        variable: "ANTHROPIC_AUTH_TOKEN",
+        fixed: [{ name: "ANTHROPIC_BASE_URL", value: "https://openrouter.ai/api" }],
+        arguments: [],
+        costBasis: "Billed",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+    ],
+    personaFilePaths: [".claude/CLAUDE.md", ".claude/settings.json", ".claude/agents/reviewer.md"],
+    installRecipe: { kind: "Npm", package: "placeholder-claude-code", packageVersion: "2.1.4" },
+    compactTranscript: true,
+    goals: false,
+  },
   {
     harness: "Codex",
     harnessVersion: "0.48.0",
