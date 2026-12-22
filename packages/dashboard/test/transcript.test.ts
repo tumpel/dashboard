@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Steer } from "../src/api/port.ts";
-import { blocksOf, EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
+import { blocksOf, EMPTY_TRANSCRIPT, mergePage, senderOf } from "../src/transcript.ts";
 
 test("a page appends only the lines beyond the view cursor and advances to the page cursor", () => {
   const view = { ...EMPTY_TRANSCRIPT, lines: [{ lineSeq: 2, text: "second" }], cursor: 2 };
@@ -144,4 +144,17 @@ test("steers follow the lines of a control plane that sends no line times", () =
     blocks.map(({ id }) => id),
     ["trn_1", "trn_1-1-0", "early", "late"],
   );
+});
+
+test("only the signed-in person's prompt reads You, and a turn without a known sender stays neutral", () => {
+  const labels = [
+    senderOf({ kind: "Person", principalId: "prn_me" }, "prn_me"),
+    senderOf({ kind: "Person", principalId: "prn_other" }, "prn_me"),
+    senderOf({ kind: "Turn", sessionId: "ses_1", turnId: "trn_1" }, "prn_me"),
+    senderOf({ kind: "Subscription", subscriptionId: "sub_1" }, "prn_me"),
+    senderOf(undefined, "prn_me"),
+    senderOf({ kind: "Unrecognised", value: "FromANewerControlPlane" }, "prn_me"),
+  ];
+
+  assert.deepEqual(labels, ["You", "Another person", "Another session", "Subscription", "Prompt", "Prompt"]);
 });

@@ -17,9 +17,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
 import { type useNewestTurns, useTurn, useTurnReads, useWhoami } from "../queries";
-import { blocksOf, type TranscriptBlock, type TranscriptView } from "../transcript";
-
-type Sender = "You" | "Another person" | "Another session" | "Trigger" | "Prebuild" | "Prompt" | "Steer";
+import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
 
 const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
 
@@ -33,12 +31,6 @@ const ACTIVITY: Partial<Record<Session["state"], string>> = {
   Starting: "Starting...",
   Running: "Working...",
   Stopping: "Saving the files, then stopping...",
-};
-
-const starterOf = ({ startedBy }: Session, principalId: string | undefined): Sender => {
-  if (startedBy.kind === "Person") return startedBy.principalId === principalId ? "You" : "Another person";
-  if (startedBy.kind === "Turn") return "Another session";
-  return startedBy.kind === "Unrecognised" ? "Prompt" : startedBy.kind;
 };
 
 const SentMessage = ({ sender, at, text, note }: { sender: Sender; at: string; text: string; note?: string }) => {
@@ -294,6 +286,7 @@ const OneTurn = ({
   onWhole: () => void;
 }) => {
   const now = useNow();
+  const whoami = useWhoami(tenantId);
   const [reads] = useTurnReads(tenantId, turn.sessionId, [turn.turnId], compact);
   if (reads === undefined || !isSettled(reads)) return <LoadingTranscript />;
   return (
@@ -306,7 +299,7 @@ const OneTurn = ({
           turn={turn}
           name="This turn"
           reads={reads}
-          sender="Prompt"
+          sender={senderOf(turn.sender, whoami.data?.principal.principalId)}
           now={now}
           rawTitle={compact ? null : rawTitleOf(turn, now)}
           failureNoted
@@ -405,11 +398,10 @@ const SessionTurns = ({
               turn={turn}
               name={hasNextPage ? "This turn" : `Turn ${start + position + 1}`}
               reads={read}
-              sender={
-                start + position === 0 && !hasNextPage
-                  ? starterOf(session, whoami.data?.principal.principalId)
-                  : "Prompt"
-              }
+              sender={senderOf(
+                turn.sender ?? (start + position === 0 && !hasNextPage ? session.startedBy : undefined),
+                whoami.data?.principal.principalId,
+              )}
               now={now}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn !== newest || session.state === "Archived"}
