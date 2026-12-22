@@ -107,7 +107,7 @@ const LogTail = ({ lines }: { lines: string[] }) => (
   <pre
     tabIndex={0}
     aria-label="Build log, last lines"
-    className="max-h-72 overflow-auto rounded-md bg-muted/60 p-3 font-mono text-xs leading-relaxed"
+    className="max-h-72 overflow-y-auto rounded-md bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all"
   >
     {lines.join("\n")}
   </pre>
@@ -310,7 +310,7 @@ const OffboardCard = ({
           aria-describedby={isOwner ? undefined : "prebuild-offboard-owner-only"}
           onClick={onOffboard}
         >
-          Offboard {repository}
+          Offboard
         </Button>
       </div>
       <OwnerOnly id="prebuild-offboard-owner-only" isOwner={isOwner}>

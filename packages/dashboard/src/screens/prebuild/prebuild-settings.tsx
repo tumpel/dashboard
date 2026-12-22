@@ -9,27 +9,24 @@ import type { PrebuildSettings } from "./model";
 
 type SettingKey = keyof PrebuildSettings;
 
-const SETTINGS: { key: SettingKey; label: string; hint: string; min: number; defaultValue: number }[] = [
+const SETTINGS: { key: SettingKey; label: string; hint: string; min: number }[] = [
   {
     key: "failureLimit",
     label: "Failed builds before Failed",
     hint: "Failed builds in a row that stop automatic builds for a repository.",
     min: 1,
-    defaultValue: 10,
   },
   {
     key: "keptBaseImages",
     label: "Kept base images",
     hint: "The newest base images Tumpel keeps. A prebuild on an older one fails to start, and its repository rebuilds.",
     min: 1,
-    defaultValue: 3,
   },
   {
     key: "maxSecretSets",
     label: "Secret sets per repository",
     hint: "The most secret sets one repository's builds can get.",
     min: 0,
-    defaultValue: 100,
   },
 ];
 
@@ -80,14 +77,7 @@ export const PrebuildSettingsCard = ({
           {SETTINGS.map((setting) => (
             <div key={setting.key} className="contents">
               <dt className="text-muted-foreground">{setting.label}</dt>
-              <dd className="grid gap-0.5">
-                <span className="font-medium">{settings[setting.key]}</span>
-                <span className="text-xs text-muted-foreground">
-                  {settings[setting.key] === setting.defaultValue
-                    ? "Built-in default"
-                    : `Default ${setting.defaultValue}`}
-                </span>
-              </dd>
+              <dd className="font-medium">{settings[setting.key]}</dd>
             </div>
           ))}
         </dl>
@@ -111,7 +101,7 @@ export const PrebuildSettingsCard = ({
                     id={id}
                     label={setting.label}
                     error={error}
-                    hint={`${setting.hint} Default ${setting.defaultValue}.`}
+                    hint={setting.hint}
                   >
                     <Input
                       id={id}
