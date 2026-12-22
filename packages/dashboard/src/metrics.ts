@@ -47,7 +47,7 @@ const BUCKET_MS: Record<MetricBucket, number> = { Minute: MINUTE_MS, Hour: HOUR_
 export const STATS = ["Count", "Sum", "Mean", "Min", "Max", "p50", "p90", "p99"] as const;
 export type MetricStat = (typeof STATS)[number];
 
-export const MAX_CUSTOM_AGE_MS = 400 * DAY_MS;
+export const MAX_CUSTOM_LENGTH_MS = 400 * DAY_MS;
 
 export interface Span {
   from: number;
@@ -105,11 +105,10 @@ export const localInput = (epochMs: number, offsetMinutes: number): string =>
 export const parseLocalInput = (value: string, offsetMinutes: number): number =>
   Date.parse(`${value}:00${zoned(0, offsetMinutes).slice(-6)}`);
 
-export const CUSTOM_RANGE_RULE =
-  "The range must end now or earlier, start before it ends, and start within the last 400 days.";
+export const CUSTOM_RANGE_RULE = "The range must end now or earlier, start before it ends, and cover at most 400 days.";
 
-export const customRangeValid = (span: Span, now: number, openedAt = now): boolean =>
-  span.from < span.to && span.to <= now && span.from >= openedAt - MAX_CUSTOM_AGE_MS;
+export const customRangeValid = (span: Span, now: number): boolean =>
+  span.from < span.to && span.to <= now && span.to - span.from <= MAX_CUSTOM_LENGTH_MS;
 
 export const seriesQuery = (
   window: MetricWindow,

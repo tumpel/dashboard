@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import type { MetricBucket, MetricWindow } from "../api/port";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -37,17 +37,18 @@ export interface MetricsView {
   offsetMinutes: number;
   custom: boolean;
   range: MetricRange;
+  now: number;
   updatedAt: number;
 }
 
 const REFRESH_MS = 60_000;
 
-const useUpdatedAt = (): number => {
+const useLiveNow = (): { now: number; updatedAt: number } => {
   const clock = useClock();
-  const [updatedAt, setUpdatedAt] = useState(clock);
+  const [now, setNow] = useState(clock);
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === "visible") setUpdatedAt(clock());
+      if (document.visibilityState === "visible") setNow(clock());
     };
     const timer = setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
@@ -56,23 +57,16 @@ const useUpdatedAt = (): number => {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [clock]);
-  return updatedAt;
+  return { now, updatedAt: now };
 };
 
 export const useMetricsView = (tenantId: string, search: MetricsSearch): MetricsView => {
-  const from = Date.parse(search.from[0] ?? "");
-  const to = Date.parse(search.to[0] ?? "");
-  const clock = useClock();
-  const [openedAt] = useState(clock);
-  const applied = useMemo(() => {
-    const now = clock();
-    return customRangeValid({ from, to }, now, openedAt) ? { span: { from, to }, now } : null;
-  }, [clock, from, to, openedAt]);
-  const updatedAt = useUpdatedAt();
-  const now = applied?.now ?? updatedAt;
+  const requested = { from: Date.parse(search.from[0] ?? ""), to: Date.parse(search.to[0] ?? "") };
+  const { now, updatedAt } = useLiveNow();
+  const custom = customRangeValid(requested, now);
   const offsetMinutes = -new Date(now).getTimezoneOffset();
   const range: MetricRange = search.range[0] ?? "24h";
-  const span = applied?.span ?? spanFor(range, now);
+  const span = custom ? requested : spanFor(range, now);
   return {
     tenantId,
     search,
@@ -81,8 +75,9 @@ export const useMetricsView = (tenantId: string, search: MetricsSearch): Metrics
     bucket: bucketFor(span, now, search.bucket[0]),
     fitting: fittingBuckets(span, now),
     offsetMinutes,
-    custom: applied !== null,
+    custom,
     range,
+    now,
     updatedAt,
   };
 };
@@ -128,11 +123,10 @@ export const ZoomControls = ({ view }: { view: MetricsView }) => {
 
 export const useZoom = (view: MetricsView): ((from: number, to: number) => void) => {
   const set = useSetSearch();
-  const clock = useClock();
   return (from, to) =>
     set({
       from: [zoned(from, view.offsetMinutes)],
-      to: [zoned(endByNow(to, clock()), view.offsetMinutes)],
+      to: [zoned(endByNow(to, view.now), view.offsetMinutes)],
       bucket: [],
       back:
         view.search.back.length > 0
@@ -145,22 +139,15 @@ export const useZoom = (view: MetricsView): ((from: number, to: number) => void)
 
 const CustomRange = ({ view, onApply }: { view: MetricsView; onApply: () => void }) => {
   const set = useSetSearch();
-  const clock = useClock();
-  const [, setRefusedAt] = useState(0);
   const [from, setFrom] = useState(localInput(view.span.from, view.offsetMinutes));
-  const [to, setTo] = useState(localInput(endByNow(view.span.to, clock()), view.offsetMinutes));
+  const [to, setTo] = useState(localInput(endByNow(view.span.to, view.now), view.offsetMinutes));
   const span = { from: parseLocalInput(from, view.offsetMinutes), to: parseLocalInput(to, view.offsetMinutes) };
-  const valid = customRangeValid(span, clock());
+  const valid = customRangeValid(span, view.now);
   return (
     <form
       className="grid gap-2 border-t p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const now = clock();
-        if (!customRangeValid(span, now)) {
-          setRefusedAt(now);
-          return;
-        }
         set({
           from: [zoned(span.from, view.offsetMinutes)],
           to: [zoned(span.to, view.offsetMinutes)],
