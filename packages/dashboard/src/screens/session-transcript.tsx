@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Session, TURN_PAGE_SIZE, type Turn, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -18,6 +19,7 @@ import { useNow } from "../context";
 import { relativeTime } from "../fleet";
 import { type useNewestTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
+import { WaitingPrompt } from "./waiting-prompt";
 
 const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
 
@@ -127,6 +129,7 @@ const TurnItems = ({
   principalId,
   now,
   rawTitle,
+  cancellable,
   failureNoted,
 }: {
   turn: TurnSummary;
@@ -135,6 +138,7 @@ const TurnItems = ({
   principalId: string | undefined;
   now: number;
   rawTitle: string | null;
+  cancellable: boolean;
   failureNoted: boolean;
 }) => {
   const { turnId, sessionId, createdAt, updatedAt, state } = turn;
@@ -164,6 +168,11 @@ const TurnItems = ({
       ) : (
         <MessageScrollerItem messageId={turnId}>
           <RawTurn title={rawTitle} prompt={prompt.data?.prompt} view={transcript.data} />
+        </MessageScrollerItem>
+      )}
+      {turn.state === "Offered" && cancellable && (
+        <MessageScrollerItem>
+          <WaitingPrompt turn={turn} />
         </MessageScrollerItem>
       )}
       {failed !== undefined && (
@@ -302,6 +311,7 @@ const OneTurn = ({
           reads={reads}
           principalId={whoami.data?.principal.principalId}
           now={now}
+          cancellable
           rawTitle={compact ? null : rawTitleOf(turn, now)}
           failureNoted
         />
@@ -364,7 +374,7 @@ const SessionTurns = ({
   );
   const settled = reads.map(isSettled);
   const [opened, setOpened] = useState(false);
-  if (!opened && settled.at(-1) === true) setOpened(true);
+  if (!opened && (target === undefined ? settled.at(-1) === true : settled.every(Boolean))) setOpened(true);
   const end = settled.lastIndexOf(true) + 1;
   const start = settled.lastIndexOf(false, end - 1) + 1;
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isRefetching, fetchNextPage } = turns;
@@ -389,7 +399,9 @@ const SessionTurns = ({
       {start === 0 && !hasNextPage && listed.length > TURN_PAGE_SIZE && (
         <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
       )}
-      <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
+      <MessageScrollerContent
+        className={cn("max-w-4xl gap-5 pb-4", target !== undefined && "*:[content-visibility:visible]")}
+      >
         {listed.slice(start, end).map((turn, position) => {
           const read = reads[start + position];
           if (read === undefined) return null;
@@ -401,6 +413,7 @@ const SessionTurns = ({
               reads={read}
               principalId={whoami.data?.principal.principalId}
               now={now}
+              cancellable={session.state !== "Queued"}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn !== newest || session.state === "Archived"}
             />
@@ -408,7 +421,7 @@ const SessionTurns = ({
         })}
         <Activity session={session} />
       </MessageScrollerContent>
-      {target !== undefined && start === 0 && (
+      {target !== undefined && (
         <OpenAtMessage
           key={target}
           messageId={target}

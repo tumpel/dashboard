@@ -105,11 +105,12 @@ const Actions = ({ session, onAsk }: { session: Session; onAsk: (action: Session
   if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
   if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
   const running = session.state === "Running";
+  const waiting = ["Starting", "Idle"].includes(session.state) && session.lastTurn.state === "Offered";
   return (
     <>
       <div className="flex flex-wrap gap-2">
         {(running || STOPPABLE.has(session.state)) && (
-          <Button variant="secondary" onClick={() => onAsk("stop")}>
+          <Button variant="secondary" disabled={waiting} onClick={() => onAsk("stop")}>
             {running ? "Cancel the turn and stop" : "Stop the session"}
           </Button>
         )}
@@ -117,6 +118,11 @@ const Actions = ({ session, onAsk }: { session: Session; onAsk: (action: Session
           Archive
         </Button>
       </div>
+      {waiting && (
+        <p className="text-xs text-faint">
+          A prompt is waiting to start. Cancel it in the transcript, then stop this session.
+        </p>
+      )}
       {!ARCHIVABLE.has(session.state) && (
         <p className="text-xs text-faint">You can archive this session once its turn has ended.</p>
       )}

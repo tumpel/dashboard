@@ -329,6 +329,8 @@ export const createHttpApi = (
         "SteerSchema",
         client.POST("/v1/turns/{turnId}/steers", { params: { path: { turnId } }, body: { prompt } }),
       ),
+    cancelTurn: (turnId) =>
+      settle("Turns_cancel", "TurnSchema", client.POST("/v1/turns/{turnId}/cancel", { params: { path: { turnId } } })),
     listSteers: (turnId) =>
       settlePages(
         "Turns_listSteers",

@@ -323,6 +323,14 @@ const QUEUED = designed(
   ],
 );
 
+export const WAITING = designed(
+  { sessionId: "ses_waiting", name: "patient heron", state: "Idle", repo: "acme/docs", ago: 2, startedAgo: 40 },
+  [
+    turn("ses_waiting", 1, "Fix the broken links.", 40, 6, [says("All 14 links work again."), costs(420_000)]),
+    turn("ses_waiting", 2, "Now check the links in the archive too.", 2, 0, [], { end: { state: "Offered" } }),
+  ],
+);
+
 const ARCHIVED = designed(
   {
     sessionId: "ses_archived",

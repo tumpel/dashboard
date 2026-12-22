@@ -55,7 +55,7 @@ export const ConfirmDialog = ({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription render={<div className="grid gap-1" />}>{description}</DialogDescription>
         {requireName !== undefined && refusal === null && (
-          <div className="grid gap-1 text-sm">
+          <div className="grid gap-2 text-sm">
             <label htmlFor={nameId} className="font-medium">
               Type <span className="wrap-anywhere font-semibold">{requireName}</span> to confirm
             </label>

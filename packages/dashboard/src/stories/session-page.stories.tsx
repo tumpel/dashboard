@@ -5,7 +5,7 @@ import { fakeApi, never, problem, SESSIONS, StoryApp, tenantPath } from "./harne
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
 import { type PlacedSession, QUEUED_FAILED, turnFakes, turnsFor } from "./session-fixtures";
 import { designApi } from "./session-page-fakes";
-import { DESIGN_SESSIONS } from "./session-page-fixtures";
+import { DESIGN_SESSIONS, WAITING } from "./session-page-fixtures";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
@@ -35,6 +35,18 @@ export const TurnFailed390Px: Story = { ...TurnFailed, globals: MOBILE };
 
 export const Queued: Story = { args: { open: "/ses_queued" } };
 export const Queued390Px: Story = { ...Queued, globals: MOBILE };
+
+const WaitingStory = ({ open }: { open: string }) => (
+  <StoryApp path={tenantPath(`/sessions/ses_waiting${open}`)} api={designApi([WAITING])} />
+);
+
+export const PromptWaiting: StoryObj<typeof WaitingStory> = { render: () => <WaitingStory open="" /> };
+export const PromptWaiting390Px: StoryObj<typeof WaitingStory> = { ...PromptWaiting, globals: MOBILE };
+
+export const PromptWaitingPanel: StoryObj<typeof WaitingStory> = {
+  render: () => <WaitingStory open="?panel=details" />,
+};
+export const PromptWaitingPanel390Px: StoryObj<typeof WaitingStory> = { ...PromptWaitingPanel, globals: MOBILE };
 
 export const Archived: Story = { args: { open: "/ses_archived" } };
 export const Archived390Px: Story = { ...Archived, globals: MOBILE };
