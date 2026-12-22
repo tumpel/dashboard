@@ -11,7 +11,7 @@
     "tumpel": {
       "prebuild": {
         "cacheKey": {
-          "files": ["package.json", "package-lock.json", "packages/*/package.json"]
+          "files": [".devcontainer/devcontainer.json", "package.json", "package-lock.json", "packages/*/package.json"]
         }
       }
     }
