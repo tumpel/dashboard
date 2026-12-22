@@ -3,6 +3,7 @@ import { type Session, TURN_PAGE_SIZE, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
 import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
+import { Button } from "../components/ui/button";
 import { Message, MessageContent, MessageFooter, MessageHeader } from "../components/ui/message";
 import {
   MessageScroller,
@@ -15,7 +16,7 @@ import {
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
-import { type useNewestTurns, useTurnReads, useTurns, useWhoami } from "../queries";
+import { type useNewestTurns, useTurnReads, useWhoami } from "../queries";
 import { blocksOf, type TranscriptBlock, type TranscriptView } from "../transcript";
 
 type Sender = "You" | "Another person" | "Another session" | "Trigger" | "Prebuild" | "Prompt" | "Steer";
@@ -24,6 +25,7 @@ const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
 
 const STEER_NOTES: Partial<Record<Extract<TranscriptBlock, { kind: "Steer" }>["state"], string>> = {
   Pending: "The agent reads this after its next step",
+  Delivered: "The agent read this",
   TurnEnded: "The turn ended before the agent read this",
 };
 
@@ -121,6 +123,11 @@ const RawTurn = ({
 
 type Reads = ReturnType<typeof useTurnReads>;
 
+const isSettled = ({ prompt, steers, transcript }: Reads[number]): boolean =>
+  !prompt.isPending && steers?.isPending !== true && (transcript.isError || transcript.data?.drained === true);
+
+const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
+
 const TurnItems = ({
   turn,
   reads: { prompt, steers, transcript },
@@ -143,12 +150,12 @@ const TurnItems = ({
         turnId,
         prompt: prompt.data?.prompt,
         promptedAt: createdAt,
-        steers: steers.data ?? [],
+        steers: steers?.data ?? [],
         lines: transcript.data?.lines ?? [],
       }),
-    [turnId, createdAt, prompt.data, steers.data, transcript.data],
+    [turnId, createdAt, prompt.data, steers?.data, transcript.data],
   );
-  const failed = [prompt, steers, transcript].find((read) => read.isError);
+  const failed = [prompt, steers, transcript].find((read) => read?.isError);
   return (
     <>
       {rawTitle === null ? (
@@ -199,12 +206,19 @@ const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void })
   const seen = useRef(onSeen);
   seen.current = onSeen;
   useEffect(() => {
-    if (loader.current === null || !ready) return;
+    const target = loader.current;
+    const viewport = target?.closest("[data-slot=message-scroller-viewport]");
+    if (target === null || viewport == null || !ready) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) seen.current();
     });
-    observer.observe(loader.current);
-    return () => observer.disconnect();
+    const watch = () => observer.observe(target);
+    if (viewport.scrollTop > 0 || viewport.scrollHeight <= viewport.clientHeight) watch();
+    else viewport.addEventListener("scroll", watch, { once: true });
+    return () => {
+      viewport.removeEventListener("scroll", watch);
+      observer.disconnect();
+    };
   }, [ready]);
   return (
     <div ref={loader}>
@@ -213,14 +227,14 @@ const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void })
   );
 };
 
-const OpenAtTurn = ({ turnId, live }: { turnId: string; live: boolean }) => {
+const OpenAtMessage = ({ messageId, live }: { messageId: string; live: boolean }) => {
   const { scrollToMessage } = useMessageScroller();
   const [follows] = useState(live);
   useEffect(() => {
     if (follows) return;
-    const frame = requestAnimationFrame(() => scrollToMessage(turnId));
+    const frame = requestAnimationFrame(() => scrollToMessage(messageId));
     return () => cancelAnimationFrame(frame);
-  }, [follows, scrollToMessage, turnId]);
+  }, [follows, scrollToMessage, messageId]);
   return null;
 };
 
@@ -233,7 +247,77 @@ const Frame = ({ children }: { children: ReactNode }) => (
   </MessageScroller>
 );
 
-export const Transcript = ({
+const LoadingTranscript = () => (
+  <div className="flex-1 px-4 pt-3 md:px-8">
+    <LoadingTurns label="Loading the transcript..." />
+  </div>
+);
+
+const Activity = ({ session }: { session: Session }) => {
+  const activity = ACTIVITY[session.state];
+  if (activity === undefined) return null;
+  return (
+    <p role="status" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+      <span className="size-2 rounded-full bg-(--fabric-live) motion-safe:animate-pulse" aria-hidden />
+      {activity}
+    </p>
+  );
+};
+
+const ONE_TURN_NOTE = "one-turn-note";
+
+const OneTurn = ({
+  tenantId,
+  session,
+  turnId,
+  compact,
+  onWhole,
+}: {
+  tenantId: string;
+  session: Session;
+  turnId: string;
+  compact: boolean;
+  onWhole: () => void;
+}) => {
+  const now = useNow();
+  const [reads] = useTurnReads(tenantId, session.sessionId, [turnId], compact);
+  if (reads === undefined || !isSettled(reads)) return <LoadingTranscript />;
+  const { data: turn, error, refetch } = reads.prompt;
+  const foreign = turn !== undefined && turn.sessionId !== session.sessionId;
+  return (
+    <Frame>
+      <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
+        <MessageScrollerItem
+          messageId={ONE_TURN_NOTE}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm text-muted-foreground"
+        >
+          <p>
+            {foreign
+              ? "The turn in this address is not part of this session."
+              : "This is one earlier turn of the session."}
+          </p>
+          <Button size="sm" variant="secondary" onClick={onWhole}>
+            Show the whole session
+          </Button>
+        </MessageScrollerItem>
+        {turn === undefined && <ProblemBlock error={error} onRetry={() => void refetch()} />}
+        {turn !== undefined && !foreign && (
+          <TurnItems
+            turn={turn}
+            reads={reads}
+            sender="Prompt"
+            now={now}
+            rawTitle={compact ? null : rawTitleOf(turn, now)}
+            failureNoted
+          />
+        )}
+      </MessageScrollerContent>
+      <OpenAtMessage messageId={ONE_TURN_NOTE} live={false} />
+    </Frame>
+  );
+};
+
+const SessionTurns = ({
   tenantId,
   session,
   turns,
@@ -248,7 +332,6 @@ export const Transcript = ({
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
-  const numbered = useTurns(tenantId, session.sessionId, !compact);
   const listed = turns.data ?? [];
   const reads = useTurnReads(
     tenantId,
@@ -256,43 +339,18 @@ export const Transcript = ({
     listed.map(({ turnId }) => turnId),
     compact,
   );
-  const settled = reads.map(({ prompt, steers, transcript }) => {
-    const { data, isError } = transcript;
-    return !prompt.isPending && !steers.isPending && (isError || data?.drained === true);
-  });
+  const settled = reads.map(isSettled);
   const [opened, setOpened] = useState(false);
   if (!opened && settled.at(-1) === true) setOpened(true);
   const end = settled.lastIndexOf(true) + 1;
   const start = settled.lastIndexOf(false, end - 1) + 1;
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = turns;
-  const targetListed = target === undefined || listed.some(({ turnId }) => turnId === target);
-  useEffect(() => {
-    if (!targetListed && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [targetListed, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
-  if (turns.isError && turns.data === undefined) {
-    return (
-      <div className="flex-1 px-4 pt-3 md:px-8">
-        <ProblemBlock error={turns.error} onRetry={() => void turns.refetch()} />
-      </div>
-    );
-  }
-  if (turns.data?.length === 0) {
+  if (listed.length === 0) {
     return <p className="flex-1 px-7 pt-3 text-sm text-muted-foreground md:px-11">This session has no turn yet.</p>;
   }
-  if (!opened || end === 0) {
-    return (
-      <div className="flex-1 px-4 pt-3 md:px-8">
-        <LoadingTurns label="Loading the transcript..." />
-      </div>
-    );
-  }
+  if (!opened || end === 0) return <LoadingTranscript />;
   const newest = listed.at(-1);
-  const activity = ACTIVITY[session.state];
-  const rawTitleOf = ({ turnId, createdAt }: TurnSummary): string => {
-    const index = numbered.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
-    return `${index === -1 ? "Turn" : `Turn ${index + 1}`}, ${relativeTime(createdAt, now)}`;
-  };
   return (
     <Frame>
       {isFetchNextPageError && (
@@ -306,11 +364,6 @@ export const Transcript = ({
       )}
       {start === 0 && !hasNextPage && listed.length > TURN_PAGE_SIZE && (
         <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
-      )}
-      {!targetListed && !hasNextPage && (
-        <p className="px-3 pb-5 text-sm text-muted-foreground">
-          The turn in this address is not part of this session. Here is the whole session.
-        </p>
       )}
       <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
         {listed.slice(start, end).map((turn, position) => {
@@ -327,25 +380,53 @@ export const Transcript = ({
                   : "Prompt"
               }
               now={now}
-              rawTitle={compact ? null : rawTitleOf(turn)}
+              rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn !== newest || session.state === "Archived"}
             />
           );
         })}
-        {activity !== undefined && (
-          <p role="status" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-            <span className="size-2 rounded-full bg-(--fabric-live) motion-safe:animate-pulse" aria-hidden />
-            {activity}
-          </p>
-        )}
+        <Activity session={session} />
       </MessageScrollerContent>
-      {target !== undefined && targetListed && start === 0 && (
-        <OpenAtTurn
+      {target !== undefined && start === 0 && (
+        <OpenAtMessage
           key={target}
-          turnId={target}
+          messageId={target}
           live={target === newest?.turnId && (newest.state === "Running" || newest.state === "Offered")}
         />
       )}
     </Frame>
   );
+};
+
+export const Transcript = ({
+  tenantId,
+  session,
+  turns,
+  target,
+  compact,
+  onWhole,
+}: {
+  tenantId: string;
+  session: Session;
+  turns: ReturnType<typeof useNewestTurns>;
+  target: string | undefined;
+  compact: boolean;
+  onWhole: () => void;
+}) => {
+  const [alone, setAlone] = useState<boolean>();
+  if (alone === undefined && turns.data !== undefined) {
+    setAlone(target !== undefined && !turns.data.some(({ turnId }) => turnId === target));
+  }
+  if (turns.isError && turns.data === undefined) {
+    return (
+      <div className="flex-1 px-4 pt-3 md:px-8">
+        <ProblemBlock error={turns.error} onRetry={() => void turns.refetch()} />
+      </div>
+    );
+  }
+  if (alone === undefined) return <LoadingTranscript />;
+  if (alone && target !== undefined) {
+    return <OneTurn tenantId={tenantId} session={session} turnId={target} compact={compact} onWhole={onWhole} />;
+  }
+  return <SessionTurns tenantId={tenantId} session={session} turns={turns} target={target} compact={compact} />;
 };

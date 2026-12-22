@@ -84,6 +84,10 @@ test("an open transcript follows the socket, reads only to close a gap, and stop
     [1, 2, 3, 4, 5, 6, 7],
   );
 
+  stored = 8;
+  events?.onGap();
+  await until(8);
+
   focusManager.setFocused(false);
   assert.deepEqual(follows.at(-1), []);
   focusManager.setFocused(true);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Steer } from "../src/api/port.ts";
-import { blocksOf, EMPTY_TRANSCRIPT, mergePage, placeSteers } from "../src/transcript.ts";
+import { blocksOf, EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
 
 test("a page appends only the lines beyond the view cursor and advances to the page cursor", () => {
   const view = { ...EMPTY_TRANSCRIPT, lines: [{ lineSeq: 2, text: "second" }], cursor: 2 };
@@ -87,32 +87,17 @@ test("lines group into messages, and a line without parts is one agent message",
   ]);
 });
 
-test("a steer stays last until the agent reads it, then keeps the place it was sent at", () => {
-  const order = (steers: Steer[], known?: ReturnType<typeof placeSteers>): string[] =>
-    blocksOf({
-      turnId: "trn_1",
-      prompt: "Fix it",
-      promptedAt: 1,
-      steers: placeSteers(known, steers, 1),
-      lines: [
-        { lineSeq: 1, text: "one" },
-        { lineSeq: 2, text: "two" },
-      ],
-    }).map((block) => (block.kind === "Steer" ? block.id : block.kind));
+test("steers follow the agent's lines in the order they were sent, whatever their state", () => {
+  const blocks = blocksOf({
+    turnId: "trn_1",
+    prompt: "Fix it",
+    promptedAt: 1,
+    steers: [steer("early", "Delivered"), steer("late", "Pending")],
+    lines: [{ lineSeq: 1, text: "one" }],
+  });
 
-  const early = placeSteers(undefined, [steer("early", "Delivered")], 1);
-  assert.deepEqual(order([steer("early", "Delivered")]), ["Prompt", "early", "Agent"]);
-  assert.deepEqual(order([steer("early", "Delivered"), steer("late", "Pending")], early), [
-    "Prompt",
-    "early",
-    "Agent",
-    "late",
-  ]);
-  assert.deepEqual(order([steer("early", "Delivered"), steer("late", "Delivered")], early), [
-    "Prompt",
-    "early",
-    "Agent",
-    "late",
-    "Agent",
-  ]);
+  assert.deepEqual(
+    blocks.map(({ id }) => id),
+    ["trn_1", "trn_1-1-0", "early", "late"],
+  );
 });

@@ -162,9 +162,15 @@ const SessionView = ({
   const compact = compactable && search.compact[0] !== "0";
   const showPanel = (open: boolean) =>
     void navigate({ to: ".", search: (current) => ({ ...current, panel: open ? ["details"] : [] }) });
+  const openWhole = () =>
+    void navigate({
+      to: "/t/$tenantId/sessions/$sessionId",
+      params: { tenantId, sessionId: session.sessionId },
+      search: { ...filters, ...search },
+    });
   const toList = () => void navigate({ to: LIST_ROUTE, params: { tenantId }, search: filters });
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+    <MessageScrollerProvider key={turnId} autoScroll defaultScrollPosition="end">
       <div className="flex min-h-0 flex-1 flex-col">
         <header className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-2 md:px-8 md:pt-6">
           <div className="flex items-start gap-1">
@@ -204,11 +210,13 @@ const SessionView = ({
           turns={turns}
           target={turnId}
           compact={compact}
+          onWhole={openWhole}
         />
         <Composer
           tenantId={tenantId}
           session={session}
           running={turns.data?.findLast((turn) => turn.state === "Running")}
+          onSent={() => turnId !== undefined && openWhole()}
         />
       </div>
       {search.panel.length > 0 && (

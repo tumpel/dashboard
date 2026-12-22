@@ -176,6 +176,7 @@ export const followLiveQueries = (
     },
     onGap: () => {
       refreshLists();
+      transcripts.onGap();
       void invalidate({
         ...gapFilters,
         predicate: (query) => recoverQuery(query) && (gapFilters.predicate?.(query) ?? true),

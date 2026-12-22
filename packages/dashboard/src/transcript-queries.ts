@@ -6,13 +6,7 @@ import {
   queryOptions,
 } from "@tanstack/react-query";
 import type { TumpelApi, Turn, TurnPage } from "./api/port.ts";
-import {
-  drainTranscript,
-  type PlacedSteer,
-  placeSteers,
-  TRANSCRIPT_PAGE_BYTES,
-  type TranscriptView,
-} from "./transcript.ts";
+import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
 
 export const turnTranscriptsKey = (tenantId: string, sessionId: string, turnId: string) =>
   [tenantId, "sessions", sessionId, "transcript", turnId] as const;
@@ -55,23 +49,8 @@ export const turnOptions = (api: Pick<TumpelApi, "getTurn">, tenantId: string, t
 
 export const steersKey = (tenantId: string, turnId: string) => [tenantId, "turns", turnId, "steers"] as const;
 
-export const steersOptions = (
-  api: Pick<TumpelApi, "listSteers">,
-  tenantId: string,
-  sessionId: string,
-  turnId: string,
-) =>
-  queryOptions({
-    queryKey: steersKey(tenantId, turnId),
-    queryFn: async ({ client, queryKey }): Promise<PlacedSteer[]> => {
-      const steers = await api.listSteers(turnId);
-      const views = client.getQueriesData<TranscriptView>({
-        queryKey: turnTranscriptsKey(tenantId, sessionId, turnId),
-      });
-      const cursor = Math.max(0, ...views.map(([, view]) => view?.cursor ?? 0));
-      return placeSteers(client.getQueryData<PlacedSteer[]>(queryKey), steers, cursor);
-    },
-  });
+export const steersOptions = (api: Pick<TumpelApi, "listSteers">, tenantId: string, turnId: string) =>
+  queryOptions({ queryKey: steersKey(tenantId, turnId), queryFn: () => api.listSteers(turnId) });
 
 export const newestTurnsKey = (tenantId: string, sessionId: string) =>
   [tenantId, "sessions", sessionId, "newestTurns"] as const;
@@ -82,6 +61,7 @@ export const newestTurnsOptions = (api: Pick<TumpelApi, "listNewestTurns">, tena
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.listNewestTurns(sessionId, pageParam),
     getNextPageParam: (lastPage) => lastPage.nextCursor,
+    refetchOnWindowFocus: "always",
     select: (data: InfiniteData<TurnPage>) => data.pages.flatMap((page) => page.items).reverse(),
   });
 

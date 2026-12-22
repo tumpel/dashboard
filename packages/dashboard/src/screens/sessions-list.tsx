@@ -2,6 +2,7 @@ import { Link, Outlet, useNavigate, useParams, useSearch } from "@tanstack/react
 import { BotIcon, ListChecksIcon, ListFilterIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { SessionSummary } from "../api/port";
+import { Field } from "../components/field";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
 import { StartSessionLink } from "../components/start-session-link";
@@ -9,7 +10,6 @@ import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
-import { Field, FieldError, FieldLabel } from "../components/ui/field";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
@@ -92,8 +92,7 @@ const Choice = ({
   options: { value: string; name: string }[];
   onChoose: (value: string[]) => void;
 }) => (
-  <Field>
-    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+  <Field id={id} label={label} error={null} hint={null}>
     <NativeSelect
       id={id}
       value={value ?? ""}
@@ -125,18 +124,17 @@ const TagField = ({ tags, onChange }: { tags: readonly string[]; onChange: (tags
         add();
       }}
     >
-      <Field data-invalid={problem !== null}>
-        <FieldLabel htmlFor="filter-tag">Tag</FieldLabel>
+      <Field id="filter-tag" label="Tag" error={problem} hint={null}>
         <Input
           id="filter-tag"
           placeholder="crew:webhooks"
           autoCapitalize="none"
           aria-invalid={problem !== null}
+          aria-describedby={problem === null ? undefined : "filter-tag-error"}
           value={draft}
           onChange={({ target }) => setDraft(target.value)}
           onBlur={add}
         />
-        {problem !== null && <FieldError>{problem}</FieldError>}
       </Field>
     </form>
   );
@@ -223,11 +221,13 @@ const SelectableRow = ({
   session,
   now,
   checked,
+  disabled,
   onCheck,
 }: {
   session: SessionSummary;
   now: number;
   checked: boolean;
+  disabled: boolean;
   onCheck: (checked: boolean) => void;
 }) => {
   const archivable = ARCHIVABLE.has(session.state);
@@ -240,7 +240,7 @@ const SelectableRow = ({
           type="checkbox"
           className="size-4 shrink-0 accent-primary"
           aria-label={`Select ${sessionLabel(session)}`}
-          disabled={!archivable}
+          disabled={disabled || !archivable}
           checked={checked}
           onChange={({ target }) => onCheck(target.checked)}
         />
@@ -285,21 +285,29 @@ const NoMatch = ({ onClear }: { onClear: () => void }) => (
 
 const SelectionBar = ({
   count,
+  disabled,
   onAll,
   onArchive,
   onCancel,
 }: {
   count: number;
+  disabled: boolean;
   onAll: () => void;
   onArchive: () => void;
   onCancel: () => void;
 }) => (
   <div className="flex shrink-0 items-center gap-1 rounded-lg bg-card p-1 shadow-soft">
     <span className="flex-1 whitespace-nowrap px-2 text-sm">{count} selected</span>
-    <Button size="sm" variant="ghost" onClick={onAll}>
+    <Button size="sm" variant="ghost" disabled={disabled} onClick={onAll}>
       Select all
     </Button>
-    <Button size="sm" variant="destructive" aria-label="Archive selected" disabled={count === 0} onClick={onArchive}>
+    <Button
+      size="sm"
+      variant="destructive"
+      aria-label="Archive selected"
+      disabled={disabled || count === 0}
+      onClick={onArchive}
+    >
       Archive
     </Button>
     <Button size="icon-sm" variant="ghost" aria-label="Stop selecting" onClick={onCancel}>
@@ -387,6 +395,7 @@ const SessionList = ({
               session={session}
               now={now}
               checked={picked.has(session.sessionId)}
+              disabled={sessions.isPlaceholderData}
               onCheck={(checked) => check(session.sessionId, checked)}
             />
           ),
@@ -446,6 +455,7 @@ const SessionList = ({
       ) : (
         <SelectionBar
           count={chosen.length}
+          disabled={sessions.isPlaceholderData}
           onAll={() => setPicked(new Set(archivable.map(({ sessionId }) => sessionId)))}
           onArchive={() => setArchiving(true)}
           onCancel={() => setPicked(null)}

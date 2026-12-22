@@ -68,8 +68,7 @@
       "linter": {
         "rules": {
           "a11y": {
-            "noLabelWithoutControl": "off",
-            "useSemanticElements": "off"
+            "noLabelWithoutControl": "off"
           }
         }
       }

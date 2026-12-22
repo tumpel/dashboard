@@ -57,8 +57,8 @@ export const Loading390Px: Story = { ...Loading, globals: MOBILE };
 export const DetailsPanel: Story = { args: { open: "/ses_foreman?panel=details" } };
 export const DetailsPanel390Px: Story = { ...DetailsPanel, globals: MOBILE };
 
-const scrollToCost: Story["play"] = async ({ canvas }) => {
-  (await canvas.findByRole("heading", { name: "Cost" })).scrollIntoView();
+const scrollToCost: Story["play"] = async () => {
+  (await within(document.body).findByRole("heading", { name: "Cost" })).scrollIntoView();
 };
 
 export const DetailsPanelCostAndSnapshots: Story = { ...DetailsPanel, play: scrollToCost };

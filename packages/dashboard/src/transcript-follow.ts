@@ -1,6 +1,6 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient } from "@tanstack/react-query";
-import type { EventSubscription, TranscriptFollowPair, TranscriptFrame } from "./api/port.ts";
-import { mergePage, type PlacedSteer, type TranscriptView } from "./transcript.ts";
+import type { EventSubscription, Steer, TranscriptFollowPair, TranscriptFrame } from "./api/port.ts";
+import { mergePage, type TranscriptView } from "./transcript.ts";
 import { isTranscriptKey, steersKey, transcriptKey } from "./transcript-queries.ts";
 
 const samePair = (left: TranscriptFollowPair, right: TranscriptFollowPair): boolean =>
@@ -32,8 +32,7 @@ export const followTranscripts = (
     behind = open.length > 0;
     setFollows(open);
   };
-  const catchUp = (): void => {
-    behind = false;
+  const catchUp = (): void =>
     read({
       queryKey: [tenantId, "sessions"],
       predicate: ({ queryKey, state }) =>
@@ -41,7 +40,6 @@ export const followTranscripts = (
         state.status !== "error" &&
         client.getQueryData<TranscriptView>(queryKey)?.finished !== true,
     });
-  };
 
   const stopCache = client.getQueryCache().subscribe(({ type, query }) => {
     if ((type === "observerAdded" || type === "observerRemoved") && isTranscriptKey(query.queryKey)) sync();
@@ -53,7 +51,9 @@ export const followTranscripts = (
     onFrame: (frame: TranscriptFrame): void => {
       if (frame.event === "TranscriptFollowing") {
         const acknowledged = follows.every((pair) => frame.sessions.some((known) => samePair(known, pair)));
-        if (behind && acknowledged) catchUp();
+        if (!behind || !acknowledged) return;
+        behind = false;
+        catchUp();
         return;
       }
       const { sessionId, turnId } = frame;
@@ -61,8 +61,8 @@ export const followTranscripts = (
       const queryKey = transcriptKey(tenantId, sessionId, turnId, compact);
       const state = client.getQueryState<TranscriptView>(queryKey);
       if (state === undefined || state.status === "error") return;
-      const steers = client.getQueryData<PlacedSteer[]>(steersKey(tenantId, turnId));
-      if (steers?.some(({ steer }) => steer.state === "Pending")) {
+      const steers = client.getQueryData<Steer[]>(steersKey(tenantId, turnId));
+      if (steers?.some(({ state }) => state === "Pending")) {
         read({ queryKey: steersKey(tenantId, turnId), exact: true });
       }
       if (frame.event === "TranscriptStored" || state.data === undefined || frame.after > state.data.cursor) {
@@ -71,6 +71,7 @@ export const followTranscripts = (
       }
       client.setQueryData(queryKey, mergePage(state.data, frame.page));
     },
+    onGap: catchUp,
     onReconnect: (): void => {
       behind = follows.length > 0;
     },

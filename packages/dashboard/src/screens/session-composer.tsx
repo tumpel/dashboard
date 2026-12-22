@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeftIcon, PlusIcon, SendIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import type { Session, TurnSummary } from "../api/port";
+import { problemCode, type Session, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { StartSessionLink } from "../components/start-session-link";
 import { Button } from "../components/ui/button";
@@ -15,6 +15,8 @@ import { addSentTurn, steersKey } from "../transcript-queries";
 const FRAME = "grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-3 pb-24 md:px-8 md:pb-4";
 
 const QUEUES: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
+
+const STEER_REFUSALS: ReadonlySet<ReturnType<typeof problemCode>> = new Set(["TurnNotRunning", "SteerUnsupported"]);
 
 const closedNote = (session: Session): string => {
   if (session.state === "Archived") return "This session is archived, so it takes no more prompts.";
@@ -53,25 +55,28 @@ export const Composer = ({
   tenantId,
   session,
   running,
+  onSent,
 }: {
   tenantId: string;
   session: Session;
   running: TurnSummary | undefined;
+  onSent: () => void;
 }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { scrollToEnd } = useMessageScroller();
   const [draft, setDraft] = useState("");
-  const onSent = () => {
+  const showSent = () => {
     setDraft("");
+    onSent();
     scrollToEnd();
   };
-  const send = useSendTurn(tenantId, session.sessionId, onSent);
+  const send = useSendTurn(tenantId, session.sessionId, showSent);
   const steer = useMutation({
     mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string }) => api.steerTurn(turnId, prompt),
     onSuccess: ({ turnId }) => {
       void queryClient.invalidateQueries({ queryKey: steersKey(tenantId, turnId) });
-      onSent();
+      showSent();
     },
   });
   if (!takesPrompts(session)) return <Closed tenantId={tenantId} session={session} />;
@@ -106,9 +111,11 @@ export const Composer = ({
         <ProblemBlock
           error={steer.error}
           actions={
-            <Button size="sm" variant="secondary" disabled={prompt === ""} onClick={sendInstead}>
-              Send it as the next prompt
-            </Button>
+            STEER_REFUSALS.has(problemCode(steer.error)) && (
+              <Button size="sm" variant="secondary" disabled={prompt === ""} onClick={sendInstead}>
+                Send it as the next prompt
+              </Button>
+            )
           }
         />
       )}

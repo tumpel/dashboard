@@ -172,11 +172,11 @@ export const useSession = (tenantId: string, sessionId: string) => {
   return useQuery({ queryKey: keys.session(tenantId, sessionId), queryFn: () => api.getSession(sessionId) });
 };
 
-export const useTurns = (tenantId: string, sessionId: string, enabled = true) => {
+export const useTurns = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: keys.turns(tenantId, sessionId),
-    queryFn: enabled ? () => api.listTurns(sessionId) : skipToken,
+    queryFn: () => api.listTurns(sessionId),
   });
 };
 
@@ -188,14 +188,16 @@ export const useNewestTurns = (tenantId: string, sessionId: string) => {
 export const useTurnReads = (tenantId: string, sessionId: string, turnIds: string[], compact: boolean) => {
   const api = useTenantApi(tenantId);
   const prompts = useQueries({ queries: turnIds.map((turnId) => turnOptions(api, tenantId, turnId)) });
-  const steers = useQueries({ queries: turnIds.map((turnId) => steersOptions(api, tenantId, sessionId, turnId)) });
+  const steers = useQueries({
+    queries: compact ? turnIds.map((turnId) => steersOptions(api, tenantId, turnId)) : [],
+  });
   const transcripts = useQueries({
     queries: turnIds.map((turnId) => transcriptOptions(api, tenantId, sessionId, turnId, compact)),
   });
   return turnIds.flatMap((_, index) => {
-    const [prompt, steer, transcript] = [prompts[index], steers[index], transcripts[index]];
-    if (prompt === undefined || steer === undefined || transcript === undefined) return [];
-    return [{ prompt, steers: steer, transcript }];
+    const [prompt, transcript] = [prompts[index], transcripts[index]];
+    if (prompt === undefined || transcript === undefined) return [];
+    return [{ prompt, steers: steers[index], transcript }];
   });
 };
 

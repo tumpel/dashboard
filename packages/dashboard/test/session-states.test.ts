@@ -377,11 +377,14 @@ test("a suspended session renders in the session list and detail from a real API
   screen.getByRole("heading", { name: "wise owl" });
 
   fireEvent.click(screen.getByRole("button", { name: /Details/ }));
-  const panel = within(await screen.findByRole("complementary", { name: "wise owl" }));
+  const panel = within(await screen.findByRole("dialog", { name: "wise owl" }));
   assert.equal(panel.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
   assert.equal(panel.queryByRole("button", { name: "Stop the session" }), null);
+  fireEvent.click(panel.getByRole("button", { name: "Close" }));
 
-  fireEvent.change(screen.getByRole("textbox", { name: "Send the next prompt" }), { target: { value: "Continue." } });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Send the next prompt" }), {
+    target: { value: "Continue." },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.deepEqual(sentPrompts, ["Continue."]), { timeout: 10_000 });
   await screen.findByText("Continue.");
@@ -416,7 +419,7 @@ test("an unknown session state renders without throwing and shows the update mes
   assert.equal(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Next prompt" }).disabled, true);
 
   fireEvent.click(screen.getByRole("button", { name: /Details/ }));
-  const panel = within(await screen.findByRole("complementary", { name: "quiet heron" }));
+  const panel = within(await screen.findByRole("dialog", { name: "quiet heron" }));
   assert.equal(panel.queryByRole("button", { name: "Archive" }), null);
   assert.equal(panel.queryByRole("button", { name: "Stop the session" }), null);
 });

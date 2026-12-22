@@ -11,11 +11,6 @@ export interface TranscriptView {
   drained: boolean;
 }
 
-export interface PlacedSteer {
-  steer: Steer;
-  afterLine: number;
-}
-
 export type TranscriptBlock =
   | { kind: "Prompt"; id: string; text: string; at: number }
   | { kind: "Steer"; id: string; text: string; at: number; state: Steer["state"] }
@@ -59,17 +54,6 @@ export const drainTranscript =
 const partsOf = ({ parts, text }: TranscriptText): NonNullable<TranscriptText["parts"]> =>
   parts === undefined || parts.some((part) => part.kind === "Unrecognised") ? [{ kind: "Text", text }] : parts;
 
-export const placeSteers = (
-  known: readonly PlacedSteer[] | undefined,
-  steers: readonly Steer[],
-  cursor: number,
-): PlacedSteer[] =>
-  steers.map((steer) => {
-    const placed = known?.find((item) => item.steer.steerId === steer.steerId);
-    if (placed !== undefined) return { ...placed, steer };
-    return { steer, afterLine: known === undefined && steer.state !== "Pending" ? 0 : cursor };
-  });
-
 export const blocksOf = ({
   turnId,
   prompt,
@@ -80,26 +64,12 @@ export const blocksOf = ({
   turnId: string;
   prompt: string | undefined;
   promptedAt: number;
-  steers: readonly PlacedSteer[];
+  steers: readonly Steer[];
   lines: readonly TranscriptText[];
 }): TranscriptBlock[] => {
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
-  const waiting = steers
-    .map(({ steer, afterLine }) => ({
-      steer,
-      afterLine: steer.state === "Pending" ? Number.MAX_SAFE_INTEGER : afterLine,
-    }))
-    .sort((left, right) => left.afterLine - right.afterLine);
-  const pushSteersBefore = (lineSeq: number): void => {
-    for (let next = waiting[0]; next !== undefined && next.afterLine < lineSeq; next = waiting[0]) {
-      const { steerId, prompt: text, createdAt, state } = next.steer;
-      blocks.push({ kind: "Steer", id: steerId, text, at: createdAt, state });
-      waiting.shift();
-    }
-  };
   for (const line of lines) {
-    pushSteersBefore(line.lineSeq);
     for (const [position, part] of partsOf(line).entries()) {
       const last = blocks.at(-1);
       const id = `${turnId}-${line.lineSeq}-${position}`;
@@ -114,6 +84,8 @@ export const blocksOf = ({
       }
     }
   }
-  pushSteersBefore(Number.POSITIVE_INFINITY);
+  for (const { steerId, prompt: text, createdAt, state } of steers) {
+    blocks.push({ kind: "Steer", id: steerId, text, at: createdAt, state });
+  }
   return blocks;
 };
