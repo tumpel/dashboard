@@ -12,7 +12,6 @@ import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { ResourceTable } from "../components/resource-table";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -22,9 +21,10 @@ import { createCheckReport, SaveFeedback } from "../components/uncertain-save";
 import { useUnsavedGuard } from "../components/unsaved-guard";
 import { WizardFrame } from "../components/wizard-frame";
 import { useTenantApi } from "../context";
+import { crewKeys, useCrew } from "../crew-queries";
 import { formatTime, personaName } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { keys, useArbiters, useCrew, usePersonas } from "../queries";
+import { useArbiters, usePersonas } from "../queries";
 import { typedModel } from "../typed-model";
 
 type KnownCrewPicker = Exclude<CrewPicker, { kind: "Unrecognised" }>;
@@ -179,8 +179,8 @@ const useCrewSave = (
     },
     onSuccess: (saved) => {
       setUnknownSave(false);
-      queryClient.setQueryData(keys.crew(tenantId, saved.crewId), saved);
-      void queryClient.invalidateQueries({ queryKey: keys.crews(tenantId) });
+      queryClient.setQueryData(crewKeys.crew(tenantId, saved.crewId), saved);
+      void queryClient.invalidateQueries({ queryKey: crewKeys.crews(tenantId) });
       toast(crew === null ? `${saved.name} created.` : `${saved.name} saved.`);
       onSaved(saved);
     },
@@ -192,12 +192,12 @@ const useCrewSave = (
     mutationFn: async (): Promise<string> => {
       const { name, updatedAt } = submitted.current;
       if (crew === null) {
-        const stored = await api.listCrews();
-        queryClient.setQueryData(keys.crews(tenantId), stored);
-        return createCheckReport("crew", "crews", name, stored.filter((item) => item.name === name).length);
+        const stored = await api.listCrews({ search: name });
+        void queryClient.invalidateQueries({ queryKey: crewKeys.crews(tenantId) });
+        return createCheckReport("crew", "crews", name, stored.items.filter((item) => item.name === name).length);
       }
       const stored = await api.getCrew(crew.crewId);
-      queryClient.setQueryData(keys.crew(tenantId, crew.crewId), stored);
+      queryClient.setQueryData(crewKeys.crew(tenantId, crew.crewId), stored);
       return stored.updatedAt === updatedAt
         ? "The stored crew is unchanged, so the save did not land. You can save again."
         : `The stored crew changed at ${formatTime(stored.updatedAt)}, so the save may have landed. Check it before saving again.`;
@@ -215,10 +215,10 @@ const DeleteCrewDialog = ({ tenantId, crew }: { tenantId: string; crew: Crew }) 
   const remove = useMutation({
     mutationFn: () => api.deleteCrew(crew.crewId),
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: keys.crew(tenantId, crew.crewId) });
-      void queryClient.invalidateQueries({ queryKey: keys.crews(tenantId) });
+      queryClient.removeQueries({ queryKey: crewKeys.crew(tenantId, crew.crewId) });
+      void queryClient.invalidateQueries({ queryKey: crewKeys.crews(tenantId) });
       toast(`${crew.name} deleted.`);
-      void navigate({ to: "/t/$tenantId/personas/crews", params: { tenantId } });
+      void navigate({ to: "/t/$tenantId/crews", params: { tenantId } });
     },
   });
   return (
@@ -508,7 +508,7 @@ const CrewEditor = ({
   const invalid = hasCrewErrors(errors) || repeated;
   const storedUnknown = crew !== null && crew.picker.kind !== "Foreman" && crew.picker.kind !== "Arbiter";
   return (
-    <>
+    <div>
       {storedUnknown && <ProblemCard wording={UNRECOGNISED_EDIT} />}
       <CrewFields
         draft={draft}
@@ -545,7 +545,7 @@ const CrewEditor = ({
         </div>
       </div>
       {guard.dialog}
-    </>
+    </div>
   );
 };
 
@@ -574,11 +574,7 @@ const FormSkeleton = () => (
 
 const crewCrumb = (tenantId: string) => (
   <>
-    <Link to="/t/$tenantId/personas" params={{ tenantId }} className="hover:underline">
-      Personas
-    </Link>{" "}
-    /{" "}
-    <Link to="/t/$tenantId/personas/crews" params={{ tenantId }} className="hover:underline">
+    <Link to="/t/$tenantId/crews" params={{ tenantId }} className="hover:underline">
       Crews
     </Link>{" "}
     /
@@ -758,7 +754,7 @@ const NewCrewWizard = ({
     setDirty(false);
     guard.release();
     void navigate({
-      to: "/t/$tenantId/personas/crews/$crewId",
+      to: "/t/$tenantId/crews/$crewId",
       params: { tenantId, crewId: saved.crewId },
     });
   });
@@ -770,7 +766,7 @@ const NewCrewWizard = ({
       step={step}
       total={2}
       crumb={
-        <Link to="/t/$tenantId/personas/crews" params={{ tenantId }} className="hover:underline">
+        <Link to="/t/$tenantId/crews" params={{ tenantId }} className="hover:underline">
           Crews /
         </Link>
       }
@@ -794,7 +790,7 @@ const NewCrewWizard = ({
             <Button disabled={busy || invalid} onClick={() => setStep(2)}>
               Review
             </Button>
-            <Button variant="outline" render={<Link to="/t/$tenantId/personas/crews" params={{ tenantId }} />}>
+            <Button variant="outline" render={<Link to="/t/$tenantId/crews" params={{ tenantId }} />}>
               Cancel
             </Button>
           </div>
@@ -831,7 +827,7 @@ const NewCrewWizard = ({
 };
 
 export const NewCrewScreen = () => {
-  const { tenantId } = useParams({ from: "/t/$tenantId/personas/crews/new" });
+  const { tenantId } = useParams({ from: "/t/$tenantId/crews/new" });
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
   if (personas.data === undefined || arbiters.data === undefined) {
@@ -843,7 +839,7 @@ export const NewCrewScreen = () => {
         step={1}
         total={2}
         crumb={
-          <Link to="/t/$tenantId/personas/crews" params={{ tenantId }} className="hover:underline">
+          <Link to="/t/$tenantId/crews" params={{ tenantId }} className="hover:underline">
             Crews /
           </Link>
         }
@@ -862,7 +858,7 @@ export const NewCrewScreen = () => {
 };
 
 export const EditCrewScreen = () => {
-  const { tenantId, crewId } = useParams({ from: "/t/$tenantId/personas/crews/$crewId/edit" });
+  const { tenantId, crewId } = useParams({ from: "/t/$tenantId/crews/$crewId/edit" });
   const navigate = useNavigate();
   const crew = useCrew(tenantId, crewId);
   const personas = usePersonas(tenantId);
@@ -890,7 +886,15 @@ export const EditCrewScreen = () => {
   }
   return (
     <>
-      <PageHeader title={`Edit ${crew.data.name}`} crumb={crewCrumb(tenantId)} />
+      <PageHeader
+        title={`Edit ${crew.data.name}`}
+        crumb={crewCrumb(tenantId)}
+        actions={
+          <Button variant="destructive" nativeButton={false} render={<Link to="." hash="delete" />}>
+            Delete
+          </Button>
+        }
+      />
       {crew.isError && <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />}
       {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
       {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}
@@ -906,13 +910,13 @@ export const EditCrewScreen = () => {
             arbiters={arbiters.data ?? []}
             onSaved={(saved) =>
               void navigate({
-                to: "/t/$tenantId/personas/crews/$crewId",
+                to: "/t/$tenantId/crews/$crewId",
                 params: { tenantId, crewId: saved.crewId },
               })
             }
             onCancel={() =>
               void navigate({
-                to: "/t/$tenantId/personas/crews/$crewId",
+                to: "/t/$tenantId/crews/$crewId",
                 params: { tenantId, crewId: crew.data.crewId },
               })
             }
@@ -925,72 +929,6 @@ export const EditCrewScreen = () => {
           />
         </div>
       )}
-    </>
-  );
-};
-
-export const CrewScreen = () => {
-  const { tenantId, crewId } = useParams({ from: "/t/$tenantId/personas/crews/$crewId" });
-  const crew = useCrew(tenantId, crewId);
-  const personas = usePersonas(tenantId);
-  const arbiters = useArbiters(tenantId);
-  const picker = crew.data?.picker;
-  if (crew.data === undefined || picker === undefined) {
-    return (
-      <>
-        <PageHeader title="Crew" crumb={crewCrumb(tenantId)} />
-        {crew.isError ? (
-          <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />
-        ) : (
-          <div className="grid gap-6" aria-busy>
-            <Card>
-              <CardHeader>
-                <Skeleton className="h-6 w-24" />
-              </CardHeader>
-              <CardContent className="grid gap-2">
-                <Skeleton className="h-5 w-full" />
-                <Skeleton className="h-5 w-2/3" />
-              </CardContent>
-            </Card>
-            <TableSkeleton rows={3} />
-          </div>
-        )}
-      </>
-    );
-  }
-  if (picker.kind !== "Foreman" && picker.kind !== "Arbiter") {
-    return (
-      <>
-        <PageHeader title={crew.data.name} crumb={crewCrumb(tenantId)} />
-        <ProblemCard wording={UNRECOGNISED_EDIT} />
-      </>
-    );
-  }
-  return (
-    <>
-      <PageHeader
-        title={crew.data.name}
-        crumb={crewCrumb(tenantId)}
-        actions={
-          <>
-            <Button
-              variant="outline"
-              render={
-                <Link to="/t/$tenantId/personas/crews/$crewId/edit" params={{ tenantId, crewId: crew.data.crewId }} />
-              }
-            >
-              Edit
-            </Button>
-            <Button variant="destructive" render={<Link to="." hash="delete" />}>
-              Delete
-            </Button>
-          </>
-        }
-      />
-      {crew.isError && <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />}
-      {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
-      {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}
-      <CrewData tenantId={tenantId} personas={personas.data ?? []} arbiters={arbiters.data ?? []} crew={crew.data} />
       <DeleteCrewDialog tenantId={tenantId} crew={crew.data} />
     </>
   );

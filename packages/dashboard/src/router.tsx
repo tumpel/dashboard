@@ -15,6 +15,7 @@ import { z } from "zod";
 import { EmptyState } from "./components/empty-state";
 import { Button } from "./components/ui/button";
 import { useDashboard } from "./context";
+import { CrewsSearchSchema } from "./crew-work";
 import { gitHubReturnSearch } from "./github-return";
 import { MetricsSearchSchema } from "./metrics-search";
 import { AccountScreen } from "./screens/account";
@@ -22,8 +23,9 @@ import { NewArbiterScreen } from "./screens/arbiter-form";
 import { ArbitersListScreen } from "./screens/arbiters-list";
 import { ConnectionsScreen } from "./screens/connections";
 import { ConnectorsScreen } from "./screens/connectors";
-import { CrewScreen, EditCrewScreen, NewCrewScreen } from "./screens/crew-form";
-import { CrewsListScreen } from "./screens/crews-list";
+import { EditCrewScreen, NewCrewScreen } from "./screens/crew-form";
+import { CrewScreen } from "./screens/crew-page";
+import { CrewsScreen, PickCrew } from "./screens/crews";
 import { HarnessesScreen } from "./screens/harnesses";
 import { HostDetailScreen } from "./screens/host-detail";
 import { EditHostScreen } from "./screens/host-edit";
@@ -265,7 +267,7 @@ const harnessesRoute = createRoute({
   component: HarnessesScreen,
 });
 
-const ArbitersSearchSchema = z.object({ arbiter: z.array(z.string()).catch([]) });
+const ArbitersSearchSchema = z.object({ arbiter: z.array(z.string()).catch([]).default([]) });
 
 const arbitersRoute = createRoute({
   getParentRoute: () => tenantRoute,
@@ -300,28 +302,36 @@ const personaRoute = createRoute({
   component: PersonaScreen,
 });
 
-const crewsRoute = createRoute({
+const crewPagesRoute = createRoute({
   getParentRoute: () => tenantRoute,
-  path: "/personas/crews",
-  component: CrewsListScreen,
+  id: "crew-pages",
+  validateSearch: CrewsSearchSchema,
+  component: CrewsScreen,
 });
 
-const newCrewRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/personas/crews/new",
-  component: NewCrewScreen,
-});
+const crewsRoute = createRoute({ getParentRoute: () => crewPagesRoute, path: "/crews", component: PickCrew });
 
-const crewRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/personas/crews/$crewId",
-  component: CrewScreen,
-});
+const crewRoute = createRoute({ getParentRoute: () => crewPagesRoute, path: "/crews/$crewId", component: CrewScreen });
+
+const newCrewRoute = createRoute({ getParentRoute: () => tenantRoute, path: "/crews/new", component: NewCrewScreen });
 
 const editCrewRoute = createRoute({
   getParentRoute: () => tenantRoute,
-  path: "/personas/crews/$crewId/edit",
+  path: "/crews/$crewId/edit",
   component: EditCrewScreen,
+});
+
+const MovedCrews = () => {
+  const router = useRouter();
+  const href = useLocation({ select: (location) => location.href });
+  useLayoutEffect(() => router.history.replace(href.replace("/personas/crews", "/crews")), [router, href]);
+  return null;
+};
+
+const movedCrewsRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/personas/crews/$",
+  component: MovedCrews,
 });
 
 const triggersRoute = createRoute({
@@ -484,10 +494,10 @@ const routeTree = rootRoute.addChildren([
     personasRoute,
     newPersonaRoute,
     personaRoute,
-    crewsRoute,
+    crewPagesRoute.addChildren([crewsRoute, crewRoute]),
     newCrewRoute,
-    crewRoute,
     editCrewRoute,
+    movedCrewsRoute,
     triggersRoute,
     newTriggerRoute,
     triggerRoute,

@@ -2,10 +2,11 @@ import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { Host, ReportedHostUsage, SessionSummary } from "../api/port";
 import { EmptyState } from "../components/empty-state";
+import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { SessionListPagination } from "../components/session-list-pagination";
-import { HostStateBadge, SessionStateBadge } from "../components/status-badge";
+import { StateLabel } from "../components/state-label";
+import { HostStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
@@ -123,7 +124,7 @@ const SessionsTable = ({
               </Link>
             </TableCell>
             <TableCell data-mobile="summary">
-              <SessionStateBadge state={session.state} />
+              <StateLabel state={session.state} />
             </TableCell>
             <TableCell data-label="Host">{sessionHostName(hosts, session)}</TableCell>
             <TableCell data-label="Updated">{formatTime(session.updatedAt)}</TableCell>
@@ -262,7 +263,7 @@ export const OverviewScreen = () => {
             <SessionsTable tenantId={tenantId} sessions={sessions.data} hosts={hosts.data ?? []} />
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <SessionListPagination sessions={sessions} />
+            <ListPagination list={sessions} />
             <span className="text-xs text-muted-foreground">Newest first.</span>
             <Button
               variant="outline"

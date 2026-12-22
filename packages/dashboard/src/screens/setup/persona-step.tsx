@@ -1,9 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
-import type { KnownSecretSet, PersonaSummary, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
+import type {
+  HarnessCatalogEntry,
+  KnownSecretSet,
+  PersonaSummary,
+  SecretMemberUpdate,
+  SecretSet,
+  SecretValue,
+} from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
-import { HARNESS_LABELS } from "../../catalog.ts";
+import { catalogEntryOf, HARNESS_LABELS } from "../../catalog.ts";
 import { Field } from "../../components/field";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
@@ -12,7 +19,7 @@ import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
 import type { CredentialProblem } from "../../credentials.ts";
 import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
-import { keys, useClaudeSetup } from "../../queries";
+import { useClaudeSetup } from "../../queries";
 import { secretSetKeys } from "../../secret-set-queries";
 import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
@@ -50,17 +57,15 @@ const DoneNext = ({ tenantId }: { tenantId: string }) => {
 };
 
 const Defaults = ({
-  tenantId,
   persona,
   secretSet,
+  catalog,
 }: {
-  tenantId: string;
   persona: PersonaSummary;
   secretSet: SecretSet;
+  catalog: HarnessCatalogEntry[];
 }) => {
-  const api = useTenantApi(tenantId);
-  const pins = useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
-  const version = pins.data?.find((pin) => pin.harness === persona.harness)?.harnessVersion;
+  const version = catalogEntryOf(catalog, persona.harness)?.harnessVersion;
   return (
     <Rows
       rows={[
@@ -80,12 +85,14 @@ const TokenForm = ({
   tenantId,
   persona,
   secretSet,
+  catalog,
   askGitHub,
   refused,
 }: {
   tenantId: string;
   persona: PersonaSummary;
   secretSet: KnownSecretSet;
+  catalog: HarnessCatalogEntry[];
   askGitHub: boolean;
   refused: CredentialProblem | null;
 }) => {
@@ -139,7 +146,7 @@ const TokenForm = ({
   if (flow.active) {
     return (
       <div className="grid gap-4">
-        <Defaults tenantId={tenantId} persona={persona} secretSet={secretSet} />
+        <Defaults persona={persona} secretSet={secretSet} catalog={catalog} />
         <ClaudeSetupPanel flow={flow} next={<DoneNext tenantId={tenantId} />} closeLabel="Paste a token instead" />
       </div>
     );
@@ -147,7 +154,7 @@ const TokenForm = ({
   return (
     <form className="grid gap-4" onSubmit={submit} noValidate>
       {save.isError && <ProblemBlock error={save.error} />}
-      <Defaults tenantId={tenantId} persona={persona} secretSet={secretSet} />
+      <Defaults persona={persona} secretSet={secretSet} catalog={catalog} />
       {refused !== null && (
         <p className="text-sm font-semibold">
           {refused.detail}. {refused.fix}.
@@ -262,7 +269,8 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
         />
       );
     }
-    if (pending || !personas.isSuccess || !sets.isSuccess) return <StepSkeleton pending={pending} />;
+    if (pending || !personas.isSuccess || !sets.isSuccess || !catalog.isSuccess)
+      return <StepSkeleton pending={pending} />;
     if (ready.kind === "Ready") {
       return (
         <>
@@ -271,7 +279,7 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
               ? "Its credential is saved."
               : `Claude token saved. It expires ${expiryDate(ready.expiresAt)}.`}
           </Status>
-          <Defaults tenantId={tenantId} persona={ready.persona} secretSet={ready.secretSet} />
+          <Defaults persona={ready.persona} secretSet={ready.secretSet} catalog={catalog.data} />
           <Link
             to="/t/$tenantId/secrets/$secretSetId"
             params={{ tenantId, secretSetId: ready.secretSet.secretSetId }}
@@ -309,6 +317,7 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
         tenantId={tenantId}
         persona={persona}
         secretSet={known}
+        catalog={catalog.data}
         askGitHub={askGitHub}
         refused={
           ready.kind === "Refused" &&

@@ -5,11 +5,11 @@ import type {
   ConnectorUpdateSchema,
   CostBasisSchema,
   CrewCreateSchema,
+  CrewListQuerySchema,
   CrewUpdateSchema,
   decode,
   EventQuerySchema,
   GitHubRepositoryPathSchema,
-  HarnessPinCreateSchema,
   HostPatchSchema,
   InvitationCreateSchema,
   MetricBucketSchema,
@@ -124,8 +124,11 @@ export const TURN_PAGE_SIZE = 5;
 export type Steer = Decoded<"SteerSchema">;
 export type Subscription = Decoded<"SubscriptionSchema">;
 export type SubscriptionPage = Decoded<"SubscriptionPageSchema">;
-export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
+export type SubscriptionSummary = SubscriptionPage["items"][number];
 export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
+export type SubscriptionPauseReason = Decoded<"SubscriptionPauseReasonSchema">;
+export type SubscriptionEndReason = Decoded<"SubscriptionEndReasonSchema">;
+export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
 export type TranscriptText = Decoded<"CompactTranscriptLineSchema">;
@@ -135,10 +138,7 @@ export type StopFailure = Decoded<"StopFailureSchema">;
 export type GitHubInstallation = Decoded<"GitHubInstallationSchema">;
 export type GitHubConnection = Decoded<"GitHubConnectionSchema">;
 export type HarnessCatalogEntry = Decoded<"HarnessCatalogEntrySchema">;
-export type HarnessPin = Decoded<"HarnessPinSchema">;
-export type EffectiveHarnessVersion = Decoded<"EffectiveHarnessVersionSchema">;
-export type HarnessPinCreate = z.infer<typeof HarnessPinCreateSchema>;
-export type Harness = HarnessPinCreate["harness"];
+export type Harness = z.infer<typeof PersonaCreateSchema>["harness"];
 export type ReleaseManifest = Decoded<"ReleaseManifestSchema">;
 export type SessionLifecycleRead = Decoded<"SessionLifecycleReadSchema">;
 export type SessionLifecycleTimeouts = z.infer<typeof SessionLifecycleTimeoutsSchema>;
@@ -158,6 +158,8 @@ export type SessionPrebuildLayer = Decoded<"SessionPrebuildLayerSchema">;
 export type PersonaCreate = z.infer<typeof PersonaCreateSchema>;
 export type PersonaUpdate = z.infer<typeof PersonaUpdateSchema>;
 export type Crew = Decoded<"CrewSchema">;
+export type CrewPage = Decoded<"CrewPageSchema">;
+export type CrewListQuery = z.infer<typeof CrewListQuerySchema>;
 export type CrewMember = Crew["members"][number];
 export type CrewPicker = Crew["picker"];
 export type CrewCreate = z.infer<typeof CrewCreateSchema>;
@@ -285,8 +287,6 @@ export interface TumpelApi {
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;
   listSteers(turnId: string): Promise<Steer[]>;
-  listSubscriptions(query: Omit<SubscriptionListQuery, "order">): Promise<SubscriptionPage>;
-  getSubscription(subscriptionId: string): Promise<Subscription>;
   readTranscript(sessionId: string, query: TranscriptQuery, signal: AbortSignal): Promise<TranscriptPage>;
   listSnapshots(sessionId: string): Promise<Snapshot[]>;
   listCredentialHandovers(sessionId: string): Promise<CredentialHandover[]>;
@@ -319,9 +319,6 @@ export interface TumpelApi {
   listRepositories(): Promise<GitHubRepository[]>;
   listIssues(repository: GitHubRepositoryPath): Promise<GitHubIssue[]>;
   listHarnessCatalog(): Promise<HarnessCatalogEntry[]>;
-  listHarnessPins(): Promise<EffectiveHarnessVersion[]>;
-  pinHarness(pin: HarnessPinCreate): Promise<HarnessPin>;
-  unpinHarness(harness: Harness): Promise<void>;
   currentRelease(): Promise<ReleaseManifest>;
   getPersona(personaId: string): Promise<Persona>;
   createPersona(persona: PersonaCreate): Promise<Persona>;
@@ -330,11 +327,15 @@ export interface TumpelApi {
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
   getPersonaFile(url: string, path: string): Promise<Blob>;
   putPersonaFile(upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
-  listCrews(): Promise<Crew[]>;
+  listCrews(query: CrewListQuery): Promise<CrewPage>;
   getCrew(crewId: string): Promise<Crew>;
   createCrew(crew: CrewCreate): Promise<Crew>;
   updateCrew(crewId: string, crew: CrewUpdate): Promise<Crew>;
   deleteCrew(crewId: string): Promise<void>;
+  listSubscriptions(query: SubscriptionListQuery): Promise<SubscriptionPage>;
+  getSubscription(subscriptionId: string): Promise<Subscription>;
+  pauseSubscription(subscriptionId: string, message: string): Promise<Subscription>;
+  resumeSubscription(subscriptionId: string): Promise<Subscription>;
   listArbiters(): Promise<Arbiter[]>;
   getArbiter(arbiterId: string): Promise<Arbiter>;
   createArbiter(arbiter: ArbiterCreate): Promise<Arbiter>;

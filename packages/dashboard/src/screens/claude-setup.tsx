@@ -336,8 +336,8 @@ export const ClaudeSetupPanel = ({
       return (
         <>
           <Status kind="Waiting" title="The setup box is booting">
-            It runs codex login from your pinned Codex {setup.harnessVersion}. The sign-in link and code show here as
-            soon as the box prints them.
+            It runs codex login with Codex {setup.harnessVersion}. The sign-in link and code show here as soon as the
+            box prints them.
           </Status>
           <Countdown dueAt={status.urlDueAt} read={read}>
             {(left) => `The sign-in code shows within ${left}.`}
@@ -351,7 +351,7 @@ export const ClaudeSetupPanel = ({
           <Status kind="Waiting" title="The setup box is booting">
             {setup.harness === "Antigravity"
               ? "The Google sign-in link will appear here."
-              : `It runs claude setup-token from your pinned Claude Code ${setup.harnessVersion}. The sign-in link shows here as soon as the box prints it.`}
+              : `It runs claude setup-token with Claude Code ${setup.harnessVersion}. The sign-in link shows here as soon as the box prints it.`}
           </Status>
           <Countdown dueAt={status.urlDueAt} read={read}>
             {(left) => `The sign-in link shows within ${left}.`}

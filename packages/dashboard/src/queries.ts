@@ -24,16 +24,16 @@ import type {
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
+import { crewKeys } from "./crew-queries.ts";
 import { BUSY } from "./fleet.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
+import { type SessionListFilterInput, sessionKey, sessionListOptions, sessionOptions } from "./session-list.ts";
 import {
   isTranscriptKey,
   newestTurnsOptions,
-  refreshTurnsMissing,
   steersKey,
   steersOptions,
   transcriptOptions,
@@ -50,13 +50,10 @@ export const keys = {
   host: (tenantId: string, hostId: string) => [tenantId, "hosts", hostId] as const,
   hostUsage: (tenantId: string) => [tenantId, "hostUsage"] as const,
   harnessCatalog: (tenantId: string) => [tenantId, "harnessCatalog"] as const,
-  harnessPins: (tenantId: string) => [tenantId, "harnessPins"] as const,
   release: (tenantId: string) => [tenantId, "release"] as const,
   sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
-  crews: (tenantId: string) => [tenantId, "crews"] as const,
-  crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
@@ -174,12 +171,7 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
 export const useSession = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
-    queryKey: keys.session(tenantId, sessionId),
-    queryFn: async ({ client }) => {
-      const session = await api.getSession(sessionId);
-      refreshTurnsMissing(client, tenantId, session);
-      return session;
-    },
+    ...sessionOptions(api, tenantId, sessionId),
     refetchInterval: ({ state }) => (state.data !== undefined && BUSY.has(state.data.state) ? WAITING_TURN_MS : false),
   });
 };
@@ -252,11 +244,6 @@ export const useHarnessCatalog = (tenantId: string) => {
   return useQuery({ queryKey: keys.harnessCatalog(tenantId), queryFn: () => api.listHarnessCatalog() });
 };
 
-export const useHarnessPins = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
-};
-
 export const useSessionLifecycle = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ queryKey: keys.sessionLifecycle(tenantId), queryFn: () => api.getSessionLifecycle() });
@@ -296,16 +283,6 @@ export const usePersona = (tenantId: string, personaId: string) => {
     queryKey: keys.persona(tenantId, personaId),
     queryFn: () => api.getPersona(personaId),
   });
-};
-
-export const useCrews = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.crews(tenantId), queryFn: () => api.listCrews() });
-};
-
-export const useCrew = (tenantId: string, crewId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
 };
 
 export const useArbiters = (tenantId: string) => {
@@ -482,8 +459,12 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (event.event === "PrebuildDone" || event.event === "PrebuildFailed" || event.event === "PrebuildStartRefused") {
     return [{ queryKey: prebuildKeys.all(tenantId) }];
   }
+  if (event.event === "SubscriptionPaused" || event.event === "SubscriptionEnded") {
+    return [{ queryKey: crewKeys.work(tenantId) }, { queryKey: keys.subscription(tenantId, event.sessionId) }];
+  }
   if ("sessionId" in event) {
     return [
+      { queryKey: crewKeys.workSessions(tenantId) },
       {
         queryKey: keys.session(tenantId, event.sessionId),
         predicate: ({ queryKey }) => !isTranscriptKey(queryKey),

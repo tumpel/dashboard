@@ -1,17 +1,64 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { StoryApp, tenantPath } from "./harness";
+import { crewApi } from "./crew-fixtures";
+import { problem, StoryApp, tenantPath } from "./harness";
 
-const meta: Meta<typeof StoryApp> = { title: "Dashboard/Personas/Crews", component: StoryApp };
+const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+
+const meta: Meta<typeof StoryApp> = {
+  title: "Dashboard/Crews",
+  component: StoryApp,
+  render: ({ path, api = crewApi() }) => <StoryApp path={path} api={api} />,
+};
 export default meta;
 
 type Story = StoryObj<typeof StoryApp>;
 
-const MOBILE = { viewport: { value: "390-844", isRotated: false } };
+export const List: Story = { args: { path: tenantPath("/crews") } };
+export const List390Px: Story = { args: List.args, globals: MOBILE };
 
-export const Detail: Story = { args: { path: tenantPath("/personas/crews/crw_placeholder01") } };
+export const NoCrewsYet: Story = {
+  args: { path: tenantPath("/crews"), api: crewApi({ listCrews: async () => ({ items: [], nextCursor: null }) }) },
+};
+export const NoCrewsYet390Px: Story = { args: NoCrewsYet.args, globals: MOBILE };
 
-export const Detail390Px: Story = { args: Detail.args, globals: MOBILE };
+export const ActiveWork: Story = { args: { path: tenantPath("/crews/crw_release") } };
+export const ActiveWork390Px: Story = { args: ActiveWork.args, globals: MOBILE };
 
-export const Edit: Story = { args: { path: tenantPath("/personas/crews/crw_placeholder01/edit") } };
+export const PausedWork: Story = { args: { path: tenantPath("/crews/crw_docs?work=Paused") } };
+export const PausedWork390Px: Story = { args: PausedWork.args, globals: MOBILE };
 
+export const EndedWork: Story = { args: { path: tenantPath("/crews/crw_release?work=Ended") } };
+export const EndedWork390Px: Story = { args: EndedWork.args, globals: MOBILE };
+
+export const NoWork: Story = { args: { path: tenantPath("/crews/crw_deps") } };
+export const NoWork390Px: Story = { args: NoWork.args, globals: MOBILE };
+
+export const WorkPanel: Story = { args: { path: tenantPath("/crews/crw_release#work-sub_release") } };
+export const WorkPanel390Px: Story = { args: WorkPanel.args, globals: MOBILE };
+
+export const RosterPanel: Story = { args: { path: tenantPath("/crews/crw_release#roster") } };
+export const RosterPanel390Px: Story = { args: RosterPanel.args, globals: MOBILE };
+
+export const MoreSheet390Px: Story = { args: { path: tenantPath("/crews#more") }, globals: MOBILE };
+
+export const OlderControlPlane: Story = {
+  args: {
+    path: tenantPath("/crews/crw_release"),
+    api: crewApi({
+      listSubscriptions: () =>
+        Promise.reject(
+          problem(
+            400,
+            "InvalidRequest",
+            "Invalid list query",
+            'subscriptions.list refused the query: body: Unrecognized key: "crewId"',
+            "Use a listed order",
+          ),
+        ),
+    }),
+  },
+};
+export const OlderControlPlane390Px: Story = { args: OlderControlPlane.args, globals: MOBILE };
+
+export const Edit: Story = { args: { path: tenantPath("/crews/crw_release/edit") } };
 export const Edit390Px: Story = { args: Edit.args, globals: MOBILE };

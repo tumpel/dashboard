@@ -60,7 +60,7 @@ const HOSTS = { to: "/t/$tenantId/hosts", label: "Hosts", icon: ServerIcon } as 
 const HARNESSES = { to: "/t/$tenantId/harnesses", label: "Harnesses", icon: LayersIcon } as const;
 const ARBITERS = { to: "/t/$tenantId/harnesses/arbiters", label: "Arbiters", icon: GavelIcon } as const;
 const PERSONAS = { to: "/t/$tenantId/personas", label: "Personas", icon: BotIcon } as const;
-const CREWS = { to: "/t/$tenantId/personas/crews", label: "Crews", icon: UsersRoundIcon } as const;
+const CREWS = { to: "/t/$tenantId/crews", label: "Crews", icon: UsersRoundIcon } as const;
 const TRIGGERS = { to: "/t/$tenantId/triggers", label: "Triggers", icon: ZapIcon } as const;
 const SECRETS = { to: "/t/$tenantId/secrets", label: "Secret sets", icon: KeyRoundIcon } as const;
 const CONNECTIONS = { to: "/t/$tenantId/connections", label: "Connections", icon: PlugIcon } as const;
@@ -76,7 +76,8 @@ const SECTIONS = [
   HOSTS,
   METRICS,
   { ...HARNESSES, children: [ARBITERS] },
-  { ...PERSONAS, children: [CREWS] },
+  PERSONAS,
+  CREWS,
   TRIGGERS,
   SECRETS,
   CONNECTIONS,
@@ -87,7 +88,8 @@ const SECTIONS = [
 ] as const;
 const MORE_SECTIONS = [
   METRICS,
-  { ...PERSONAS, children: [CREWS] },
+  PERSONAS,
+  CREWS,
   TRIGGERS,
   { ...HARNESSES, children: [ARBITERS] },
   SECRETS,

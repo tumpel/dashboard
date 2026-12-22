@@ -13,10 +13,10 @@ import { SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
+import { useCrew } from "../crew-queries";
 import { formatMib, personaName, relativeTime, repositoryLabel, sessionHostName, sessionLabel } from "../fleet";
 import {
   useCredentialHandovers,
-  useCrew,
   useHosts,
   useMembers,
   usePersonas,
@@ -128,7 +128,7 @@ const CrewLink = ({ tenantId, crewId }: { tenantId: string; crewId: string }) =>
   const crew = useCrew(tenantId, crewId);
   return (
     <Link
-      to="/t/$tenantId/personas/crews/$crewId"
+      to="/t/$tenantId/crews/$crewId"
       params={{ tenantId, crewId }}
       className="text-primary hover:underline max-sm:items-start"
     >
