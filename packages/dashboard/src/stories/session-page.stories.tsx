@@ -43,13 +43,7 @@ export const RawTranscript390Px: Story = { ...RawTranscript, globals: MOBILE };
 export const LongSession: Story = { args: { open: "ses_long" } };
 export const LongSession390Px: Story = { ...LongSession, globals: MOBILE };
 
-const scrollToTop: Story["play"] = async ({ canvas, canvasElement }) => {
-  await canvas.findByText("Loading earlier turns...");
-  const viewport = canvasElement.querySelector('[data-slot="message-scroller-viewport"]');
-  if (viewport !== null) viewport.scrollTop = 0;
-};
-
-export const LoadingEarlierTurns: Story = { args: { open: "ses_long", loadsEarlier: false }, play: scrollToTop };
+export const LoadingEarlierTurns: Story = { args: { open: "ses_long", loadsEarlier: false } };
 export const LoadingEarlierTurns390Px: Story = { ...LoadingEarlierTurns, globals: MOBILE };
 
 export const DetailsPanel: Story = { args: { open: "ses_foreman", opensPanel: true } };

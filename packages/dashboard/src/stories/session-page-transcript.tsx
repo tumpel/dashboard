@@ -143,7 +143,7 @@ const EarlierTurns = ({ loads, onLoaded }: { loads: boolean; onLoaded: () => voi
     return () => clearTimeout(timer);
   }, [atTop, loads, onLoaded]);
   return (
-    <div role="status" className="grid gap-3">
+    <div role="status" className="grid max-w-4xl gap-3 pb-5">
       <p className="px-3 text-xs text-faint">Loading earlier turns...</p>
       <Skeleton className="h-14 w-3/5 justify-self-end rounded-lg" />
       <Skeleton className="h-9 w-4/5 rounded-lg" />
@@ -152,7 +152,7 @@ const EarlierTurns = ({ loads, onLoaded }: { loads: boolean; onLoaded: () => voi
   );
 };
 
-export const TURNS_SHOWN = 2;
+const TURNS_SHOWN = 2;
 
 export const Transcript = ({
   transcript,
@@ -170,18 +170,14 @@ export const Transcript = ({
   const hidden = Math.max(0, transcript.length - shown);
   const visible = transcript.slice(hidden);
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+    <MessageScrollerProvider autoScroll defaultScrollPosition={loadsEarlier ? "end" : "start"}>
       <MessageScroller className="mt-2 min-h-0 flex-1">
-        <MessageScrollerViewport aria-label="Transcript" className="scroll-fade-y px-4 pt-3 md:px-8">
+        <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 md:px-8">
+          {hidden > 0 && <EarlierTurns loads={loadsEarlier} onLoaded={showMore} />}
+          {hidden === 0 && transcript.length > TURNS_SHOWN && (
+            <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
+          )}
           <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
-            {hidden > 0 && (
-              <MessageScrollerItem key={`earlier-${hidden}`} messageId={`earlier-${hidden}`}>
-                <EarlierTurns loads={loadsEarlier} onLoaded={showMore} />
-              </MessageScrollerItem>
-            )}
-            {hidden === 0 && transcript.length > TURNS_SHOWN && (
-              <p className="px-3 text-xs text-faint">This is where the session started.</p>
-            )}
             {raw
               ? visible.map((item, index) => (
                   <MessageScrollerItem key={item.turn.turnId} messageId={item.turn.turnId}>
