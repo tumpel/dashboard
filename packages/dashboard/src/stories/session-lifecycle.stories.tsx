@@ -5,8 +5,7 @@ import type { SessionLifecycleRead } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { DEFAULT_LIFECYCLE_SECONDS, type LifecycleSetting } from "../screens/lifecycle-timeouts";
 import { SessionLifecycleSettings } from "../screens/session-lifecycle-settings";
-import { fakeApi, SESSIONS, StoryApp, tenantPath } from "./harness";
-import { turnId, turnsFor } from "./session-fixtures";
+import { fakeApi, StoryApp, tenantPath } from "./harness";
 
 const MOBILE_390 = { viewport: { value: "390-844", isRotated: false } };
 
@@ -137,30 +136,3 @@ export const PersonaFormOwnValueAndInherited390Px: StoryObj<typeof PersonaStory>
   ...PersonaFormOwnValueAndInherited,
   globals: MOBILE_390,
 };
-
-const EVICTED_PATH = tenantPath(`/sessions/ses_4/turns/${turnId("ses_4", 3)}`);
-
-const evictedApi = () => {
-  const placed = SESSIONS.find((session) => session.sessionId === "ses_4");
-  if (placed === undefined) throw new Error("No story session ses_4; add it to SESSIONS in harness.tsx");
-  return fakeApi({
-    getSession: async () => ({ ...placed, state: "Suspended" }),
-    listTurns: async () =>
-      turnsFor(placed, "Failed").map((turn) =>
-        turn.state === "Failed"
-          ? {
-              ...turn,
-              reason: "Evicted" as const,
-              detail:
-                "The control plane evicted this session's box on host-a while the turn ran. The host had 212 MiB of memory free.",
-            }
-          : turn,
-      ),
-  });
-};
-
-const EvictedTurnStory = () => <StoryApp path={EVICTED_PATH} api={evictedApi()} />;
-
-export const EvictedTurn: StoryObj<typeof EvictedTurnStory> = { render: () => <EvictedTurnStory /> };
-
-export const EvictedTurn390Px: StoryObj<typeof EvictedTurnStory> = { ...EvictedTurn, globals: MOBILE_390 };

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { fakeApi, problem, SESSIONS, StoryApp, tenantPath } from "./harness";
-import { QUEUED, turnId } from "./session-fixtures";
+import { QUEUED, turnFakes, turnId } from "./session-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/StopSession", component: StoryApp };
 export default meta;
@@ -52,7 +52,7 @@ export const Refused: Story = {
 export const ConfirmQueued: Story = {
   args: {
     path: tenantPath(`/sessions/${QUEUED.sessionId}/turns/${QUEUED.lastTurnId}#stop`),
-    api: fakeApi({ getSession: async () => QUEUED, listTurns: async () => [QUEUED.lastTurn] }),
+    api: fakeApi({ getSession: async () => QUEUED, ...turnFakes([QUEUED.lastTurn]) }),
   },
 };
 
@@ -61,7 +61,7 @@ export const StartedBeforeConfirm: Story = {
     path: tenantPath(`/sessions/${QUEUED.sessionId}/turns/${QUEUED.lastTurnId}#stop`),
     api: fakeApi({
       getSession: async () => QUEUED,
-      listTurns: async () => [QUEUED.lastTurn],
+      ...turnFakes([QUEUED.lastTurn]),
       stopSession: async () => ({
         ...QUEUED,
         hostId: "hst_placeholder01",

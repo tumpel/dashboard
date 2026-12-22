@@ -1,32 +1,25 @@
 import type {
   CredentialHandover,
-  Decoded,
   Session,
   Snapshot,
   Steer,
   StopFailure,
+  Subscription,
   TranscriptText,
   Turn,
 } from "../api/port";
-import type { CostTally, TurnWaterfall } from "../metrics";
-import { TENANT_ID } from "./harness";
+import { NOW, TENANT_ID } from "./harness";
 
-export type Subscription = Decoded<"SubscriptionSchema">;
 export type RawLine = { lineSeq: number; text: string };
-export type Sender = "You" | "Foreman" | "Trigger";
-export type PlacedSteer = { steer: Steer; sender: Sender; afterLine: number };
 
 export type TurnTranscript = {
   turn: Turn;
-  sender: Sender;
-  steers: PlacedSteer[];
+  steers: Steer[];
   lines: TranscriptText[];
   raw: RawLine[];
 };
 
 export type SessionDetails = {
-  startup: TurnWaterfall[];
-  cost: Map<string, CostTally>;
   snapshots: Snapshot[];
   handovers: CredentialHandover[];
   stopFailures: StopFailure[];
@@ -40,7 +33,6 @@ export type DesignSession = {
   details: SessionDetails;
 };
 
-export const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 export const PERSONA_NAMES = [
   { personaId: "prs_builder", name: "Builder" },
   { personaId: "prs_foreman", name: "Foreman" },
@@ -88,11 +80,7 @@ const turn = (
   startedAgo: number,
   minutes: number,
   parts: Part[],
-  {
-    sender = "You",
-    end = { state: "Completed" },
-    steers = [],
-  }: { sender?: Sender; end?: TurnEnd; steers?: { prompt: string; ago: number; after: number }[] } = {},
+  { end = { state: "Completed" }, steers = [] }: { end?: TurnEnd; steers?: { prompt: string; ago: number }[] } = {},
 ): TurnTranscript => {
   const turnId = `trn_${sessionId}_${index}`;
   const firstLine = index * 1000;
@@ -109,17 +97,12 @@ const turn = (
   };
   return {
     turn: end.state === "Failed" ? { ...base, ...end, failedAt: isoAt(startedAgo - minutes) } : { ...base, ...end },
-    sender,
-    steers: steers.map((steer, position) => ({
-      sender,
-      afterLine: firstLine + steer.after,
-      steer: {
-        steerId: `${turnId}_steer_${position}`,
-        turnId,
-        prompt: steer.prompt,
-        state: "Delivered",
-        createdAt: at(steer.ago),
-      },
+    steers: steers.map(({ prompt, ago }, position) => ({
+      steerId: `${turnId}_steer_${position}`,
+      turnId,
+      prompt,
+      state: "Delivered",
+      createdAt: at(ago),
     })),
     lines: lines.map(({ line }) => line),
     raw: lines.map(({ raw }) => raw),
@@ -169,36 +152,10 @@ const designed = (
   };
 };
 
-const PHASE_SECONDS: [string, number][] = [
-  ["Claim", 0.6],
-  ["Restore", 2.4],
-  ["Boot", 1.9],
-  ["Clone", 3.1],
-  ["FirstOutput", 4.2],
-];
-
-const startupOf = ({ turn: { turnId, createdAt } }: TurnTranscript, index: number): TurnWaterfall => {
-  const pace = 1 - Math.min(index, 3) * 0.18;
-  let elapsed = 0;
-  const bars = PHASE_SECONDS.map(([phase, seconds]) => {
-    const bar = { phase, startSeconds: elapsed, seconds: seconds * pace };
-    elapsed += bar.seconds;
-    return bar;
-  });
-  return { turnId, startedAt: createdAt, startupSeconds: elapsed, totalSeconds: elapsed, bars };
-};
-
-const COSTS = [420_000, 790_000, 260_000, 510_000];
-const costAt = (index: number): number => COSTS[index % COSTS.length] ?? 0;
-
 const detailsOf = (transcript: TurnTranscript[]): SessionDetails => {
   const started = transcript.filter(({ turn }) => turn.state !== "Offered");
   const ended = started.filter(({ turn }) => turn.state !== "Running");
   return {
-    startup: started.map(startupOf),
-    cost: new Map(
-      ended.map(({ turn }, index) => [turn.turnId, { billed: costAt(index), notBilled: 0, reported: true }]),
-    ),
     snapshots: ended.map(({ turn }, index) => ({
       snapshotId: `snp_${turn.turnId}`,
       tenantId: TENANT_ID,
@@ -273,7 +230,7 @@ const RUNNING = designed(
       ],
       {
         end: { state: "Running" },
-        steers: [{ prompt: "Put a resend button on each dead delivery too.", ago: 5, after: 2 }],
+        steers: [{ prompt: "Put a resend button on each dead delivery too.", ago: 5 }],
       },
     ),
   ],
@@ -453,32 +410,16 @@ const FOREMAN = designed(
         reports("Turn 1 finished in 12 min. $0.42"),
       ],
     ),
-    turn(
-      "ses_foreman",
-      2,
-      "A crew session finished its turn: Retry failed deliveries.",
-      6 * HOUR,
-      8,
-      [
-        calls("Bash", "gh pr checks 231"),
-        says("The retries are merged. The page for dead deliveries is still in review."),
-        reports("Turn 2 finished in 8 min. $0.79"),
-      ],
-      { sender: "Trigger" },
-    ),
-    turn(
-      "ses_foreman",
-      3,
-      "A crew session finished its turn: Show dead deliveries.",
-      24,
-      6,
-      [
-        calls("Bash", "gh pr checks 236"),
-        says("The page is merged too. I started the last part, the alert for dead deliveries."),
-        reports("Turn 3 finished in 6 min. $0.26"),
-      ],
-      { sender: "Trigger" },
-    ),
+    turn("ses_foreman", 2, "A crew session finished its turn: Retry failed deliveries.", 6 * HOUR, 8, [
+      calls("Bash", "gh pr checks 231"),
+      says("The retries are merged. The page for dead deliveries is still in review."),
+      reports("Turn 2 finished in 8 min. $0.79"),
+    ]),
+    turn("ses_foreman", 3, "A crew session finished its turn: Show dead deliveries.", 24, 6, [
+      calls("Bash", "gh pr checks 236"),
+      says("The page is merged too. I started the last part, the alert for dead deliveries."),
+      reports("Turn 3 finished in 6 min. $0.26"),
+    ]),
   ],
   {
     details: {
@@ -549,25 +490,3 @@ export const DESIGN_SESSIONS: DesignSession[] = [
   ),
   ARCHIVED,
 ];
-
-const PAGE_SIZE = 8;
-
-export type SessionQuery = { search: string; state: Session["state"] | null; personaId: string | null; pages: number };
-
-export const sessionTitle = ({ origin, name, sessionId }: Session): string =>
-  origin.kind === "Issue" ? origin.title : (name ?? sessionId);
-
-export const answerSessionList = (
-  sessions: DesignSession[],
-  { search, state, personaId, pages }: SessionQuery,
-): { items: Session[]; more: boolean } => {
-  const words = search.trim().toLowerCase();
-  const matching = sessions
-    .map(({ session }) => session)
-    .filter((item) => state === null || item.state === state)
-    .filter((item) => personaId === null || item.personaId === personaId)
-    .filter((item) => `${sessionTitle(item)} ${item.name ?? ""} ${item.repository}`.toLowerCase().includes(words))
-    .sort((left, right) => right.updatedAt - left.updatedAt);
-  const shown = pages * PAGE_SIZE;
-  return { items: matching.slice(0, shown), more: matching.length > shown };
-};

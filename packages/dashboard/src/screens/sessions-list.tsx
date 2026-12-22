@@ -4,7 +4,6 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import type { SessionSummary } from "../api/port";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { StartSessionLink } from "../components/start-session-link";
 import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
@@ -65,7 +64,7 @@ const SearchBox = ({ search, onSearch }: { search: string; onSearch: (search: st
         type="search"
         aria-label="Search sessions"
         placeholder="Search sessions"
-        className="bg-card pl-9"
+        className="bg-card pr-1 pl-9"
         maxLength={SEARCH_LIMIT}
         value={draft}
         onChange={({ target: { value } }) => {
@@ -344,6 +343,7 @@ const SessionList = ({
   const archivable = rows.filter((session) => ARCHIVABLE.has(session.state));
   const chosen = archivable.filter((session) => picked?.has(session.sessionId));
   const filtered = [state, hostId, triggerId, personaId, ...tags].some((value) => value !== undefined) || search !== "";
+  const showMore = () => void sessions.fetchNextPage({ cancelRefetch: false });
   const check = (sessionId: string, checked: boolean) => {
     const next = new Set(picked);
     if (checked) next.add(sessionId);
@@ -471,7 +471,12 @@ const SessionList = ({
         ))}
       </div>
       {body()}
-      <SessionListPagination sessions={sessions} />
+      {sessions.isFetchNextPageError && <ProblemBlock error={sessions.error} onRetry={showMore} />}
+      {sessions.hasNextPage && !sessions.isFetchNextPageError && (
+        <Button variant="ghost" size="sm" className="shrink-0" disabled={sessions.isFetching} onClick={showMore}>
+          {sessions.isFetchingNextPage ? "Loading..." : "Show more sessions"}
+        </Button>
+      )}
       {archiving && (
         <ArchiveSessionsDialog
           tenantId={tenantId}

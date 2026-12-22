@@ -32,7 +32,7 @@ import { openRouterFakes } from "./openrouter-fixtures";
 import { type PlacedSession, sessionFakes } from "./session-fixtures";
 import { triggerFakes } from "./trigger-fixtures";
 
-const NOW = Date.parse("2026-11-15T14:02:11+01:00");
+export const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 export const TENANT_ID = "tnt_placeholder01";
 
 const OLD_SUPERVISOR = "1".repeat(64);

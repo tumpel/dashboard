@@ -150,13 +150,20 @@ function SideLink({
 }
 
 const TAB_CLASS = "flex flex-1 flex-col items-center gap-0.5 rounded-md py-1.5 text-[11px] text-muted-foreground";
-const TAB_ACTIVE = { className: "text-foreground" };
+const TAB_ACTIVE = { className: "text-foreground!" };
 
 const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
   const sheet = useHashDialog();
   const desktop = useDesktop();
   const tab = ({ to, label, icon: Icon }: { to: SectionTo; label: string; icon: typeof LayoutDashboardIcon }) => (
-    <Link key={to} to={to} params={{ tenantId }} className={TAB_CLASS} activeProps={TAB_ACTIVE}>
+    <Link
+      key={to}
+      to={to}
+      params={{ tenantId }}
+      activeOptions={{ includeSearch: false }}
+      className={TAB_CLASS}
+      activeProps={TAB_ACTIVE}
+    >
       <Icon className="size-5" aria-hidden />
       {label}
     </Link>

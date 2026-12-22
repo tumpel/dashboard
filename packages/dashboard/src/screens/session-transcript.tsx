@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Session, TURN_PAGE_SIZE, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
@@ -216,8 +216,10 @@ const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void })
 const OpenAtTurn = ({ turnId, live }: { turnId: string; live: boolean }) => {
   const { scrollToMessage } = useMessageScroller();
   const [follows] = useState(live);
-  useLayoutEffect(() => {
-    if (!follows) scrollToMessage(turnId);
+  useEffect(() => {
+    if (follows) return;
+    const frame = requestAnimationFrame(() => scrollToMessage(turnId));
+    return () => cancelAnimationFrame(frame);
   }, [follows, scrollToMessage, turnId]);
   return null;
 };
@@ -337,7 +339,7 @@ export const Transcript = ({
           </p>
         )}
       </MessageScrollerContent>
-      {target !== undefined && listed.slice(start, end).some(({ turnId }) => turnId === target) && (
+      {target !== undefined && targetListed && start === 0 && (
         <OpenAtTurn
           key={target}
           turnId={target}

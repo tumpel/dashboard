@@ -47,7 +47,7 @@ const EVENT_NAMES: Partial<Record<Subscription["events"][number], string>> = {
   CapacityAvailable: "room on a host",
 };
 
-const EVENT_LIST = new Intl.ListFormat("en", { type: "disjunction" });
+const EVENT_LIST = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
 interface Read<T> {
   data: T | undefined;
@@ -137,6 +137,10 @@ const CrewLink = ({ tenantId, crewId }: { tenantId: string; crewId: string }) =>
   );
 };
 
+const Capitalised = ({ children }: { children: string }) => (
+  <span className="inline-block first-letter:uppercase">{children}</span>
+);
+
 const SubscriptionFacts = ({
   tenantId,
   subscription,
@@ -153,8 +157,12 @@ const SubscriptionFacts = ({
       facts={{
         State: <StateLabel state={state} />,
         Goal: goal,
-        "Wakes up on": EVENT_LIST.format(events.map((event) => EVENT_NAMES[event] ?? UNRECOGNISED_LABEL)),
-        [state === "Ended" ? "Ended" : "Ends"]: relativeTime(ends, now),
+        "Wakes up on": (
+          <Capitalised>
+            {EVENT_LIST.format(events.map((event) => EVENT_NAMES[event] ?? UNRECOGNISED_LABEL))}
+          </Capitalised>
+        ),
+        [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{relativeTime(ends, now)}</Capitalised>,
         ...(crewId === undefined ? {} : { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
       }}
     />

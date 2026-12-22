@@ -151,6 +151,7 @@ export const ArchiveMixedSelection: Story = {
   },
   play: async () => {
     const page = within(document.body);
+    await userEvent.click(await page.findByRole("button", { name: "Select sessions to archive" }));
     await userEvent.click(await page.findByRole("checkbox", { name: "Select ses_queued" }));
     await userEvent.click(page.getByRole("checkbox", { name: "Select ses_6" }));
     await userEvent.click(page.getByRole("button", { name: "Archive selected" }));

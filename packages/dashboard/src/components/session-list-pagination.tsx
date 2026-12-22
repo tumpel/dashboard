@@ -8,8 +8,8 @@ export const SessionListPagination = ({ sessions }: { sessions: ReturnType<typeo
   if (!sessions.hasNextPage) return null;
   return (
     <div>
-      <Button variant="ghost" size="sm" disabled={sessions.isFetching} onClick={loadMore}>
-        {sessions.isFetchingNextPage ? "Loading..." : "Show more sessions"}
+      <Button variant="outline" size="sm" disabled={sessions.isFetching} onClick={loadMore}>
+        {sessions.isFetchingNextPage ? "Loading..." : "Load more"}
       </Button>
     </div>
   );
