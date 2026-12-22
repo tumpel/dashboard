@@ -9,7 +9,6 @@ import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, t
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
-import { ModelField, typedModel } from "../components/model-field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { ResourceTable } from "../components/resource-table";
@@ -26,6 +25,7 @@ import { useTenantApi } from "../context";
 import { formatTime, personaName } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { keys, useArbiters, useCrew, usePersonas } from "../queries";
+import { typedModel } from "../typed-model";
 
 type KnownCrewPicker = Exclude<CrewPicker, { kind: "Unrecognised" }>;
 
@@ -272,14 +272,14 @@ const MemberRow = ({
           ))}
         </NativeSelect>
       </Field>
-      <ModelField
-        id={ids.model}
-        value={draft.model}
-        required={false}
-        error={null}
-        disabled={disabled}
-        onChange={(model) => onChange({ ...draft, model })}
-      />
+      <Field id={ids.model} label="Model (optional)" error={null} hint={null}>
+        <Input
+          id={ids.model}
+          value={draft.model}
+          disabled={disabled}
+          onChange={(event) => onChange({ ...draft, model: event.target.value })}
+        />
+      </Field>
       <Field id={ids.description} label="Description" error={error} hint={null}>
         <Input
           id={ids.description}
@@ -417,6 +417,10 @@ const CrewFields = ({
       <Card>
         <CardHeader>
           <CardTitle>Members</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Leave a member's model empty to run the model in its persona's settings file, or the harness's default when
+            the file names none.
+          </p>
         </CardHeader>
         <CardContent className="grid gap-3">
           {showErrors && errors.members !== null && (

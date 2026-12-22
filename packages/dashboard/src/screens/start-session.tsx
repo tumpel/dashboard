@@ -20,13 +20,13 @@ import { HARNESS_LABELS } from "../catalog.ts";
 import { Combobox, type ComboboxView } from "../components/combobox";
 import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";
-import { ModelField, typedModel } from "../components/model-field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker, useRepositoryListing } from "../components/repository-picker";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
+import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
@@ -43,6 +43,7 @@ import {
   typedPathOf,
 } from "../repository-picker";
 import { sessionListKey } from "../session-list";
+import { MODEL_HINT, typedModel } from "../typed-model";
 import { NoPrebuildChoice, PREBUILD_REFUSAL_CODES, PrebuildRefusal } from "./prebuild/session-start";
 
 const ROUTE = "/t/$tenantId/sessions/new";
@@ -124,6 +125,12 @@ const PersonaField = ({
     </Field>
   );
 };
+
+const ModelField = ({ id, model, onChange }: { id: string; model: string; onChange: (model: string) => void }) => (
+  <Field id={id} label="Model (optional)" error={null} hint={MODEL_HINT}>
+    <Input id={id} value={model} onChange={(event) => onChange(event.target.value)} />
+  </Field>
+);
 
 const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSession>) => {
   const queryClient = useQueryClient();
@@ -473,14 +480,7 @@ const IssueForm = ({
               }}
             />
           </Field>
-          <ModelField
-            id={modelId}
-            value={model}
-            required={false}
-            error={null}
-            disabled={false}
-            onChange={(value) => set("model", value)}
-          />
+          <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
           {prebuild.choice}
           {issueNumber !== null && fieldError === null && (
             <div className="grid gap-1 rounded-lg border bg-muted/50 p-3 text-sm">
@@ -534,14 +534,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
             nextFocusId={modelId}
             onPick={pick}
           />
-          <ModelField
-            id={modelId}
-            value={model}
-            required={false}
-            error={null}
-            disabled={false}
-            onChange={(value) => set("model", value)}
-          />
+          <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
           {prebuild.choice}
           <Field id={promptId} label="Prompt" error={null} hint={null}>
             <Textarea

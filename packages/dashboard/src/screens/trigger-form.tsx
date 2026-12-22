@@ -16,7 +16,6 @@ import {
 import { UNRECOGNISED_EDIT } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
-import { ModelField, typedModel } from "../components/model-field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { RepositoryPicker } from "../components/repository-picker";
@@ -56,6 +55,7 @@ import {
   type SourceEvent,
   TRIGGER_EVENTS,
 } from "../triggers";
+import { MODEL_HINT, typedModel } from "../typed-model";
 import { type ScheduleDraft, ScheduleFields, sameWhen, scheduleDraftOf, whenOf } from "./schedule-form";
 
 export const OWNER_ONLY =
@@ -695,14 +695,24 @@ const TriggerEditor = ({
                     ))}
                   </NativeSelect>
                 </Field>
-                <ModelField
+                <Field
                   id={ids.model}
-                  value={model}
-                  required={modelRequired}
+                  label={modelRequired ? "Model" : "Model (optional)"}
                   error={refusal("model")}
-                  disabled={readOnly}
-                  onChange={(value) => edit(() => setModel(value))}
-                />
+                  hint={
+                    modelRequired
+                      ? "This trigger names its own model. To follow the persona instead, create a new trigger without a model."
+                      : MODEL_HINT
+                  }
+                >
+                  <Input
+                    id={ids.model}
+                    className="text-base sm:text-sm"
+                    value={model}
+                    disabled={readOnly}
+                    onChange={(change) => edit(() => setModel(change.target.value))}
+                  />
+                </Field>
               </div>
             )}
             <Field
