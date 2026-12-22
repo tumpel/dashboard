@@ -14,6 +14,7 @@ import {
   type PersonaFileUpload,
   type PersonaSummary,
   SESSION_PAGE_SIZE,
+  TURN_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
 
@@ -306,6 +307,14 @@ export const createHttpApi = (
             params: { path: { sessionId }, query: { order: "CreatedAscending", after } },
           }),
       ),
+    listNewestTurns: (sessionId, after) =>
+      settle(
+        "Turns_list",
+        "TurnPageSchema",
+        client.GET("/v1/sessions/{sessionId}/turns", {
+          params: { path: { sessionId }, query: { order: "CreatedDescending", limit: TURN_PAGE_SIZE, after } },
+        }),
+      ),
     getTurn: (turnId) =>
       settle("Turns_get", "TurnSchema", client.GET("/v1/turns/{turnId}", { params: { path: { turnId } } })),
     sendTurn: (sessionId, prompt) =>
@@ -319,6 +328,23 @@ export const createHttpApi = (
         "Turns_steer",
         "SteerSchema",
         client.POST("/v1/turns/{turnId}/steers", { params: { path: { turnId } }, body: { prompt } }),
+      ),
+    listSteers: (turnId) =>
+      settlePages(
+        "Turns_listSteers",
+        (data) => decode("SteerPageSchema", data),
+        (after) =>
+          client.GET("/v1/turns/{turnId}/steers", {
+            params: { path: { turnId }, query: { order: "CreatedAscending", after } },
+          }),
+      ),
+    listSubscriptions: (query) =>
+      settle("Subscriptions_list", "SubscriptionPageSchema", client.GET("/v1/subscriptions", { params: { query } })),
+    getSubscription: (subscriptionId) =>
+      settle(
+        "Subscriptions_get",
+        "SubscriptionSchema",
+        client.GET("/v1/subscriptions/{subscriptionId}", { params: { path: { subscriptionId } } }),
       ),
     readTranscript: (sessionId, query, signal) =>
       settle(

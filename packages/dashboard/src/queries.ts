@@ -19,9 +19,7 @@ import type {
   MetricSeriesSet,
   MetricTurnPoint,
   MetricWindow,
-  Session,
   TenantEvent,
-  TurnSummary,
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
@@ -31,14 +29,15 @@ import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
-import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
+import {
+  isTranscriptKey,
+  newestTurnsOptions,
+  steersKey,
+  steersOptions,
+  transcriptOptions,
+  turnOptions,
+} from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
-
-const POLL_MS = 2_000;
-const TAB_POLL_MS = 5_000;
-const ACTIVE_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
-const TERMINAL_SESSION_STATES: ReadonlySet<Session["state"]> = new Set(["Archived"]);
-const IN_FLIGHT_TURN_STATES: ReadonlySet<TurnSummary["state"]> = new Set(["Offered", "Running"]);
 
 export const keys = {
   whoami: (tenantId: string) => [tenantId, "whoami"] as const,
@@ -57,8 +56,7 @@ export const keys = {
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
-  turn: (tenantId: string, turnId: string) => [tenantId, "turns", turnId] as const,
-  transcript: transcriptKey,
+  subscription: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "subscription"] as const,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
   handovers: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "handovers"] as const,
   stopFailures: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "stopFailures"] as const,
@@ -167,34 +165,46 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
 
 export const useSession = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: keys.session(tenantId, sessionId),
-    queryFn: () => api.getSession(sessionId),
-    refetchInterval: (query) => {
-      const state = query.state.data?.state;
-      if (state === undefined || TERMINAL_SESSION_STATES.has(state)) return false;
-      return ACTIVE_SESSION_STATES.has(state) ? POLL_MS : TAB_POLL_MS;
-    },
-  });
+  return useQuery({ queryKey: keys.session(tenantId, sessionId), queryFn: () => api.getSession(sessionId) });
 };
 
-export const useTurns = (tenantId: string, sessionId: string) => {
+export const useTurns = (tenantId: string, sessionId: string, enabled = true) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: keys.turns(tenantId, sessionId),
-    queryFn: () => api.listTurns(sessionId),
-    refetchInterval: (query) =>
-      (query.state.data ?? []).some((turn) => IN_FLIGHT_TURN_STATES.has(turn.state)) ? POLL_MS : TAB_POLL_MS,
+    queryFn: enabled ? () => api.listTurns(sessionId) : skipToken,
+  });
+};
+
+export const useNewestTurns = (tenantId: string, sessionId: string) => {
+  const api = useTenantApi(tenantId);
+  return useInfiniteQuery(newestTurnsOptions(api, tenantId, sessionId));
+};
+
+export const useTurnReads = (tenantId: string, sessionId: string, turnIds: string[], compact: boolean) => {
+  const api = useTenantApi(tenantId);
+  const prompts = useQueries({ queries: turnIds.map((turnId) => turnOptions(api, tenantId, turnId)) });
+  const steers = useQueries({ queries: turnIds.map((turnId) => steersOptions(api, tenantId, sessionId, turnId)) });
+  const transcripts = useQueries({
+    queries: turnIds.map((turnId) => transcriptOptions(api, tenantId, sessionId, turnId, compact)),
+  });
+  return { prompts, steers, transcripts };
+};
+
+export const useSessionSubscription = (tenantId: string, sessionId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: keys.subscription(tenantId, sessionId),
+    queryFn: async () => {
+      const newest = (await api.listSubscriptions({ sessionId, limit: 1 })).items[0];
+      return newest === undefined ? null : api.getSubscription(newest.subscriptionId);
+    },
   });
 };
 
 export const useSnapshots = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: keys.snapshots(tenantId, sessionId),
-    queryFn: () => api.listSnapshots(sessionId),
-    refetchInterval: TAB_POLL_MS,
-  });
+  return useQuery({ queryKey: keys.snapshots(tenantId, sessionId), queryFn: () => api.listSnapshots(sessionId) });
 };
 
 export const useCredentialHandovers = (tenantId: string, sessionId: string) => {
@@ -202,17 +212,12 @@ export const useCredentialHandovers = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: keys.handovers(tenantId, sessionId),
     queryFn: () => api.listCredentialHandovers(sessionId),
-    refetchInterval: TAB_POLL_MS,
   });
 };
 
 export const useStopFailures = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: keys.stopFailures(tenantId, sessionId),
-    queryFn: () => api.listStopFailures(sessionId),
-    refetchInterval: TAB_POLL_MS,
-  });
+  return useQuery({ queryKey: keys.stopFailures(tenantId, sessionId), queryFn: () => api.listStopFailures(sessionId) });
 };
 
 export const useHarnessCatalog = (tenantId: string) => {
@@ -256,11 +261,6 @@ export const useIssues = (tenantId: string, repository: GitHubRepositoryPath | n
     queryKey: keys.issues(tenantId, repository?.owner ?? "", repository?.name ?? ""),
     queryFn: repository === null ? skipToken : () => api.listIssues(repository),
   });
-};
-
-export const useTurn = (tenantId: string, turnId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.turn(tenantId, turnId), queryFn: () => api.getTurn(turnId), staleTime: Infinity });
 };
 
 export const usePersona = (tenantId: string, personaId: string) => {
@@ -455,7 +455,15 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (event.event === "PrebuildDone" || event.event === "PrebuildFailed" || event.event === "PrebuildStartRefused") {
     return [{ queryKey: prebuildKeys.all(tenantId) }];
   }
-  if ("sessionId" in event) return [];
+  if ("sessionId" in event) {
+    return [
+      {
+        queryKey: keys.session(tenantId, event.sessionId),
+        predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
+      },
+      ...("turnId" in event ? [{ queryKey: steersKey(tenantId, event.turnId) }] : []),
+    ];
+  }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [];
 };
@@ -476,9 +484,4 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
     );
   }, [api, queryClient, tenantId]);
   return failure;
-};
-
-export const useTranscript = (tenantId: string, sessionId: string, turnId: string, compact: boolean) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(transcriptOptions(api, tenantId, sessionId, turnId, compact));
 };

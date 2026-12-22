@@ -37,6 +37,7 @@ import type {
   SessionStartFromIssueSchema,
   SessionStartSchema,
   StaticConnectorCreateSchema,
+  SubscriptionListQuerySchema,
   TenantConfigApplySchema,
   TenantConfigPlanRequestSchema,
   TenantConfigSchema,
@@ -118,7 +119,12 @@ export type GitHubRepositoryPath = z.infer<typeof GitHubRepositoryPathSchema>;
 export type GitHubIssue = Decoded<"GitHubIssueSchema">;
 export type Turn = Decoded<"TurnSchema">;
 export type TurnSummary = Decoded<"TurnSummarySchema">;
+export type TurnPage = Decoded<"TurnPageSchema">;
+export const TURN_PAGE_SIZE = 5;
 export type Steer = Decoded<"SteerSchema">;
+export type Subscription = Decoded<"SubscriptionSchema">;
+export type SubscriptionPage = Decoded<"SubscriptionPageSchema">;
+export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
 export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
@@ -274,9 +280,13 @@ export interface TumpelApi {
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;
   listTurns(sessionId: string): Promise<TurnSummary[]>;
+  listNewestTurns(sessionId: string, after?: string): Promise<TurnPage>;
   getTurn(turnId: string): Promise<Turn>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;
+  listSteers(turnId: string): Promise<Steer[]>;
+  listSubscriptions(query: SubscriptionListQuery): Promise<SubscriptionPage>;
+  getSubscription(subscriptionId: string): Promise<Subscription>;
   readTranscript(sessionId: string, query: TranscriptQuery, signal: AbortSignal): Promise<TranscriptPage>;
   listSnapshots(sessionId: string): Promise<Snapshot[]>;
   listCredentialHandovers(sessionId: string): Promise<CredentialHandover[]>;
