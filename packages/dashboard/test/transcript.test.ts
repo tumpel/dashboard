@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Steer } from "../src/api/port.ts";
-import { blocksOf, EMPTY_TRANSCRIPT, mergePage, turnEndText } from "../src/transcript.ts";
+import { blocksOf, EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
 
 test("a page appends only the lines beyond the view cursor and advances to the page cursor", () => {
   const view = { ...EMPTY_TRANSCRIPT, lines: [{ lineSeq: 2, text: "second" }], cursor: 2 };
@@ -88,19 +88,28 @@ test("lines group into messages, and a line without parts is one agent message",
   ]);
 });
 
-test("the line that closes a turn adds up its costs, and names none when the harness reports only tokens", () => {
-  const usage = (lineSeq: number, costMicroUsd?: number) => ({
-    lineSeq,
-    text: "",
-    parts: [{ kind: "Report" as const, text: "[result]", usage: costMicroUsd === undefined ? {} : { costMicroUsd } }],
-  });
+test("a completed turn closes with its time and summed cost, and with no cost while lines are missing or unpriced", () => {
+  const priced = [
+    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 300_000 } }] },
+    { lineSeq: 2, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 120_000 } }] },
+  ];
+  const unpriced = [{ lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: {} }] }];
+  const turn = { turnId: "trn_1", prompt: undefined, promptedAt: 1, steers: [] };
 
-  assert.equal(
-    turnEndText("Turn 1", 16 * 60_000, [usage(1, 300_000), usage(2, 120_000)]),
-    "Turn 1 finished in 16 min. $0.42",
+  assert.deepEqual(
+    [
+      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 960_000, linesComplete: true } }),
+      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 7_500_000, linesComplete: false } }),
+      blocksOf({ ...turn, lines: unpriced, ended: { name: "This turn", spentMs: 45_000, linesComplete: true } }),
+      blocksOf({ ...turn, lines: priced }),
+    ],
+    [
+      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 16 min. $0.42" }],
+      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 2 h 5 min." }],
+      [{ kind: "Note", id: "trn_1-end", text: "This turn finished in 45 s." }],
+      [],
+    ],
   );
-  assert.equal(turnEndText("Turn 2", 45_000, [usage(1)]), "Turn 2 finished in 45 s.");
-  assert.equal(turnEndText("This turn", 125 * 60_000, []), "This turn finished in 2 h 5 min.");
 });
 
 test("steers follow the agent's lines in the order they were sent, whatever their state", () => {

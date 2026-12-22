@@ -17,7 +17,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
 import { type useNewestTurns, useTurn, useTurnReads, useWhoami } from "../queries";
-import { blocksOf, type TranscriptBlock, type TranscriptView, turnEndText } from "../transcript";
+import { blocksOf, type TranscriptBlock, type TranscriptView } from "../transcript";
 
 type Sender = "You" | "Another person" | "Another session" | "Trigger" | "Prebuild" | "Prompt" | "Steer";
 
@@ -145,7 +145,8 @@ const TurnItems = ({
   rawTitle: string | null;
   failureNoted: boolean;
 }) => {
-  const { turnId, createdAt } = turn;
+  const { turnId, createdAt, updatedAt, state } = turn;
+  const linesComplete = !transcript.isError && transcript.data?.drained === true && !transcript.data.unrecognised;
   const blocks = useMemo(
     () =>
       blocksOf({
@@ -154,8 +155,9 @@ const TurnItems = ({
         promptedAt: createdAt,
         steers: steers?.data ?? [],
         lines: transcript.data?.lines ?? [],
+        ended: state === "Completed" ? { name, spentMs: updatedAt - createdAt, linesComplete } : undefined,
       }),
-    [turnId, createdAt, prompt.data, steers?.data, transcript.data],
+    [turnId, name, createdAt, updatedAt, state, linesComplete, prompt.data, steers?.data, transcript.data],
   );
   const failed = [prompt, steers, transcript].find((read) => read?.isError);
   return (
@@ -180,13 +182,6 @@ const TurnItems = ({
         <MessageScrollerItem>
           <p className="px-3 text-sm">
             This dashboard cannot read the rest of this turn. Reload the page to update the dashboard.
-          </p>
-        </MessageScrollerItem>
-      )}
-      {rawTitle === null && turn.state === "Completed" && transcript.data !== undefined && (
-        <MessageScrollerItem>
-          <p className="px-3 text-xs text-faint">
-            {turnEndText(name, turn.updatedAt - createdAt, transcript.data.lines)}
           </p>
         </MessageScrollerItem>
       )}
