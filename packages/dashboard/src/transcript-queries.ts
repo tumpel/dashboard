@@ -1,5 +1,11 @@
-import { type InfiniteData, infiniteQueryOptions, type QueryKey, queryOptions } from "@tanstack/react-query";
-import type { TumpelApi, TurnPage } from "./api/port.ts";
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+} from "@tanstack/react-query";
+import type { TumpelApi, Turn, TurnPage } from "./api/port.ts";
 import {
   drainTranscript,
   type PlacedSteer,
@@ -8,8 +14,11 @@ import {
   type TranscriptView,
 } from "./transcript.ts";
 
+export const turnTranscriptsKey = (tenantId: string, sessionId: string, turnId: string) =>
+  [tenantId, "sessions", sessionId, "transcript", turnId] as const;
+
 export const transcriptKey = (tenantId: string, sessionId: string, turnId: string, compact: boolean) =>
-  [tenantId, "sessions", sessionId, "transcript", turnId, compact] as const;
+  [...turnTranscriptsKey(tenantId, sessionId, turnId), compact] as const;
 
 export const isTranscriptKey = (queryKey: QueryKey): queryKey is ReturnType<typeof transcriptKey> =>
   queryKey[1] === "sessions" && queryKey[3] === "transcript" && queryKey.length === 6;
@@ -55,7 +64,7 @@ export const steersOptions = (
     queryFn: async ({ client, queryKey }): Promise<PlacedSteer[]> => {
       const steers = await api.listSteers(turnId);
       const views = client.getQueriesData<TranscriptView>({
-        queryKey: [tenantId, "sessions", sessionId, "transcript", turnId],
+        queryKey: turnTranscriptsKey(tenantId, sessionId, turnId),
       });
       const cursor = Math.max(0, ...views.map(([, view]) => view?.cursor ?? 0));
       return placeSteers(client.getQueryData<PlacedSteer[]>(queryKey), steers, cursor);
@@ -73,3 +82,13 @@ export const newestTurnsOptions = (api: Pick<TumpelApi, "listNewestTurns">, tena
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     select: (data: InfiniteData<TurnPage>) => data.pages.flatMap((page) => page.items).reverse(),
   });
+
+export const addSentTurn = (client: QueryClient, tenantId: string, turn: Turn): void => {
+  client.setQueryData(turnKey(tenantId, turn.turnId), turn);
+  client.setQueryData<InfiniteData<TurnPage>>(newestTurnsKey(tenantId, turn.sessionId), (known) => {
+    const [first, ...rest] = known?.pages ?? [];
+    if (known === undefined || first === undefined) return known;
+    if (first.items.some(({ turnId }) => turnId === turn.turnId)) return known;
+    return { ...known, pages: [{ ...first, items: [turn, ...first.items] }, ...rest] };
+  });
+};

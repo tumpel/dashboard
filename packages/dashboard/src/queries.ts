@@ -36,6 +36,7 @@ import {
   steersOptions,
   transcriptOptions,
   turnOptions,
+  turnTranscriptsKey,
 } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -160,7 +161,10 @@ export const useHostUsage = (tenantId: string) => {
 
 export const useSessions = (tenantId: string, filters: SessionListFilterInput = {}) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery(sessionListOptions(api, tenantId, filters));
+  return useInfiniteQuery({
+    ...sessionListOptions(api, tenantId, filters),
+    placeholderData: (shown, query) => (query?.queryKey[0] === tenantId ? shown : undefined),
+  });
 };
 
 export const useSession = (tenantId: string, sessionId: string) => {
@@ -188,7 +192,11 @@ export const useTurnReads = (tenantId: string, sessionId: string, turnIds: strin
   const transcripts = useQueries({
     queries: turnIds.map((turnId) => transcriptOptions(api, tenantId, sessionId, turnId, compact)),
   });
-  return { prompts, steers, transcripts };
+  return turnIds.flatMap((_, index) => {
+    const [prompt, steer, transcript] = [prompts[index], steers[index], transcripts[index]];
+    if (prompt === undefined || steer === undefined || transcript === undefined) return [];
+    return [{ prompt, steers: steer, transcript }];
+  });
 };
 
 export const useSessionSubscription = (tenantId: string, sessionId: string) => {
@@ -461,7 +469,12 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
         queryKey: keys.session(tenantId, event.sessionId),
         predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
       },
-      ...("turnId" in event ? [{ queryKey: steersKey(tenantId, event.turnId) }] : []),
+      ...("turnId" in event
+        ? [
+            { queryKey: steersKey(tenantId, event.turnId) },
+            { queryKey: turnTranscriptsKey(tenantId, event.sessionId, event.turnId) },
+          ]
+        : []),
     ];
   }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];

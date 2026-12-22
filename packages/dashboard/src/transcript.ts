@@ -8,6 +8,7 @@ export interface TranscriptView {
   cursor: number;
   finished: boolean;
   unrecognised: boolean;
+  drained: boolean;
 }
 
 export interface PlacedSteer {
@@ -27,12 +28,14 @@ export const EMPTY_TRANSCRIPT: TranscriptView = {
   cursor: 0,
   finished: false,
   unrecognised: false,
+  drained: false,
 };
 
 export const mergePage = (view: TranscriptView, page: TranscriptPage): TranscriptView => {
   if (page.form === "Unrecognised") return { ...view, unrecognised: true };
   const lines = page.form === "Raw" ? page.lines : page.turns.flatMap((turn) => turn.lines);
   return {
+    ...view,
     lines: [...view.lines, ...lines.filter((line) => line.lineSeq > view.cursor)],
     cursor: Math.max(view.cursor, page.cursor),
     finished: view.finished || page.finished,
@@ -48,7 +51,7 @@ export const drainTranscript =
       const after = cachedView().cursor;
       const page = await readPage(after, signal);
       const view = mergePage(cachedView(), page);
-      if (page.form === "Unrecognised" || page.finished || page.cursor === after) return view;
+      if (page.form === "Unrecognised" || page.finished || page.cursor === after) return { ...view, drained: true };
       client.setQueryData(queryKey, view);
     }
   };
@@ -75,12 +78,13 @@ export const blocksOf = ({
   lines,
 }: {
   turnId: string;
-  prompt: string;
+  prompt: string | undefined;
   promptedAt: number;
   steers: readonly PlacedSteer[];
   lines: readonly TranscriptText[];
 }): TranscriptBlock[] => {
-  const blocks: TranscriptBlock[] = [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
+  const blocks: TranscriptBlock[] =
+    prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
   const waiting = steers
     .map(({ steer, afterLine }) => ({
       steer,

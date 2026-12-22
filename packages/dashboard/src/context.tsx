@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { type DashboardPorts, isSignedOut, type TumpelApi } from "./api/port.ts";
 
 export interface SignedOutStore {
@@ -63,6 +63,16 @@ export const useDashboard = (): DashboardContextValue => {
 };
 
 export const useClock = (): (() => number) => useDashboard().ports.now;
+
+export const useNow = (): number => {
+  const clock = useClock();
+  const [now, setNow] = useState(clock);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(clock()), 60_000);
+    return () => clearInterval(timer);
+  }, [clock]);
+  return now;
+};
 
 export const useTenantApi = (tenantId: string): TumpelApi => useDashboard().ports.apiFor(tenantId);
 

@@ -139,12 +139,10 @@ const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSessio
     mutationFn: send,
     onSuccess: (started) => {
       queryClient.setQueryData(keys.session(tenantId, started.session.sessionId), started.session);
-      queryClient.setQueryData(keys.turns(tenantId, started.session.sessionId), [started.turn]);
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
       void navigate({
-        to: "/t/$tenantId/sessions/$sessionId/turns/$turnId",
-        params: { tenantId, sessionId: started.session.sessionId, turnId: started.turn.turnId },
-        search: { compact: [], tab: [] },
+        to: "/t/$tenantId/sessions/$sessionId",
+        params: { tenantId, sessionId: started.session.sessionId },
       });
     },
   });

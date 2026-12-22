@@ -88,6 +88,16 @@ export const sessionHostName = (hosts: readonly Host[], session: SessionSummary)
   return hostId === undefined ? "Not placed yet" : hostName(hosts, hostId);
 };
 
+const RELATIVE_TIME = new Intl.RelativeTimeFormat("en", { style: "short", numeric: "auto" });
+
+export const relativeTime = (epochMs: number, now: number): string => {
+  const minutes = Math.round((epochMs - now) / 60_000);
+  if (Math.abs(minutes) < 1) return "now";
+  if (Math.abs(minutes) < 60) return RELATIVE_TIME.format(minutes, "minute");
+  if (Math.abs(minutes) < 24 * 60) return RELATIVE_TIME.format(Math.round(minutes / 60), "hour");
+  return RELATIVE_TIME.format(Math.round(minutes / (24 * 60)), "day");
+};
+
 export const formatTime = (epochMs: number): string => {
   const date = new Date(epochMs);
   const pad = (value: number): string => String(value).padStart(2, "0");
@@ -222,7 +232,14 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
     : { diskOversubscriptionPercent: draft.diskOversubscriptionPercent }),
 });
 
-export const sessionLabel = (session: Pick<Session, "sessionId" | "name">): string => session.name ?? session.sessionId;
+export const sessionLabel = ({ origin, name, sessionId }: Pick<Session, "sessionId" | "name" | "origin">): string =>
+  origin.kind === "Issue" ? origin.title : (name ?? sessionId);
+
+export const takesPrompts = (session: Session): boolean =>
+  !["Archived", "Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
+
+export const lastTurnFailed = (session: SessionSummary): boolean =>
+  session.lastTurnState === "Failed" && session.state !== "Failed" && session.state !== "Archived";
 
 export type PersonaReadiness =
   | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }

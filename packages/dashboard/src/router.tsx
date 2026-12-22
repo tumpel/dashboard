@@ -43,8 +43,8 @@ import { SecretSetDetailScreen } from "./screens/secret-set-detail";
 import { EditSecretSetScreen } from "./screens/secret-set-form";
 import { AddSecretScreen, NewSecretSetScreen, SECRET_CHOICES, type SecretChoice } from "./screens/secret-set-wizard";
 import { SecretSetsListScreen } from "./screens/secret-sets-list";
-import { SESSION_TABS, SessionDetailScreen, SessionLatestTurn } from "./screens/session-detail";
-import { SessionsListScreen } from "./screens/sessions-list";
+import { PickSession, SessionDetailScreen } from "./screens/session-detail";
+import { SessionsScreen } from "./screens/sessions-list";
 import { SettingsScreen } from "./screens/settings";
 import { SetupIndexScreen, SetupStepScreen } from "./screens/setup/wizard";
 import { CallbackScreen, SignInScreen } from "./screens/signin";
@@ -53,7 +53,7 @@ import { TenantHome } from "./screens/tenant-home";
 import { TriggerScreen } from "./screens/trigger-detail";
 import { EditTriggerScreen, NewTriggerScreen } from "./screens/trigger-form";
 import { TriggersListScreen } from "./screens/triggers-list";
-import { SessionsSearchSchema } from "./sessions-search";
+import { SessionsSearchSchema, SessionViewSearchSchema } from "./sessions-search";
 import { AppShell } from "./shell/app-shell";
 
 const parseSearch = (search: string): Record<string, string[]> => {
@@ -220,7 +220,27 @@ const sessionsRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/sessions",
   validateSearch: SessionsSearchSchema,
-  component: SessionsListScreen,
+  component: SessionsScreen,
+});
+
+const pickSessionRoute = createRoute({
+  getParentRoute: () => sessionsRoute,
+  path: "/",
+  component: () => <PickSession tenantId={pickSessionRoute.useParams().tenantId} />,
+});
+
+const sessionRoute = createRoute({
+  getParentRoute: () => sessionsRoute,
+  path: "/$sessionId",
+  validateSearch: SessionViewSearchSchema,
+  component: () => <SessionDetailScreen {...sessionRoute.useParams()} search={sessionRoute.useSearch()} />,
+});
+
+const turnRoute = createRoute({
+  getParentRoute: () => sessionsRoute,
+  path: "/$sessionId/turns/$turnId",
+  validateSearch: SessionViewSearchSchema,
+  component: () => <SessionDetailScreen {...turnRoute.useParams()} search={turnRoute.useSearch()} />,
 });
 
 const StartSearchSchema = z.object({
@@ -237,24 +257,6 @@ const startSessionRoute = createRoute({
   path: "/sessions/new",
   validateSearch: StartSearchSchema,
   component: StartSessionScreen,
-});
-
-const sessionRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/sessions/$sessionId",
-  component: SessionLatestTurn,
-});
-
-const TurnSearchSchema = z.object({
-  compact: z.array(z.enum(["0", "1"])).catch([]),
-  tab: z.array(z.enum(SESSION_TABS)).catch([]),
-});
-
-const turnRoute = createRoute({
-  getParentRoute: () => tenantRoute,
-  path: "/sessions/$sessionId/turns/$turnId",
-  validateSearch: TurnSearchSchema,
-  component: SessionDetailScreen,
 });
 
 const harnessesRoute = createRoute({
@@ -474,10 +476,8 @@ const routeTree = rootRoute.addChildren([
     hostsRoute,
     hostRoute,
     editHostRoute,
-    sessionsRoute,
+    sessionsRoute.addChildren([pickSessionRoute, sessionRoute, turnRoute]),
     startSessionRoute,
-    sessionRoute,
-    turnRoute,
     harnessesRoute,
     arbitersRoute,
     newArbiterRoute,

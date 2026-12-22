@@ -1,0 +1,349 @@
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Session, TURN_PAGE_SIZE, type TurnSummary } from "../api/port";
+import { UNRECOGNISED_LABEL } from "../api/wording";
+import { ProblemBlock } from "../components/problem-block";
+import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
+import { Message, MessageContent, MessageFooter, MessageHeader } from "../components/ui/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerViewport,
+  useMessageScroller,
+} from "../components/ui/message-scroller";
+import { Skeleton } from "../components/ui/skeleton";
+import { useNow } from "../context";
+import { relativeTime } from "../fleet";
+import { type useNewestTurns, useTurnReads, useTurns, useWhoami } from "../queries";
+import { blocksOf, type TranscriptBlock, type TranscriptView } from "../transcript";
+
+type Sender = "You" | "Another person" | "Another session" | "Trigger" | "Prebuild" | "Prompt" | "Steer";
+
+const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
+
+const STEER_NOTES: Partial<Record<Extract<TranscriptBlock, { kind: "Steer" }>["state"], string>> = {
+  Pending: "The agent reads this after its next step",
+  TurnEnded: "The turn ended before the agent read this",
+};
+
+const ACTIVITY: Partial<Record<Session["state"], string>> = {
+  Starting: "Starting...",
+  Running: "Working...",
+  Stopping: "Saving the files, then stopping...",
+};
+
+const starterOf = ({ startedBy }: Session, principalId: string | undefined): Sender => {
+  if (startedBy.kind === "Person") return startedBy.principalId === principalId ? "You" : "Another person";
+  if (startedBy.kind === "Turn") return "Another session";
+  return startedBy.kind === "Unrecognised" ? "Prompt" : startedBy.kind;
+};
+
+const SentMessage = ({ sender, at, text, note }: { sender: Sender; at: string; text: string; note?: string }) => {
+  const own = OWN.has(sender);
+  return (
+    <Message align={own ? "end" : "start"}>
+      <MessageContent>
+        <MessageHeader className="gap-2">
+          {sender} <span className="font-normal text-faint">{at}</span>
+        </MessageHeader>
+        <Bubble variant={own ? "default" : "tinted"}>
+          <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
+        </Bubble>
+        {note !== undefined && <MessageFooter className="font-normal text-faint">{note}</MessageFooter>}
+      </MessageContent>
+    </Message>
+  );
+};
+
+const MessageBlock = memo(({ block, sender, now }: { block: TranscriptBlock; sender: Sender; now: number }) => {
+  if (block.kind === "Note") return <p className="px-3 text-xs text-faint">{block.text}</p>;
+  if (block.kind === "Prompt")
+    return <SentMessage sender={sender} at={relativeTime(block.at, now)} text={block.text} />;
+  if (block.kind === "Steer") {
+    return (
+      <SentMessage sender="Steer" at={relativeTime(block.at, now)} text={block.text} note={STEER_NOTES[block.state]} />
+    );
+  }
+  return (
+    <Message>
+      <MessageContent>
+        <MessageHeader>{block.kind}</MessageHeader>
+        {block.kind === "Agent" ? (
+          <BubbleGroup>
+            {block.texts.map(({ id, text }) => (
+              <Bubble key={id} variant="muted">
+                <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
+              </Bubble>
+            ))}
+          </BubbleGroup>
+        ) : (
+          <BubbleGroup className="gap-1">
+            {block.calls.map(({ id, tool, argument }) => (
+              <Bubble key={id} variant="outline" className="max-w-full md:max-w-[80%]">
+                <BubbleContent className="flex gap-2 py-1.5 font-mono text-xs">
+                  <span className="shrink-0 text-muted-foreground">{tool}</span>
+                  <span className="truncate" title={argument}>
+                    {argument}
+                  </span>
+                </BubbleContent>
+              </Bubble>
+            ))}
+          </BubbleGroup>
+        )}
+      </MessageContent>
+    </Message>
+  );
+});
+
+const RawTurn = ({
+  title,
+  prompt,
+  view,
+}: {
+  title: string;
+  prompt: string | undefined;
+  view: TranscriptView | undefined;
+}) => (
+  <section className="grid grid-cols-[minmax(0,1fr)] gap-2">
+    <h2 className="text-xs text-faint">{title}</h2>
+    <ol className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border bg-card p-3 font-mono text-xs">
+      <li className="font-semibold wrap-anywhere whitespace-pre-wrap">{prompt}</li>
+      {view?.lines.map(({ lineSeq, text }) => (
+        <li key={lineSeq} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-2">
+          <span className="text-faint tabular-nums">{lineSeq}</span>
+          <span className="wrap-anywhere whitespace-pre-wrap">{text}</span>
+        </li>
+      ))}
+    </ol>
+  </section>
+);
+
+type Reads = ReturnType<typeof useTurnReads>;
+
+const TurnItems = ({
+  turn,
+  reads: { prompt, steers, transcript },
+  sender,
+  now,
+  rawTitle,
+  failureNoted,
+}: {
+  turn: TurnSummary;
+  reads: Reads[number];
+  sender: Sender;
+  now: number;
+  rawTitle: string | null;
+  failureNoted: boolean;
+}) => {
+  const { turnId, createdAt } = turn;
+  const blocks = useMemo(
+    () =>
+      blocksOf({
+        turnId,
+        prompt: prompt.data?.prompt,
+        promptedAt: createdAt,
+        steers: steers.data ?? [],
+        lines: transcript.data?.lines ?? [],
+      }),
+    [turnId, createdAt, prompt.data, steers.data, transcript.data],
+  );
+  const failed = [prompt, steers, transcript].find((read) => read.isError);
+  return (
+    <>
+      {rawTitle === null ? (
+        blocks.map((block) => (
+          <MessageScrollerItem key={block.id} messageId={block.id}>
+            <MessageBlock block={block} sender={sender} now={now} />
+          </MessageScrollerItem>
+        ))
+      ) : (
+        <MessageScrollerItem messageId={turnId}>
+          <RawTurn title={rawTitle} prompt={prompt.data?.prompt} view={transcript.data} />
+        </MessageScrollerItem>
+      )}
+      {failed !== undefined && (
+        <MessageScrollerItem>
+          <ProblemBlock error={failed.error} onRetry={() => void failed.refetch()} />
+        </MessageScrollerItem>
+      )}
+      {transcript.data?.unrecognised === true && (
+        <MessageScrollerItem>
+          <p className="px-3 text-sm">
+            This dashboard cannot read the rest of this turn. Reload the page to update the dashboard.
+          </p>
+        </MessageScrollerItem>
+      )}
+      {turn.state === "Failed" && failureNoted && (
+        <MessageScrollerItem>
+          <p className="px-3 text-xs text-destructive">
+            This turn failed: {turn.reason === "Unrecognised" ? UNRECOGNISED_LABEL : turn.reason}. {turn.detail}
+          </p>
+        </MessageScrollerItem>
+      )}
+    </>
+  );
+};
+
+const LoadingTurns = ({ label }: { label: string }) => (
+  <div role="status" className="grid max-w-4xl gap-3 pb-5">
+    <p className="px-3 text-xs text-faint">{label}</p>
+    <Skeleton className="h-14 w-3/5 justify-self-end rounded-lg" />
+    <Skeleton className="h-9 w-4/5 rounded-lg" />
+    <Skeleton className="h-9 w-2/3 rounded-lg" />
+  </div>
+);
+
+const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void }) => {
+  const loader = useRef<HTMLDivElement>(null);
+  const seen = useRef(onSeen);
+  seen.current = onSeen;
+  useEffect(() => {
+    if (loader.current === null || !ready) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) seen.current();
+    });
+    observer.observe(loader.current);
+    return () => observer.disconnect();
+  }, [ready]);
+  return (
+    <div ref={loader}>
+      <LoadingTurns label="Loading earlier turns..." />
+    </div>
+  );
+};
+
+const OpenAtTurn = ({ turnId, live }: { turnId: string; live: boolean }) => {
+  const { scrollToMessage } = useMessageScroller();
+  const [follows] = useState(live);
+  useLayoutEffect(() => {
+    if (!follows) scrollToMessage(turnId);
+  }, [follows, scrollToMessage, turnId]);
+  return null;
+};
+
+const Frame = ({ children }: { children: ReactNode }) => (
+  <MessageScroller className="mt-2 min-h-0 flex-1">
+    <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 md:px-8">
+      {children}
+    </MessageScrollerViewport>
+    <MessageScrollerButton />
+  </MessageScroller>
+);
+
+export const Transcript = ({
+  tenantId,
+  session,
+  turns,
+  target,
+  compact,
+}: {
+  tenantId: string;
+  session: Session;
+  turns: ReturnType<typeof useNewestTurns>;
+  target: string | undefined;
+  compact: boolean;
+}) => {
+  const now = useNow();
+  const whoami = useWhoami(tenantId);
+  const numbered = useTurns(tenantId, session.sessionId, !compact);
+  const listed = turns.data ?? [];
+  const reads = useTurnReads(
+    tenantId,
+    session.sessionId,
+    listed.map(({ turnId }) => turnId),
+    compact,
+  );
+  const settled = reads.map(({ prompt, steers, transcript }) => {
+    const { data, isError } = transcript;
+    return !prompt.isPending && !steers.isPending && (isError || data?.drained === true);
+  });
+  const [opened, setOpened] = useState(false);
+  if (!opened && settled.at(-1) === true) setOpened(true);
+  const end = settled.lastIndexOf(true) + 1;
+  const start = settled.lastIndexOf(false, end - 1) + 1;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = turns;
+  const targetListed = target === undefined || listed.some(({ turnId }) => turnId === target);
+  useEffect(() => {
+    if (!targetListed && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [targetListed, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+
+  if (turns.isError && turns.data === undefined) {
+    return (
+      <div className="flex-1 px-4 pt-3 md:px-8">
+        <ProblemBlock error={turns.error} onRetry={() => void turns.refetch()} />
+      </div>
+    );
+  }
+  if (turns.data?.length === 0) {
+    return <p className="flex-1 px-7 pt-3 text-sm text-muted-foreground md:px-11">This session has no turn yet.</p>;
+  }
+  if (!opened || end === 0) {
+    return (
+      <div className="flex-1 px-4 pt-3 md:px-8">
+        <LoadingTurns label="Loading the transcript..." />
+      </div>
+    );
+  }
+  const newest = listed.at(-1);
+  const activity = ACTIVITY[session.state];
+  const rawTitleOf = ({ turnId, createdAt }: TurnSummary): string => {
+    const index = numbered.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
+    return `${index === -1 ? "Turn" : `Turn ${index + 1}`}, ${relativeTime(createdAt, now)}`;
+  };
+  return (
+    <Frame>
+      {isFetchNextPageError && (
+        <ProblemBlock className="mb-5 max-w-4xl" error={turns.error} onRetry={() => void fetchNextPage()} />
+      )}
+      {!isFetchNextPageError && (start > 0 || hasNextPage) && (
+        <EarlierTurns
+          ready={start === 0 && hasNextPage && !isFetchingNextPage}
+          onSeen={() => void fetchNextPage({ cancelRefetch: false })}
+        />
+      )}
+      {start === 0 && !hasNextPage && listed.length > TURN_PAGE_SIZE && (
+        <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
+      )}
+      {!targetListed && !hasNextPage && (
+        <p className="px-3 pb-5 text-sm text-muted-foreground">
+          The turn in this address is not part of this session. Here is the whole session.
+        </p>
+      )}
+      <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
+        {listed.slice(start, end).map((turn, position) => {
+          const read = reads[start + position];
+          if (read === undefined) return null;
+          return (
+            <TurnItems
+              key={turn.turnId}
+              turn={turn}
+              reads={read}
+              sender={
+                start + position === 0 && !hasNextPage
+                  ? starterOf(session, whoami.data?.principal.principalId)
+                  : "Prompt"
+              }
+              now={now}
+              rawTitle={compact ? null : rawTitleOf(turn)}
+              failureNoted={turn !== newest || session.state === "Archived"}
+            />
+          );
+        })}
+        {activity !== undefined && (
+          <p role="status" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+            <span className="size-2 rounded-full bg-(--fabric-live) motion-safe:animate-pulse" aria-hidden />
+            {activity}
+          </p>
+        )}
+      </MessageScrollerContent>
+      {target !== undefined && listed.slice(start, end).some(({ turnId }) => turnId === target) && (
+        <OpenAtTurn
+          key={target}
+          turnId={target}
+          live={target === newest?.turnId && (newest.state === "Running" || newest.state === "Offered")}
+        />
+      )}
+    </Frame>
+  );
+};
