@@ -62,6 +62,14 @@ const timeSpent = (ms: number): string => {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 
+const steerBlock = ({ steerId, prompt, createdAt, state }: Steer): TranscriptBlock => ({
+  kind: "Steer",
+  id: steerId,
+  text: prompt,
+  at: createdAt,
+  state,
+});
+
 export const blocksOf = ({
   turnId,
   prompt,
@@ -80,7 +88,17 @@ export const blocksOf = ({
   let costMicroUsd: number | undefined;
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
+  let placed = 0;
   for (const line of lines) {
+    const { createdAt } = line;
+    for (
+      let next = steers[placed];
+      next !== undefined && createdAt !== undefined && next.createdAt < createdAt;
+      next = steers[placed]
+    ) {
+      blocks.push(steerBlock(next));
+      placed += 1;
+    }
     for (const [position, part] of partsOf(line).entries()) {
       const last = blocks.at(-1);
       const id = `${turnId}-${line.lineSeq}-${position}`;
@@ -98,9 +116,7 @@ export const blocksOf = ({
       }
     }
   }
-  for (const { steerId, prompt: text, createdAt, state } of steers) {
-    blocks.push({ kind: "Steer", id: steerId, text, at: createdAt, state });
-  }
+  blocks.push(...steers.slice(placed).map(steerBlock));
   if (ended !== undefined) {
     const cost = ended.linesComplete && costMicroUsd !== undefined ? ` $${(costMicroUsd / 1_000_000).toFixed(2)}` : "";
     const text = `${ended.name} finished in ${timeSpent(ended.spentMs)}.${cost}`;

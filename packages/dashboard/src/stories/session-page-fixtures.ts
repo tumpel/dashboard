@@ -62,11 +62,18 @@ const rawOf = (part: Part): string => {
   return JSON.stringify({ type: "assistant", message: { content: [content] } });
 };
 
-const linesFrom = (firstLine: number, parts: Part[]): { line: TranscriptText; raw: RawLine }[] =>
+const linesFrom = (
+  firstLine: number,
+  parts: Part[],
+  writtenAgo: (index: number) => number,
+): { line: TranscriptText; raw: RawLine }[] =>
   parts.map((part, index) => {
     const lineSeq = firstLine + index;
     const text = part.kind === "ToolCall" ? `[${part.tool}] ${part.argument}` : part.text;
-    return { line: { lineSeq, text, parts: [part] }, raw: { lineSeq, text: rawOf(part) } };
+    return {
+      line: { lineSeq, text, parts: [part], createdAt: at(writtenAgo(index)) },
+      raw: { lineSeq, text: rawOf(part) },
+    };
   });
 
 type TurnEnd =
@@ -84,7 +91,7 @@ const turn = (
 ): TurnTranscript => {
   const turnId = `trn_${sessionId}_${index}`;
   const firstLine = index * 1000;
-  const lines = linesFrom(firstLine, parts);
+  const lines = linesFrom(firstLine, parts, (index) => startedAgo - (minutes * index) / parts.length);
   const base = {
     turnId,
     tenantId: TENANT_ID,
@@ -147,7 +154,7 @@ const designed = (
       ...fields,
     },
     transcript,
-    upcoming: linesFrom(transcript.length * 1000 + 500, upcoming),
+    upcoming: linesFrom(transcript.length * 1000 + 500, upcoming, (index) => -1 - index),
     details: { ...detailsOf(transcript), ...details },
   };
 };
@@ -176,17 +183,21 @@ const detailsOf = (transcript: TurnTranscript[]): SessionDetails => {
       createdAt: turn.updatedAt,
       updatedAt: turn.updatedAt,
     })),
-    handovers: started.map(({ turn }, index) => ({
-      credentialHandoverId: `chd_${turn.turnId}`,
-      tenantId: TENANT_ID,
-      sessionId: turn.sessionId,
-      turnId: turn.turnId,
-      hostId: "hst_placeholder01",
-      boxId: turn.boxId,
-      variableNames: index === 0 ? ["CLAUDE_CODE_OAUTH_TOKEN"] : ["CLAUDE_CODE_OAUTH_TOKEN", "NPM_TOKEN"],
-      repositoryCredentialSource: "GitHubApp",
-      createdAt: turn.createdAt,
-    })),
+    handovers: started
+      .map(
+        ({ turn }, index): CredentialHandover => ({
+          credentialHandoverId: `chd_${turn.turnId}`,
+          tenantId: TENANT_ID,
+          sessionId: turn.sessionId,
+          turnId: turn.turnId,
+          hostId: "hst_placeholder01",
+          boxId: turn.boxId,
+          variableNames: index === 0 ? ["CLAUDE_CODE_OAUTH_TOKEN"] : ["CLAUDE_CODE_OAUTH_TOKEN", "NPM_TOKEN"],
+          repositoryCredentialSource: "GitHubApp",
+          createdAt: turn.createdAt,
+        }),
+      )
+      .toReversed(),
     stopFailures: [],
     subscription: null,
   };
