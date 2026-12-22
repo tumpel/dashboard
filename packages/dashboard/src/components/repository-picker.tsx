@@ -246,7 +246,7 @@ export const RepositoryPicker = ({
     return "Left";
   };
   return (
-    <div className="grid gap-1 text-sm">
+    <div className="grid gap-2 text-sm">
       <label htmlFor={id} className="font-medium">
         Repository
       </label>
