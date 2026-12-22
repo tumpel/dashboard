@@ -143,7 +143,11 @@ export const statusOf = (session: Session): SessionStatus => ({
   personaId: session.personaId,
   repository: session.repository,
   tags: session.tags,
-  lastTurn: { turnId: session.lastTurnId, changedAt: session.lastTurnAt, state: "Running" },
+  lastTurn: {
+    turnId: session.lastTurnId,
+    changedAt: session.lastTurnAt,
+    state: session.state === "Running" ? "Running" : "Completed",
+  },
   waitingTurns: 0,
 });
 
