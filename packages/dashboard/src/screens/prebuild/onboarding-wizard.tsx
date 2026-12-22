@@ -23,7 +23,8 @@ export interface TemplateChoice {
 
 export type BranchCheck =
   | { kind: "Checking" }
-  | { kind: "Ready" | "Invalid"; preview: PrebuildPreview }
+  | { kind: "Ready"; preview: PrebuildPreview }
+  | { kind: "Invalid"; preview: PrebuildPreview }
   | {
       kind: "Missing";
       missing: "Devcontainer" | "CacheKey";
