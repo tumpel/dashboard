@@ -150,6 +150,25 @@ test("a start refused because the prebuild is failing starts again without the p
   await waitFor(() => assert.deepEqual(starts, [START, { ...START, noPrebuild: true }]));
 });
 
+test("a start with an empty model leaves the model out", async (t) => {
+  const starts: unknown[] = [];
+  await open(t, START_PATH.replace("&model=claude-sonnet-5-5", ""), {
+    ...signedInAs("Owner"),
+    "GET /v1/personas": () => ok(page([PERSONA])),
+    "GET /v1/prebuild-configurations": () => ok(page([])),
+    "POST /v1/sessions": (sent) => {
+      starts.push(sent);
+      return refused(503, "NoHostAvailable", "No host available");
+    },
+  });
+
+  await pressWhenEnabled("Start session");
+  await screen.findByText("No host available");
+
+  const { model: _, ...withoutModel } = START;
+  assert.deepEqual(starts, [withoutModel]);
+});
+
 test("a start in flight locks the prebuild choice, so the same prompt cannot start twice", async (t) => {
   await open(t, START_PATH, {
     ...signedInAs("Owner"),

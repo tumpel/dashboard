@@ -54,6 +54,10 @@ export const Runs: Story = { args: { path: tenantPath("/triggers/trg_placeholder
 
 export const Runs390Px: Story = { args: Runs.args, globals: MOBILE };
 
+export const RunsWithoutModel: Story = { args: { path: tenantPath("/triggers/trg_placeholder08") } };
+
+export const RunsWithoutModel390Px: Story = { args: RunsWithoutModel.args, globals: MOBILE };
+
 export const ScheduleRuns: Story = { args: { path: tenantPath("/triggers/trg_placeholder07") } };
 
 export const ScheduleRuns390Px: Story = { args: ScheduleRuns.args, globals: MOBILE };
@@ -65,6 +69,10 @@ export const New390Px: Story = { args: New.args, globals: MOBILE };
 export const Edit: Story = { args: { path: tenantPath("/triggers/trg_placeholder01/edit") } };
 
 export const Edit390Px: Story = { args: Edit.args, globals: MOBILE };
+
+export const EditWithoutModel: Story = { args: { path: tenantPath("/triggers/trg_placeholder07/edit") } };
+
+export const EditWithoutModel390Px: Story = { args: EditWithoutModel.args, globals: MOBILE };
 
 export const EditConnectorTrigger: Story = { args: { path: tenantPath("/triggers/trg_placeholder05/edit") } };
 

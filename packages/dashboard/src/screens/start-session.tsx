@@ -43,6 +43,7 @@ import {
   typedPathOf,
 } from "../repository-picker";
 import { sessionListKey } from "../session-list";
+import { MODEL_HINT, typedModel } from "../typed-model";
 import { NoPrebuildChoice, PREBUILD_REFUSAL_CODES, PrebuildRefusal } from "./prebuild/session-start";
 
 const ROUTE = "/t/$tenantId/sessions/new";
@@ -126,7 +127,7 @@ const PersonaField = ({
 };
 
 const ModelField = ({ id, model, onChange }: { id: string; model: string; onChange: (model: string) => void }) => (
-  <Field id={id} label="Model" error={null} hint="The model id the harness runs, such as claude-sonnet-5-5.">
+  <Field id={id} label="Model (optional)" error={null} hint={MODEL_HINT}>
     <Input id={id} value={model} onChange={(event) => onChange(event.target.value)} />
   </Field>
 );
@@ -377,16 +378,19 @@ const IssueForm = ({
       replace: true,
     });
   };
-  const ready = personaId !== "" && target !== null && issueNumber !== null && model.trim() !== "" && !notConnected;
+  const ready = personaId !== "" && target !== null && issueNumber !== null && !notConnected;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (target === null || issueNumber === null) return;
-    prebuild.send({ personaId, owner: target.owner, name: target.name, issueNumber, model: model.trim() }, (error) => {
-      const code = problemCode(error);
-      if (code !== null && ISSUE_CODES.has(code) && target !== null) {
-        void queryClient.invalidateQueries({ queryKey: keys.issues(tenantId, target.owner, target.name) });
-      }
-    });
+    prebuild.send(
+      { personaId, owner: target.owner, name: target.name, issueNumber, model: typedModel(model) },
+      (error) => {
+        const code = problemCode(error);
+        if (code !== null && ISSUE_CODES.has(code) && target !== null) {
+          void queryClient.invalidateQueries({ queryKey: keys.issues(tenantId, target.owner, target.name) });
+        }
+      },
+    );
   };
   const emptyIssues =
     target === null ? null : (
@@ -514,9 +518,9 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (choice === null) return;
-    prebuild.send({ personaId, repository: htmlUrlOf(choice), model: model.trim(), prompt: prompt.trim() });
+    prebuild.send({ personaId, repository: htmlUrlOf(choice), model: typedModel(model), prompt: prompt.trim() });
   };
-  const ready = personaId !== "" && choice !== null && model.trim() !== "" && prompt.trim() !== "";
+  const ready = personaId !== "" && choice !== null && prompt.trim() !== "";
   return (
     <form className="max-w-xl" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
       <Card>

@@ -25,6 +25,7 @@ import { useTenantApi } from "../context";
 import { formatTime, personaName } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { keys, useArbiters, useCrew, usePersonas } from "../queries";
+import { typedModel } from "../typed-model";
 
 type KnownCrewPicker = Exclude<CrewPicker, { kind: "Unrecognised" }>;
 
@@ -69,7 +70,7 @@ const validateDraft = (draft: CrewDraft, arbiters: Arbiter[]): CrewValidation =>
     foremanPersonaId: draft.foremanPersonaId,
     members: draft.members.map((member) => ({
       personaId: member.personaId.trim(),
-      model: member.model.trim(),
+      model: typedModel(member.model),
       description: member.description.trim(),
     })),
     picker: draft.picker,
@@ -104,11 +105,7 @@ const validateDraft = (draft: CrewDraft, arbiters: Arbiter[]): CrewValidation =>
     const description = member.description.trim();
     const problems = [
       member.personaId.trim() === "" ? "a persona" : null,
-      model === ""
-        ? "a model ID"
-        : model.length > MODEL_NAME_LIMIT
-          ? `a model ID of at most ${MODEL_NAME_LIMIT} characters`
-          : null,
+      model.length > MODEL_NAME_LIMIT ? `a model ID of at most ${MODEL_NAME_LIMIT} characters` : null,
       description === ""
         ? "a description"
         : description.length > SUMMARY_LIMIT
@@ -131,7 +128,7 @@ const hasCrewErrors = (errors: CrewErrors): boolean =>
   errors.memberFields.some((error) => error !== null);
 
 const duplicateMember = (members: MemberDraft[]): boolean =>
-  new Set(members.map((member) => `${member.personaId} ${member.model}`)).size !== members.length;
+  new Set(members.map((member) => `${member.personaId} ${member.model.trim()}`)).size !== members.length;
 
 const useCrewDraft = (crew: Crew | null, initialPicker: KnownCrewPicker, personas: PersonaSummary[]) => {
   const nextId = useRef(0);
@@ -148,7 +145,7 @@ const useCrewDraft = (crew: Crew | null, initialPicker: KnownCrewPicker, persona
           members: crew.members.map((member) => ({
             id: freshId(),
             personaId: member.personaId,
-            model: member.model,
+            model: member.model ?? "",
             description: member.description,
           })),
           picker: initialPicker,
@@ -275,11 +272,10 @@ const MemberRow = ({
           ))}
         </NativeSelect>
       </Field>
-      <Field id={ids.model} label="Model" error={null} hint="The model ID the harness runs.">
+      <Field id={ids.model} label="Model (optional)" error={null} hint={null}>
         <Input
           id={ids.model}
           value={draft.model}
-          placeholder="Model ID"
           disabled={disabled}
           onChange={(event) => onChange({ ...draft, model: event.target.value })}
         />
@@ -421,6 +417,10 @@ const CrewFields = ({
       <Card>
         <CardHeader>
           <CardTitle>Members</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Leave a member's model empty to run the model in its persona's settings file, or the harness's default when
+            the file names none.
+          </p>
         </CardHeader>
         <CardContent className="grid gap-3">
           {showErrors && errors.members !== null && (
@@ -529,7 +529,7 @@ const CrewEditor = ({
             wording={{
               title: "A persona and model pair repeats",
               detail:
-                "Each member must pair a persona with its own model. The API refuses a crew where a pair repeats.",
+                "Two members share a persona and a model, or a persona and no model. The API refuses a crew where a pair repeats.",
               fix: "Change a model or remove the repeated member, then save.",
             }}
           />
@@ -631,7 +631,12 @@ const CrewData = ({
     memberColumn.display({
       id: "model",
       header: "Model",
-      cell: ({ row }) => <span className="font-mono text-[13px] wrap-anywhere">{row.original.member.model}</span>,
+      cell: ({ row }) =>
+        row.original.member.model === undefined ? (
+          <span className="text-muted-foreground">Follows the persona</span>
+        ) : (
+          <span className="font-mono text-[13px] wrap-anywhere">{row.original.member.model}</span>
+        ),
     }),
     memberColumn.display({
       id: "description",
@@ -724,7 +729,7 @@ const CrewReview = ({
         <ul className="grid gap-1">
           {draft.members.map((member) => (
             <li key={member.id} className="rounded-md border px-3 py-2 text-xs">
-              {personaName(personas, member.personaId)} on {member.model.trim() || "no model"}:{" "}
+              {personaName(personas, member.personaId)} on {typedModel(member.model) ?? "the persona's model"}:{" "}
               {member.description.trim() || "no description"}
             </li>
           ))}
@@ -803,7 +808,7 @@ const NewCrewWizard = ({
                 wording={{
                   title: "A persona and model pair repeats",
                   detail:
-                    "Each member must pair a persona with its own model. The API refuses a crew where a pair repeats.",
+                    "Two members share a persona and a model, or a persona and no model. The API refuses a crew where a pair repeats.",
                   fix: "Go back, change a model or remove the repeated member.",
                 }}
               />

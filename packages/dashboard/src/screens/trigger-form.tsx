@@ -55,6 +55,7 @@ import {
   type SourceEvent,
   TRIGGER_EVENTS,
 } from "../triggers";
+import { MODEL_HINT, typedModel } from "../typed-model";
 import { type ScheduleDraft, ScheduleFields, sameWhen, scheduleDraftOf, whenOf } from "./schedule-form";
 
 export const OWNER_ONLY =
@@ -379,6 +380,9 @@ const TriggerEditor = ({
   const [personaId, setPersonaId] = useState(trigger?.personaId ?? personas[0]?.personaId ?? "");
   const untargeted = trigger?.sessionId === undefined;
   const [model, setModel] = useState(trigger?.model ?? "");
+  const modelRequired = trigger?.model !== undefined;
+  const namedHint = modelRequired ? "Every session this trigger starts runs the model named here." : MODEL_HINT;
+  const modelHint = untargeted ? namedHint : "Each turn runs the model its session has when the trigger fires.";
   const [promptText, setPromptText] = useState(trigger?.prompt ?? "");
   const [dirty, setDirty] = useState(false);
   const guard = useUnsavedGuard(dirty);
@@ -393,7 +397,7 @@ const TriggerEditor = ({
   const common = {
     name: name.trim(),
     personaId: wakeUp ? (schedule.session?.personaId ?? "") : personaId,
-    model: wakeUp ? (schedule.session?.model ?? "") : model.trim(),
+    model: wakeUp ? schedule.session?.model : typedModel(model),
     prompt: promptText,
   };
   const eventDraft: TriggerDraft = {
@@ -426,7 +430,7 @@ const TriggerEditor = ({
     (scheduling ? !wakeUp : picked.kind === "Connector" && untargeted) && repository === "" ? "a repository" : null,
     scheduling && schedule.target !== "New" && sessionId === "" ? "a session" : null,
     common.personaId === "" ? "a persona" : null,
-    common.model === "" ? "a model" : null,
+    modelRequired && common.model === undefined ? "a model" : null,
     promptText.trim() === "" ? "a prompt" : null,
   ].filter((item) => item !== null);
   const sourceChanged =
@@ -695,9 +699,9 @@ const TriggerEditor = ({
                 </Field>
                 <Field
                   id={ids.model}
-                  label="Model"
+                  label={modelRequired ? "Model" : "Model (optional)"}
                   error={refusal("model")}
-                  hint="A model id the persona's harness runs, such as claude-opus-5-5."
+                  hint={modelHint}
                 >
                   <Input
                     id={ids.model}
