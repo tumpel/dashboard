@@ -6,7 +6,6 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   type Connector,
-  type EffectiveHarnessVersion,
   failureOf,
   type Harness,
   type HarnessCatalogEntry,
@@ -35,15 +34,7 @@ import { useTenantApi } from "../context";
 import { formatKib, knownPersona } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import {
-  keys,
-  useConnectors,
-  useHarnessCatalog,
-  useHarnessPins,
-  usePersona,
-  useSecretSets,
-  useSessionLifecycle,
-} from "../queries";
+import { keys, useConnectors, useHarnessCatalog, usePersona, useSecretSets, useSessionLifecycle } from "../queries";
 import {
   draftError,
   draftsOf,
@@ -336,7 +327,6 @@ const PersonaEditor = ({
   tenantId,
   persona,
   catalog,
-  versions,
   secretSets,
   connectors,
   lifecycle,
@@ -346,7 +336,6 @@ const PersonaEditor = ({
   tenantId: string;
   persona: KnownPersona | null;
   catalog: HarnessCatalogEntry[];
-  versions: EffectiveHarnessVersion[];
   secretSets: SecretSet[];
   connectors: Connector[];
   lifecycle: SessionLifecycleRead;
@@ -371,7 +360,7 @@ const PersonaEditor = ({
   const guard = useUnsavedGuard(dirty);
 
   const harnesses = [...new Set(catalog.map((item) => item.harness).filter((item) => item !== "Unrecognised"))];
-  const entry = catalogEntryOf(catalog, versions, harness);
+  const entry = catalogEntryOf(catalog, harness);
   const catalogPaths = entry?.personaFilePaths ?? [];
   const paths = [...catalogPaths, ...Object.keys(drafts).filter((path) => !catalogPaths.includes(path))];
   const selected = openFile !== undefined && paths.includes(openFile) ? openFile : paths[0];
@@ -402,7 +391,7 @@ const PersonaEditor = ({
       }),
     );
   const switchHarness = (next: Harness) => {
-    const nextPaths = catalogEntryOf(catalog, versions, next)?.personaFilePaths ?? [];
+    const nextPaths = catalogEntryOf(catalog, next)?.personaFilePaths ?? [];
     edit(() => {
       setHarness(next);
       setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([path]) => nextPaths.includes(path))));
@@ -410,7 +399,7 @@ const PersonaEditor = ({
     setHarnessChange(null);
   };
   const askHarness = (next: Harness) => {
-    const nextPaths = catalogEntryOf(catalog, versions, next)?.personaFilePaths ?? [];
+    const nextPaths = catalogEntryOf(catalog, next)?.personaFilePaths ?? [];
     const dropped = Object.keys(drafts).filter((path) => !nextPaths.includes(path));
     if (dropped.length === 0) switchHarness(next);
     else setHarnessChange({ harness: next, dropped });
@@ -724,13 +713,11 @@ const PersonaPage = ({
   openFile: string | undefined;
 }) => {
   const catalog = useHarnessCatalog(tenantId);
-  const versions = useHarnessPins(tenantId);
   const secretSets = useSecretSets(tenantId);
   const connectors = useConnectors(tenantId);
   const lifecycle = useSessionLifecycle(tenantId);
   const body = (): ReactNode => {
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
-    if (versions.isError) return <ProblemBlock error={versions.error} onRetry={() => void versions.refetch()} />;
     if (secretSets.isError) {
       return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
     }
@@ -738,13 +725,7 @@ const PersonaPage = ({
       return <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />;
     }
     if (lifecycle.isError) return <ProblemBlock error={lifecycle.error} onRetry={() => void lifecycle.refetch()} />;
-    if (
-      catalog.isPending ||
-      versions.isPending ||
-      secretSets.isPending ||
-      connectors.isPending ||
-      lifecycle.isPending
-    ) {
+    if (catalog.isPending || secretSets.isPending || connectors.isPending || lifecycle.isPending) {
       return <FormSkeleton />;
     }
     const firstHarness =
@@ -766,7 +747,6 @@ const PersonaPage = ({
         tenantId={tenantId}
         persona={persona}
         catalog={catalog.data}
-        versions={versions.data}
         secretSets={secretSets.data}
         connectors={connectors.data}
         lifecycle={lifecycle.data}
