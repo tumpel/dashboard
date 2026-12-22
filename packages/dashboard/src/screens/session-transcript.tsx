@@ -17,7 +17,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
 import { type useNewestTurns, useTurn, useTurnReads, useWhoami } from "../queries";
-import { blocksOf, type TranscriptBlock, type TranscriptView } from "../transcript";
+import { blocksOf, type TranscriptBlock, type TranscriptView, turnEndText } from "../transcript";
 
 type Sender = "You" | "Another person" | "Another session" | "Trigger" | "Prebuild" | "Prompt" | "Steer";
 
@@ -130,6 +130,7 @@ const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started
 
 const TurnItems = ({
   turn,
+  name,
   reads: { prompt, steers, transcript },
   sender,
   now,
@@ -137,6 +138,7 @@ const TurnItems = ({
   failureNoted,
 }: {
   turn: TurnSummary;
+  name: string;
   reads: Reads[number];
   sender: Sender;
   now: number;
@@ -178,6 +180,13 @@ const TurnItems = ({
         <MessageScrollerItem>
           <p className="px-3 text-sm">
             This dashboard cannot read the rest of this turn. Reload the page to update the dashboard.
+          </p>
+        </MessageScrollerItem>
+      )}
+      {rawTitle === null && turn.state === "Completed" && transcript.data !== undefined && (
+        <MessageScrollerItem>
+          <p className="px-3 text-xs text-faint">
+            {turnEndText(name, turn.updatedAt - createdAt, transcript.data.lines)}
           </p>
         </MessageScrollerItem>
       )}
@@ -297,6 +306,7 @@ const OneTurn = ({
         </MessageScrollerItem>
         <TurnItems
           turn={turn}
+          name="This turn"
           reads={reads}
           sender="Prompt"
           now={now}
@@ -394,6 +404,7 @@ const SessionTurns = ({
             <TurnItems
               key={turn.turnId}
               turn={turn}
+              name={hasNextPage ? "This turn" : `Turn ${start + position + 1}`}
               reads={read}
               sender={
                 start + position === 0 && !hasNextPage

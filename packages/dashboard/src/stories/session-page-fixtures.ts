@@ -47,11 +47,11 @@ const isoAt = (minutesAgo: number): string => new Date(at(minutesAgo)).toISOStri
 
 type Part =
   | { kind: "Text"; text: string }
-  | { kind: "Report"; text: string }
+  | { kind: "Report"; text: string; usage: { costMicroUsd: number } }
   | { kind: "ToolCall"; tool: string; argument: string };
 const says = (text: string): Part => ({ kind: "Text", text });
 const calls = (tool: string, argument: string): Part => ({ kind: "ToolCall", tool, argument });
-const reports = (text: string): Part => ({ kind: "Report", text });
+const costs = (costMicroUsd: number): Part => ({ kind: "Report", text: "[result]", usage: { costMicroUsd } });
 
 const rawOf = (part: Part): string => {
   if (part.kind === "Report") return JSON.stringify({ type: "result", subtype: "success", result: part.text });
@@ -212,7 +212,7 @@ const RUNNING = designed(
         calls("Write", "src/webhooks/schedule.ts"),
         calls("Bash", "npm test -- webhooks"),
         says("The retries work and all 23 tests pass. Shall I also show dead deliveries on the page?"),
-        reports("Turn 1 finished in 16 min. $0.42"),
+        costs(420_000),
       ],
     ),
     turn(
@@ -254,14 +254,14 @@ const IDLE = designed(
       says(
         "The page loads every member of the team before it draws anything. That one request takes 3.4 of the 4 seconds.",
       ),
-      reports("Turn 1 finished in 7 min. $0.42"),
+      costs(420_000),
     ]),
     turn("ses_idle", 2, "Load the members after the page shows.", 26, 14, [
       calls("Edit", "src/pages/settings.tsx"),
       calls("Bash", "npm test -- settings"),
       calls("Bash", "npm run profile -- /settings"),
       says("The settings page now opens in 0.6 seconds. The members show up a moment later. I pushed the change."),
-      reports("Turn 2 finished in 14 min. $0.79"),
+      costs(790_000),
     ]),
   ],
 );
@@ -325,7 +325,7 @@ const ARCHIVED = designed(
       calls("Edit", "src/preferences.ts"),
       calls("Bash", "npm test -- preferences"),
       says("The language now survives a reload. The pull request is open."),
-      reports("Turn 1 finished in 22 min. $0.42"),
+      costs(420_000),
     ]),
   ],
 );
@@ -355,7 +355,7 @@ const FROM_ISSUE = designed(
       calls("Edit", "src/invoices/render.ts"),
       calls("Bash", "npm test -- invoices"),
       says("Each line now shows its tax, and the lines add up to the total. The pull request closes the issue."),
-      reports("Turn 1 finished in 47 min. $0.42"),
+      costs(420_000),
     ]),
   ],
 );
@@ -367,7 +367,7 @@ const longTurn = (index: number, prompt: string, command: string, result: string
     calls("Edit", `src/dates/step-${index}.ts`),
     calls("Bash", command),
     says(result),
-    reports(`Turn ${index} finished in 31 min. $0.${35 + index * 5}`),
+    costs((35 + index * 5) * 10_000),
   ]);
 
 const LONG = designed(
@@ -407,18 +407,18 @@ const FOREMAN = designed(
         says("I split the work in three parts: retries, a page for dead deliveries, and an alert."),
         calls("tumpel_session_start", "Retry failed deliveries"),
         calls("tumpel_session_start", "Show dead deliveries"),
-        reports("Turn 1 finished in 12 min. $0.42"),
+        costs(420_000),
       ],
     ),
     turn("ses_foreman", 2, "A crew session finished its turn: Retry failed deliveries.", 6 * HOUR, 8, [
       calls("Bash", "gh pr checks 231"),
       says("The retries are merged. The page for dead deliveries is still in review."),
-      reports("Turn 2 finished in 8 min. $0.79"),
+      costs(790_000),
     ]),
     turn("ses_foreman", 3, "A crew session finished its turn: Show dead deliveries.", 24, 6, [
       calls("Bash", "gh pr checks 236"),
       says("The page is merged too. I started the last part, the alert for dead deliveries."),
-      reports("Turn 3 finished in 6 min. $0.26"),
+      costs(260_000),
     ]),
   ],
   {
@@ -462,7 +462,7 @@ const quiet = (
   answer: string,
 ): DesignSession =>
   designed({ ...fields, startedAgo: fields.ago + 30 }, [
-    turn(fields.sessionId, 1, prompt, fields.ago + 30, 30, [says(answer), reports("Turn 1 finished in 30 min. $0.42")]),
+    turn(fields.sessionId, 1, prompt, fields.ago + 30, 30, [says(answer), costs(420_000)]),
   ]);
 
 export const DESIGN_SESSIONS: DesignSession[] = [
