@@ -9,7 +9,6 @@ import type {
   decode,
   EventQuerySchema,
   GitHubRepositoryPathSchema,
-  HarnessPinCreateSchema,
   HostPatchSchema,
   InvitationCreateSchema,
   MetricBucketSchema,
@@ -128,10 +127,7 @@ export type StopFailure = Decoded<"StopFailureSchema">;
 export type GitHubInstallation = Decoded<"GitHubInstallationSchema">;
 export type GitHubConnection = Decoded<"GitHubConnectionSchema">;
 export type HarnessCatalogEntry = Decoded<"HarnessCatalogEntrySchema">;
-export type HarnessPin = Decoded<"HarnessPinSchema">;
-export type EffectiveHarnessVersion = Decoded<"EffectiveHarnessVersionSchema">;
-export type HarnessPinCreate = z.infer<typeof HarnessPinCreateSchema>;
-export type Harness = HarnessPinCreate["harness"];
+export type Harness = z.infer<typeof PersonaCreateSchema>["harness"];
 export type ReleaseManifest = Decoded<"ReleaseManifestSchema">;
 export type SessionLifecycleRead = Decoded<"SessionLifecycleReadSchema">;
 export type SessionLifecycleTimeouts = z.infer<typeof SessionLifecycleTimeoutsSchema>;
@@ -308,9 +304,6 @@ export interface TumpelApi {
   listRepositories(): Promise<GitHubRepository[]>;
   listIssues(repository: GitHubRepositoryPath): Promise<GitHubIssue[]>;
   listHarnessCatalog(): Promise<HarnessCatalogEntry[]>;
-  listHarnessPins(): Promise<EffectiveHarnessVersion[]>;
-  pinHarness(pin: HarnessPinCreate): Promise<HarnessPin>;
-  unpinHarness(harness: Harness): Promise<void>;
   currentRelease(): Promise<ReleaseManifest>;
   getPersona(personaId: string): Promise<Persona>;
   createPersona(persona: PersonaCreate): Promise<Persona>;

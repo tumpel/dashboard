@@ -96,7 +96,7 @@ const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: 
 const personaHint = (persona: PersonaSummary | undefined): string =>
   persona === undefined
     ? "Pick the persona whose harness, files and secret set the session runs."
-    : `Runs ${HARNESS_LABELS[persona.harness]} at the pinned version.`;
+    : `Runs ${HARNESS_LABELS[persona.harness]}.`;
 
 const PersonaField = ({
   personas,

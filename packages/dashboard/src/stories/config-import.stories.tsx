@@ -33,7 +33,6 @@ const CONFIG = {
       ],
     },
   ],
-  harnessPins: [],
   hosts: [],
 };
 
@@ -83,7 +82,7 @@ export const ApplyFailed: Story = {
             "HarnessNotInCatalog",
             "Harness not in the catalog",
             "create persona example running ClaudeCode on secret set example was refused (personas.create names ClaudeCode, of which the catalog holds no version your tenant can run); applied before it: create secret set example",
-            "Name a harness the harness catalog lists, or pin one of its listed versions",
+            "Name a harness the harness catalog lists",
           ),
         ),
     }),

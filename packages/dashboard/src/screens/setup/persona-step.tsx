@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
 import type { KnownSecretSet, PersonaSummary, SecretMemberUpdate, SecretSet, SecretValue } from "../../api/port";
 import { UNRECOGNISED_EDIT } from "../../api/wording";
-import { HARNESS_LABELS } from "../../catalog.ts";
+import { catalogEntryOf, HARNESS_LABELS } from "../../catalog.ts";
 import { Field } from "../../components/field";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
 import { Button } from "../../components/ui/button";
@@ -12,7 +12,7 @@ import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
 import type { CredentialProblem } from "../../credentials.ts";
 import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
-import { keys, useClaudeSetup } from "../../queries";
+import { useClaudeSetup, useHarnessCatalog } from "../../queries";
 import { secretSetKeys } from "../../secret-set-queries";
 import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
@@ -58,9 +58,8 @@ const Defaults = ({
   persona: PersonaSummary;
   secretSet: SecretSet;
 }) => {
-  const api = useTenantApi(tenantId);
-  const pins = useQuery({ queryKey: keys.harnessPins(tenantId), queryFn: () => api.listHarnessPins() });
-  const version = pins.data?.find((pin) => pin.harness === persona.harness)?.harnessVersion;
+  const catalog = useHarnessCatalog(tenantId);
+  const version = catalogEntryOf(catalog.data ?? [], persona.harness)?.harnessVersion;
   return (
     <Rows
       rows={[
