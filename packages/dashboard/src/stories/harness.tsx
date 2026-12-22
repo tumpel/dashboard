@@ -836,6 +836,24 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
         "Onboard it.",
       );
     },
+    attachPrebuildSecretSet: async (prebuildConfigurationId) => {
+      throw problem(
+        404,
+        "NotFound",
+        "No such configuration",
+        `${prebuildConfigurationId} is not onboarded.`,
+        "Onboard it.",
+      );
+    },
+    detachPrebuildSecretSet: async (prebuildConfigurationId) => {
+      throw problem(
+        404,
+        "NotFound",
+        "No such configuration",
+        `${prebuildConfigurationId} is not onboarded.`,
+        "Onboard it.",
+      );
+    },
     setPrebuildConfigurationStatus: async (prebuildConfigurationId) => {
       throw problem(
         404,

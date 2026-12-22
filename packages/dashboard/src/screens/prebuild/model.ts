@@ -34,7 +34,7 @@ export type ConfigurationEdit =
   | SecretSetEdit
   | { kind: "Fields"; patch: Omit<PrebuildConfigurationPatch, "secretSetIds"> };
 
-export const withSecretSet = (secretSetIds: readonly string[], edit: SecretSetEdit): string[] => {
+const withSecretSet = (secretSetIds: readonly string[], edit: SecretSetEdit): string[] => {
   const others = secretSetIds.filter((secretSetId) => secretSetId !== edit.secretSetId);
   return edit.attached ? [...others, edit.secretSetId] : others;
 };
