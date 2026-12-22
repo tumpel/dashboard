@@ -3,7 +3,6 @@ import { createServer as createHttpServer, type IncomingMessage } from "node:htt
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
 import { createHttpApi } from "../src/api/http.ts";
-import { buildPoll } from "../src/prebuild-poll.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
 import { page } from "./page.ts";
 
@@ -390,6 +389,39 @@ test("a pull request that opens after the Owner moved to another repository stay
   assert.equal(shownFor("https://github.com/acme/other"), null);
 });
 
+test("a check that started before a pull request opened cannot hide the opened one", async (t) => {
+  const opened = pullRequest(42, "Open");
+  const finishOpen: (() => void)[] = [];
+  const finishRead: (() => void)[] = [];
+  let reads = 0;
+  const client = await open(t, "/t/tnt_a/prebuilds/new", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "POST /v1/prebuilds/preview": () => refused(409, "DevcontainerMissing", "No devcontainer config"),
+    "GET /v1/prebuild-templates": () => ok(page([{ prebuildTemplateId: "npm", versions: [templateVersion(2)] }])),
+    "GET /v1/prebuild-templates/pull-request": () => {
+      reads += 1;
+      const none = refused(404, "NotFound", "No template pull request");
+      return reads === 1 ? none : new Promise<Reply>((resolve) => finishRead.push(() => resolve(none)));
+    },
+    "POST /v1/prebuild-templates/pull-request": () =>
+      new Promise<Reply>((resolve) => finishOpen.push(() => resolve(ok(opened)))),
+  });
+  const queryKey = ["tnt_a", "prebuilds", "templatePullRequest", "https://github.com/acme/app", "main"];
+
+  await checkRepository("https://github.com/acme/app");
+  await pressWhenEnabled("Open pull request");
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await waitFor(() => assert.deepEqual([finishOpen.length, finishRead.length], [1, 1]));
+  for (const answer of finishOpen) answer();
+  await waitFor(() => assert.equal(client.isMutating(), 0));
+  for (const answer of finishRead) answer();
+  await waitFor(() => assert.equal(client.isFetching({ queryKey }), 0));
+
+  assert.deepEqual(client.getQueryData(queryKey), opened);
+});
+
 test("a 403 on the template pull request reaches the caller even when its body says NotFound", async (t) => {
   const { origin, close } = await serve({
     "GET /v1/prebuild-templates/pull-request": (_sent, url) =>
@@ -407,17 +439,65 @@ test("a 403 on the template pull request reaches the caller even when its body s
   assert.equal(await api.getPrebuildTemplatePullRequest("https://github.com/acme/app", "next"), null);
 });
 
-test("a running build is read again every five seconds until it finishes or a read fails", () => {
-  const running = { status: { state: "Building" as const } };
-  const done = {
-    status: {
-      state: "Done" as const,
-      layerDigest: "a3".repeat(32),
-      layerSizeBytes: 1,
-      finishedAt: "2026-12-21T11:09:00Z",
-    },
+test("a build poll stops for the log and then for the build when each read fails", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let logFails = false;
+  let buildFails = false;
+  const building = {
+    prebuildId: "pbd_a",
+    tenantId: "tnt_a",
+    prebuildConfigurationId: "pbc_a",
+    repository: "https://github.com/acme/app",
+    branch: "main",
+    headSha: "4f2a9c1e0b7d",
+    key: { inputDigest: "d4".repeat(32), guestImageDigest: "4b".repeat(32) },
+    status: { state: "Building" },
+    startedBy: { kind: "Onboarding", principalId: "prn_a" },
+    startedAt: "2026-12-21T13:58:00Z",
+    logUrl: "https://api.example.com/v1/sessions/ses_build/transcript",
+    createdAt: 1,
+    updatedAt: 1,
   };
-  assert.equal(buildPoll("success", running), 5_000);
-  assert.equal(buildPoll("success", done), false);
-  assert.equal(buildPoll("error", running), false);
+  const client = await open(t, "/t/tnt_a/prebuilds/pbc_a", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-configurations/pbc_a": () => ok(FAILING),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "GET /v1/prebuilds": () =>
+      buildFails ? refused(503, "StorageFailed", "Builds not readable") : ok(page([building])),
+    "GET /v1/sessions/ses_build/transcript": () =>
+      logFails
+        ? refused(503, "StorageFailed", "Log not readable")
+        : ok({
+            form: "Compact",
+            sessionId: "ses_build",
+            sessionState: "Running",
+            turns: [{ turnId: "trn_a", lines: [{ lineSeq: 1, text: "added 1312 packages" }] }],
+            cursor: 1,
+            finished: true,
+          }),
+  });
+  const reading = (kind: "newest" | "log") => client.isFetching({ queryKey: ["tnt_a", "prebuilds", kind] });
+  const settled = async () => {
+    while (client.isFetching({ queryKey: ["tnt_a", "prebuilds"] }) > 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+
+  await screen.findByText("added 1312 packages");
+  await settled();
+  logFails = true;
+  t.mock.timers.tick(5_000);
+  assert.deepEqual([reading("newest"), reading("log")], [1, 1]);
+  await screen.findByText("Log not readable");
+  await settled();
+
+  buildFails = true;
+  t.mock.timers.tick(5_000);
+  assert.deepEqual([reading("newest"), reading("log")], [1, 0]);
+  await screen.findByText("Builds not readable");
+  await settled();
+
+  t.mock.timers.tick(5_000);
+  assert.deepEqual([reading("newest"), reading("log")], [0, 0]);
 });

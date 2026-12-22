@@ -6,33 +6,36 @@ import { Button } from "../../components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
+import { useFieldAutosave } from "../../field-autosave";
 import type { PrebuildSettings } from "./model";
 
 type SettingKey = keyof PrebuildSettings;
 
-const SETTINGS: { key: SettingKey; label: string; hint: string; min: number }[] = [
+const MINIMUMS: Record<SettingKey, number> = { failureLimit: 1, keptBaseImages: 1, maxSecretSets: 0 };
+
+const SETTINGS: { key: SettingKey; label: string; hint: string }[] = [
   {
     key: "failureLimit",
     label: "Failed builds before Failed",
     hint: "Failed builds in a row that stop automatic builds for a repository.",
-    min: 1,
   },
   {
     key: "keptBaseImages",
     label: "Kept base images",
     hint: "The newest base images Tumpel keeps. A prebuild on an older one fails to start, and its repository rebuilds.",
-    min: 1,
   },
   {
     key: "maxSecretSets",
     label: "Secret sets per repository",
     hint: "The most secret sets one repository's builds can get.",
-    min: 0,
   },
 ];
 
-const fieldError = (text: string, min: number): string | null =>
-  /^\d+$/.test(text) && Number(text) >= min ? null : `Enter a whole number of ${min} or more, for example ${min + 2}.`;
+const fieldError = (key: SettingKey, text: string): string | null => {
+  const min = MINIMUMS[key];
+  if (/^\d+$/.test(text) && Number(text) >= min) return null;
+  return `Enter a whole number of ${min} or more, for example ${min + 2}.`;
+};
 
 export const PrebuildSettingsCard = ({
   settings,
@@ -44,27 +47,13 @@ export const PrebuildSettingsCard = ({
   onSave: (patch: PrebuildSettingsPatch) => Promise<unknown>;
 }) => {
   const [editing, setEditing] = useState(false);
-  const [edits, setEdits] = useState<Partial<Record<SettingKey, string>>>({});
-  const [failed, setFailed] = useState<SettingKey | null>(null);
+  const { edits, failed, reset, edit, commit } = useFieldAutosave<SettingKey>(fieldError, (key, text) =>
+    onSave({ [key]: Number(text) }),
+  );
 
   const open = () => {
-    setEdits({});
-    setFailed(null);
+    reset();
     setEditing(true);
-  };
-
-  const commit = (key: SettingKey, min: number) => {
-    const text = edits[key];
-    if (text === undefined || fieldError(text, min) !== null) return;
-    setFailed(null);
-    onSave({ [key]: Number(text) }).then(
-      () =>
-        setEdits((current) => {
-          const { [key]: _saved, ...rest } = current;
-          return current[key] === text ? rest : current;
-        }),
-      () => setFailed(key),
-    );
   };
 
   return (
@@ -108,10 +97,10 @@ export const PrebuildSettingsCard = ({
             </SheetDescription>
           </SheetHeader>
           <div className="grid gap-4 px-4 pb-4">
-            {SETTINGS.map(({ key, label, hint, min }) => {
+            {SETTINGS.map(({ key, label, hint }) => {
               const id = `prebuild-limit-${key}`;
-              const text = edits[key] ?? String(settings[key]);
-              const invalid = fieldError(text, min);
+              const text = edits.get(key) ?? String(settings[key]);
+              const invalid = fieldError(key, text);
               const error = invalid ?? (failed === key ? "The change did not save." : null);
               return (
                 <div key={key} className="grid gap-2">
@@ -122,13 +111,13 @@ export const PrebuildSettingsCard = ({
                       className="w-32"
                       aria-invalid={error !== null}
                       value={text}
-                      onChange={(event) => setEdits({ ...edits, [key]: event.target.value })}
-                      onBlur={() => commit(key, min)}
+                      onChange={(event) => edit(key, event.target.value)}
+                      onBlur={() => commit(key)}
                     />
                   </Field>
                   {failed === key && invalid === null && (
                     <div>
-                      <Button size="sm" variant="outline" onClick={() => commit(key, min)}>
+                      <Button size="sm" variant="outline" onClick={() => commit(key)}>
                         Retry
                       </Button>
                     </div>

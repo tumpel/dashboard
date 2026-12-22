@@ -68,7 +68,7 @@ const ConfigurationView = ({ tenantId, configuration }: { tenantId: string; conf
   const build = newest.data ?? null;
   const failure = usePrebuildFailure(tenantId, build);
   const sessionId = build === null ? null : logSessionId(build.logUrl);
-  const log = useBuildLog(tenantId, sessionId, build);
+  const log = useBuildLog(tenantId, sessionId, newest.isError ? null : build);
   const { prebuildConfigurationId } = configuration;
   const configurationKey = prebuildKeys.configuration(tenantId, prebuildConfigurationId);
   const editKey = [...configurationKey, "edit"];
@@ -229,8 +229,10 @@ export const OnboardPrebuildScreen = () => {
         prebuildTemplateVersion: template.prebuildTemplateVersion,
         replace,
       }),
-    onSuccess: (opened, { repository, branch }) => {
-      queryClient.setQueryData(prebuildKeys.templatePullRequest(tenantId, repository, branch), opened);
+    onSuccess: async (opened, { repository, branch }) => {
+      const queryKey = prebuildKeys.templatePullRequest(tenantId, repository, branch);
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(queryKey, opened);
     },
   });
   const opening = openPullRequest.variables;

@@ -4,6 +4,7 @@ import type { SessionLifecycleRead } from "../api/port";
 import { Button } from "../components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
+import { useFieldAutosave } from "../field-autosave";
 import {
   DEFAULT_LIFECYCLE_SECONDS,
   draftError,
@@ -39,28 +40,14 @@ export const SessionLifecycleSettings = ({
 }) => {
   const setting = read.timeouts;
   const [editing, setEditing] = useState(false);
-  const [edits, setEdits] = useState<Partial<LifecycleDrafts>>({});
-  const [failed, setFailed] = useState<LifecycleKey | null>(null);
-  const drafts: LifecycleDrafts = { ...draftsOf(setting), ...edits };
+  const { edits, failed, reset, edit, commit } = useFieldAutosave<LifecycleKey>(draftError, (key, text) =>
+    onSave(key, text === "" ? undefined : Number(text)),
+  );
+  const drafts: LifecycleDrafts = { ...draftsOf(setting), ...Object.fromEntries(edits) };
 
   const open = () => {
-    setEdits({});
-    setFailed(null);
+    reset();
     setEditing(true);
-  };
-
-  const commit = (key: LifecycleKey) => {
-    const text = edits[key];
-    if (text === undefined || draftError(key, text) !== null) return;
-    setFailed(null);
-    onSave(key, text === "" ? undefined : Number(text)).then(
-      () =>
-        setEdits((current) => {
-          const { [key]: _saved, ...rest } = current;
-          return current[key] === text ? rest : current;
-        }),
-      () => setFailed(key),
-    );
   };
 
   return (
@@ -115,7 +102,7 @@ export const SessionLifecycleSettings = ({
               drafts={drafts}
               inherited={builtInDefaults(read)}
               errors={failed === null ? {} : { [failed]: "The change did not save." }}
-              onChange={(key, text) => setEdits({ ...edits, [key]: text })}
+              onChange={edit}
               onCommit={commit}
             />
             {failed !== null && (
