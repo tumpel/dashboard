@@ -5,7 +5,7 @@ import {
   type QueryKey,
   queryOptions,
 } from "@tanstack/react-query";
-import type { TumpelApi, Turn, TurnPage } from "./api/port.ts";
+import type { Session, TumpelApi, Turn, TurnPage } from "./api/port.ts";
 import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
 
 export const turnTranscriptsKey = (tenantId: string, sessionId: string, turnId: string) =>
@@ -61,9 +61,20 @@ export const newestTurnsOptions = (api: Pick<TumpelApi, "listNewestTurns">, tena
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api.listNewestTurns(sessionId, pageParam),
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    refetchOnWindowFocus: "always",
     select: (data: InfiniteData<TurnPage>) => data.pages.flatMap((page) => page.items).reverse(),
   });
+
+export const refreshTurnsMissing = (
+  client: QueryClient,
+  tenantId: string,
+  { sessionId, lastTurnId }: Pick<Session, "sessionId" | "lastTurnId">,
+): void => {
+  const queryKey = newestTurnsKey(tenantId, sessionId);
+  const listed = client.getQueryData<InfiniteData<TurnPage>>(queryKey);
+  if (listed === undefined || listed.pages.some(({ items }) => items.some(({ turnId }) => turnId === lastTurnId)))
+    return;
+  void client.invalidateQueries({ queryKey, exact: true });
+};
 
 export const addSentTurn = (client: QueryClient, tenantId: string, turn: Turn): void => {
   client.setQueryData(turnKey(tenantId, turn.turnId), turn);

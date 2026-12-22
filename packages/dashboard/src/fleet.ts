@@ -235,6 +235,8 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
 export const sessionLabel = ({ origin, name, sessionId }: Pick<Session, "sessionId" | "name" | "origin">): string =>
   origin.kind === "Issue" ? origin.title : (name ?? sessionId);
 
+export const BUSY: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
+
 export const takesPrompts = (session: Session): boolean =>
   !["Archived", "Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
 

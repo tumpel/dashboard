@@ -24,6 +24,7 @@ import type {
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
+import { BUSY } from "./fleet.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -32,6 +33,7 @@ import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./s
 import {
   isTranscriptKey,
   newestTurnsOptions,
+  refreshTurnsMissing,
   steersKey,
   steersOptions,
   transcriptOptions,
@@ -39,6 +41,8 @@ import {
   turnTranscriptsKey,
 } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
+
+const WAITING_TURN_MS = 5_000;
 
 export const keys = {
   whoami: (tenantId: string) => [tenantId, "whoami"] as const,
@@ -169,7 +173,15 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
 
 export const useSession = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.session(tenantId, sessionId), queryFn: () => api.getSession(sessionId) });
+  return useQuery({
+    queryKey: keys.session(tenantId, sessionId),
+    queryFn: async ({ client }) => {
+      const session = await api.getSession(sessionId);
+      refreshTurnsMissing(client, tenantId, session);
+      return session;
+    },
+    refetchInterval: ({ state }) => (state.data !== undefined && BUSY.has(state.data.state) ? WAITING_TURN_MS : false),
+  });
 };
 
 export const useTurns = (tenantId: string, sessionId: string) => {
@@ -199,6 +211,11 @@ export const useTurnReads = (tenantId: string, sessionId: string, turnIds: strin
     if (prompt === undefined || transcript === undefined) return [];
     return [{ prompt, steers: steers[index], transcript }];
   });
+};
+
+export const useTurn = (tenantId: string, turnId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery(turnOptions(api, tenantId, turnId));
 };
 
 export const useSessionSubscription = (tenantId: string, sessionId: string) => {

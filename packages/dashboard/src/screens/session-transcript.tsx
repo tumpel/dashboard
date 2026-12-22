@@ -1,5 +1,5 @@
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type Session, TURN_PAGE_SIZE, type TurnSummary } from "../api/port";
+import { type Session, TURN_PAGE_SIZE, type Turn, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
 import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
@@ -16,7 +16,7 @@ import {
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
-import { type useNewestTurns, useTurnReads, useWhoami } from "../queries";
+import { type useNewestTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { blocksOf, type TranscriptBlock, type TranscriptView } from "../transcript";
 
 type Sender = "You" | "Another person" | "Another session" | "Trigger" | "Prebuild" | "Prompt" | "Steer";
@@ -266,54 +266,75 @@ const Activity = ({ session }: { session: Session }) => {
 
 const ONE_TURN_NOTE = "one-turn-note";
 
+const TurnNote = ({ children, onWhole }: { children: string; onWhole: () => void }) => (
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm text-muted-foreground">
+    <p>{children}</p>
+    <Button size="sm" variant="secondary" onClick={onWhole}>
+      Show the whole session
+    </Button>
+  </div>
+);
+
 const OneTurn = ({
   tenantId,
-  session,
+  turn,
+  compact,
+  onWhole,
+}: {
+  tenantId: string;
+  turn: Turn;
+  compact: boolean;
+  onWhole: () => void;
+}) => {
+  const now = useNow();
+  const [reads] = useTurnReads(tenantId, turn.sessionId, [turn.turnId], compact);
+  if (reads === undefined || !isSettled(reads)) return <LoadingTranscript />;
+  return (
+    <Frame>
+      <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
+        <MessageScrollerItem messageId={ONE_TURN_NOTE}>
+          <TurnNote onWhole={onWhole}>This is one turn of the session.</TurnNote>
+        </MessageScrollerItem>
+        <TurnItems
+          turn={turn}
+          reads={reads}
+          sender="Prompt"
+          now={now}
+          rawTitle={compact ? null : rawTitleOf(turn, now)}
+          failureNoted
+        />
+      </MessageScrollerContent>
+      <OpenAtMessage messageId={ONE_TURN_NOTE} live={false} />
+    </Frame>
+  );
+};
+
+const LinkedTurn = ({
+  tenantId,
+  sessionId,
   turnId,
   compact,
   onWhole,
 }: {
   tenantId: string;
-  session: Session;
+  sessionId: string;
   turnId: string;
   compact: boolean;
   onWhole: () => void;
 }) => {
-  const now = useNow();
-  const [reads] = useTurnReads(tenantId, session.sessionId, [turnId], compact);
-  if (reads === undefined || !isSettled(reads)) return <LoadingTranscript />;
-  const { data: turn, error, refetch } = reads.prompt;
-  const foreign = turn !== undefined && turn.sessionId !== session.sessionId;
+  const turn = useTurn(tenantId, turnId);
+  if (turn.isPending) return <LoadingTranscript />;
+  if (turn.data?.sessionId === sessionId)
+    return <OneTurn tenantId={tenantId} turn={turn.data} compact={compact} onWhole={onWhole} />;
   return (
-    <Frame>
-      <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
-        <MessageScrollerItem
-          messageId={ONE_TURN_NOTE}
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm text-muted-foreground"
-        >
-          <p>
-            {foreign
-              ? "The turn in this address is not part of this session."
-              : "This is one earlier turn of the session."}
-          </p>
-          <Button size="sm" variant="secondary" onClick={onWhole}>
-            Show the whole session
-          </Button>
-        </MessageScrollerItem>
-        {turn === undefined && <ProblemBlock error={error} onRetry={() => void refetch()} />}
-        {turn !== undefined && !foreign && (
-          <TurnItems
-            turn={turn}
-            reads={reads}
-            sender="Prompt"
-            now={now}
-            rawTitle={compact ? null : rawTitleOf(turn, now)}
-            failureNoted
-          />
-        )}
-      </MessageScrollerContent>
-      <OpenAtMessage messageId={ONE_TURN_NOTE} live={false} />
-    </Frame>
+    <div className="grid flex-1 content-start gap-5 px-4 pt-3 md:px-8">
+      <TurnNote onWhole={onWhole}>
+        {turn.isError
+          ? "The turn in this address could not be read."
+          : "The turn in this address is not part of this session."}
+      </TurnNote>
+      {turn.isError && <ProblemBlock error={turn.error} onRetry={() => void turn.refetch()} />}
+    </div>
   );
 };
 
@@ -414,8 +435,20 @@ export const Transcript = ({
   onWhole: () => void;
 }) => {
   const [alone, setAlone] = useState<boolean>();
-  if (alone === undefined && turns.data !== undefined) {
-    setAlone(target !== undefined && !turns.data.some(({ turnId }) => turnId === target));
+  if (alone === undefined && !turns.isPending) {
+    setAlone(target !== undefined && turns.data?.some(({ turnId }) => turnId === target) !== true);
+  }
+  if (alone === undefined) return <LoadingTranscript />;
+  if (alone && target !== undefined) {
+    return (
+      <LinkedTurn
+        tenantId={tenantId}
+        sessionId={session.sessionId}
+        turnId={target}
+        compact={compact}
+        onWhole={onWhole}
+      />
+    );
   }
   if (turns.isError && turns.data === undefined) {
     return (
@@ -423,10 +456,6 @@ export const Transcript = ({
         <ProblemBlock error={turns.error} onRetry={() => void turns.refetch()} />
       </div>
     );
-  }
-  if (alone === undefined) return <LoadingTranscript />;
-  if (alone && target !== undefined) {
-    return <OneTurn tenantId={tenantId} session={session} turnId={target} compact={compact} onWhole={onWhole} />;
   }
   return <SessionTurns tenantId={tenantId} session={session} turns={turns} target={target} compact={compact} />;
 };
