@@ -6,7 +6,6 @@
     "NPM_CONFIG_UPDATE_NOTIFIER": "false"
   },
   "onCreateCommand": "npm ci && npm rebuild esbuild && npx --no esbuild --version",
-  "updateContentCommand": "npm run build",
   "customizations": {
     "tumpel": {
       "prebuild": {
