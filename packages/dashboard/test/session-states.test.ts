@@ -125,12 +125,24 @@ const evictedSession = failedSession(
   "Evicted",
   "The control plane evicted this session's box on host-a while the turn ran. The host had 212 MiB of memory free.",
 );
-const buildSession = session("ses_build", "calm heron", "Idle", 4);
+const buildSession = {
+  ...session("ses_build", "calm heron", "Idle", 4),
+  prebuildLayer: { layer: "None", reason: "BuildsPrebuild", detail: "The session builds a prebuild." },
+};
+const compactHarness = {
+  harness: "ClaudeCode",
+  harnessVersion: "2.1.4",
+  credentialChoice: "CatalogOrder",
+  credentials: [],
+  personaFilePaths: [],
+  installRecipe: { kind: "Npm", package: "@anthropic-ai/claude-code", packageVersion: "2.1.4" },
+  compactTranscript: true,
+  goals: false,
+};
 
 let controlPlane: Server;
 let root: Root | undefined;
 let listedSessions = [suspendedSession];
-let replies: Record<string, (url: URL) => { status: number; body: object }> = {};
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
 const suspendedTurnOrders: (string | null)[] = [];
@@ -188,8 +200,6 @@ before(async () => {
       });
       return;
     }
-    const own = replies[url.pathname]?.(url);
-    if (own !== undefined) return reply(own.status, own.body);
     if (url.pathname === "/v1/whoami") return reply(200, whoami);
     if (request.method === "POST" && url.pathname === "/v1/sessions/ses_queued/stop") {
       return reply(200, { ...queuedSession, state: "Stopping", updatedAt: 11 });
@@ -204,7 +214,7 @@ before(async () => {
     if (url.pathname === "/v1/personas") return reply(200, page([persona]));
     if (url.pathname === "/v1/members") return reply(200, page([whoami.principal]));
     if (url.pathname === "/v1/triggers") return reply(200, page([]));
-    if (url.pathname === "/v1/harnesses") return reply(200, page([]));
+    if (url.pathname === "/v1/harnesses") return reply(200, page([compactHarness]));
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
     if (url.pathname === "/v1/sessions") return reply(200, page(listedSessions));
     if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
@@ -212,6 +222,35 @@ before(async () => {
     if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
     if (url.pathname === "/v1/sessions/ses_reason") return reply(200, unknownReasonSession);
     if (url.pathname === "/v1/sessions/ses_evicted") return reply(200, evictedSession);
+    if (url.pathname === "/v1/sessions/ses_build") return reply(200, buildSession);
+    if (url.pathname === "/v1/sessions/ses_build/transcript") {
+      if (url.searchParams.has("compact")) {
+        return reply(422, {
+          type: "about:blank",
+          title: "Transcript line is not JSON",
+          status: 422,
+          code: "TranscriptLineUnreadable",
+          detail: "Line 1 is not JSON.",
+          fix: "Read the transcript without compact.",
+        });
+      }
+      return reply(200, {
+        form: "Raw",
+        sessionState: "Idle",
+        lines: [
+          {
+            sessionId: "ses_build",
+            lineSeq: 1,
+            tenantId: "tnt_a",
+            turnId: "trn_ses_build",
+            text: "added 1312 packages",
+            createdAt: 1,
+          },
+        ],
+        cursor: 1,
+        finished: true,
+      });
+    }
     if (
       url.pathname === "/v1/sessions/ses_reason/transcript" ||
       url.pathname === "/v1/sessions/ses_evicted/transcript"
@@ -411,68 +450,9 @@ test("a turn that failed for an unknown reason shows the update message while th
   );
 });
 
-test("a session that builds a prebuild shows its plain log instead of the compact transcript", async (t) => {
+test("a session that builds a prebuild shows its plain log instead of the compact transcript", async () => {
   root?.unmount();
   document.body.innerHTML = "";
-  replies = {
-    "/v1/harnesses": () => ({
-      status: 200,
-      body: page([
-        {
-          harness: "ClaudeCode",
-          harnessVersion: "2.1.4",
-          credentialChoice: "CatalogOrder",
-          credentials: [],
-          personaFilePaths: [],
-          installRecipe: { kind: "Npm", package: "@anthropic-ai/claude-code", packageVersion: "2.1.4" },
-          compactTranscript: true,
-          goals: false,
-        },
-      ]),
-    }),
-    "/v1/sessions/ses_build": () => ({
-      status: 200,
-      body: {
-        ...buildSession,
-        prebuildLayer: { layer: "None", reason: "BuildsPrebuild", detail: "The session builds a prebuild." },
-      },
-    }),
-    "/v1/sessions/ses_build/transcript": (url) =>
-      url.searchParams.has("compact")
-        ? {
-            status: 422,
-            body: {
-              type: "about:blank",
-              title: "Transcript line is not JSON",
-              status: 422,
-              code: "TranscriptLineUnreadable",
-              detail: "Line 1 is not JSON.",
-              fix: "Read the transcript without compact.",
-            },
-          }
-        : {
-            status: 200,
-            body: {
-              form: "Raw",
-              sessionState: "Idle",
-              lines: [
-                {
-                  sessionId: "ses_build",
-                  lineSeq: 1,
-                  tenantId: "tnt_a",
-                  turnId: "trn_ses_build",
-                  text: "added 1312 packages",
-                  createdAt: 1,
-                },
-              ],
-              cursor: 1,
-              finished: true,
-            },
-          },
-  };
-  t.after(() => {
-    replies = {};
-  });
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_build");
 
