@@ -2,11 +2,11 @@ import { Link, useParams } from "@tanstack/react-router";
 import { CalendarClockIcon } from "lucide-react";
 import type { SessionSummary, TriggerStartRefused, TriggerSummary } from "../api/port";
 import { EmptyState } from "../components/empty-state";
+import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -172,7 +172,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: TriggerSum
           </TableBody>
         </Table>
       </div>
-      <SessionListPagination sessions={sessions} />
+      <ListPagination list={sessions} />
     </>
   );
 };

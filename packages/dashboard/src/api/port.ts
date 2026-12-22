@@ -5,6 +5,7 @@ import type {
   ConnectorUpdateSchema,
   CostBasisSchema,
   CrewCreateSchema,
+  CrewListQuerySchema,
   CrewUpdateSchema,
   decode,
   EventQuerySchema,
@@ -36,6 +37,7 @@ import type {
   SessionStartFromIssueSchema,
   SessionStartSchema,
   StaticConnectorCreateSchema,
+  SubscriptionListQuerySchema,
   TenantConfigApplySchema,
   TenantConfigPlanRequestSchema,
   TenantConfigSchema,
@@ -118,6 +120,13 @@ export type GitHubIssue = Decoded<"GitHubIssueSchema">;
 export type Turn = Decoded<"TurnSchema">;
 export type TurnSummary = Decoded<"TurnSummarySchema">;
 export type Steer = Decoded<"SteerSchema">;
+export type Subscription = Decoded<"SubscriptionSchema">;
+export type SubscriptionPage = Decoded<"SubscriptionPageSchema">;
+export type SubscriptionSummary = SubscriptionPage["items"][number];
+export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
+export type SubscriptionPauseReason = Decoded<"SubscriptionPauseReasonSchema">;
+export type SubscriptionEndReason = Decoded<"SubscriptionEndReasonSchema">;
+export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
 export type TranscriptText = Decoded<"CompactTranscriptLineSchema">;
@@ -147,6 +156,8 @@ export type SessionPrebuildLayer = Decoded<"SessionPrebuildLayerSchema">;
 export type PersonaCreate = z.infer<typeof PersonaCreateSchema>;
 export type PersonaUpdate = z.infer<typeof PersonaUpdateSchema>;
 export type Crew = Decoded<"CrewSchema">;
+export type CrewPage = Decoded<"CrewPageSchema">;
+export type CrewListQuery = z.infer<typeof CrewListQuerySchema>;
 export type CrewMember = Crew["members"][number];
 export type CrewPicker = Crew["picker"];
 export type CrewCreate = z.infer<typeof CrewCreateSchema>;
@@ -312,11 +323,15 @@ export interface TumpelApi {
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
   getPersonaFile(url: string, path: string): Promise<Blob>;
   putPersonaFile(upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
-  listCrews(): Promise<Crew[]>;
+  listCrews(query: CrewListQuery): Promise<CrewPage>;
   getCrew(crewId: string): Promise<Crew>;
   createCrew(crew: CrewCreate): Promise<Crew>;
   updateCrew(crewId: string, crew: CrewUpdate): Promise<Crew>;
   deleteCrew(crewId: string): Promise<void>;
+  listSubscriptions(query: SubscriptionListQuery): Promise<SubscriptionPage>;
+  getSubscription(subscriptionId: string): Promise<Subscription>;
+  pauseSubscription(subscriptionId: string, message: string): Promise<Subscription>;
+  resumeSubscription(subscriptionId: string): Promise<Subscription>;
   listArbiters(): Promise<Arbiter[]>;
   getArbiter(arbiterId: string): Promise<Arbiter>;
   createArbiter(arbiter: ArbiterCreate): Promise<Arbiter>;

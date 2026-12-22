@@ -26,11 +26,12 @@ import type {
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
+import { crewKeys } from "./crew-queries.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
+import { type SessionListFilterInput, sessionKey, sessionListOptions, sessionOptions } from "./session-list.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -50,8 +51,6 @@ export const keys = {
   sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
-  crews: (tenantId: string) => [tenantId, "crews"] as const,
-  crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
@@ -167,8 +166,7 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
 export const useSession = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
-    queryKey: keys.session(tenantId, sessionId),
-    queryFn: () => api.getSession(sessionId),
+    ...sessionOptions(api, tenantId, sessionId),
     refetchInterval: (query) => {
       const state = query.state.data?.state;
       if (state === undefined || TERMINAL_SESSION_STATES.has(state)) return false;
@@ -263,16 +261,6 @@ export const usePersona = (tenantId: string, personaId: string) => {
     queryKey: keys.persona(tenantId, personaId),
     queryFn: () => api.getPersona(personaId),
   });
-};
-
-export const useCrews = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.crews(tenantId), queryFn: () => api.listCrews() });
-};
-
-export const useCrew = (tenantId: string, crewId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
 };
 
 export const useArbiters = (tenantId: string) => {
@@ -449,7 +437,15 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (event.event === "PrebuildDone" || event.event === "PrebuildFailed" || event.event === "PrebuildStartRefused") {
     return [{ queryKey: prebuildKeys.all(tenantId) }];
   }
-  if ("sessionId" in event) return [];
+  if (event.event === "SubscriptionPaused" || event.event === "SubscriptionEnded") {
+    return [{ queryKey: crewKeys.work(tenantId) }];
+  }
+  if ("sessionId" in event) {
+    return [
+      { queryKey: crewKeys.workSessions(tenantId) },
+      { queryKey: keys.session(tenantId, event.sessionId), exact: true },
+    ];
+  }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [];
 };

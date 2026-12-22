@@ -145,7 +145,7 @@ export const followLiveQueries = (
     );
   };
   const recoverQuery = (query: Parameters<typeof notMistralSignIn>[0]): boolean =>
-    notMistralSignIn(query) && query.queryKey[1] !== "sessions";
+    notMistralSignIn(query) && (query.queryKey[1] !== "sessions" || query.queryKey.length === 3);
   const runReset = (): void => {
     refreshLists();
     enqueueResets({ type: "active", predicate: recoverQuery });
