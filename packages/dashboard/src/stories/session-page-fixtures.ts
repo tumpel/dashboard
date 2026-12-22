@@ -80,8 +80,6 @@ type TurnEnd =
   | { state: "Completed" | "Running" | "Offered" }
   | { state: "Failed"; reason: "TurnTimedOut"; detail: string };
 
-const COSTS = [510_000, 420_000, 790_000, 260_000];
-
 const turn = (
   sessionId: string,
   index: number,
@@ -94,6 +92,7 @@ const turn = (
   const turnId = `trn_${sessionId}_${index}`;
   const firstLine = index * 1000;
   const lines = linesFrom(firstLine, parts, (index) => startedAgo - (minutes * index) / parts.length);
+  const reports = parts.flatMap((part) => (part.kind === "Report" ? [part.usage.costMicroUsd] : []));
   const base = {
     turnId,
     tenantId: TENANT_ID,
@@ -103,8 +102,8 @@ const turn = (
     lineCount: parts.length,
     createdAt: at(startedAgo),
     updatedAt: at(startedAgo - minutes),
-    ...((end.state === "Completed" || end.state === "Failed") && {
-      cost: { costBasis: "Billed" as const, costMicroUsd: COSTS[index % COSTS.length] ?? 0 },
+    ...(reports.length > 0 && {
+      cost: { costBasis: "Billed" as const, costMicroUsd: reports.reduce((sum, cost) => sum + cost, 0) },
     }),
   };
   return {

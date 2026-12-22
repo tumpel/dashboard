@@ -13,8 +13,7 @@ const costText = (turns: readonly TurnSummary[]): string => {
     : `${dollars(billed)}, and ${dollars(notBilled)} not billed`;
 };
 
-const ranToItsEnd = ({ state, lineCount }: TurnSummary): boolean =>
-  (state === "Completed" || state === "Failed") && lineCount > 0;
+const hasEnded = ({ state }: TurnSummary): boolean => state === "Completed" || state === "Failed";
 
 export const SessionCost = ({
   turns,
@@ -23,7 +22,7 @@ export const SessionCost = ({
   turns: readonly TurnSummary[];
   turnName: (turnId: string) => string;
 }) => {
-  const ended = turns.filter(ranToItsEnd);
+  const ended = turns.filter(hasEnded);
   if (ended.length === 0) return <Nothing>No cost yet. A turn reports its cost when it ends.</Nothing>;
   return (
     <>
