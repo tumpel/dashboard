@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, test } from "node:test";
+import { after, before, type TestContext, test } from "node:test";
 import type { Root } from "react-dom/client";
 import { sessionKey } from "../src/session-list.ts";
-import { renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
+import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
 import { page, withoutPrompt } from "./page.ts";
+
+const { flushSync } = await import("react-dom");
 
 const ids = { tenantId: "tnt_a", sessionId: "ses_a", boxId: "box_a" };
 const turns = Array.from({ length: 20 }, (_, index) => ({
@@ -90,7 +92,7 @@ const shellAndList = ["/v1/whoami", "/v1/whoami/tenants", "/v1/sessions UpdatedD
 const pageRequests = () => requests.filter((path) => !shellAndList.includes(path)).sort();
 
 before(async () => {
-  controlPlane = createServer((request, response) => {
+  controlPlane = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
     const turnId = searchParams.get("turnId");
     const read = [pathname, turnId ?? searchParams.get("order"), turnId === null && searchParams.get("after")]
@@ -99,7 +101,7 @@ before(async () => {
     requests.push(read);
     const answer = pathname.endsWith("/transcript")
       ? transcriptOf(turnId, Number(searchParams.get("after")))
-      : answers[read];
+      : await answers[read];
     response.writeHead(answer === undefined ? 404 : 200, { "content-type": "application/json" });
     response.end(JSON.stringify(answer ?? {}));
   });
@@ -156,7 +158,7 @@ const answerTurn = (turn: { turnId: string; [field: string]: unknown }) => {
   answers[`/v1/turns/${turn.turnId}/steers CreatedAscending`] = page([]);
 };
 
-test("a running turn shows above a full page of waiting and folded prompts, which cost one read each", async () => {
+test("a running turn shows above a full page of waiting and cancelled prompts", async () => {
   const folded = { state: "Failed", reason: "Cancelled", detail: "Folded.", failedAt: "2026-12-01T12:00:00Z" };
   const waiting = Array.from({ length: 20 }, (_, index) => ({
     ...ids,
@@ -187,11 +189,14 @@ test("a running turn shows above a full page of waiting and folded prompts, whic
       ...turnReads("trn_20"),
       "/v1/sessions/ses_a/transcript trn_20",
       ...waiting.map(({ turnId }) => `/v1/turns/${turnId}`),
+      "/v1/turns/trn_22/steers CreatedAscending",
+      "/v1/turns/trn_21/steers CreatedAscending",
     ].sort(),
   );
 });
 
-test("a session whose last prompts were folded opens at the turn that ran them", async () => {
+test("a session whose last turn was cancelled without output opens at the turn before it and shows its steers", async () => {
+  hasOutput = true;
   const folded = {
     ...turns[1],
     turnId: "trn_folded",
@@ -203,6 +208,9 @@ test("a session whose last prompts were folded opens at the turn that ran them",
   };
   const ran = { ...turns[0], turnId: "trn_ran", prompt: "Prompt that ran", state: "Completed" };
   [folded, ran].forEach(answerTurn);
+  answers["/v1/turns/trn_folded/steers CreatedAscending"] = page([
+    { steerId: "str_a", turnId: "trn_folded", prompt: "Early steer", state: "Pending", createdAt: 20 },
+  ]);
   answers["/v1/sessions/ses_a/view"] = viewOf([folded, ran, ...turns.slice(1, 19)], "before trn_2", {
     state: "Idle",
     lastTurnId: "trn_ran",
@@ -212,6 +220,7 @@ test("a session whose last prompts were folded opens at the turn that ran them",
 
   await screen.findByText("Output of trn_ran", undefined, { timeout: 20_000 });
   await screen.findByText("Folded prompt");
+  screen.getByText("Early steer");
   screen.getByText(/Folded into the turn above/);
   assert.deepEqual(
     pageRequests(),
@@ -221,48 +230,89 @@ test("a session whose last prompts were folded opens at the turn that ran them",
       "/v1/sessions/ses_a/view",
       ...turnReads("trn_ran"),
       "/v1/turns/trn_folded",
+      "/v1/turns/trn_folded/steers CreatedAscending",
     ].sort(),
   );
 });
 
-test("a linked waiting turn shows its output once it starts, also after its host went silent", async () => {
+test("a linked waiting turn past the first page shows its output once it starts, also after its host went silent", async () => {
+  hasOutput = true;
   const linked = { ...turns[0], turnId: "trn_linked", prompt: "Linked prompt" };
   answerTurn({ ...linked, state: "Offered" });
-  const newer = Array.from({ length: 5 }, (_, index) => ({ ...linked, turnId: `trn_new_${index}`, state: "Offered" }));
+  const newer = Array.from({ length: 20 }, (_, index) => ({ ...linked, turnId: `trn_new_${index}`, state: "Offered" }));
   const silent = { state: "Unknown", heardAt: "2026-12-01T12:00:00Z" };
-  const viewWith = (state: object, changes?: object) =>
-    viewOf([...newer, { ...linked, ...state }, ...turns.slice(1)], "before trn_1", changes);
-  answers["/v1/sessions/ses_a/view"] = viewWith({ ...silent, detail: "The host is silent." }, silent);
+  const answerLinked = (state: object, changes?: object) => {
+    answers["/v1/sessions/ses_a/view"] = viewOf(newer, "before trn_linked", changes);
+    answers["/v1/sessions/ses_a/turns CreatedDescending before trn_linked"] = page(
+      [{ ...linked, ...state }, ...turns.slice(1)].map(withoutPrompt),
+    );
+  };
+  answerLinked({ ...silent, detail: "The host is silent." }, silent);
   open("/t/tnt_a/sessions/ses_a/turns/trn_linked");
   await screen.findByText("Linked prompt", undefined, { timeout: 20_000 });
+  screen.getByText("This is one turn of the session.");
 
-  answers["/v1/sessions/ses_a/view"] = viewWith({ state: "Offered" });
+  answerLinked({ state: "Offered" });
   await waitFor(() => screen.getByRole("textbox", { name: "Queue the next prompt" }), { timeout: 8_000 });
   requests.length = 0;
-  answers["/v1/sessions/ses_a/view"] = viewWith({ state: "Running" });
+  answerLinked({ state: "Running" });
   await waitFor(() => assert.ok(requests.includes("/v1/sessions/ses_a/transcript trn_linked")), { timeout: 8_000 });
   await screen.findByText("Output of trn_linked");
 });
 
-test("the details panel's cost counts every turn, and a refresh reads only the view again", async () => {
-  const costing = (id: number) => ({
-    ...turns[1],
-    turnId: `trn_c${id}`,
-    prompt: "Costing prompt",
-    cost: { costBasis: "Billed", costMicroUsd: id * 1_000_000 },
+const idle = { state: "Idle", lastTurnId: "trn_c3" };
+const costing = (id: number) => ({
+  ...turns[1],
+  turnId: `trn_c${id}`,
+  prompt: `Costing prompt ${id}`,
+  cost: { costBasis: "Billed", costMicroUsd: id * 1_000_000 },
+});
+const restOfTurns = "/v1/sessions/ses_a/turns CreatedDescending before trn_c2";
+const answerCosting = () => {
+  hasOutput = true;
+  [1, 2, 3, 4].map(costing).forEach(answerTurn);
+  answers[restOfTurns] = page([withoutPrompt(costing(1))]);
+  answers["/v1/sessions/ses_a/view"] = viewOf([costing(3), costing(2)], "before trn_c2", idle);
+};
+const scrollToTop = (t: TestContext) => {
+  let reachTop: (() => void) | undefined;
+  const { IntersectionObserver } = globalThis;
+  globalThis.IntersectionObserver = class extends IntersectionObserver {
+    readonly #report: IntersectionObserverCallback;
+    constructor(report: IntersectionObserverCallback) {
+      super(report);
+      this.#report = report;
+    }
+    override observe(target: Element): void {
+      reachTop = () => this.#report([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+    }
+    override disconnect(): void {
+      reachTop = undefined;
+    }
+  };
+  t.after(() => {
+    globalThis.IntersectionObserver = IntersectionObserver;
   });
-  [costing(3), costing(4)].forEach(answerTurn);
-  const rest = "/v1/sessions/ses_a/turns CreatedDescending before trn_c2";
-  answers[rest] = page([withoutPrompt(costing(1))]);
-  answers["/v1/sessions/ses_a/view"] = viewOf([costing(3), costing(2)], "before trn_c2", {
-    state: "Idle",
-    lastTurnId: "trn_c3",
-  });
+  return async (prompt: string) => {
+    await waitFor(
+      () => {
+        flushSync(() => reachTop?.());
+        assert.ok(screen.queryByText(prompt) !== null);
+      },
+      { timeout: 10_000 },
+    );
+  };
+};
+
+test("the details panel's cost counts every turn, and the transcript and a refresh read none of them again", async (t) => {
+  const scrollTo = scrollToTop(t);
+  answerCosting();
   const client = open("/t/tnt_a/sessions/ses_a?panel=details");
   await screen.findByText("$6.00", undefined, { timeout: 20_000 });
+  await scrollTo("Costing prompt 1");
 
   answers["/v1/sessions/ses_a/view"] = viewOf([costing(4), costing(3)], "before trn_c3", {
-    state: "Idle",
+    ...idle,
     lastTurnId: "trn_c4",
   });
   await client.invalidateQueries({ queryKey: sessionKey("tnt_a", "ses_a") });
@@ -270,6 +320,64 @@ test("the details panel's cost counts every turn, and a refresh reads only the v
   await screen.findByText("Output of trn_c4", undefined, { timeout: 10_000 });
   assert.deepEqual(
     requests.filter((path) => path.startsWith("/v1/sessions/ses_a/turns")),
-    [rest],
+    [restOfTurns],
   );
+});
+
+test("the details panel keeps every snapshot while a new one moves the first page", async () => {
+  hasOutput = true;
+  const snapshots = [4, 3, 2, 1].map((id) => ({
+    ...ids,
+    snapshotId: `snp_${id}`,
+    turnId: "trn_19",
+    snapshotSeq: id,
+    storageKey: `key/${id}`,
+    outcome: {
+      state: "Failed",
+      reason: "UploadExpired",
+      detail: `Snapshot ${id} expired.`,
+      failedAt: "2026-12-01T12:00:00Z",
+    },
+    createdAt: id,
+    updatedAt: id,
+  }));
+  const viewWith = (items: object[], nextCursor: string) => ({
+    ...viewOf(turns.slice(1), null, { state: "Idle", lastTurnId: "trn_19" }),
+    snapshots: { items, nextCursor },
+  });
+  const shown = () => screen.getAllByText(/^Snapshot \d expired\.$/).map(({ textContent }) => textContent);
+  answerTurn(turns[1] ?? { turnId: "" });
+  answers["/v1/sessions/ses_a/view"] = viewWith(snapshots.slice(1, 3), "before snp_2");
+  answers["/v1/sessions/ses_a/snapshots before snp_2"] = page(snapshots.slice(3));
+  const client = open("/t/tnt_a/sessions/ses_a?panel=details");
+  await screen.findByText("Snapshot 1 expired.", undefined, { timeout: 20_000 });
+
+  const rest = Promise.withResolvers<object>();
+  answers["/v1/sessions/ses_a/view"] = viewWith(snapshots.slice(0, 2), "before snp_3");
+  answers["/v1/sessions/ses_a/snapshots before snp_3"] = rest.promise;
+  await client.invalidateQueries({ queryKey: sessionKey("tnt_a", "ses_a") });
+  await waitFor(() => assert.ok(requests.includes("/v1/sessions/ses_a/snapshots before snp_3")));
+  assert.deepEqual(shown(), ["Snapshot 3 expired.", "Snapshot 2 expired.", "Snapshot 1 expired."]);
+
+  rest.resolve(page(snapshots.slice(2)));
+  await screen.findByText("Snapshot 4 expired.");
+  assert.equal(shown().length, 4);
+});
+
+test("a failed refresh stays on the page until a retry works, also while earlier turns load", async (t) => {
+  const scrollTo = scrollToTop(t);
+  answerCosting();
+  const client = open("/t/tnt_a/sessions/ses_a");
+  await screen.findByText("Output of trn_c3", undefined, { timeout: 20_000 });
+
+  const { "/v1/sessions/ses_a/view": view } = answers;
+  answers["/v1/sessions/ses_a/view"] = undefined;
+  await client.invalidateQueries({ queryKey: sessionKey("tnt_a", "ses_a") });
+  await screen.findByRole("alert");
+  await scrollTo("Costing prompt 1");
+  screen.getByRole("alert");
+
+  answers["/v1/sessions/ses_a/view"] = view;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => assert.equal(screen.queryAllByRole("alert").length, 0));
 });

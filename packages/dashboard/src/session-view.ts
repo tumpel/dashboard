@@ -17,10 +17,10 @@ export const sessionViewKey = (tenantId: string, sessionId: string) =>
 export const isUnfinished = ({ state }: TurnSummary): boolean =>
   state === "Offered" || state === "Running" || state === "Unknown";
 
-export const neverRan = (turn: TurnSummary): boolean =>
+export const mayNeverHaveRun = (turn: TurnSummary): boolean =>
   turn.state === "Offered" || (turn.state === "Failed" && turn.reason === "Cancelled" && turn.lineCount === 0);
 
-const olderHaveEnded = (turn: TurnSummary): boolean => turn.state !== "Unknown" && !neverRan(turn);
+const olderHaveEnded = (turn: TurnSummary): boolean => turn.state !== "Unknown" && !mayNeverHaveRun(turn);
 
 const joined = (known: TurnPage | undefined, read: TurnPage): TurnPage | undefined => {
   if (known === undefined || known.items.length === 0) return read.items.some(olderHaveEnded) ? read : undefined;
@@ -59,12 +59,17 @@ export const addOlderTurns = (
   sessionId: string,
   after: string,
   older: TurnPage,
-): readonly TurnSummary[] =>
-  client.setQueryData<SessionView>(sessionViewKey(tenantId, sessionId), (known) =>
-    known?.turns.nextCursor === after
-      ? { ...known, turns: { items: [...known.turns.items, ...older.items], nextCursor: older.nextCursor } }
-      : known,
-  )?.turns.items ?? [];
+): readonly TurnSummary[] => {
+  const query = client.getQueryCache().find<SessionView>({ queryKey: sessionViewKey(tenantId, sessionId) });
+  const view = query?.state.data;
+  if (query === undefined || view === undefined) return [];
+  const held = new Set(view.turns.items.map(({ turnId }) => turnId));
+  const added = older.items.filter(({ turnId }) => !held.has(turnId));
+  if (added.length === 0 && view.turns.nextCursor !== after) return view.turns.items;
+  const items = [...view.turns.items, ...added];
+  query.setState({ data: { ...view, turns: { items, nextCursor: older.nextCursor } } });
+  return items;
+};
 
 const NOTHING_YET = { items: [], nextCursor: null };
 

@@ -170,12 +170,14 @@ const QueuedAlert = ({ tenantId }: { tenantId: string }) => (
 const OpenSession = ({
   tenantId,
   view,
+  refresh,
   turnId,
   compactable,
   search,
 }: {
   tenantId: string;
   view: SessionView;
+  refresh: { error: Error | null; refetch: () => unknown };
   turnId: string | undefined;
   compactable: boolean;
   search: z.infer<typeof SessionViewSearchSchema>;
@@ -226,6 +228,7 @@ const OpenSession = ({
             {!personas.isPending && <span>{personaName(personas.data ?? [], session.personaId)}</span>}
           </div>
           <OriginLinks session={session} />
+          {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
           <FailureAlert tenantId={tenantId} session={session} />
           {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
         </header>
@@ -312,6 +315,7 @@ export const SessionDetailScreen = ({
       key={sessionId}
       tenantId={tenantId}
       view={view.data}
+      refresh={view}
       turnId={turnId}
       compactable={compactable}
       search={search}
