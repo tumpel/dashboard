@@ -146,7 +146,7 @@ const TurnItems = ({
   failureNoted: boolean;
 }) => {
   const { turnId, createdAt, updatedAt, state } = turn;
-  const linesComplete = !transcript.isError && transcript.data?.drained === true && !transcript.data.unrecognised;
+  const linesComplete = !transcript.isError && transcript.data?.finished === true && !transcript.data.unrecognised;
   const blocks = useMemo(
     () =>
       blocksOf({
