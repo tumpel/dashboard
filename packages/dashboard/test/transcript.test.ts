@@ -42,12 +42,12 @@ test("an older page leaves the view cursor in place", () => {
   assert.deepEqual(result, view);
 });
 
-const steer = (steerId: string, state: Steer["state"]): Steer => ({
+const steer = (steerId: string, state: Steer["state"], createdAt: number): Steer => ({
   steerId,
   turnId: "trn_1",
   prompt: steerId,
   state,
-  createdAt: 2,
+  createdAt,
 });
 
 test("lines group into messages, and a line without parts is one agent message", () => {
@@ -87,12 +87,31 @@ test("lines group into messages, and a line without parts is one agent message",
   ]);
 });
 
-test("steers follow the agent's lines in the order they were sent, whatever their state", () => {
+test("a steer sits before the lines that arrived after it was sent, whatever its state", () => {
   const blocks = blocksOf({
     turnId: "trn_1",
     prompt: "Fix it",
     promptedAt: 1,
-    steers: [steer("early", "Delivered"), steer("late", "Pending")],
+    steers: [steer("early", "Delivered", 15), steer("same-gap", "Delivered", 18), steer("late", "Pending", 40)],
+    lines: [
+      { lineSeq: 1, text: "one", createdAt: 10 },
+      { lineSeq: 2, text: "two", createdAt: 20 },
+      { lineSeq: 3, text: "three", createdAt: 20 },
+    ],
+  });
+
+  assert.deepEqual(
+    blocks.map(({ id }) => id),
+    ["trn_1", "trn_1-1-0", "early", "same-gap", "trn_1-2-0", "late"],
+  );
+});
+
+test("steers follow the lines of a control plane that sends no line times", () => {
+  const blocks = blocksOf({
+    turnId: "trn_1",
+    prompt: "Fix it",
+    promptedAt: 1,
+    steers: [steer("early", "Delivered", 15), steer("late", "Pending", 40)],
     lines: [{ lineSeq: 1, text: "one" }],
   });
 

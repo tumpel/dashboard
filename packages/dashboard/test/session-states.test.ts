@@ -171,6 +171,7 @@ const sentPrompts: string[] = [];
 const suspendedTurnOrders: (string | null)[] = [];
 const suspendedTurnReads: string[] = [];
 let holdSuspendedTurns: (() => Promise<void>) | undefined;
+const panelReads = new Map<string, unknown>();
 const sentTurn = {
   turnId: "trn_ses_suspended_2",
   tenantId: "tnt_a",
@@ -208,6 +209,7 @@ before(async () => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if (panelReads.has(url.pathname)) return reply(200, panelReads.get(url.pathname));
     if (request.method === "POST" && url.pathname === "/v1/sessions/ses_suspended/turns") {
       let body = "";
       request.setEncoding("utf8");
@@ -453,6 +455,39 @@ test("reaching the top while the turn list refreshes loads the earlier turns onc
 
   await screen.findByText("An older prompt.", undefined, { timeout: 10_000 });
   assert.deepEqual(suspendedTurnReads, ["newest asked", "newest answered", "older asked"]);
+});
+
+test("the details panel keeps the API's newest-first order of handovers and stop failures", async (t) => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  t.after(() => panelReads.clear());
+  const ids = { tenantId: "tnt_a", sessionId: "ses_suspended" };
+  const handover = { ...ids, turnId: "trn_1", hostId: "hst_1", boxId: "box_1", repositoryCredentialSource: "None" };
+  panelReads.set(
+    "/v1/sessions/ses_suspended/credential-handovers",
+    page([
+      { ...handover, credentialHandoverId: "chd_2", variableNames: ["NEW_TOKEN"], createdAt: 2 },
+      { ...handover, credentialHandoverId: "chd_1", variableNames: ["OLD_TOKEN"], createdAt: 1 },
+    ]),
+  );
+  const failure = { ...ids, reason: "NotAnswered", failedAt: "2026-01-01T00:00:00Z" };
+  panelReads.set(
+    "/v1/sessions/ses_suspended/stop-failures",
+    page([
+      { ...failure, stopFailureId: "stf_2", detail: "New stop.", createdAt: 2 },
+      { ...failure, stopFailureId: "stf_1", detail: "Old stop.", createdAt: 1 },
+    ]),
+  );
+  root = renderApp(
+    `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`,
+    "/t/tnt_a/sessions/ses_suspended",
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: /Details/ }, { timeout: 10_000 }));
+  const panel = within(await screen.findByRole("dialog", { name: "wise owl" }));
+  const textsOf = async (text: RegExp) => (await panel.findAllByText(text)).map(({ textContent }) => textContent);
+  assert.deepEqual(await textsOf(/_TOKEN$/), ["NEW_TOKEN", "OLD_TOKEN"]);
+  assert.deepEqual(await textsOf(/ stop\.$/), ["New stop.", "Old stop."]);
 });
 
 test("an unknown session state renders without throwing and shows the update message", async () => {
