@@ -44,6 +44,8 @@ import {
   useTurn,
   useTurns,
 } from "../queries";
+import { shortDigest } from "./prebuild/model";
+import { SessionPrebuildNote } from "./prebuild/session-layer";
 import { ARCHIVABLE, SessionActionDialogs, STOPPABLE } from "./session-actions";
 import { SessionCostTab } from "./session-cost";
 import { SessionStartupCard } from "./session-startup";
@@ -476,8 +478,6 @@ const Composer = ({
   );
 };
 
-const shortDigest = (digest: string): string => `sha256:${digest.slice(0, 12)}`;
-
 const imageText = (image: NonNullable<Session["lastTurnImage"]>): string => {
   if (image.kind === "Full") return `The latest turn boots guest image ${shortDigest(image.guestImageDigest)}.`;
   if (image.kind === "Unrecognised") return `The latest turn boots an image of kind ${UNRECOGNISED_LABEL}.`;
@@ -485,8 +485,13 @@ const imageText = (image: NonNullable<Session["lastTurnImage"]>): string => {
 };
 
 const BootNote = ({ session }: { session: Session }) => {
-  if (!session.lastTurnImage) return null;
-  return <p className="mb-4 text-sm text-muted-foreground">{imageText(session.lastTurnImage)}</p>;
+  if (!session.lastTurnImage && !session.prebuildLayer) return null;
+  return (
+    <div className="mb-4 grid gap-1">
+      {session.prebuildLayer && <SessionPrebuildNote layer={session.prebuildLayer} />}
+      {session.lastTurnImage && <p className="text-sm text-muted-foreground">{imageText(session.lastTurnImage)}</p>}
+    </div>
+  );
 };
 
 const ArchivedNote = () => (

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type UseMutationResult, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { SessionStartFromIssueSchema } from "@tumpel/schemas";
 import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
@@ -10,10 +10,12 @@ import {
   type GitHubRepositoryPath,
   type PersonaSummary,
   type Problem,
+  problemCode,
   type SessionStart,
   type SessionStartFromIssue,
   type StartedSession,
 } from "../api/port";
+import { wordingOf } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog.ts";
 import { Combobox, type ComboboxView } from "../components/combobox";
 import { EmptyState } from "../components/empty-state";
@@ -30,6 +32,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { cn } from "../lib";
+import { usePrebuildConfigurationOf } from "../prebuild-queries";
 import { keys, useIssues, usePersonas } from "../queries";
 import {
   fullName,
@@ -40,6 +43,7 @@ import {
   typedPathOf,
 } from "../repository-picker";
 import { sessionListKey } from "../session-list";
+import { NoPrebuildChoice, PREBUILD_REFUSAL_CODES, PrebuildRefusal } from "./prebuild/session-start";
 
 const ROUTE = "/t/$tenantId/sessions/new";
 
@@ -57,11 +61,6 @@ const repositoryPathOf = (value: string | undefined): GitHubRepositoryPath | nul
 const issueNumberOf = (value: string | undefined): number | null => {
   const result = IssueNumberSchema.safeParse(value);
   return result.success ? result.data : null;
-};
-
-const problemCode = (error: unknown): Problem["code"] | null => {
-  if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") return null;
-  return error.failure.problem.code;
 };
 
 const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: StartSource) => void }) => (
@@ -200,11 +199,21 @@ const StartRefusal = ({ tenantId, error }: { tenantId: string; error: unknown })
   );
 };
 
-const SubmitRow = ({ tenantId, pending, ready }: { tenantId: string; pending: boolean; ready: boolean }) => (
+const SubmitRow = ({
+  tenantId,
+  pending,
+  ready,
+  noPrebuild,
+}: {
+  tenantId: string;
+  pending: boolean;
+  ready: boolean;
+  noPrebuild: boolean;
+}) => (
   <div className="flex flex-wrap items-center justify-between gap-3">
     <div className="flex flex-wrap items-center gap-3">
       <Button type="submit" disabled={!ready || pending}>
-        {pending ? "Starting..." : "Start session"}
+        {pending ? "Starting..." : noPrebuild ? "Start without prebuild" : "Start session"}
       </Button>
       {pending && (
         <span role="status" className="text-sm text-muted-foreground">
@@ -261,6 +270,57 @@ const issueError = (error: unknown): string | null => {
   return `${problem.title}: ${problem.detail}. Pick an open issue.`;
 };
 
+const usePrebuildStart = <B extends SessionStart | SessionStartFromIssue>(
+  tenantId: string,
+  repository: string | null,
+  start: UseMutationResult<StartedSession, Error, B>,
+) => {
+  const [noPrebuild, setNoPrebuild] = useState(false);
+  const [retried, setRetried] = useState<Error | null>(null);
+  const configuration = usePrebuildConfigurationOf(tenantId, repository);
+  const refusedByPrebuild = start.isError && PREBUILD_REFUSAL_CODES.has(problemCode(start.error) ?? "");
+  const refusal = refusedByPrebuild ? start.error : start.isPending ? retried : null;
+  const send = (body: B, onError?: (error: Error) => void) => {
+    setRetried(null);
+    start.mutate(noPrebuild ? { ...body, noPrebuild: true } : body, { onError });
+  };
+  const retry = () => {
+    if (start.variables === undefined) return;
+    setRetried(start.error);
+    setNoPrebuild(true);
+    start.mutate({ ...start.variables, noPrebuild: true });
+  };
+  const choice =
+    repository === null ? null : (
+      <>
+        {configuration.isError && (
+          <ProblemBlock error={configuration.error} onRetry={() => void configuration.refetch()} />
+        )}
+        <NoPrebuildChoice
+          tenantId={tenantId}
+          configuration={configuration.isError ? undefined : configuration.data}
+          checked={noPrebuild}
+          disabled={start.isPending}
+          onChange={(checked) => {
+            start.reset();
+            setNoPrebuild(checked);
+          }}
+        />
+      </>
+    );
+  const refusalCard =
+    refusal === null ? null : (
+      <PrebuildRefusal
+        tenantId={tenantId}
+        wording={wordingOf(failureOf(refusal))}
+        configuration={configuration.data ?? null}
+        pending={start.isPending}
+        onStartWithoutPrebuild={retry}
+      />
+    );
+  return { noPrebuild, send, choice, refusalCard };
+};
+
 const useRepositorySearch = (tenantId: string, acceptsTyped: boolean, reset: () => void) => {
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
@@ -297,6 +357,11 @@ const IssueForm = ({
   const issueNumber = issueNumberOf(search.issue[0]);
   const start = useStart(tenantId, (body: SessionStartFromIssue) => api.startSessionFromIssue(body));
   const { target, listing, pick } = useRepositorySearch(tenantId, false, () => start.reset());
+  const prebuild = usePrebuildStart(
+    tenantId,
+    target === null ? null : `https://github.com/${target.owner}/${target.name}`,
+    start,
+  );
   const issues = useIssues(tenantId, target);
   const issue = issues.data?.find((item) => item.issueNumber === issueNumber) ?? null;
   const notConnected = listing.state === "NotConfigured" || listing.state === "NotConnected";
@@ -316,17 +381,12 @@ const IssueForm = ({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (target === null || issueNumber === null) return;
-    start.mutate(
-      { personaId, owner: target.owner, name: target.name, issueNumber, model: model.trim() },
-      {
-        onError: (error) => {
-          const code = problemCode(error);
-          if (code !== null && ISSUE_CODES.has(code) && target !== null) {
-            void queryClient.invalidateQueries({ queryKey: keys.issues(tenantId, target.owner, target.name) });
-          }
-        },
-      },
-    );
+    prebuild.send({ personaId, owner: target.owner, name: target.name, issueNumber, model: model.trim() }, (error) => {
+      const code = problemCode(error);
+      if (code !== null && ISSUE_CODES.has(code) && target !== null) {
+        void queryClient.invalidateQueries({ queryKey: keys.issues(tenantId, target.owner, target.name) });
+      }
+    });
   };
   const emptyIssues =
     target === null ? null : (
@@ -417,6 +477,7 @@ const IssueForm = ({
             />
           </Field>
           <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          {prebuild.choice}
           {issueNumber !== null && fieldError === null && (
             <div className="grid gap-1 rounded-lg border bg-muted/50 p-3 text-sm">
               <p className="font-semibold">The first prompt asks for:</p>
@@ -424,8 +485,9 @@ const IssueForm = ({
               <p>a draft pull request that closes #{issueNumber}</p>
             </div>
           )}
-          {start.isError && fieldError === null && <StartRefusal tenantId={tenantId} error={start.error} />}
-          <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} />
+          {prebuild.refusalCard ??
+            (start.isError && fieldError === null && <StartRefusal tenantId={tenantId} error={start.error} />)}
+          <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} noPrebuild={prebuild.noPrebuild} />
         </CardContent>
       </Card>
     </form>
@@ -444,6 +506,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   const model = search.model[0] ?? "";
   const start = useStart(tenantId, (body: SessionStart) => api.startSession(body));
   const { target, choice, pick } = useRepositorySearch(tenantId, true, () => start.reset());
+  const prebuild = usePrebuildStart(tenantId, choice === null ? null : htmlUrlOf(choice), start);
   const set = (field: "persona" | "model", value: string) => {
     start.reset();
     void navigate({ search: (current) => ({ ...current, [field]: value === "" ? [] : [value] }), replace: true });
@@ -451,7 +514,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (choice === null) return;
-    start.mutate({ personaId, repository: htmlUrlOf(choice), model: model.trim(), prompt: prompt.trim() });
+    prebuild.send({ personaId, repository: htmlUrlOf(choice), model: model.trim(), prompt: prompt.trim() });
   };
   const ready = personaId !== "" && choice !== null && model.trim() !== "" && prompt.trim() !== "";
   return (
@@ -468,6 +531,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
             onPick={pick}
           />
           <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          {prebuild.choice}
           <Field id={promptId} label="Prompt" error={null} hint={null}>
             <Textarea
               id={promptId}
@@ -480,8 +544,8 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
               }}
             />
           </Field>
-          {start.isError && <StartRefusal tenantId={tenantId} error={start.error} />}
-          <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} />
+          {prebuild.refusalCard ?? (start.isError && <StartRefusal tenantId={tenantId} error={start.error} />)}
+          <SubmitRow tenantId={tenantId} pending={start.isPending} ready={ready} noPrebuild={prebuild.noPrebuild} />
         </CardContent>
       </Card>
     </form>

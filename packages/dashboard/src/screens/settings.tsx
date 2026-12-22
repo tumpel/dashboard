@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import type { SessionLifecycleRead } from "../api/port";
+import type { PrebuildSettingsPatch, SessionLifecycleRead } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
+import { prebuildKeys, usePrebuildSettings } from "../prebuild-queries";
 import { keys, useOwner, useSessionLifecycle } from "../queries";
 import type { LifecycleKey } from "./lifecycle-timeouts";
+import { PrebuildSettingsCard } from "./prebuild/prebuild-settings";
 import { SessionLifecycleSettings } from "./session-lifecycle-settings";
 
 interface LifecycleChange {
@@ -34,6 +36,30 @@ export const SettingsScreen = () => {
     },
   });
 
+  const prebuildSettings = usePrebuildSettings(tenantId);
+  const savePrebuildSettings = useMutation({
+    scope: { id: prebuildKeys.settings(tenantId).join("/") },
+    mutationFn: (patch: PrebuildSettingsPatch) => api.updatePrebuildSettings(patch),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({ queryKey: prebuildKeys.settings(tenantId), exact: true });
+      queryClient.setQueryData(prebuildKeys.settings(tenantId), saved);
+    },
+  });
+
+  const prebuildSection = () => {
+    if (prebuildSettings.isPending) return <Skeleton aria-busy className="h-48 w-full max-w-2xl" />;
+    if (prebuildSettings.isError) {
+      return <ProblemBlock error={prebuildSettings.error} onRetry={() => void prebuildSettings.refetch()} />;
+    }
+    return (
+      <PrebuildSettingsCard
+        settings={prebuildSettings.data}
+        isOwner={owner}
+        onSave={(patch) => savePrebuildSettings.mutateAsync(patch)}
+      />
+    );
+  };
+
   const section = () => {
     if (lifecycle.isPending) return <Skeleton aria-busy className="h-64 w-full max-w-2xl" />;
     if (lifecycle.isError) return <ProblemBlock error={lifecycle.error} onRetry={() => void lifecycle.refetch()} />;
@@ -49,7 +75,10 @@ export const SettingsScreen = () => {
   return (
     <>
       <PageHeader title="Settings" />
-      {section()}
+      <div className="grid gap-6">
+        {section()}
+        {prebuildSection()}
+      </div>
     </>
   );
 };

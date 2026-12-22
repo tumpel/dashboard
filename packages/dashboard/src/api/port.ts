@@ -23,6 +23,11 @@ import type {
   PersonaCreateSchema,
   PersonaFileSchema,
   PersonaUpdateSchema,
+  PrebuildConfigurationCreateSchema,
+  PrebuildConfigurationPatchSchema,
+  PrebuildConfigurationStatusChoiceSchema,
+  PrebuildSettingsPatchSchema,
+  PrebuildTemplatePullRequestOpenSchema,
   PushSubscriptionCreateSchema,
   SecretKeySchema,
   SecretSetCreateSchema,
@@ -130,6 +135,19 @@ export type Harness = HarnessPinCreate["harness"];
 export type ReleaseManifest = Decoded<"ReleaseManifestSchema">;
 export type SessionLifecycleRead = Decoded<"SessionLifecycleReadSchema">;
 export type SessionLifecycleTimeouts = z.infer<typeof SessionLifecycleTimeoutsSchema>;
+export type PrebuildConfiguration = Decoded<"PrebuildConfigurationSchema">;
+export type PrebuildConfigurationCreate = z.infer<typeof PrebuildConfigurationCreateSchema>;
+export type PrebuildConfigurationPatch = z.infer<typeof PrebuildConfigurationPatchSchema>;
+export type PrebuildStatusChoice = z.infer<typeof PrebuildConfigurationStatusChoiceSchema>;
+export type PrebuildSettings = Decoded<"PrebuildSettingsSchema">;
+export type PrebuildSettingsPatch = z.infer<typeof PrebuildSettingsPatchSchema>;
+export type Prebuild = Decoded<"PrebuildSchema">;
+export type PrebuildFailure = Decoded<"PrebuildFailureSchema">;
+export type PrebuildPreview = Decoded<"PrebuildPreviewSchema">;
+export type PrebuildTemplate = Decoded<"PrebuildTemplateSchema">;
+export type PrebuildTemplatePullRequestOpen = z.infer<typeof PrebuildTemplatePullRequestOpenSchema>;
+export type PrebuildTemplatePullRequest = Decoded<"PrebuildTemplatePullRequestSchema">;
+export type SessionPrebuildLayer = Decoded<"SessionPrebuildLayerSchema">;
 export type PersonaCreate = z.infer<typeof PersonaCreateSchema>;
 export type PersonaUpdate = z.infer<typeof PersonaUpdateSchema>;
 export type Crew = Decoded<"CrewSchema">;
@@ -233,6 +251,9 @@ export const refusedAlone = (error: unknown): error is ApiFailure =>
   error.failure.status !== 401 &&
   error.failure.status !== 403;
 
+export const problemCode = (error: unknown): Problem["code"] | null =>
+  error instanceof ApiFailure && error.failure.kind === "Problem" ? error.failure.problem.code : null;
+
 export const isSignedOut = (error: unknown): boolean =>
   error instanceof ApiFailure && error.failure.kind === "Problem" && error.failure.status === 401;
 
@@ -261,6 +282,26 @@ export interface TumpelApi {
   listStopFailures(sessionId: string): Promise<StopFailure[]>;
   getSessionLifecycle(): Promise<SessionLifecycleRead>;
   setSessionLifecycle(timeouts: SessionLifecycleTimeouts): Promise<SessionLifecycleRead>;
+  listPrebuildConfigurations(repository?: string): Promise<PrebuildConfiguration[]>;
+  getPrebuildConfiguration(prebuildConfigurationId: string): Promise<PrebuildConfiguration>;
+  createPrebuildConfiguration(body: PrebuildConfigurationCreate): Promise<PrebuildConfiguration>;
+  updatePrebuildConfiguration(
+    prebuildConfigurationId: string,
+    patch: PrebuildConfigurationPatch,
+  ): Promise<PrebuildConfiguration>;
+  setPrebuildConfigurationStatus(
+    prebuildConfigurationId: string,
+    status: PrebuildStatusChoice,
+  ): Promise<PrebuildConfiguration>;
+  deletePrebuildConfiguration(prebuildConfigurationId: string): Promise<void>;
+  getPrebuildSettings(): Promise<PrebuildSettings>;
+  updatePrebuildSettings(patch: PrebuildSettingsPatch): Promise<PrebuildSettings>;
+  newestPrebuild(repository: string): Promise<Prebuild | null>;
+  getPrebuildFailure(prebuildId: string): Promise<PrebuildFailure>;
+  previewPrebuild(repository: string, branch: string): Promise<PrebuildPreview>;
+  listPrebuildTemplates(): Promise<PrebuildTemplate[]>;
+  openPrebuildTemplatePullRequest(body: PrebuildTemplatePullRequestOpen): Promise<PrebuildTemplatePullRequest>;
+  getPrebuildTemplatePullRequest(repository: string, branch: string): Promise<PrebuildTemplatePullRequest | null>;
   listPersonas(): Promise<PersonaSummary[]>;
   getGitHubConnection(): Promise<GitHubConnection>;
   listGitHubInstallations(): Promise<GitHubInstallation[]>;
