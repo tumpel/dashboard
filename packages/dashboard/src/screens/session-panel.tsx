@@ -122,7 +122,7 @@ const Actions = ({ session, onAsk }: { session: SessionSummary; onAsk: (action: 
   );
 };
 
-const WaitingActions = ({ tenantId, sessionId }: Pick<Session, "tenantId" | "sessionId">) => {
+const WaitingActions = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId" | "sessionId">) => {
   const navigate = useNavigate();
   const filters = useSearch({ from: "/t/$tenantId/sessions" });
   const { scrollToEnd } = useMessageScroller();
@@ -227,8 +227,7 @@ export const SessionPanel = ({
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
       <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
-        {session.state === "Idle" &&
-        [session.lastTurn, ...(turns.data ?? [])].some(({ state }) => state === "Offered") ? (
+        {session.state === "Idle" && view.turns.items.some(({ state }) => state === "Offered") ? (
           <WaitingActions tenantId={tenantId} sessionId={session.sessionId} />
         ) : (
           <Actions

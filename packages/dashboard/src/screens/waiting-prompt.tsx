@@ -3,21 +3,14 @@ import type { TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
-import { sessionKey } from "../session-list";
-import { isTranscriptKey, turnKey } from "../transcript-queries";
+import { showTurn } from "../session-view";
 
-export const WaitingPrompt = ({ turn: { tenantId, sessionId, turnId } }: { turn: TurnSummary }) => {
+export const WaitingPrompt = ({ turn: { tenantId, turnId } }: { turn: TurnSummary }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const cancel = useMutation({
     mutationFn: () => api.cancelTurn(turnId),
-    onSuccess: (cancelled) => {
-      queryClient.setQueryData(turnKey(tenantId, turnId), cancelled);
-      return queryClient.invalidateQueries({
-        queryKey: sessionKey(tenantId, sessionId),
-        predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
-      });
-    },
+    onSuccess: (cancelled) => showTurn(queryClient, tenantId, cancelled),
   });
   return (
     <div className="grid gap-2">
