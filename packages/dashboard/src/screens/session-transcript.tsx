@@ -124,7 +124,7 @@ const TurnItems = ({
   turn,
   name,
   reads: { prompt, steers, transcript },
-  sender,
+  principalId,
   now,
   rawTitle,
   failureNoted,
@@ -132,12 +132,13 @@ const TurnItems = ({
   turn: TurnSummary;
   name: string;
   reads: Reads[number];
-  sender: Sender;
+  principalId: string | undefined;
   now: number;
   rawTitle: string | null;
   failureNoted: boolean;
 }) => {
-  const { turnId, createdAt, updatedAt, state } = turn;
+  const { turnId, sessionId, createdAt, updatedAt, state } = turn;
+  const sender = senderOf(turn.sender, { principalId, sessionId });
   const linesComplete = !transcript.isError && transcript.data?.finished === true && !transcript.data.unrecognised;
   const blocks = useMemo(
     () =>
@@ -299,10 +300,7 @@ const OneTurn = ({
           turn={turn}
           name="This turn"
           reads={reads}
-          sender={senderOf(turn.sender, {
-            principalId: whoami.data?.principal.principalId,
-            sessionId: turn.sessionId,
-          })}
+          principalId={whoami.data?.principal.principalId}
           now={now}
           rawTitle={compact ? null : rawTitleOf(turn, now)}
           failureNoted
@@ -401,10 +399,7 @@ const SessionTurns = ({
               turn={turn}
               name={hasNextPage ? "This turn" : `Turn ${start + position + 1}`}
               reads={read}
-              sender={senderOf(turn.sender, {
-                principalId: whoami.data?.principal.principalId,
-                sessionId: turn.sessionId,
-              })}
+              principalId={whoami.data?.principal.principalId}
               now={now}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn !== newest || session.state === "Archived"}
