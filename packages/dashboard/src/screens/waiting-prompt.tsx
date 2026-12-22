@@ -18,7 +18,7 @@ export const WaitingPrompt = ({ turn: { tenantId, sessionId, turnId } }: { turn:
   });
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-3 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm text-muted-foreground">
         <p>This prompt is waiting to start.</p>
         <Button size="sm" variant="secondary" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
           {cancel.isPending ? "Cancelling..." : "Cancel the prompt"}
