@@ -66,12 +66,13 @@ test("Minute buckets need a window that starts within 8 days, however short it i
   assert.deepEqual(fittingBuckets({ from: NOW - 3_600_000, to: NOW }, NOW), ["Minute", "Hour", "Day"]);
 });
 
-test("a custom range must end by now, start before it ends and start within 400 days", () => {
+test("a custom range must end by now, start before it ends and cover at most 400 days", () => {
   const day = 86_400_000;
   assert.equal(customRangeValid({ from: NOW - day, to: NOW }, NOW), true);
   assert.equal(customRangeValid({ from: NOW - day, to: NOW + 1 }, NOW), false);
   assert.equal(customRangeValid({ from: NOW - day, to: NOW - day }, NOW), false);
   assert.equal(customRangeValid({ from: NOW - 401 * day, to: NOW }, NOW), false);
+  assert.equal(customRangeValid({ from: NOW - 800 * day, to: NOW - 790 * day }, NOW), true);
   assert.equal(customRangeValid({ from: Number.NaN, to: NOW }, NOW), false);
 });
 
