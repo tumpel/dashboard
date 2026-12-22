@@ -171,8 +171,8 @@ export const Transcript = ({
   const visible = transcript.slice(hidden);
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <MessageScroller className="min-h-0 flex-1">
-        <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-4 md:px-8">
+      <MessageScroller className="mt-2 min-h-0 flex-1">
+        <MessageScrollerViewport aria-label="Transcript" className="scroll-fade-y px-4 pt-3 md:px-8">
           <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
             {hidden > 0 && (
               <MessageScrollerItem key={`earlier-${hidden}`} messageId={`earlier-${hidden}`}>

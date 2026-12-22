@@ -10,14 +10,15 @@ import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { formatMib, repositoryLabel } from "../fleet";
-import { formatValue, sessionCost } from "../metrics";
+import { sessionCost } from "../metrics";
 import { ARCHIVABLE, STOPPABLE } from "../screens/session-actions";
 import { RightPanel } from "../shell/right-panel";
 import { TENANT_ID } from "./harness";
 import { type DesignSession, NOW, PERSONA_NAMES, type Subscription, sessionTitle } from "./session-page-fixtures";
 import { ago } from "./session-page-transcript";
 
-const dollars = (value: number): string => formatValue(value, "uUSD", "Sum");
+const DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const dollars = (microDollars: number): string => DOLLARS.format(microDollars / 1_000_000);
 
 const Rows = ({ children }: { children: ReactNode }) => (
   <ul className="grid grid-cols-[minmax(0,1fr)] divide-y rounded-lg border px-3 text-sm">{children}</ul>
@@ -51,7 +52,7 @@ const SubscriptionFacts = ({ subscription }: { subscription: Subscription }) => 
         <Link
           to="/t/$tenantId/personas/crews/$crewId"
           params={{ tenantId: TENANT_ID, crewId: subscription.crewId ?? "" }}
-          className="text-primary hover:underline"
+          className="text-primary hover:underline max-sm:items-start"
         >
           Webhooks crew
         </Link>

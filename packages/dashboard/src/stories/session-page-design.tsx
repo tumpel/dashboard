@@ -147,7 +147,7 @@ const SessionList = ({
           <PlusIcon />
         </StartSession>
       </div>
-      <fieldset className="flex gap-1 overflow-x-auto">
+      <fieldset className="flex shrink-0 gap-1 overflow-x-auto">
         <legend className="sr-only">Filter by state</legend>
         {[null, ...QUICK_STATES].map((state) => (
           <Button
@@ -262,9 +262,9 @@ const FailureAlert = ({ session, onRetry }: { session: Session; onRetry: () => v
   const { lastTurn } = session;
   if (dismissed || !lastTurnFailed(session) || lastTurn.state !== "Failed") return null;
   return (
-    <Alert variant="destructive">
+    <Alert variant="destructive" className="has-data-[slot=alert-action]:pr-12">
       <AlertTitle>The last turn ran out of time</AlertTitle>
-      <AlertDescription>{lastTurn.detail}</AlertDescription>
+      <AlertDescription className="text-pretty">{lastTurn.detail}</AlertDescription>
       <p className="text-foreground">Its files are saved. Ask for a smaller step, or try the same prompt again.</p>
       <Button size="sm" variant="secondary" className="mt-2 justify-self-start" onClick={onRetry}>
         <RotateCwIcon aria-hidden /> Try again
@@ -281,12 +281,18 @@ const FailureAlert = ({ session, onRetry }: { session: Session; onRetry: () => v
 const QueuedAlert = () => (
   <Alert>
     <AlertTitle>Waiting for a host</AlertTitle>
-    <AlertDescription>
-      Every host is full. This session starts on its own as soon as one has room.{" "}
-      <Link to="/t/$tenantId/hosts" params={{ tenantId: TENANT_ID }} search={{ state: [] }}>
-        See the hosts
-      </Link>
+    <AlertDescription className="text-pretty">
+      Every host is full. This session starts on its own as soon as one has room.
     </AlertDescription>
+    <Button
+      size="sm"
+      variant="secondary"
+      className="mt-2 justify-self-start"
+      nativeButton={false}
+      render={<Link to="/t/$tenantId/hosts" params={{ tenantId: TENANT_ID }} search={{ state: [] }} />}
+    >
+      See the hosts
+    </Button>
   </Alert>
 );
 
@@ -298,20 +304,20 @@ const Composer = ({ session, onSend }: { session: Session; onSend: (prompt: stri
   if (session.state === "Archived") {
     return (
       <div className={`${COMPOSER_CLASS} grid gap-2`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">This session is archived, so it takes no more prompts.</p>
-          <StartSession variant="secondary" size="sm">
-            <PlusIcon aria-hidden /> Start a new one
+        <p className="text-sm text-muted-foreground">This session is archived, so it takes no more prompts.</p>
+        <div className="flex items-end gap-2">
+          <Textarea disabled aria-label="Next prompt" placeholder="Send the next prompt" className="min-h-10 bg-card" />
+          <StartSession size="lg" className="h-10">
+            <PlusIcon aria-hidden /> New session
           </StartSession>
         </div>
-        <Textarea disabled aria-label="Next prompt" placeholder="Send the next prompt" className="min-h-10 bg-card" />
       </div>
     );
   }
   const label = running
     ? "Steer the running turn"
     : session.state === "Queued"
-      ? "Add a prompt for after the first turn"
+      ? "Queue the next prompt"
       : "Send the next prompt";
   const send = () => {
     if (draft.trim() === "") return;
@@ -424,8 +430,11 @@ const SessionView = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-2 md:px-8 md:pt-6">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-1">
           <h1 className="min-w-0 flex-1 text-lg font-title wrap-anywhere md:text-xl">{sessionTitle(session)}</h1>
+          <Button variant={raw ? "secondary" : "ghost"} aria-pressed={raw} onClick={() => setRaw(!raw)}>
+            <CodeXmlIcon aria-hidden /> <span className="max-md:sr-only">Raw lines</span>
+          </Button>
           <Button variant="secondary" aria-expanded={panel} onClick={() => setPanel(true)}>
             <PanelRightOpenIcon aria-hidden /> Details<span className="hidden md:inline"> and actions</span>
           </Button>
@@ -434,15 +443,6 @@ const SessionView = ({
           <StateLabel state={session.state} />
           <span>{repositoryLabel(session.repository)}</span>
           <span>{personaNameOf(session.personaId)}</span>
-          <Button
-            size="xs"
-            variant={raw ? "secondary" : "ghost"}
-            aria-pressed={raw}
-            className="ml-auto"
-            onClick={() => setRaw(!raw)}
-          >
-            <CodeXmlIcon aria-hidden /> Raw lines
-          </Button>
         </div>
         <OriginLinks session={session} />
         <FailureAlert session={session} onRetry={() => send(transcript.at(-1)?.turn.prompt ?? "")} />

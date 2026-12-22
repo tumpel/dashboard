@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { CrewsShell } from "./crews-shell";
 import { DesignFrame } from "./design-frame";
 import { SessionPage, type SessionPageProps } from "./session-page-design";
 import { DESIGN_SESSIONS } from "./session-page-fixtures";
@@ -10,7 +11,7 @@ const SessionPageStory = ({ open, ...page }: Partial<SessionPageProps> & { open?
   const [pages] = useState(() => ({
     "/sessions/{-$sessionId}": () => <SessionPage sessions={DESIGN_SESSIONS} {...page} />,
   }));
-  return <DesignFrame path={open === undefined ? "/sessions" : `/sessions/${open}`} pages={pages} />;
+  return <DesignFrame path={open === undefined ? "/sessions" : `/sessions/${open}`} pages={pages} shell={CrewsShell} />;
 };
 
 const meta: Meta<typeof SessionPageStory> = { title: "Design/Session page", component: SessionPageStory };
