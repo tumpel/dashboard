@@ -492,19 +492,6 @@ export const createHttpApi = (
         (data) => decode("HarnessCatalogPageSchema", data),
         (after) => client.GET("/v1/harnesses", { params: { query: { after } } }),
       ),
-    listHarnessPins: () =>
-      settlePages(
-        "HarnessCatalog_listPins",
-        (data) => decode("EffectiveHarnessVersionPageSchema", data),
-        (after) => client.GET("/v1/harnesses/pins", { params: { query: { after } } }),
-      ),
-    pinHarness: (pin) =>
-      settle("HarnessCatalog_pin", "HarnessPinSchema", client.PUT("/v1/harnesses/pins", { body: pin })),
-    unpinHarness: (harness) =>
-      settleEmpty(
-        "HarnessCatalog_unpin",
-        client.DELETE("/v1/harnesses/pins/{harness}", { params: { path: { harness } } }),
-      ),
     currentRelease: () => settle("Releases_current", "ReleaseManifestSchema", client.GET("/v1/releases/current")),
     getPersona: (personaId) =>
       settle(

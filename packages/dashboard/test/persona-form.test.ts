@@ -90,7 +90,7 @@ before(async () => {
       });
     }
     if (request.url === "/v1/harnesses") return reply(200, page([claudeCode]));
-    if (["/v1/harnesses/pins", "/v1/secret-sets", "/v1/connectors"].includes(request.url ?? "")) {
+    if (["/v1/secret-sets", "/v1/connectors"].includes(request.url ?? "")) {
       return reply(200, page([]));
     }
     reply(404, {

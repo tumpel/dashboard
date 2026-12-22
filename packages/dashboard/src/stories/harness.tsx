@@ -5,7 +5,6 @@ import {
   type Arbiter,
   type AuthPort,
   type Crew,
-  type EffectiveHarnessVersion,
   type HarnessCatalogEntry,
   type Host,
   PERSONA_FILE_MEDIA_TYPE,
@@ -303,48 +302,45 @@ export const signedOutFailure = problem(
 
 const digest = (seed: string): string => seed.repeat(64).slice(0, 64);
 
-const claudeCode = (harnessVersion: string): HarnessCatalogEntry => ({
-  harness: "ClaudeCode",
-  harnessVersion,
-  credentialChoice: "CatalogOrder",
-  credentials: [
-    {
-      provider: "Anthropic",
-      kind: "ApiKey",
-      variable: "ANTHROPIC_API_KEY",
-      fixed: [],
-      arguments: [],
-      costBasis: "Billed",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-    {
-      provider: "Anthropic",
-      kind: "SubscriptionToken",
-      variable: "CLAUDE_CODE_OAUTH_TOKEN",
-      fixed: [],
-      arguments: [],
-      costBasis: "NotBilled",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-    {
-      provider: "OpenRouter",
-      kind: "ApiKey",
-      variable: "ANTHROPIC_AUTH_TOKEN",
-      fixed: [{ name: "ANTHROPIC_BASE_URL", value: "https://openrouter.ai/api" }],
-      arguments: [],
-      costBasis: "Billed",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-  ],
-  personaFilePaths: [".claude/CLAUDE.md", ".claude/settings.json", ".claude/agents/reviewer.md"],
-  installRecipe: { kind: "Npm", package: "placeholder-claude-code", packageVersion: harnessVersion },
-  compactTranscript: true,
-  goals: false,
-});
-
 export const CATALOG: HarnessCatalogEntry[] = [
-  claudeCode("2.1.5"),
-  claudeCode("2.1.4"),
+  {
+    harness: "ClaudeCode",
+    harnessVersion: "2.1.4",
+    credentialChoice: "CatalogOrder",
+    credentials: [
+      {
+        provider: "Anthropic",
+        kind: "ApiKey",
+        variable: "ANTHROPIC_API_KEY",
+        fixed: [],
+        arguments: [],
+        costBasis: "Billed",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+      {
+        provider: "Anthropic",
+        kind: "SubscriptionToken",
+        variable: "CLAUDE_CODE_OAUTH_TOKEN",
+        fixed: [],
+        arguments: [],
+        costBasis: "NotBilled",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+      {
+        provider: "OpenRouter",
+        kind: "ApiKey",
+        variable: "ANTHROPIC_AUTH_TOKEN",
+        fixed: [{ name: "ANTHROPIC_BASE_URL", value: "https://openrouter.ai/api" }],
+        arguments: [],
+        costBasis: "Billed",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+    ],
+    personaFilePaths: [".claude/CLAUDE.md", ".claude/settings.json", ".claude/agents/reviewer.md"],
+    installRecipe: { kind: "Npm", package: "placeholder-claude-code", packageVersion: "2.1.4" },
+    compactTranscript: true,
+    goals: false,
+  },
   {
     harness: "Codex",
     harnessVersion: "0.48.0",
@@ -441,14 +437,6 @@ export const CATALOG: HarnessCatalogEntry[] = [
     compactTranscript: true,
     goals: false,
   },
-];
-
-export const PINS: EffectiveHarnessVersion[] = [
-  { harness: "ClaudeCode", harnessVersion: "2.1.4", pinned: true },
-  { harness: "Codex", harnessVersion: "0.48.0", pinned: true },
-  { harness: "OpenCode", harnessVersion: "1.0.2", pinned: false },
-  { harness: "PiDev", harnessVersion: "0.9.0", pinned: false },
-  { harness: "MistralAgent", harnessVersion: "3.2.0", pinned: false },
 ];
 
 const image = (
@@ -806,9 +794,6 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     },
     ...sessionFakes(SESSIONS, PERSONAS, NOW),
     listHarnessCatalog: async () => CATALOG,
-    listHarnessPins: async () => PINS,
-    pinHarness: async (pin) => ({ ...pin, updatedAt: NOW }),
-    unpinHarness: async () => undefined,
     currentRelease: async () => RELEASE,
     getSessionLifecycle: async () => ({ timeouts: {}, resolved: RESOLVED_LIFECYCLE }),
     setSessionLifecycle: async (timeouts) => ({

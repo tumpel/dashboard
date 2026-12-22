@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EffectiveHarnessVersion, HarnessCatalogEntry, PersonaSummary, SecretSet } from "../src/api/port.ts";
-import { catalogEntryOf, HARNESS_LABELS } from "../src/catalog.ts";
+import type { HarnessCatalogEntry, PersonaSummary, SecretSet } from "../src/api/port.ts";
+import { HARNESS_LABELS } from "../src/catalog.ts";
 import { readyPersona } from "../src/fleet.ts";
 import { catalogKinds, catalogProviders, catalogVariable, withSecret } from "../src/secret-wizard.ts";
 
@@ -20,7 +20,7 @@ const vibe = (harnessVersion: string): HarnessCatalogEntry => ({
       modelSupport: { kind: "Listed", models: ["mistral-large-4-0", "mistral-medium-3.5"] },
     },
   ],
-  personaFilePaths: harnessVersion === "3.2.0" ? [".vibe/config.toml", ".vibe/AGENTS.md"] : [],
+  personaFilePaths: [".vibe/config.toml", ".vibe/AGENTS.md"],
   installRecipe: {
     kind: "UvTool",
     package: "mistral-vibe",
@@ -59,14 +59,6 @@ const set = (keys: SecretSet["keys"]): SecretSet => ({
 
 test("every screen names the MistralAgent harness Mistral Vibe", () => {
   assert.equal(HARNESS_LABELS.MistralAgent, "Mistral Vibe");
-});
-
-test("the persona form offers the .vibe files of the Vibe version the tenant runs", () => {
-  const versions: EffectiveHarnessVersion[] = [{ harness: "MistralAgent", harnessVersion: "3.2.0", pinned: false }];
-  assert.deepEqual(catalogEntryOf([vibe("3.1.0"), vibe("3.2.0")], versions, "MistralAgent")?.personaFilePaths, [
-    ".vibe/config.toml",
-    ".vibe/AGENTS.md",
-  ]);
 });
 
 test("a pasted Mistral API key fills MISTRAL_API_KEY and replaces the set's Mistral key", () => {

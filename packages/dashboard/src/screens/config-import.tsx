@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfigExpiryValueSchema, PersonaFileLimit, TenantConfigSchema } from "@tumpel/schemas";
 import { type ChangeEvent, useId, useState } from "react";
 import {
+  type ConfigChange,
   type ConfigPlan,
   PERSONA_FILE_MEDIA_TYPE,
   type TenantConfig,
@@ -74,10 +75,19 @@ const applyFile = async (api: TumpelApi, from: string, bytes: Uint8Array<ArrayBu
   return { source: "Stored", from, mediaType: PERSONA_FILE_MEDIA_TYPE, digest, sizeBytes: bytes.byteLength };
 };
 
+const OMITTED_LABELS: Partial<Record<ConfigChange["resource"], string>> = {
+  Persona: "persona",
+  SecretSet: "secret set",
+  Trigger: "trigger",
+  Arbiter: "arbiter",
+  Crew: "crew",
+};
+
 const omitted = (plan: ConfigPlan): string[] =>
-  plan.changes
-    .filter((change) => change.action === "Delete" && change.resource !== "HarnessPin")
-    .map((change) => `${change.resource === "Persona" ? "persona" : "secret set"} ${change.name}`);
+  plan.changes.flatMap(({ action, resource, name }) => {
+    const label = OMITTED_LABELS[resource];
+    return action === "Delete" && label !== undefined ? [`${label} ${name}`] : [];
+  });
 
 const PlanList = ({ plan, title }: { plan: ConfigPlan; title: string }) => {
   const deletes = omitted(plan);

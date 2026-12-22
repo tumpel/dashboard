@@ -15,7 +15,7 @@ export const Default390Px: Story = { args: { path: tenantPath("/harnesses") }, g
 export const Loading: Story = {
   args: {
     path: tenantPath("/harnesses"),
-    api: fakeApi({ listHarnessCatalog: never, listHarnessPins: never, currentRelease: never }),
+    api: fakeApi({ listHarnessCatalog: never, currentRelease: never }),
   },
 };
 
