@@ -35,7 +35,7 @@ import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
+import { type SessionListFilterInput, sessionKey, sessionListKey, sessionListOptions } from "./session-list.ts";
 import { olderTurnsOptions, sessionViewOptions } from "./session-view.ts";
 import {
   isTranscriptKey,
@@ -62,6 +62,7 @@ export const keys = {
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
+  sessionStatuses: (tenantId: string) => [...sessionListKey(tenantId), "statuses"] as const,
   turns: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "turns"] as const,
   subscription: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "subscription"] as const,
   snapshots: (tenantId: string, sessionId: string) => [tenantId, "sessions", sessionId, "snapshots"] as const,
@@ -184,6 +185,11 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
     ...sessionListOptions(api, tenantId, filters),
     placeholderData: (shown, query) => (query?.queryKey[0] === tenantId ? shown : undefined),
   });
+};
+
+export const useSessionStatuses = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ queryKey: keys.sessionStatuses(tenantId), queryFn: () => api.listSessionStatuses() });
 };
 
 export const useSessionView = (tenantId: string, sessionId: string) => {

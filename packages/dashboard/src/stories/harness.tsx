@@ -28,7 +28,7 @@ import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
 import { mistralFakes } from "./mistral-fixtures";
 import { openRouterFakes } from "./openrouter-fixtures";
-import { type PlacedSession, sessionFakes, viewOf } from "./session-fixtures";
+import { type PlacedSession, sessionFakes, statusOf, viewOf } from "./session-fixtures";
 import { triggerFakes } from "./trigger-fixtures";
 
 export const NOW = Date.parse("2026-11-15T14:02:11+01:00");
@@ -792,6 +792,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
         nextCursor: start + SESSION_PAGE_SIZE < SESSIONS.length ? (items.at(-1)?.sessionId ?? null) : null,
       };
     },
+    listSessionStatuses: async () => SESSIONS.filter(({ state }) => state !== "Archived").map(statusOf),
     ...sessionFakes(SESSIONS, PERSONAS, NOW),
     listOlderTurns: async () => ({ items: [], nextCursor: null }),
     listHarnessCatalog: async () => CATALOG,

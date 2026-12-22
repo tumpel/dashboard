@@ -4,11 +4,13 @@ import {
   type GitHubRepository,
   type Persona,
   type Session,
+  type SessionStatus,
   type TranscriptPage,
   type TranscriptQuery,
   type TumpelApi,
   type Turn,
 } from "../api/port";
+import { sessionLabel } from "../fleet";
 import { personaSummary } from "./summaries";
 
 export type PlacedSession = Session & { hostId: string; boxId: string };
@@ -131,6 +133,18 @@ export const turnFakes = (
     if (turn === undefined) throw notFound("turn", turnId);
     return turn;
   },
+});
+
+export const statusOf = (session: Session): SessionStatus => ({
+  sessionId: session.sessionId,
+  label: sessionLabel(session),
+  state: session.state,
+  enteredAt: new Date(session.updatedAt).toISOString(),
+  personaId: session.personaId,
+  repository: session.repository,
+  tags: session.tags,
+  lastTurn: { turnId: session.lastTurnId, changedAt: session.lastTurnAt, state: "Running" },
+  waitingTurns: 0,
 });
 
 const VIEW_PAGE_SIZE = 20;

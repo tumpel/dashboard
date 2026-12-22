@@ -54,6 +54,7 @@ export const NOTHING_DONE: Partial<TumpelApi> = {
   listHosts: async () => [],
   listHostUsage: async () => [],
   listSessions: async () => ({ items: [], nextCursor: null }),
+  listSessionStatuses: async () => [],
   listOAuthGrants: async () => [DASHBOARD_GRANT],
   listPersonas: async () => [personaSummary(DEFAULT_PERSONA)],
   listSecretSets: async () => [DEFAULT_SET],

@@ -94,6 +94,7 @@ export type Session = Decoded<"SessionSchema">;
 export type SessionPage = Decoded<"SessionPageSchema">;
 export type SessionSummary = SessionPage["items"][number];
 export type SessionView = Decoded<"SessionViewSchema">;
+export type SessionStatus = Decoded<"SessionStatusPageSchema">["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 
 export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
@@ -275,6 +276,7 @@ export interface TumpelApi {
   removeHost(hostId: string): Promise<void>;
   mintEnrolmentToken(expiresInSeconds: number): Promise<MintedEnrolmentToken>;
   listSessions(query: Omit<SessionListQuery, "limit" | "withTotal">): Promise<SessionPage>;
+  listSessionStatuses(): Promise<SessionStatus[]>;
   getSession(sessionId: string): Promise<Session>;
   getSessionView(sessionId: string): Promise<SessionView>;
   startSession(body: SessionStart): Promise<StartedSession>;

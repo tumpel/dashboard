@@ -273,6 +273,12 @@ export const createHttpApi = (
           },
         }),
       ),
+    listSessionStatuses: () =>
+      settlePages(
+        "SessionStatuses_list",
+        (data) => decode("SessionStatusPageSchema", data),
+        (after) => client.GET("/v1/session-statuses", { params: { query: { limit: SESSION_PAGE_SIZE, after } } }),
+      ),
     getSession: (sessionId) =>
       settle(
         "Sessions_get",
