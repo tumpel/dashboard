@@ -13,17 +13,23 @@ const connectionLoadingPhoneStory = "dashboard-connections-connectionlist--loadi
 const connectionLongLoginPhoneStory = "dashboard-connections-connectionlist--long-account-login-390-px";
 const personaLongPathPhoneStory = "dashboard-personas-personaform--long-file-path-390-px";
 const personaLongPath = ".claude/agents/a-particularly-long-reviewer-agent-name-that-keeps-going/reviewer.md";
+const listedTurnStory = "dashboard-sessions-sessionpage--opened-at-a-listed-turn";
+const listedTurn = "trn_ses_long_6";
+const waitingPromptStory = "dashboard-sessions-sessionpage--prompt-waiting-panel";
 const checkedStories = new Set([
   metricsPhoneStory,
   revokePhoneStory,
   connectionLoadingPhoneStory,
   connectionLongLoginPhoneStory,
   personaLongPathPhoneStory,
+  listedTurnStory,
+  waitingPromptStory,
 ]);
 const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
   { name: "390x844", width: 390, height: 844 },
   { name: "360x800", width: 360, height: 800 },
+  ...(check ? [{ name: "1280x800", width: 1280, height: 800 }] : []),
 ];
 const contentTypes = new Map([
   [".css", "text/css"],
@@ -109,6 +115,43 @@ for (const viewport of viewports) {
         await page.getByText("Host revoked. Its connection is closed.", { exact: true }).waitFor();
       }
     }
+    if (story.id === listedTurnStory) {
+      const turn = page.locator(`[data-message-id="${listedTurn}"]`);
+      await turn.waitFor();
+      const { offset, growth } = await turn.evaluate((element) => {
+        const transcript = element.closest("[data-slot=message-scroller-viewport]");
+        const height = transcript.scrollHeight;
+        const top = element.getBoundingClientRect().top - transcript.getBoundingClientRect().top;
+        for (const message of transcript.querySelectorAll("[data-slot=message-scroller-item]")) {
+          message.style.contentVisibility = "visible";
+        }
+        return { offset: top, growth: transcript.scrollHeight - height };
+      });
+      if (Math.abs(offset) > 1) {
+        throw new Error(`${story.name} opens ${offset}px beside its turn at ${viewport.name}.`);
+      }
+      if (growth !== 0) {
+        throw new Error(`${story.name} changes height by ${growth}px as its messages show, which moves its turn.`);
+      }
+    }
+    if (check && story.id === waitingPromptStory) {
+      const details = page.getByRole("button", { name: /^Details/ });
+      const cancel = page.getByRole("button", { name: "Cancel the prompt" });
+      for (const waiting of [2, 1]) {
+        if (await page.getByRole("button", { name: "Stop the session" }).isEnabled()) {
+          throw new Error(`${story.name} offers a stop while ${waiting} prompts wait.`);
+        }
+        await page.getByRole("button", { name: "Show the waiting prompt" }).click();
+        await cancel.nth(waiting - 1).click();
+        await cancel.nth(waiting - 1).waitFor({ state: "detached" });
+        await details.click();
+      }
+      await page.getByRole("button", { name: "Stop the session" }).click();
+      await page.getByRole("button", { name: "Stop session", exact: true }).click();
+      await page
+        .getByText("Stopping. Tumpel takes the last snapshot, then removes the box.", { exact: true })
+        .waitFor();
+    }
     const widths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
@@ -135,6 +178,6 @@ if (!check) {
 
 console.log(
   check
-    ? `Checked ${stories.length * viewports.length} mobile Storybook views`
+    ? `Checked ${stories.length * viewports.length} Storybook views`
     : `Captured ${stories.length * viewports.length} screenshots in ${outputDirectory}`,
 );

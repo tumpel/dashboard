@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { Session, Subscription } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -11,6 +11,7 @@ import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
@@ -105,12 +106,11 @@ const Actions = ({ session, onAsk }: { session: Session; onAsk: (action: Session
   if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
   if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
   const running = session.state === "Running";
-  const waiting = ["Starting", "Idle"].includes(session.state) && session.lastTurn.state === "Offered";
   return (
     <>
       <div className="flex flex-wrap gap-2">
         {(running || STOPPABLE.has(session.state)) && (
-          <Button variant="secondary" disabled={waiting} onClick={() => onAsk("stop")}>
+          <Button variant="secondary" onClick={() => onAsk("stop")}>
             {running ? "Cancel the turn and stop" : "Stop the session"}
           </Button>
         )}
@@ -118,14 +118,42 @@ const Actions = ({ session, onAsk }: { session: Session; onAsk: (action: Session
           Archive
         </Button>
       </div>
-      {waiting && (
-        <p className="text-xs text-faint">
-          A prompt is waiting to start. Cancel it in the transcript, then stop this session.
-        </p>
-      )}
       {!ARCHIVABLE.has(session.state) && (
         <p className="text-xs text-faint">You can archive this session once its turn has ended.</p>
       )}
+    </>
+  );
+};
+
+const WaitingActions = ({ tenantId, sessionId }: Pick<Session, "tenantId" | "sessionId">) => {
+  const navigate = useNavigate();
+  const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const { scrollToEnd } = useMessageScroller();
+  const showPrompt = () => {
+    void navigate({
+      to: "/t/$tenantId/sessions/$sessionId",
+      params: { tenantId, sessionId },
+      search: ({ compact }) => ({ ...filters, compact, panel: [] }),
+    });
+    scrollToEnd();
+  };
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" disabled>
+          Stop the session
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => void navigate({ to: ".", search: (current) => current, hash: "archive" })}
+        >
+          Archive
+        </Button>
+      </div>
+      <p className="text-xs text-faint">A prompt is waiting to start. Cancel it first, then stop this session.</p>
+      <Button variant="secondary" className="justify-self-start" onClick={showPrompt}>
+        Show the waiting prompt
+      </Button>
     </>
   );
 };
@@ -202,10 +230,15 @@ export const SessionPanel = ({
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
       <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
-        <Actions
-          session={session}
-          onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
-        />
+        {session.state === "Idle" &&
+        [session.lastTurn, ...(turns.data ?? [])].some(({ state }) => state === "Offered") ? (
+          <WaitingActions tenantId={tenantId} sessionId={session.sessionId} />
+        ) : (
+          <Actions
+            session={session}
+            onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
+          />
+        )}
       </ReadSection>
       <ReadSection title="Subscription" description="What wakes this session up on its own.">
         <ReadRows read={subscription}>

@@ -126,7 +126,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
         failedAt: new Date(NOW).toISOString(),
       };
       found.turn = { ...found.turn, state: "Failed", ...failure };
-      Object.assign(session, { lastTurn: found.turn, lastTurnState: "Failed" });
+      if (session.lastTurnId === turnId) Object.assign(session, { lastTurn: found.turn, lastTurnState: "Failed" });
       return found.turn;
     },
     sendTurn: async (sessionId, prompt) => {

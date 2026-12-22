@@ -310,7 +310,7 @@ const OneTurn = ({
           reads={reads}
           principalId={whoami.data?.principal.principalId}
           now={now}
-          cancellable
+          cancellable={false}
           rawTitle={compact ? null : rawTitleOf(turn, now)}
           failureNoted
         />
@@ -410,7 +410,7 @@ const SessionTurns = ({
               reads={read}
               principalId={whoami.data?.principal.principalId}
               now={now}
-              cancellable={session.state !== "Queued"}
+              cancellable={session.state !== "Queued" && session.state !== "Starting"}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn !== newest || session.state === "Archived"}
             />

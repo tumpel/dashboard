@@ -167,6 +167,7 @@ const compactHarness = {
 const pricedSession = { ...session("ses_priced", "keen finch", "Idle", 7), harness: "Codex" };
 
 let controlPlane: Server;
+let heldTranscript: { turnId: string; until: Promise<void> } | undefined;
 let pricedTranscript: { lines: { lineSeq: number; costMicroUsd: number }[]; finished: boolean };
 let root: Root | undefined;
 let listedSessions = [suspendedSession];
@@ -340,7 +341,7 @@ before(async () => {
     const read = turns.find((turn) => url.pathname === `/v1/turns/${turn.turnId}`);
     if (read !== undefined) return reply(200, read);
     if (url.pathname === "/v1/sessions/ses_suspended/transcript") {
-      return reply(200, {
+      const answer = {
         form: "Raw",
         sessionState: "Suspended",
         lines: [
@@ -355,7 +356,9 @@ before(async () => {
         ],
         cursor: 1,
         finished: true,
-      });
+      };
+      if (heldTranscript?.turnId !== url.searchParams.get("turnId")) return reply(200, answer);
+      return void heldTranscript?.until.then(() => reply(200, answer));
     }
     if (url.pathname === "/v1/sessions/ses_queued/transcript") {
       return reply(200, {
@@ -587,6 +590,35 @@ test("a session that builds a prebuild shows its plain log instead of the compac
 
   await screen.findByText("added 1312 packages", undefined, { timeout: 10_000 });
   assert.equal(screen.queryByRole("button", { name: "Raw lines" }), null);
+});
+
+test("a link to an older turn keeps loading while only the newest turn is ready", async (t) => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  sentPrompts.splice(0, sentPrompts.length, "Continue.");
+  const release = Promise.withResolvers<void>();
+  heldTranscript = { turnId: "trn_ses_suspended", until: release.promise };
+  t.after(() => {
+    heldTranscript = undefined;
+    sentPrompts.length = 0;
+  });
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/sessions/ses_suspended/turns/trn_ses_suspended");
+  root = rendered.root;
+  const newest = turnTranscriptsKey("tnt_a", "ses_suspended", sentTurn.turnId);
+  await waitFor(
+    () => {
+      const [read] = rendered.client.getQueriesData<TranscriptView>({ queryKey: newest });
+      assert.equal(read?.[1]?.drained, true);
+      assert.equal(rendered.client.isFetching(), 1);
+    },
+    { timeout: 10_000 },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  screen.getByText("Loading the transcript...");
+
+  release.resolve();
+  await screen.findByText("Read this prompt from the turn.", undefined, { timeout: 10_000 });
 });
 
 test("a completed turn shows only its time until the last read of its transcript, then its whole cost", async () => {

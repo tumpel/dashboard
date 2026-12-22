@@ -323,14 +323,6 @@ const QUEUED = designed(
   ],
 );
 
-export const WAITING = designed(
-  { sessionId: "ses_waiting", name: "patient heron", state: "Idle", repo: "acme/docs", ago: 2, startedAgo: 40 },
-  [
-    turn("ses_waiting", 1, "Fix the broken links.", 40, 6, [says("All 14 links work again."), costs(420_000)]),
-    turn("ses_waiting", 2, "Now check the links in the archive too.", 2, 0, [], { end: { state: "Offered" } }),
-  ],
-);
-
 const ARCHIVED = designed(
   {
     sessionId: "ses_archived",
@@ -409,6 +401,26 @@ const LONG = designed(
     longTurn(6, "Move the time zone helper.", "npm test -- time-zone", "It is moved. Two new tests cover summer time."),
     longTurn(7, "Remove the old library.", "npm uninstall moment", "It is gone. The app is 68 KB smaller."),
     longTurn(8, "Run everything once more.", "npm run check && npm test", "All checks pass. It is ready for review."),
+  ],
+);
+
+const docsTurn = (index: number, guide: string): TurnTranscript =>
+  turn("ses_waiting", index, `Fix the links in the ${guide} guide.`, 7 * HOUR - index * 60, 6, [
+    says(`I followed every link in the ${guide} guide. The dead ones now point at the new pages.`),
+    costs(420_000),
+  ]);
+
+const WAITING = designed(
+  { sessionId: "ses_waiting", name: "patient heron", state: "Idle", repo: "acme/docs", ago: 2, startedAgo: 7 * HOUR },
+  [
+    docsTurn(1, "install"),
+    docsTurn(2, "sign-in"),
+    docsTurn(3, "billing"),
+    docsTurn(4, "import"),
+    docsTurn(5, "export"),
+    docsTurn(6, "search"),
+    turn("ses_waiting", 7, "Check the changelog too.", 5, 0, [], { end: { state: "Offered" } }),
+    turn("ses_waiting", 8, "Now check the links in the archive too.", 2, 0, [], { end: { state: "Offered" } }),
   ],
 );
 
@@ -512,6 +524,7 @@ const quiet = (
 export const DESIGN_SESSIONS: DesignSession[] = [
   RUNNING,
   QUEUED,
+  WAITING,
   IDLE,
   FOREMAN,
   TURN_FAILED,

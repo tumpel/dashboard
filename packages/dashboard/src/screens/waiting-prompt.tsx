@@ -4,7 +4,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
 import { sessionKey } from "../session-list";
-import { turnKey } from "../transcript-queries";
+import { isTranscriptKey, turnKey } from "../transcript-queries";
 
 export const WaitingPrompt = ({ turn: { tenantId, sessionId, turnId } }: { turn: TurnSummary }) => {
   const api = useTenantApi(tenantId);
@@ -13,7 +13,10 @@ export const WaitingPrompt = ({ turn: { tenantId, sessionId, turnId } }: { turn:
     mutationFn: () => api.cancelTurn(turnId),
     onSuccess: (cancelled) => {
       queryClient.setQueryData(turnKey(tenantId, turnId), cancelled);
-      return queryClient.invalidateQueries({ queryKey: sessionKey(tenantId, sessionId) });
+      return queryClient.invalidateQueries({
+        queryKey: sessionKey(tenantId, sessionId),
+        predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
+      });
     },
   });
   return (
