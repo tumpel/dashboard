@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Session, TURN_PAGE_SIZE, type Turn, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -399,9 +398,7 @@ const SessionTurns = ({
       {start === 0 && !hasNextPage && listed.length > TURN_PAGE_SIZE && (
         <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
       )}
-      <MessageScrollerContent
-        className={cn("max-w-4xl gap-5 pb-4", target !== undefined && "*:[content-visibility:visible]")}
-      >
+      <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
         {listed.slice(start, end).map((turn, position) => {
           const read = reads[start + position];
           if (read === undefined) return null;
