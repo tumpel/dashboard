@@ -141,9 +141,7 @@ export const blocksOf = ({
   blocks.push(...steers.slice(placed).map(steerBlock));
   if (ended !== undefined) {
     const cost =
-      ended.linesComplete && costMicroUsd !== undefined
-        ? ` ${shownCost(costMicroUsd, `$${(costMicroUsd / 1_000_000).toFixed(2)}`)}`
-        : "";
+      ended.linesComplete && costMicroUsd !== undefined ? ` ${shownCost(costMicroUsd, 2).replace(/^l/, "L")}` : "";
     const text = `${ended.name} finished in ${timeSpent(ended.spentMs)}.${cost}`;
     blocks.push({ kind: "Note", id: `${turnId}-end`, text });
   }

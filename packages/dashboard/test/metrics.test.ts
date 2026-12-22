@@ -172,12 +172,8 @@ test("a session's cost adds up its turns by what was billed, and is not reported
 
 test("a cost above zero never shows as zero, whatever the digits it is written with", () => {
   assert.deepEqual(
-    [
-      shownCost(30, formatValue(30, "uUSD", "Sum")),
-      shownCost(4_200, formatValue(4_200, "uUSD", "Sum")),
-      shownCost(0, formatValue(0, "uUSD", "Sum")),
-    ],
-    ["less than $0.01", "$0.0042", "$0.0000"],
+    [shownCost(30), shownCost(4_200), shownCost(4_200, 2), shownCost(0)],
+    ["less than $0.01", "$0.0042", "less than $0.01", "$0.0000"],
   );
 });
 

@@ -185,20 +185,21 @@ export const statOf = (point: MetricPoint, stat: MetricStat): number => {
 const plain = (value: number, digits: number): string =>
   new Intl.NumberFormat("en-GB", { maximumFractionDigits: digits }).format(value).replace(/,/g, " ");
 
+const dollarDigits = (microUsd: number): number => (Math.abs(microUsd) < 1_000_000 ? 4 : 2);
+
+export const shownCost = (microUsd: number, digits = dollarDigits(microUsd)): string => {
+  const dollars = (microUsd / 1_000_000).toFixed(digits);
+  return microUsd > 0 && Number(dollars) === 0 ? "less than $0.01" : `$${dollars}`;
+};
+
 export const formatValue = (value: number, unit: string, stat: MetricStat): string => {
   if (stat === "Count") return plain(value, 0);
-  if (unit === "uUSD") {
-    const dollars = value / 1_000_000;
-    return `$${dollars.toFixed(Math.abs(dollars) < 1 ? 4 : 2)}`;
-  }
+  if (unit === "uUSD") return `$${(value / 1_000_000).toFixed(dollarDigits(value))}`;
   if (unit === "s") return value !== 0 && Math.abs(value) < 1 ? `${plain(value * 1000, 0)} ms` : `${plain(value, 2)} s`;
   if (unit === "MiB") return `${plain(value, 0)} MiB`;
   if (unit === "1" || unit.startsWith("{")) return plain(value, 2);
   return `${plain(value, 2)} ${unit}`;
 };
-
-export const shownCost = (costMicroUsd: number, amount: string): string =>
-  costMicroUsd > 0 && Number(amount.slice(1)) === 0 ? "less than $0.01" : amount;
 
 export const unitLabel = (unit: string): string => {
   if (unit === "uUSD") return "US dollars";
