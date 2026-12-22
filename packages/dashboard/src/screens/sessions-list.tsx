@@ -297,12 +297,12 @@ const SelectionBar = ({
   onCancel: () => void;
 }) => (
   <div className="flex shrink-0 items-center gap-1 rounded-lg bg-card p-1 shadow-soft">
-    <span className="flex-1 whitespace-nowrap px-2 text-sm">{count} selected</span>
-    <Button size="sm" variant="ghost" disabled={disabled} onClick={onAll}>
+    <span className="flex-1 whitespace-nowrap pl-2 text-sm">{count} selected</span>
+    <Button size="xs" variant="ghost" disabled={disabled} onClick={onAll}>
       Select all
     </Button>
     <Button
-      size="sm"
+      size="xs"
       variant="destructive"
       aria-label="Archive selected"
       disabled={disabled || count === 0}
@@ -310,7 +310,7 @@ const SelectionBar = ({
     >
       Archive
     </Button>
-    <Button size="icon-sm" variant="ghost" aria-label="Stop selecting" onClick={onCancel}>
+    <Button size="icon-xs" variant="ghost" aria-label="Stop selecting" onClick={onCancel}>
       <XIcon />
     </Button>
   </div>
