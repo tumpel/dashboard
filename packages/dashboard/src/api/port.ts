@@ -288,6 +288,7 @@ export interface TumpelApi {
   getTurn(turnId: string): Promise<Turn>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;
+  cancelTurn(turnId: string): Promise<Turn>;
   listSteers(turnId: string): Promise<Steer[]>;
   readTranscript(sessionId: string, query: TranscriptQuery, signal: AbortSignal): Promise<TranscriptPage>;
   listSnapshots(sessionId: string, after?: string): Promise<Snapshot[]>;

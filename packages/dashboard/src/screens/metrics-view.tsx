@@ -158,11 +158,11 @@ const CustomRange = ({ view, onApply }: { view: MetricsView; onApply: () => void
         onApply();
       }}
     >
-      <div className="grid gap-1 text-sm">
+      <div className="grid gap-2 text-sm">
         <label htmlFor="metrics-from">From</label>
         <Input id="metrics-from" type="datetime-local" value={from} onChange={(event) => setFrom(event.target.value)} />
       </div>
-      <div className="grid gap-1 text-sm">
+      <div className="grid gap-2 text-sm">
         <label htmlFor="metrics-to">To</label>
         <Input id="metrics-to" type="datetime-local" value={to} onChange={(event) => setTo(event.target.value)} />
       </div>

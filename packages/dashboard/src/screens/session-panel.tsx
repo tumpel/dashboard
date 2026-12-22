@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { SessionSummary, SessionView, Subscription } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -11,6 +11,7 @@ import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
@@ -98,7 +99,37 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
   );
 };
 
-const Actions = ({ session, onAsk }: { session: SessionSummary; onAsk: (action: SessionAction) => void }) => {
+const WaitingNote = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId" | "sessionId">) => {
+  const navigate = useNavigate();
+  const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const { scrollToEnd } = useMessageScroller();
+  const showPrompt = () => {
+    void navigate({
+      to: "/t/$tenantId/sessions/$sessionId",
+      params: { tenantId, sessionId },
+      search: ({ compact }) => ({ ...filters, compact, panel: [] }),
+    });
+    scrollToEnd();
+  };
+  return (
+    <>
+      <p className="text-xs text-faint">A prompt is waiting to start. Cancel it first, then stop this session.</p>
+      <Button variant="secondary" className="justify-self-start" onClick={showPrompt}>
+        Show the waiting prompt
+      </Button>
+    </>
+  );
+};
+
+const Actions = ({
+  session,
+  waiting,
+  onAsk,
+}: {
+  session: SessionSummary;
+  waiting: boolean;
+  onAsk: (action: SessionAction) => void;
+}) => {
   if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
   if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
   const running = session.state === "Running";
@@ -106,7 +137,7 @@ const Actions = ({ session, onAsk }: { session: SessionSummary; onAsk: (action: 
     <>
       <div className="flex flex-wrap gap-2">
         {(running || STOPPABLE.has(session.state)) && (
-          <Button variant="secondary" onClick={() => onAsk("stop")}>
+          <Button variant="secondary" disabled={waiting} onClick={() => onAsk("stop")}>
             {running ? "Cancel the turn and stop" : "Stop the session"}
           </Button>
         )}
@@ -117,6 +148,7 @@ const Actions = ({ session, onAsk }: { session: SessionSummary; onAsk: (action: 
       {!ARCHIVABLE.has(session.state) && (
         <p className="text-xs text-faint">You can archive this session once its turn has ended.</p>
       )}
+      {waiting && <WaitingNote tenantId={session.tenantId} sessionId={session.sessionId} />}
     </>
   );
 };
@@ -195,6 +227,7 @@ export const SessionPanel = ({
       <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
         <Actions
           session={session}
+          waiting={session.state === "Idle" && view.turns.items.some(({ state }) => state === "Offered")}
           onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
         />
       </ReadSection>

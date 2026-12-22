@@ -95,7 +95,7 @@ export const showChangedSession = (client: QueryClient, tenantId: string, sessio
     (known) => known && { ...known, session },
   );
 
-export const showSentTurn = (client: QueryClient, tenantId: string, turn: Turn): Promise<void> => {
+export const showTurn = (client: QueryClient, tenantId: string, turn: Turn): Promise<void> => {
   client.setQueryData(turnKey(tenantId, turn.turnId), turn);
   return client.invalidateQueries({ queryKey: sessionViewKey(tenantId, turn.sessionId), exact: true });
 };

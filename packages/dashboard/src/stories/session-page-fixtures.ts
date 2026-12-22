@@ -404,6 +404,26 @@ const LONG = designed(
   ],
 );
 
+const docsTurn = (index: number, guide: string): TurnTranscript =>
+  turn("ses_waiting", index, `Fix the links in the ${guide} guide.`, 7 * HOUR - index * 60, 6, [
+    says(`I followed every link in the ${guide} guide. The dead ones now point at the new pages.`),
+    costs(420_000),
+  ]);
+
+const WAITING = designed(
+  { sessionId: "ses_waiting", name: "patient heron", state: "Idle", repo: "acme/docs", ago: 2, startedAgo: 7 * HOUR },
+  [
+    docsTurn(1, "install"),
+    docsTurn(2, "sign-in"),
+    docsTurn(3, "billing"),
+    docsTurn(4, "import"),
+    docsTurn(5, "export"),
+    docsTurn(6, "search"),
+    turn("ses_waiting", 7, "Check the changelog too.", 5, 0, [], { end: { state: "Offered" } }),
+    turn("ses_waiting", 8, "Now check the links in the archive too.", 2, 0, [], { end: { state: "Offered" } }),
+  ],
+);
+
 const FOREMAN = designed(
   {
     sessionId: "ses_foreman",
@@ -504,6 +524,7 @@ const quiet = (
 export const DESIGN_SESSIONS: DesignSession[] = [
   RUNNING,
   QUEUED,
+  WAITING,
   IDLE,
   FOREMAN,
   TURN_FAILED,

@@ -19,6 +19,7 @@ import { relativeTime } from "../fleet";
 import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { isUnfinished } from "../session-view";
 import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
+import { WaitingPrompt } from "./waiting-prompt";
 
 const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
 
@@ -128,6 +129,7 @@ const TurnItems = ({
   principalId,
   now,
   rawTitle,
+  cancellable,
   failureNoted,
 }: {
   turn: TurnSummary;
@@ -136,6 +138,7 @@ const TurnItems = ({
   principalId: string | undefined;
   now: number;
   rawTitle: string | null;
+  cancellable: boolean;
   failureNoted: boolean;
 }) => {
   const { turnId, sessionId, createdAt, updatedAt, state } = turn;
@@ -165,6 +168,11 @@ const TurnItems = ({
       ) : (
         <MessageScrollerItem messageId={turnId}>
           <RawTurn title={rawTitle} prompt={prompt.data?.prompt} view={transcript.data} />
+        </MessageScrollerItem>
+      )}
+      {turn.state === "Offered" && cancellable && (
+        <MessageScrollerItem>
+          <WaitingPrompt turn={turn} />
         </MessageScrollerItem>
       )}
       {failed !== undefined && (
@@ -303,6 +311,7 @@ const OneTurn = ({
           reads={reads}
           principalId={whoami.data?.principal.principalId}
           now={now}
+          cancellable={false}
           rawTitle={compact ? null : rawTitleOf(turn, now)}
           failureNoted
         />
@@ -384,7 +393,7 @@ const SessionTurns = ({
   const reads = useTurnReads(tenantId, session.sessionId, listed.slice(first), compact);
   const settled = reads.map(isSettled);
   const [opened, setOpened] = useState(false);
-  if (!opened && settled.at(-1) === true) setOpened(true);
+  if (!opened && (target === undefined ? settled.at(-1) === true : settled.every(Boolean))) setOpened(true);
   const end = settled.lastIndexOf(true) + 1;
   const start = settled.lastIndexOf(false, end - 1) + 1;
   const { nextCursor } = turns;
@@ -421,6 +430,7 @@ const SessionTurns = ({
               reads={read}
               principalId={whoami.data?.principal.principalId}
               now={now}
+              cancellable={session.state !== "Queued" && session.state !== "Starting"}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn.turnId !== session.lastTurnId || session.state === "Archived"}
             />
@@ -428,7 +438,7 @@ const SessionTurns = ({
         })}
         <Activity session={session} />
       </MessageScrollerContent>
-      {target !== undefined && start === 0 && (
+      {target !== undefined && (
         <OpenAtMessage
           key={target}
           messageId={target}

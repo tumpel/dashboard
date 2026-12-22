@@ -27,6 +27,7 @@ type SessionApi = Pick<
   | "getTurn"
   | "sendTurn"
   | "steerTurn"
+  | "cancelTurn"
   | "readTranscript"
   | "listSnapshots"
   | "listCredentialHandovers"
@@ -275,6 +276,9 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
       state: "Pending",
       createdAt: now,
     }),
+    cancelTurn: async (turnId) => {
+      throw notFound("waiting turn", turnId);
+    },
     sendTurn: async (sessionId, prompt) => ({
       turnId: turnId(sessionId, 4),
       tenantId: find(sessionId).tenantId,

@@ -13,17 +13,23 @@ const connectionLoadingPhoneStory = "dashboard-connections-connectionlist--loadi
 const connectionLongLoginPhoneStory = "dashboard-connections-connectionlist--long-account-login-390-px";
 const personaLongPathPhoneStory = "dashboard-personas-personaform--long-file-path-390-px";
 const personaLongPath = ".claude/agents/a-particularly-long-reviewer-agent-name-that-keeps-going/reviewer.md";
+const listedTurnStory = "dashboard-sessions-sessionpage--opened-at-a-listed-turn";
+const listedTurn = "trn_ses_long_6";
+const waitingPromptStory = "dashboard-sessions-sessionpage--prompt-waiting-over-http";
 const checkedStories = new Set([
   metricsPhoneStory,
   revokePhoneStory,
   connectionLoadingPhoneStory,
   connectionLongLoginPhoneStory,
   personaLongPathPhoneStory,
+  listedTurnStory,
+  waitingPromptStory,
 ]);
 const fiftyLineName = `${"x\n".repeat(49)}x`;
 const viewports = [
   { name: "390x844", width: 390, height: 844 },
   { name: "360x800", width: 360, height: 800 },
+  ...(check ? [{ name: "1280x800", width: 1280, height: 800 }] : []),
 ];
 const contentTypes = new Map([
   [".css", "text/css"],
@@ -63,6 +69,68 @@ if (address === null || typeof address === "string") {
   throw new Error("The mobile screenshot server did not bind to a TCP port.");
 }
 
+const answerWaitingSession = async (page) => {
+  const ids = { tenantId: "tnt_placeholder01", sessionId: "ses_waiting", boxId: "box_ses_waiting" };
+  const times = { createdAt: 1_794_700_000_000, updatedAt: 1_794_700_000_000 };
+  const turns = Array.from({ length: 8 }, (_, index) => ({
+    ...ids,
+    ...times,
+    turnId: `trn_ses_waiting_${index + 1}`,
+    state: index < 6 ? "Completed" : "Offered",
+    prompt: `Prompt ${index + 1}`,
+    lineCount: 0,
+  }));
+  const session = {
+    ...ids,
+    ...times,
+    name: "patient heron",
+    principalId: "prn_placeholder01",
+    hostId: "hst_placeholder01",
+    personaId: "prs_builder",
+    repository: "https://github.com/acme/docs",
+    origin: { kind: "Prompt" },
+    startedBy: { kind: "Person", principalId: "prn_placeholder01" },
+    tags: [],
+    harness: "ClaudeCode",
+    harnessVersion: "2.1.4",
+    boxRetention: "Auto",
+    state: "Idle",
+    lastTurnId: "trn_ses_waiting_8",
+    lastTurnAt: "2026-11-15T13:00:00Z",
+  };
+  const readSession = (lastTurn) => ({ ...session, lastTurn, lastTurnState: lastTurn.state });
+  const list = (items) => ({ items, nextCursor: null });
+  const refuse = (status, code, title) => [
+    status,
+    { type: "about:blank", title, status, code, detail: `${title}.`, fix: "Read the session again." },
+  ];
+  const answer = (call) => {
+    if (call === "GET /v1/sessions/ses_waiting/view") {
+      const empty = { snapshots: list([]), credentialHandovers: list([]), stopFailures: list([]), triggers: list([]) };
+      const summaries = turns.map(({ prompt, ...summary }) => summary).toReversed();
+      return [200, { session: readSession(summaries[0]), turns: list(summaries), ...empty }];
+    }
+    const waiting = turns.filter(({ state }) => state === "Offered");
+    const cancelled = waiting.find(({ turnId }) => call === `POST /v1/turns/${turnId}/cancel`);
+    if (cancelled !== undefined) {
+      const detail = "user@example.com cancelled the turn while it waited";
+      Object.assign(cancelled, { state: "Failed", reason: "Cancelled", detail, failedAt: "2026-11-15T13:02:00Z" });
+      return [200, cancelled];
+    }
+    if (call === "POST /v1/sessions/ses_waiting/stop") {
+      if (waiting.length > 0) return refuse(409, "TurnInFlight", "A turn is running");
+      session.state = "Stopping";
+      return [200, readSession(turns.at(-1))];
+    }
+    return refuse(404, "NotFound", `No answer for ${call}`);
+  };
+  await page.route("https://api.example.com/**", (route) => {
+    const request = route.request();
+    const [status, json] = answer(`${request.method()} ${new URL(request.url()).pathname}`);
+    return route.fulfill({ status, json });
+  });
+};
+
 const browser = await chromium.launch({ headless: true });
 
 for (const viewport of viewports) {
@@ -70,6 +138,7 @@ for (const viewport of viewports) {
   await mkdir(viewportDirectory, { recursive: true });
   const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
   const page = await context.newPage();
+  await answerWaitingSession(page);
 
   for (const story of stories) {
     const url = `http://127.0.0.1:${address.port}/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`;
@@ -109,6 +178,43 @@ for (const viewport of viewports) {
         await page.getByText("Host revoked. Its connection is closed.", { exact: true }).waitFor();
       }
     }
+    if (story.id === listedTurnStory) {
+      const turn = page.locator(`[data-message-id="${listedTurn}"]`);
+      await turn.waitFor();
+      const { offset, growth } = await turn.evaluate((element) => {
+        const transcript = element.closest("[data-slot=message-scroller-viewport]");
+        const height = transcript.scrollHeight;
+        const top = element.getBoundingClientRect().top - transcript.getBoundingClientRect().top;
+        for (const message of transcript.querySelectorAll("[data-slot=message-scroller-item]")) {
+          message.style.contentVisibility = "visible";
+        }
+        return { offset: top, growth: transcript.scrollHeight - height };
+      });
+      if (Math.abs(offset) > 1) {
+        throw new Error(`${story.name} opens ${offset}px beside its turn at ${viewport.name}.`);
+      }
+      if (growth !== 0) {
+        throw new Error(`${story.name} changes height by ${growth}px as its messages show, which moves its turn.`);
+      }
+    }
+    if (check && story.id === waitingPromptStory) {
+      const details = page.getByRole("button", { name: /^Details/ });
+      const cancel = page.getByRole("button", { name: "Cancel the prompt" });
+      for (const waiting of [2, 1]) {
+        if (await page.getByRole("button", { name: "Stop the session" }).isEnabled()) {
+          throw new Error(`${story.name} offers a stop while ${waiting} prompts wait.`);
+        }
+        await page.getByRole("button", { name: "Show the waiting prompt" }).click();
+        await cancel.nth(waiting - 1).click();
+        await cancel.nth(waiting - 1).waitFor({ state: "detached" });
+        await details.click();
+      }
+      await page.getByRole("button", { name: "Stop the session" }).click();
+      await page.getByRole("button", { name: "Stop session", exact: true }).click();
+      await page
+        .getByText("Stopping. Tumpel takes the last snapshot, then removes the box.", { exact: true })
+        .waitFor();
+    }
     const widths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
@@ -135,6 +241,6 @@ if (!check) {
 
 console.log(
   check
-    ? `Checked ${stories.length * viewports.length} mobile Storybook views`
+    ? `Checked ${stories.length * viewports.length} Storybook views`
     : `Captured ${stories.length * viewports.length} screenshots in ${outputDirectory}`,
 );
