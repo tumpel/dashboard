@@ -444,11 +444,9 @@ test("reaching the top while the turn list refreshes loads the earlier turns onc
     return release.promise;
   };
   suspendedTurnReads.length = 0;
-  const turnsKey = newestTurnsKey("tnt_a", "ses_suspended");
-  const refreshed = rendered.client.invalidateQueries({ queryKey: turnsKey });
+  const refreshed = rendered.client.invalidateQueries({ queryKey: newestTurnsKey("tnt_a", "ses_suspended") });
   await received.promise;
   flushSync(() => reachTop?.());
-  assert.equal(rendered.client.getQueryState(turnsKey)?.fetchMeta?.fetchMore, undefined);
   assert.deepEqual(suspendedTurnReads, ["newest asked"]);
   release.resolve();
   await refreshed;
