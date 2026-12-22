@@ -127,15 +127,26 @@ const evictedSession = failedSession(
 );
 const buildSession = {
   ...session("ses_build", "calm heron", "Idle", 4),
+  harness: "Codex",
   prebuildLayer: { layer: "None", reason: "BuildsPrebuild", detail: "The session builds a prebuild." },
 };
 const compactHarness = {
-  harness: "ClaudeCode",
-  harnessVersion: "2.1.4",
+  harness: "Codex",
+  harnessVersion: "0.169.1",
   credentialChoice: "CatalogOrder",
-  credentials: [],
+  credentials: [
+    {
+      provider: "OpenAi",
+      kind: "ApiKey",
+      variable: "OPENAI_API_KEY",
+      fixed: [],
+      arguments: [],
+      costBasis: "Billed",
+      modelSupport: { kind: "ProviderChecked" },
+    },
+  ],
   personaFilePaths: [],
-  installRecipe: { kind: "Npm", package: "@anthropic-ai/claude-code", packageVersion: "2.1.4" },
+  installRecipe: { kind: "Npm", package: "@openai/codex", packageVersion: "0.169.1" },
   compactTranscript: true,
   goals: false,
 };
