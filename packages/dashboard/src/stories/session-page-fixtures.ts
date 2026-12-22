@@ -87,7 +87,11 @@ const turn = (
   startedAgo: number,
   minutes: number,
   parts: Part[],
-  { end = { state: "Completed" }, steers = [] }: { end?: TurnEnd; steers?: { prompt: string; ago: number }[] } = {},
+  {
+    end = { state: "Completed" },
+    steers = [],
+    sender = { kind: "Person", principalId: "prn_placeholder01" },
+  }: { end?: TurnEnd; steers?: { prompt: string; ago: number }[]; sender?: Turn["sender"] } = {},
 ): TurnTranscript => {
   const turnId = `trn_${sessionId}_${index}`;
   const firstLine = index * 1000;
@@ -98,6 +102,7 @@ const turn = (
     tenantId: TENANT_ID,
     sessionId,
     boxId: `box_${sessionId}`,
+    sender,
     prompt,
     lineCount: parts.length,
     createdAt: at(startedAgo),
@@ -425,16 +430,32 @@ const FOREMAN = designed(
         costs(420_000),
       ],
     ),
-    turn("ses_foreman", 2, "A crew session finished its turn: Retry failed deliveries.", 6 * HOUR, 8, [
-      calls("Bash", "gh pr checks 231"),
-      says("The retries are merged. The page for dead deliveries is still in review."),
-      costs(790_000),
-    ]),
-    turn("ses_foreman", 3, "A crew session finished its turn: Show dead deliveries.", 24, 6, [
-      calls("Bash", "gh pr checks 236"),
-      says("The page is merged too. I started the last part, the alert for dead deliveries."),
-      costs(260_000),
-    ]),
+    turn(
+      "ses_foreman",
+      2,
+      "A crew session finished its turn: Retry failed deliveries.",
+      6 * HOUR,
+      8,
+      [
+        calls("Bash", "gh pr checks 231"),
+        says("The retries are merged. The page for dead deliveries is still in review."),
+        costs(790_000),
+      ],
+      { sender: { kind: "Subscription", subscriptionId: "sub_1" } },
+    ),
+    turn(
+      "ses_foreman",
+      3,
+      "A crew session finished its turn: Show dead deliveries.",
+      24,
+      6,
+      [
+        calls("Bash", "gh pr checks 236"),
+        says("The page is merged too. I started the last part, the alert for dead deliveries."),
+        costs(260_000),
+      ],
+      { sender: { kind: "Subscription", subscriptionId: "sub_1" } },
+    ),
   ],
   {
     details: {
