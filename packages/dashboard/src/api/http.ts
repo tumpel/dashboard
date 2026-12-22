@@ -417,6 +417,22 @@ export const createHttpApi = (
           body,
         }),
       ),
+    attachPrebuildSecretSet: (prebuildConfigurationId, secretSetId) =>
+      settle(
+        "PrebuildConfigurationSecretSets_attach",
+        "PrebuildConfigurationSchema",
+        client.PUT("/v1/prebuild-configurations/{prebuildConfigurationId}/secret-sets/{secretSetId}", {
+          params: { path: { prebuildConfigurationId, secretSetId } },
+        }),
+      ),
+    detachPrebuildSecretSet: (prebuildConfigurationId, secretSetId) =>
+      settle(
+        "PrebuildConfigurationSecretSets_detach",
+        "PrebuildConfigurationSchema",
+        client.DELETE("/v1/prebuild-configurations/{prebuildConfigurationId}/secret-sets/{secretSetId}", {
+          params: { path: { prebuildConfigurationId, secretSetId } },
+        }),
+      ),
     setPrebuildConfigurationStatus: (prebuildConfigurationId, status) =>
       settle(
         "PrebuildConfigurations_setStatus",

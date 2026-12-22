@@ -31,7 +31,7 @@ import { useOwner, useSecretSets } from "../queries";
 import { repositoryChoiceOf, typedPathOf } from "../repository-picker";
 import { ConfigurationList } from "./prebuild/configuration-list";
 import { ConfigurationPage } from "./prebuild/configuration-page";
-import { type ConfigurationEdit, logSessionId, withSecretSet } from "./prebuild/model";
+import { type ConfigurationEdit, logSessionId } from "./prebuild/model";
 import {
   type BranchCheck,
   OnboardingWizard,
@@ -87,12 +87,11 @@ const ConfigurationView = ({ tenantId, configuration }: { tenantId: string; conf
   const edit = useMutation({
     mutationKey: editKey,
     scope: { id: editKey.join("/") },
-    mutationFn: async (change: ConfigurationEdit) => {
+    mutationFn: (change: ConfigurationEdit) => {
       if (change.kind === "Fields") return api.updatePrebuildConfiguration(prebuildConfigurationId, change.patch);
-      const { secretSetIds } = await api.getPrebuildConfiguration(prebuildConfigurationId);
-      return api.updatePrebuildConfiguration(prebuildConfigurationId, {
-        secretSetIds: withSecretSet(secretSetIds, change),
-      });
+      return change.attached
+        ? api.attachPrebuildSecretSet(prebuildConfigurationId, change.secretSetId)
+        : api.detachPrebuildSecretSet(prebuildConfigurationId, change.secretSetId);
     },
     onSuccess: stored,
     onError: reread,

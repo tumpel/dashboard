@@ -710,6 +710,16 @@ const keysOf = (secrets: readonly SecretMemberUpdate[]): SecretSet["keys"] =>
 const notFound = (what: string, id: string, fix: string) =>
   problem(404, "NotFound", `No ${what} with this id in this tenant`, `No ${what} ${id}`, fix);
 
+const notOnboarded = async (prebuildConfigurationId: string): Promise<never> => {
+  throw problem(
+    404,
+    "NotFound",
+    "No such configuration",
+    `${prebuildConfigurationId} is not onboarded.`,
+    "Onboard it.",
+  );
+};
+
 const findPersona = (personaId: string): Persona => {
   const found = PERSONAS.find((item) => item.personaId === personaId);
   if (found === undefined) throw notFound("persona", personaId, "Open Personas and pick one");
@@ -807,15 +817,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       },
     }),
     listPrebuildConfigurations: async () => [],
-    getPrebuildConfiguration: async (prebuildConfigurationId) => {
-      throw problem(
-        404,
-        "NotFound",
-        "No such configuration",
-        `${prebuildConfigurationId} is not onboarded.`,
-        "Onboard it.",
-      );
-    },
+    getPrebuildConfiguration: notOnboarded,
     createPrebuildConfiguration: async (created) => ({
       prebuildConfigurationId: "pbc_placeholder01",
       repository: created.repository,
@@ -829,24 +831,10 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       createdAt: NOW,
       updatedAt: NOW,
     }),
-    updatePrebuildConfiguration: async (prebuildConfigurationId) => {
-      throw problem(
-        404,
-        "NotFound",
-        "No such configuration",
-        `${prebuildConfigurationId} is not onboarded.`,
-        "Onboard it.",
-      );
-    },
-    setPrebuildConfigurationStatus: async (prebuildConfigurationId) => {
-      throw problem(
-        404,
-        "NotFound",
-        "No such configuration",
-        `${prebuildConfigurationId} is not onboarded.`,
-        "Onboard it.",
-      );
-    },
+    updatePrebuildConfiguration: notOnboarded,
+    attachPrebuildSecretSet: notOnboarded,
+    detachPrebuildSecretSet: notOnboarded,
+    setPrebuildConfigurationStatus: notOnboarded,
     deletePrebuildConfiguration: async () => undefined,
     getPrebuildSettings: async () => PREBUILD_SETTINGS,
     updatePrebuildSettings: async (patch) => ({ ...PREBUILD_SETTINGS, ...patch }),
