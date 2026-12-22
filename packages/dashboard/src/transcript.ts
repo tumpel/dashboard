@@ -69,7 +69,14 @@ export const blocksOf = ({
 }): TranscriptBlock[] => {
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
+  const unplaced = [...steers];
+  const placeSteersBefore = (time: number): void => {
+    const later = unplaced.findIndex(({ createdAt }) => createdAt >= time);
+    for (const { steerId, prompt: text, createdAt, state } of unplaced.splice(0, later === -1 ? Infinity : later))
+      blocks.push({ kind: "Steer", id: steerId, text, at: createdAt, state });
+  };
   for (const line of lines) {
+    if (line.createdAt !== undefined) placeSteersBefore(line.createdAt);
     for (const [position, part] of partsOf(line).entries()) {
       const last = blocks.at(-1);
       const id = `${turnId}-${line.lineSeq}-${position}`;
@@ -84,8 +91,6 @@ export const blocksOf = ({
       }
     }
   }
-  for (const { steerId, prompt: text, createdAt, state } of steers) {
-    blocks.push({ kind: "Steer", id: steerId, text, at: createdAt, state });
-  }
+  placeSteersBefore(Infinity);
   return blocks;
 };

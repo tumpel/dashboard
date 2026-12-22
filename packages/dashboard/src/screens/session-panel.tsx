@@ -255,7 +255,7 @@ export const SessionPanel = ({
               <Nothing>No credentials handed over yet.</Nothing>
             ) : (
               <Rows>
-                {found.toReversed().map(({ credentialHandoverId, turnId, variableNames, createdAt }) => (
+                {found.map(({ credentialHandoverId, turnId, variableNames, createdAt }) => (
                   <Row key={credentialHandoverId} title={turnName(turnId)} aside={relativeTime(createdAt, now)}>
                     <span className="font-mono text-xs wrap-anywhere text-muted-foreground">
                       {variableNames.join(", ")}
@@ -274,7 +274,7 @@ export const SessionPanel = ({
               <Nothing>None.</Nothing>
             ) : (
               <Rows>
-                {found.toReversed().map(({ stopFailureId, reason, detail, createdAt }) => (
+                {found.map(({ stopFailureId, reason, detail, createdAt }) => (
                   <Row
                     key={stopFailureId}
                     title={reason === "NotAnswered" ? "The host did not answer" : "The stop failed"}

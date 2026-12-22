@@ -23,6 +23,6 @@ export const Field = ({
         {error}
       </p>
     )}
-    {error === null && hint !== null && <p className="text-xs text-muted-foreground">{hint}</p>}
+    {error === null && hint !== null && <p className="text-sm text-muted-foreground">{hint}</p>}
   </div>
 );
