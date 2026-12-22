@@ -21,6 +21,8 @@ type SessionApi = Pick<
   | "stopSession"
   | "archiveSession"
   | "listTurns"
+  | "listNewestTurns"
+  | "listSteers"
   | "getTurn"
   | "sendTurn"
   | "steerTurn"
@@ -119,6 +121,16 @@ const RAW = COMPACT.map((text) =>
   ),
 );
 
+export const turnFakes = (turns: Turn[]): Pick<TumpelApi, "listTurns" | "listNewestTurns" | "getTurn"> => ({
+  listTurns: async () => turns,
+  listNewestTurns: async () => ({ items: turns.toReversed(), nextCursor: null }),
+  getTurn: async (turnId) => {
+    const turn = turns.find((item) => item.turnId === turnId);
+    if (turn === undefined) throw notFound("turn", turnId);
+    return turn;
+  },
+});
+
 export const FIRST_LINE = 1600;
 
 export const transcriptPage = (
@@ -210,6 +222,8 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
       return { ...archived, state: "Archived" };
     },
     listTurns: async (sessionId) => turnsFor(find(sessionId)),
+    listNewestTurns: async (sessionId) => ({ items: turnsFor(find(sessionId)).toReversed(), nextCursor: null }),
+    listSteers: async () => [],
     getTurn: async (turnId) => {
       const turn = sessions.flatMap((session) => turnsFor(session)).find((item) => item.turnId === turnId);
       if (turn === undefined) throw notFound("turn", turnId);

@@ -2,6 +2,8 @@ import { focusManager, type InvalidateQueryFilters, type QueryClient, type Query
 import type { TenantEvent, TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { sessionListKey } from "./session-list.ts";
+import { followTranscripts } from "./transcript-follow.ts";
+import { isTranscriptKey, isTurnKey } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
   reconnect?: () => void;
@@ -145,7 +147,10 @@ export const followLiveQueries = (
     );
   };
   const recoverQuery = (query: Parameters<typeof notMistralSignIn>[0]): boolean =>
-    notMistralSignIn(query) && (query.queryKey[1] !== "sessions" || query.queryKey.length === 3);
+    notMistralSignIn(query) &&
+    !isTurnKey(query.queryKey) &&
+    query.queryKey[2] !== "list" &&
+    !isTranscriptKey(query.queryKey);
   const runReset = (): void => {
     refreshLists();
     enqueueResets({ type: "active", predicate: recoverQuery });
@@ -171,6 +176,7 @@ export const followLiveQueries = (
     },
     onGap: () => {
       refreshLists();
+      transcripts.onGap();
       void invalidate({
         ...gapFilters,
         predicate: (query) => recoverQuery(query) && (gapFilters.predicate?.(query) ?? true),
@@ -183,6 +189,7 @@ export const followLiveQueries = (
     },
     onReset: () => {
       clearFailure();
+      transcripts.onReconnect();
       if (!focusManager.isFocused()) {
         resetWhileHidden = true;
         return;
@@ -193,10 +200,12 @@ export const followLiveQueries = (
       failed = true;
       onFailure({ reconnect });
     },
-    onTranscript: () => undefined,
-    onTranscriptReconnect: () => undefined,
+    onTranscript: (frame) => transcripts.onFrame(frame),
+    onTranscriptReconnect: () => transcripts.onReconnect(),
   });
+  const transcripts = followTranscripts(client, tenantId, subscription.setTranscriptFollows, enqueueResets);
   return () => {
+    transcripts.stop();
     pendingResets.length = 0;
     listRefreshQueued = false;
     watchedResets.clear();

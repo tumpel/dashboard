@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { fakeApi, StoryApp, tenantPath } from "./harness";
-import { QUEUED_FAILED, turnId } from "./session-fixtures";
+import { QUEUED_FAILED, turnFakes, turnId } from "./session-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Sessions/ArchiveSession", component: StoryApp };
 export default meta;
@@ -13,7 +13,7 @@ export const Confirm: StoryObj<typeof StoryApp> = {
 export const ConfirmQueued: StoryObj<typeof StoryApp> = {
   args: {
     path: tenantPath(`/sessions/${QUEUED_FAILED.sessionId}/turns/${QUEUED_FAILED.lastTurnId}#archive`),
-    api: fakeApi({ getSession: async () => QUEUED_FAILED, listTurns: async () => [QUEUED_FAILED.lastTurn] }),
+    api: fakeApi({ getSession: async () => QUEUED_FAILED, ...turnFakes([QUEUED_FAILED.lastTurn]) }),
   },
 };
 
@@ -22,7 +22,7 @@ export const StartedBeforeConfirm: StoryObj<typeof StoryApp> = {
     path: tenantPath(`/sessions/${QUEUED_FAILED.sessionId}/turns/${QUEUED_FAILED.lastTurnId}#archive`),
     api: fakeApi({
       getSession: async () => QUEUED_FAILED,
-      listTurns: async () => [QUEUED_FAILED.lastTurn],
+      ...turnFakes([QUEUED_FAILED.lastTurn]),
       archiveSession: async () => ({
         ...QUEUED_FAILED,
         hostId: "hst_placeholder01",

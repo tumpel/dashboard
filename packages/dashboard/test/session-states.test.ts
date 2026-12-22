@@ -157,6 +157,16 @@ let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
 const suspendedTurnOrders: (string | null)[] = [];
+const sentTurn = {
+  turnId: "trn_ses_suspended_2",
+  tenantId: "tnt_a",
+  sessionId: "ses_suspended",
+  boxId: "box_ses_suspended",
+  state: "Offered",
+  lineCount: 0,
+  createdAt: 3,
+  updatedAt: 3,
+};
 const olderSuspendedTurn = {
   ...suspendedSession.lastTurn,
   turnId: "trn_ses_suspended_older",
@@ -197,17 +207,7 @@ before(async () => {
             ? parsed.prompt
             : "";
         sentPrompts.push(prompt);
-        reply(200, {
-          turnId: "trn_ses_suspended_2",
-          tenantId: "tnt_a",
-          sessionId: "ses_suspended",
-          boxId: "box_ses_suspended",
-          prompt,
-          state: "Offered",
-          lineCount: 0,
-          createdAt: 3,
-          updatedAt: 3,
-        });
+        reply(200, { ...sentTurn, prompt });
       });
       return;
     }
@@ -268,15 +268,14 @@ before(async () => {
     ) {
       return reply(200, { form: "Raw", sessionState: "Idle", lines: [], cursor: 0, finished: true });
     }
+    if (/^\/v1\/turns\/[^/]+\/steers$/.test(url.pathname)) return reply(200, page([]));
     const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
     if (url.pathname === "/v1/sessions/ses_suspended/turns") {
       suspendedTurnOrders.push(url.searchParams.get("order"));
-      const { prompt: _, ...summary } =
-        url.searchParams.get("after") === "older" ? latestSuspendedTurn : olderSuspendedTurn;
-      return reply(200, {
-        items: [summary],
-        nextCursor: url.searchParams.get("after") === "older" ? null : "older",
-      });
+      const { prompt: _older, ...older } = olderSuspendedTurn;
+      if (url.searchParams.get("after") === "older") return reply(200, page([older]));
+      const { prompt: _latest, ...latest } = latestSuspendedTurn;
+      return reply(200, { items: sentPrompts.length === 0 ? [latest] : [sentTurn, latest], nextCursor: "older" });
     }
     const turns = [
       latestSuspendedTurn,
@@ -364,31 +363,29 @@ test("a suspended session renders in the session list and detail from a real API
   listedSessions = [suspendedSession];
   sentPrompts.length = 0;
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  root = renderApp(apiOrigin, "/t/tnt_a/sessions");
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions?state=Suspended");
 
-  const link = await screen.findByRole("link", { name: "wise owl" }, { timeout: 60_000 });
-  const row = link.closest("tr");
-  if (row === null) assert.fail("expected a session row");
+  const row = await screen.findByRole("link", { name: /wise owl/ }, { timeout: 60_000 });
   within(row).getByText("Suspended");
-  within(row).getByRole("button", { name: "Archive" });
-  assert.equal(within(row).queryByRole("button", { name: "Stop" }), null);
-
-  const filter = screen.getByRole("button", { name: "Suspended" });
-  fireEvent.click(filter);
-  await waitFor(() => assert.equal(filter.getAttribute("aria-pressed"), "true"));
-  fireEvent.click(await screen.findByRole("link", { name: "wise owl" }));
+  fireEvent.click(row);
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
   await screen.findByText("Read this prompt from the turn.", undefined, { timeout: 10_000 });
   assert.equal(screen.queryByText("An older prompt."), null);
-  assert.deepEqual(suspendedTurnOrders.slice(0, 2), ["CreatedAscending", "CreatedAscending"]);
-  screen.getByText("Suspended");
-  assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
-  assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);
-  screen.getByText("A send boots a fresh box from the retained disk.");
+  assert.ok(suspendedTurnOrders.includes("CreatedDescending"));
+  screen.getByRole("heading", { name: "wise owl" });
 
-  fireEvent.change(screen.getByRole("textbox", { name: "Next prompt" }), { target: { value: "Continue." } });
+  fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+  const panel = within(await screen.findByRole("dialog", { name: "wise owl" }));
+  assert.equal(panel.getByRole<HTMLButtonElement>("button", { name: "Archive" }).disabled, false);
+  assert.equal(panel.queryByRole("button", { name: "Stop the session" }), null);
+  fireEvent.click(panel.getByRole("button", { name: "Close" }));
+
+  fireEvent.change(await screen.findByRole("textbox", { name: "Send the next prompt" }), {
+    target: { value: "Continue." },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.deepEqual(sentPrompts, ["Continue."]), { timeout: 10_000 });
+  await screen.findByText("Continue.");
 });
 
 test("an unknown session state renders without throwing and shows the update message", async () => {
@@ -402,13 +399,9 @@ test("an unknown session state renders without throwing and shows the update mes
     notifyUpdate(unrecognised);
   });
 
-  const link = await screen.findByRole("link", { name: "quiet heron" }, { timeout: 10_000 });
-  const row = link.closest("tr");
-  if (row === null) assert.fail("expected a session row");
+  const row = await screen.findByRole("link", { name: /quiet heron/ }, { timeout: 10_000 });
   within(row).getByText("Unknown");
   assert.equal(within(row).queryByText("Unrecognised"), null);
-  assert.equal(within(row).queryByRole("button", { name: "Stop" }), null);
-  assert.equal(within(row).queryByRole("button", { name: "Archive" }), null);
   await screen.findByText("This dashboard may need an update", undefined, { timeout: 10_000 });
   await screen.findByText(
     'The service sent something this version does not recognise: "StateFromANewerControlPlane". Reload the page; an update likely fixes it.',
@@ -417,15 +410,16 @@ test("an unknown session state renders without throwing and shows the update mes
   );
   assert.deepEqual(notices, [["StateFromANewerControlPlane"]]);
 
-  fireEvent.click(link);
+  fireEvent.click(row);
   await screen.findByText("Future output.", undefined, { timeout: 10_000 });
-  screen.getByText("Unknown");
   assert.equal(screen.queryByText("Unrecognised"), null);
-  screen.getByText("This session is in a state this dashboard does not recognise.");
-  screen.getByText("The transcript stays readable. Reload the page to update the dashboard.");
-  assert.equal(screen.queryByRole("textbox", { name: "Next prompt" }), null);
-  assert.equal(screen.queryByRole("button", { name: "Archive" }), null);
-  assert.equal(screen.queryByRole("button", { name: "Stop session" }), null);
+  screen.getByText(/This session is in a state this dashboard does not recognise/);
+  assert.equal(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Next prompt" }).disabled, true);
+
+  fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+  const panel = within(await screen.findByRole("dialog", { name: "quiet heron" }));
+  assert.equal(panel.queryByRole("button", { name: "Archive" }), null);
+  assert.equal(panel.queryByRole("button", { name: "Stop the session" }), null);
 });
 
 test("a turn that failed for an unknown reason shows the update message while the page and an Evicted turn work", async () => {
@@ -439,7 +433,7 @@ test("a turn that failed for an unknown reason shows the update message while th
     notifyUpdate(unrecognised);
   });
 
-  await screen.findByRole("link", { name: "wise owl" }, { timeout: 10_000 });
+  await screen.findByRole("link", { name: /wise owl/ }, { timeout: 10_000 });
   await screen.findByText(
     'The service sent something this version does not recognise: "ReasonFromANewerControlPlane". Reload the page; an update likely fixes it.',
     undefined,
@@ -447,18 +441,16 @@ test("a turn that failed for an unknown reason shows the update message while th
   );
   assert.deepEqual(notices, [["ReasonFromANewerControlPlane"]]);
 
-  fireEvent.click(screen.getByRole("link", { name: "plain wren" }));
-  await screen.findByText("Turn 1 failed: Unknown", undefined, { timeout: 10_000 });
-  screen.getByRole("textbox", { name: "Next prompt" });
+  fireEvent.click(screen.getByRole("link", { name: /plain wren/ }));
+  await screen.findByText("The last turn failed", undefined, { timeout: 10_000 });
+  screen.getByText("A newer failure.");
+  screen.getByRole("button", { name: "Try again" });
+  screen.getByRole("textbox", { name: "Send the next prompt" });
 
   root.unmount();
   document.body.innerHTML = "";
   root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_evicted");
-  await screen.findByText("Turn 1 stopped: the host ran short of memory", undefined, { timeout: 10_000 });
-  screen.getByText("Evicted, 1 lines");
-  screen.getByText(
-    "Nothing to fix. The session keeps a snapshot of this turn. Send the next prompt to resume from it.",
-  );
+  await screen.findByText("The last turn stopped: the host ran short of memory", undefined, { timeout: 10_000 });
 });
 
 test("a session that builds a prebuild shows its plain log instead of the compact transcript", async () => {
@@ -468,7 +460,7 @@ test("a session that builds a prebuild shows its plain log instead of the compac
   root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_build");
 
   await screen.findByText("added 1312 packages", undefined, { timeout: 10_000 });
-  assert.equal(screen.queryByRole("checkbox", { name: "Compact" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Raw lines" }), null);
 });
 
 test("stop and archive follow the response when a queued start began before confirmation", async () => {
@@ -504,6 +496,7 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/sessions");
 
+  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "Select queued start" }, { timeout: 60_000 }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Select still heron" }));
   fireEvent.click(screen.getByRole("button", { name: "Archive selected" }));
