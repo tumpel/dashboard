@@ -6,8 +6,9 @@ import { Checkbox } from "../../components/ui/checkbox";
 import type { PrebuildConfiguration, PrebuildState } from "./model";
 import { PrebuildStatusBadge } from "./status";
 
-const CHOICE_HINT: Partial<Record<PrebuildState | "None", string>> = {
+const CHOICE_HINT: Partial<Record<PrebuildState | "None" | "NotRead", string>> = {
   None: "This repository has no prebuild, so the session installs its dependencies itself.",
+  NotRead: "The session installs its dependencies itself, even when the repository has a prebuild.",
   Pending: "The first prebuild is still building, so the session installs its dependencies itself.",
   Active: "The session starts from the newest prebuild and skips the install when the key files match.",
   Inactive: "The prebuild is inactive, so the session installs its dependencies itself.",
@@ -19,21 +20,22 @@ export const NoPrebuildChoice = ({
   tenantId,
   configuration,
   checked,
+  disabled,
   onChange,
 }: {
   tenantId: string;
-  configuration: PrebuildConfiguration | null;
+  configuration: PrebuildConfiguration | null | undefined;
   checked: boolean;
+  disabled: boolean;
   onChange: (checked: boolean) => void;
 }) => {
-  const state = configuration === null ? "None" : configuration.status.state;
+  const state = configuration === undefined ? "NotRead" : (configuration?.status.state ?? "None");
   return (
     <div className="grid gap-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">Prebuild</span>
-        {configuration === null ? (
-          <span className="text-muted-foreground">none</span>
-        ) : (
+        {configuration === null && <span className="text-muted-foreground">none</span>}
+        {configuration && (
           <>
             <PrebuildStatusBadge state={configuration.status.state} />
             <Link
@@ -47,7 +49,13 @@ export const NoPrebuildChoice = ({
         )}
       </div>
       <label htmlFor="start-without-prebuild" className="flex items-start gap-3">
-        <Checkbox id="start-without-prebuild" className="mt-0.5" checked={checked} onCheckedChange={onChange} />
+        <Checkbox
+          id="start-without-prebuild"
+          className="mt-0.5"
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={onChange}
+        />
         <span className="grid gap-0.5">
           <span className="font-medium">Start without prebuild</span>
           <span className="text-xs text-muted-foreground">

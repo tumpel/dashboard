@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
-import type { PrebuildConfigurationPatch, PrebuildStatusChoice } from "../../api/port";
+import type { PrebuildStatusChoice } from "../../api/port";
 import { ConfirmDialog, type ConfirmMutation } from "../../components/confirm-dialog";
 import { Field } from "../../components/field";
 import { PageHeader } from "../../components/page-header";
@@ -15,12 +15,14 @@ import { LogTail } from "../../components/ui/log-tail";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet";
 import { formatTime } from "../../fleet";
 import {
+  type ConfigurationEdit,
   isBroken,
   type Prebuild,
   type PrebuildConfiguration,
   type PrebuildFailure,
   type PrebuildStartedBy,
   repositoryName,
+  withEdit,
 } from "./model";
 import { BuildSettingsFields, type SecretSetChoice } from "./onboarding-wizard";
 import { BuildStateBadge, FailureSummary, KeyDigests, PrebuildStatusBadge, statusMeaning } from "./status";
@@ -110,16 +112,21 @@ const StatusCard = ({
   );
 };
 
+export interface BuildLog {
+  lines: string[];
+  sessionUrl: string | null;
+  error: Error | null;
+  onRetry: () => void;
+}
+
 const BuildCard = ({
   build,
   failure,
   log,
-  logUrl,
 }: {
   build: Prebuild | null;
   failure: PrebuildFailure | null;
-  log: string[];
-  logUrl: string | null;
+  log: BuildLog;
 }) => (
   <Card>
     <CardHeader>
@@ -156,8 +163,9 @@ const BuildCard = ({
               <p className="text-muted-foreground">{failure.fix}</p>
             </div>
           )}
-          {(log.length > 0 || logUrl !== null) && (
-            <LogTail lines={log} label="Build log, last lines" fullLogUrl={logUrl ?? undefined} />
+          {log.error !== null && <ProblemBlock error={log.error} onRetry={log.onRetry} />}
+          {(log.lines.length > 0 || log.sessionUrl !== null) && (
+            <LogTail lines={log.lines} label="Build log, last lines" fullLogUrl={log.sessionUrl ?? undefined} />
           )}
         </>
       )}
@@ -212,9 +220,74 @@ const SettingsCard = ({
 };
 
 export interface EditControl {
-  onSave: (patch: PrebuildConfigurationPatch) => void;
-  error: Error | null;
+  onOpen: () => void;
+  onSave: (edit: ConfigurationEdit) => Promise<unknown>;
+  pending: ConfigurationEdit[];
 }
+
+const EditForm = ({
+  configuration,
+  secretSets,
+  control,
+}: {
+  configuration: PrebuildConfiguration;
+  secretSets: SecretSetChoice[];
+  control: EditControl;
+}) => {
+  const [branch, setBranch] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const shown = control.pending.reduce(withEdit, configuration);
+  const save = (edit: ConfigurationEdit) => {
+    setError(null);
+    control.onSave(edit).catch(setError);
+  };
+  const commitBranch = () => {
+    const text = branch?.trim() ?? "";
+    if (text !== "" && text !== shown.branch) save({ kind: "Fields", patch: { branch: text } });
+    setBranch(null);
+  };
+  return (
+    <div className="grid gap-6 px-4 pb-4">
+      <Field
+        id="prebuild-edit-branch"
+        label="Build branch"
+        error={null}
+        hint="Changing it checks the new branch and builds from it."
+      >
+        <Input
+          id="prebuild-edit-branch"
+          value={branch ?? shown.branch}
+          onChange={(event) => setBranch(event.target.value)}
+          onBlur={commitBranch}
+        />
+      </Field>
+      <fieldset className="grid gap-1">
+        <legend className="mb-1 text-sm font-medium">Secret sets</legend>
+        {secretSets.map((set) => (
+          <label
+            key={set.secretSetId}
+            htmlFor={`prebuild-edit-secret-${set.secretSetId}`}
+            className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
+          >
+            <Checkbox
+              id={`prebuild-edit-secret-${set.secretSetId}`}
+              checked={shown.secretSetIds.includes(set.secretSetId)}
+              onCheckedChange={(attached) => save({ kind: "SecretSet", secretSetId: set.secretSetId, attached })}
+            />
+            <span className="wrap-anywhere">{set.name}</span>
+          </label>
+        ))}
+      </fieldset>
+      <BuildSettingsFields
+        branch={shown.branch}
+        automaticBuilds={shown.automaticBuilds}
+        rebuildOnBaseImageChange={shown.rebuildOnBaseImageChange}
+        onChange={(patch) => save({ kind: "Fields", patch })}
+      />
+      {error !== null && <ProblemBlock error={error} />}
+    </div>
+  );
+};
 
 const EditSheet = ({
   open,
@@ -228,71 +301,17 @@ const EditSheet = ({
   configuration: PrebuildConfiguration;
   secretSets: SecretSetChoice[];
   control: EditControl;
-}) => {
-  const [draft, setDraft] = useState(configuration);
-  const save = (patch: PrebuildConfigurationPatch) => {
-    setDraft({ ...draft, ...patch });
-    control.onSave(patch);
-  };
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle className="text-[17px] font-semibold">Builds</SheetTitle>
-          <SheetDescription>Each change saves when you leave the field or flip the switch.</SheetDescription>
-        </SheetHeader>
-        <div className="grid gap-6 px-4 pb-4">
-          <Field
-            id="prebuild-edit-branch"
-            label="Build branch"
-            error={null}
-            hint="Changing it checks the new branch and builds from it."
-          >
-            <Input
-              id="prebuild-edit-branch"
-              value={draft.branch}
-              onChange={(event) => setDraft({ ...draft, branch: event.target.value })}
-              onBlur={() => {
-                const branch = draft.branch.trim();
-                if (branch !== "" && branch !== configuration.branch) save({ branch });
-              }}
-            />
-          </Field>
-          <fieldset className="grid gap-1">
-            <legend className="mb-1 text-sm font-medium">Secret sets</legend>
-            {secretSets.map((set) => (
-              <label
-                key={set.secretSetId}
-                htmlFor={`prebuild-edit-secret-${set.secretSetId}`}
-                className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
-              >
-                <Checkbox
-                  id={`prebuild-edit-secret-${set.secretSetId}`}
-                  checked={draft.secretSetIds.includes(set.secretSetId)}
-                  onCheckedChange={(checked) =>
-                    save({
-                      secretSetIds: checked
-                        ? [...draft.secretSetIds, set.secretSetId]
-                        : draft.secretSetIds.filter((id) => id !== set.secretSetId),
-                    })
-                  }
-                />
-                <span className="wrap-anywhere">{set.name}</span>
-              </label>
-            ))}
-          </fieldset>
-          <BuildSettingsFields
-            branch={draft.branch}
-            automaticBuilds={draft.automaticBuilds}
-            rebuildOnBaseImageChange={draft.rebuildOnBaseImageChange}
-            onChange={save}
-          />
-          {control.error !== null && <ProblemBlock error={control.error} />}
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
-};
+}) => (
+  <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetHeader>
+        <SheetTitle className="text-[17px] font-semibold">Builds</SheetTitle>
+        <SheetDescription>Each change saves when you leave the field or flip the switch.</SheetDescription>
+      </SheetHeader>
+      <EditForm configuration={configuration} secretSets={secretSets} control={control} />
+    </SheetContent>
+  </Sheet>
+);
 
 const OffboardCard = ({
   repository,
@@ -335,7 +354,6 @@ export const ConfigurationPage = ({
   build,
   failure,
   log,
-  logUrl,
   secretSets,
   failureLimit,
   isOwner,
@@ -348,8 +366,7 @@ export const ConfigurationPage = ({
   configuration: PrebuildConfiguration;
   build: Prebuild | null;
   failure: PrebuildFailure | null;
-  log: string[];
-  logUrl: string | null;
+  log: BuildLog;
   secretSets: SecretSetChoice[];
   failureLimit: number;
   isOwner: boolean;
@@ -377,11 +394,14 @@ export const ConfigurationPage = ({
             configuration={configuration}
             secretSets={secretSets}
             isOwner={isOwner}
-            onEdit={() => setPanel("edit")}
+            onEdit={() => {
+              edit.onOpen();
+              setPanel("edit");
+            }}
           />
         </div>
         <div className="grid content-start gap-4">
-          <BuildCard build={build} failure={failure} log={log} logUrl={logUrl} />
+          <BuildCard build={build} failure={failure} log={log} />
           <OffboardCard repository={repository} isOwner={isOwner} onOffboard={() => setPanel("offboard")} />
         </div>
       </div>

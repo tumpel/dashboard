@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type UseQueryResult, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import type {
   PrebuildConfiguration,
   PrebuildConfigurationCreate,
-  PrebuildConfigurationPatch,
+  PrebuildPreview,
   PrebuildStatusChoice,
   SecretSet,
 } from "../api/port";
@@ -29,13 +29,13 @@ import {
 import { useOwner, useSecretSets } from "../queries";
 import { ConfigurationList } from "./prebuild/configuration-list";
 import { ConfigurationPage } from "./prebuild/configuration-page";
-import { logSessionId } from "./prebuild/model";
-import { type BranchCheck, OnboardingWizard, type SecretSetChoice } from "./prebuild/onboarding-wizard";
-
-const MISSING_CODES: Record<string, "Devcontainer" | "CacheKey"> = {
-  DevcontainerMissing: "Devcontainer",
-  CacheKeyMissing: "CacheKey",
-};
+import { type ConfigurationEdit, logSessionId, withSecretSet } from "./prebuild/model";
+import {
+  type BranchCheck,
+  OnboardingWizard,
+  type SecretSetChoice,
+  type TemplateChoice,
+} from "./prebuild/onboarding-wizard";
 
 const choicesOf = (secretSets: SecretSet[] | undefined): SecretSetChoice[] =>
   (secretSets ?? []).map((set) => ({ secretSetId: set.secretSetId, name: set.name, members: set.keys.length }));
@@ -69,42 +69,63 @@ const ConfigurationView = ({ tenantId, configuration }: { tenantId: string; conf
   const failure = usePrebuildFailure(tenantId, build);
   const sessionId = build === null ? null : logSessionId(build.logUrl);
   const log = useBuildLog(tenantId, sessionId, build);
-  const stored = (saved: PrebuildConfiguration) => {
-    queryClient.setQueryData(prebuildKeys.configuration(tenantId, saved.prebuildConfigurationId), saved);
+  const { prebuildConfigurationId } = configuration;
+  const configurationKey = prebuildKeys.configuration(tenantId, prebuildConfigurationId);
+  const editKey = [...configurationKey, "edit"];
+  const reread = () => void queryClient.invalidateQueries({ queryKey: configurationKey });
+  const stored = async (saved: PrebuildConfiguration) => {
+    await queryClient.cancelQueries({ queryKey: configurationKey, exact: true });
+    queryClient.setQueryData(configurationKey, saved);
     void queryClient.invalidateQueries({ queryKey: prebuildKeys.all(tenantId) });
   };
   const setStatus = useMutation({
-    mutationFn: (status: PrebuildStatusChoice) =>
-      api.setPrebuildConfigurationStatus(configuration.prebuildConfigurationId, status),
+    mutationFn: (status: PrebuildStatusChoice) => api.setPrebuildConfigurationStatus(prebuildConfigurationId, status),
     onSuccess: stored,
   });
   const edit = useMutation({
-    scope: { id: prebuildKeys.configuration(tenantId, configuration.prebuildConfigurationId).join("/") },
-    mutationFn: (patch: PrebuildConfigurationPatch) =>
-      api.updatePrebuildConfiguration(configuration.prebuildConfigurationId, patch),
+    mutationKey: editKey,
+    scope: { id: editKey.join("/") },
+    mutationFn: async (change: ConfigurationEdit) => {
+      if (change.kind === "Fields") return api.updatePrebuildConfiguration(prebuildConfigurationId, change.patch);
+      const { secretSetIds } = await api.getPrebuildConfiguration(prebuildConfigurationId);
+      return api.updatePrebuildConfiguration(prebuildConfigurationId, {
+        secretSetIds: withSecretSet(secretSetIds, change),
+      });
+    },
     onSuccess: stored,
+    onError: reread,
+  });
+  const pendingEdits = useMutationState({
+    filters: { mutationKey: editKey, status: "pending" },
+    select: (mutation) => mutation.state.variables as ConfigurationEdit,
   });
   const offboard = useMutation({
-    mutationFn: () => api.deletePrebuildConfiguration(configuration.prebuildConfigurationId),
+    mutationFn: () => api.deletePrebuildConfiguration(prebuildConfigurationId),
     onSuccess: () => {
-      queryClient.removeQueries({
-        queryKey: prebuildKeys.configuration(tenantId, configuration.prebuildConfigurationId),
-      });
+      queryClient.removeQueries({ queryKey: configurationKey });
       void queryClient.invalidateQueries({ queryKey: prebuildKeys.all(tenantId) });
       void navigate({ to: "/t/$tenantId/prebuilds", params: { tenantId } });
     },
   });
   if (settings.isError) return <ProblemBlock error={settings.error} onRetry={() => void settings.refetch()} />;
   if (newest.isError) return <ProblemBlock error={newest.error} onRetry={() => void newest.refetch()} />;
-  if (settings.isPending || newest.isPending) return <Skeleton aria-busy className="h-96 w-full max-w-5xl" />;
+  if (failure.isError) return <ProblemBlock error={failure.error} onRetry={() => void failure.refetch()} />;
+  if (secretSets.isError) return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
+  if (settings.isPending || newest.isPending || secretSets.isPending) {
+    return <Skeleton aria-busy className="h-96 w-full max-w-5xl" />;
+  }
   return (
     <ConfigurationPage
       tenantId={tenantId}
       configuration={configuration}
       build={build}
       failure={failure.data ?? null}
-      log={log.data ?? []}
-      logUrl={sessionId === null ? null : `/t/${tenantId}/sessions/${sessionId}`}
+      log={{
+        lines: log.data ?? [],
+        sessionUrl: sessionId === null ? null : `/t/${tenantId}/sessions/${sessionId}`,
+        error: log.error,
+        onRetry: () => void log.refetch(),
+      }}
       secretSets={choicesOf(secretSets.data)}
       failureLimit={settings.data.failureLimit}
       isOwner={isOwner}
@@ -113,7 +134,7 @@ const ConfigurationView = ({ tenantId, configuration }: { tenantId: string; conf
         pending: setStatus.isPending ? (setStatus.variables ?? null) : null,
         error: setStatus.error,
       }}
-      edit={{ onSave: (patch) => edit.mutate(patch), error: edit.error }}
+      edit={{ onOpen: reread, onSave: (change) => edit.mutateAsync(change), pending: pendingEdits }}
       offboard={{
         isPending: offboard.isPending,
         error: offboard.error,
@@ -139,41 +160,55 @@ interface CheckTarget {
   branch: string;
 }
 
+interface TemplateOpening extends CheckTarget {
+  template: TemplateChoice;
+  replace: boolean;
+}
+
+const missingIn = (preview: UseQueryResult<PrebuildPreview>): "Devcontainer" | "CacheKey" | null => {
+  if (preview.isError) return problemCode(preview.error) === "DevcontainerMissing" ? "Devcontainer" : null;
+  return preview.data?.keyFiles.length === 0 ? "CacheKey" : null;
+};
+
+const blockedBy = (error: Error): BranchCheck => ({ kind: "Blocked", wording: wordingOf(failureOf(error)) });
+
 const useBranchCheck = (tenantId: string, target: CheckTarget | null): { check: BranchCheck; recheck: () => void } => {
   const repository = target?.repository ?? "";
   const branch = target?.branch ?? "";
   const preview = usePrebuildPreview(tenantId, repository, branch, target !== null);
-  const missing = preview.isError ? (MISSING_CODES[problemCode(preview.error) ?? ""] ?? null) : null;
+  const missing = missingIn(preview);
   const templates = usePrebuildTemplates(tenantId, missing !== null);
   const pullRequest = useTemplatePullRequest(tenantId, repository, branch, missing !== null);
   const recheck = () => {
     void preview.refetch();
-    if (missing !== null) void pullRequest.refetch();
+    if (missing === null) return;
+    void pullRequest.refetch();
+    if (templates.isError) void templates.refetch();
   };
-  if (preview.isSuccess) return { check: { kind: "Ready", preview: preview.data }, recheck };
-  if (preview.isError && missing === null) {
-    return { check: { kind: "Blocked", wording: wordingOf(failureOf(preview.error)) }, recheck };
-  }
-  if (missing === null || templates.isPending || pullRequest.isPending) return { check: { kind: "Checking" }, recheck };
-  if (templates.isError) return { check: { kind: "Blocked", wording: wordingOf(failureOf(templates.error)) }, recheck };
-  if (pullRequest.isError) {
-    return { check: { kind: "Blocked", wording: wordingOf(failureOf(pullRequest.error)) }, recheck };
-  }
-  return {
-    check: {
+  const read = (): BranchCheck => {
+    if (preview.isPending) return { kind: "Checking" };
+    if (missing === null) {
+      if (preview.isError) return blockedBy(preview.error);
+      return { kind: preview.data.findings.length === 0 ? "Ready" : "Invalid", preview: preview.data };
+    }
+    if (templates.isError) return blockedBy(templates.error);
+    if (pullRequest.isError) return blockedBy(pullRequest.error);
+    if (templates.isPending || pullRequest.isPending) return { kind: "Checking" };
+    return {
       kind: "Missing",
       missing,
+      findings: preview.isError ? [] : preview.data.findings,
       templates: templates.data.flatMap((template) =>
-        template.versions.slice(-1).map((version) => ({
+        template.versions.slice(0, 1).map((version) => ({
           prebuildTemplateId: template.prebuildTemplateId,
           prebuildTemplateVersion: version.prebuildTemplateVersion,
           label: version.summary,
         })),
       ),
       pullRequest: pullRequest.data,
-    },
-    recheck,
+    };
   };
+  return { check: read(), recheck };
 };
 
 export const OnboardPrebuildScreen = () => {
@@ -186,21 +221,20 @@ export const OnboardPrebuildScreen = () => {
   const [target, setTarget] = useState<CheckTarget | null>(null);
   const { check, recheck } = useBranchCheck(tenantId, target);
   const openPullRequest = useMutation({
-    mutationFn: (template: { prebuildTemplateId: string; prebuildTemplateVersion: number }) =>
+    mutationFn: ({ repository, branch, template, replace }: TemplateOpening) =>
       api.openPrebuildTemplatePullRequest({
-        repository: target?.repository ?? "",
-        branch: target?.branch,
+        repository,
+        branch: branch === "" ? undefined : branch,
         prebuildTemplateId: template.prebuildTemplateId,
         prebuildTemplateVersion: template.prebuildTemplateVersion,
-        replace: false,
+        replace,
       }),
-    onSuccess: (opened) => {
-      queryClient.setQueryData(
-        prebuildKeys.templatePullRequest(tenantId, target?.repository ?? "", target?.branch ?? ""),
-        opened,
-      );
+    onSuccess: (opened, { repository, branch }) => {
+      queryClient.setQueryData(prebuildKeys.templatePullRequest(tenantId, repository, branch), opened);
     },
   });
+  const opening = openPullRequest.variables;
+  const openingHere = opening?.repository === target?.repository && opening?.branch === target?.branch;
   const onboard = useMutation({
     mutationFn: (body: PrebuildConfigurationCreate) => api.createPrebuildConfiguration(body),
     onSuccess: (created) => {
@@ -213,7 +247,8 @@ export const OnboardPrebuildScreen = () => {
     },
   });
   if (settings.isError) return <ProblemBlock error={settings.error} onRetry={() => void settings.refetch()} />;
-  if (settings.isPending) return <Skeleton aria-busy className="h-96 w-full max-w-5xl" />;
+  if (secretSets.isError) return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
+  if (settings.isPending || secretSets.isPending) return <Skeleton aria-busy className="h-96 w-full max-w-5xl" />;
   const refusal: Wording | null = onboard.isError ? wordingOf(failureOf(onboard.error)) : null;
   return (
     <OnboardingWizard
@@ -231,10 +266,14 @@ export const OnboardPrebuildScreen = () => {
       maxSecretSets={settings.data.maxSecretSets}
       refusal={refusal}
       pullRequest={{
-        onOpen: (template) => openPullRequest.mutate(template),
+        onOpen: (template) => {
+          if (target === null) return;
+          const replace = check.kind === "Missing" && check.missing === "CacheKey";
+          openPullRequest.mutate({ ...target, template, replace });
+        },
         onCheckAgain: recheck,
-        pending: openPullRequest.isPending,
-        error: openPullRequest.error,
+        pending: openingHere && openPullRequest.isPending,
+        error: openingHere ? openPullRequest.error : null,
       }}
       onboarding={onboard.isPending}
       onCheck={(repository, branch) => {

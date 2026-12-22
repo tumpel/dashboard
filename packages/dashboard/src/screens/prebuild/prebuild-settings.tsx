@@ -38,27 +38,35 @@ export const PrebuildSettingsCard = ({
   settings,
   isOwner,
   onSave,
-  initialEditing = false,
-  initialFailedKey = null,
 }: {
   settings: PrebuildSettings;
   isOwner: boolean;
   onSave: (patch: PrebuildSettingsPatch) => Promise<unknown>;
-  initialEditing?: boolean;
-  initialFailedKey?: SettingKey | null;
 }) => {
-  const [editing, setEditing] = useState(initialEditing);
-  const [failedKey, setFailedKey] = useState(initialFailedKey);
-  const save = (key: SettingKey, text: string, min: number) => {
-    if (fieldError(text, min) !== null || (Number(text) === settings[key] && failedKey !== key)) return;
-    setFailedKey(null);
-    onSave({ [key]: Number(text) }).catch(() => setFailedKey(key));
+  const [editing, setEditing] = useState(false);
+  const [edits, setEdits] = useState<Partial<Record<SettingKey, string>>>({});
+  const [failed, setFailed] = useState<SettingKey | null>(null);
+
+  const open = () => {
+    setEdits({});
+    setFailed(null);
+    setEditing(true);
   };
-  const [drafts, setDrafts] = useState<Record<SettingKey, string>>({
-    failureLimit: String(settings.failureLimit),
-    keptBaseImages: String(settings.keptBaseImages),
-    maxSecretSets: String(settings.maxSecretSets),
-  });
+
+  const commit = (key: SettingKey, min: number) => {
+    const text = edits[key];
+    if (text === undefined || fieldError(text, min) !== null) return;
+    setFailed(null);
+    onSave({ [key]: Number(text) }).then(
+      () =>
+        setEdits((current) => {
+          const { [key]: _saved, ...rest } = current;
+          return current[key] === text ? rest : current;
+        }),
+      () => setFailed(key),
+    );
+  };
+
   return (
     <Card className="max-w-2xl">
       <CardHeader>
@@ -70,7 +78,7 @@ export const PrebuildSettingsCard = ({
             size="sm"
             disabled={!isOwner}
             aria-describedby={isOwner ? undefined : "prebuild-limits-owner-only"}
-            onClick={() => setEditing(true)}
+            onClick={open}
           >
             <PencilIcon aria-hidden /> Edit
           </Button>
@@ -100,30 +108,27 @@ export const PrebuildSettingsCard = ({
             </SheetDescription>
           </SheetHeader>
           <div className="grid gap-4 px-4 pb-4">
-            {SETTINGS.map((setting) => {
-              const id = `prebuild-limit-${setting.key}`;
-              const invalid = fieldError(drafts[setting.key], setting.min);
-              const error = invalid ?? (failedKey === setting.key ? "The change did not save." : null);
+            {SETTINGS.map(({ key, label, hint, min }) => {
+              const id = `prebuild-limit-${key}`;
+              const text = edits[key] ?? String(settings[key]);
+              const invalid = fieldError(text, min);
+              const error = invalid ?? (failed === key ? "The change did not save." : null);
               return (
-                <div key={setting.key} className="grid gap-2">
-                  <Field id={id} label={setting.label} error={error} hint={setting.hint}>
+                <div key={key} className="grid gap-2">
+                  <Field id={id} label={label} error={error} hint={hint}>
                     <Input
                       id={id}
                       inputMode="numeric"
                       className="w-32"
                       aria-invalid={error !== null}
-                      value={drafts[setting.key]}
-                      onChange={(event) => setDrafts({ ...drafts, [setting.key]: event.target.value })}
-                      onBlur={() => save(setting.key, drafts[setting.key], setting.min)}
+                      value={text}
+                      onChange={(event) => setEdits({ ...edits, [key]: event.target.value })}
+                      onBlur={() => commit(key, min)}
                     />
                   </Field>
-                  {failedKey === setting.key && invalid === null && (
+                  {failed === key && invalid === null && (
                     <div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => save(setting.key, drafts[setting.key], setting.min)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => commit(key, min)}>
                         Retry
                       </Button>
                     </div>

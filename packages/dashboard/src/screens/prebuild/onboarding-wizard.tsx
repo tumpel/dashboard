@@ -23,10 +23,11 @@ export interface TemplateChoice {
 
 export type BranchCheck =
   | { kind: "Checking" }
-  | { kind: "Ready"; preview: PrebuildPreview }
+  | { kind: "Ready" | "Invalid"; preview: PrebuildPreview }
   | {
       kind: "Missing";
       missing: "Devcontainer" | "CacheKey";
+      findings: PrebuildPreview["findings"];
       templates: TemplateChoice[];
       pullRequest: PrebuildTemplatePullRequest | null;
     }
@@ -97,7 +98,24 @@ const StepList = ({ step, invalid, onGo }: { step: number; invalid: Set<number>;
   </ol>
 );
 
-const Findings = ({ preview }: { preview: PrebuildPreview }) => (
+const FindingList = ({ findings }: { findings: PrebuildPreview["findings"] }) => (
+  <div className="grid gap-2 rounded-lg bg-[color-mix(in_srgb,var(--fabric-warn)_12%,transparent)] p-3">
+    <h3 className="text-sm font-medium">
+      {findings.length === 1 ? "One thing to fix" : `${findings.length} things to fix`}
+    </h3>
+    <ul className="grid gap-2 text-sm">
+      {findings.map((finding) => (
+        <li key={`${finding.code}-${finding.field}`} className="wrap-anywhere">
+          <span className="font-mono text-[13px]">{finding.field}</span>: {finding.detail}{" "}
+          <span className="text-muted-foreground">{finding.fix}</span>
+        </li>
+      ))}
+    </ul>
+    <p className="text-xs text-muted-foreground">Onboarding waits for this. Fix it on the branch, then check again.</p>
+  </div>
+);
+
+const PreviewResult = ({ preview, onCheckAgain }: { preview: PrebuildPreview; onCheckAgain: () => void }) => (
   <div className="grid gap-4">
     <div className="grid gap-1">
       <h3 className="text-sm font-medium">Key files</h3>
@@ -128,23 +146,24 @@ const Findings = ({ preview }: { preview: PrebuildPreview }) => (
         <CircleCheckIcon className="size-4 text-[var(--fabric-good)]" aria-hidden /> The branch can build.
       </p>
     ) : (
-      <div className="grid gap-2 rounded-lg bg-[color-mix(in_srgb,var(--fabric-warn)_12%,transparent)] p-3">
-        <h3 className="text-sm font-medium">
-          {preview.findings.length === 1 ? "One thing to look at" : `${preview.findings.length} things to look at`}
-        </h3>
-        <ul className="grid gap-2 text-sm">
-          {preview.findings.map((finding) => (
-            <li key={`${finding.code}-${finding.field}`} className="wrap-anywhere">
-              <span className="font-mono text-[13px]">{finding.field}</span>: {finding.detail}{" "}
-              <span className="text-muted-foreground">{finding.fix}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="text-xs text-muted-foreground">These do not stop onboarding.</p>
-      </div>
+      <>
+        <FindingList findings={preview.findings} />
+        <div>
+          <Button size="sm" variant="outline" onClick={onCheckAgain}>
+            Check again
+          </Button>
+        </div>
+      </>
     )}
   </div>
 );
+
+const PULL_REQUEST_TEXT: Record<PrebuildTemplatePullRequest["state"], string> = {
+  Open: "is open. Merge it on GitHub, then check again.",
+  Merged: "is merged. If the check still does not pass, open a new pull request.",
+  Closed: "was closed without merging. Open a new pull request to replace it.",
+  Unrecognised: "is in a state this dashboard does not recognise. Reload the page; an update likely fixes it.",
+};
 
 const MissingConfig = ({
   check,
@@ -159,20 +178,48 @@ const MissingConfig = ({
 }) => {
   const [templateIndex, setTemplateIndex] = useState(0);
   const template = check.templates[templateIndex];
+  const { pullRequest } = check;
+  const opensPullRequest = pullRequest === null || pullRequest.state === "Merged" || pullRequest.state === "Closed";
   return (
     <div className="grid gap-4">
       <p className="text-sm">
         {check.missing === "Devcontainer"
           ? `${branch} has no devcontainer config, so Tumpel does not know how to install ${repository}.`
-          : `The devcontainer config on ${branch} names no cache key files, so Tumpel cannot tell when a prebuild is out of date.`}
+          : `The devcontainer config on ${branch} matches no cache key files, so Tumpel cannot tell when a prebuild is out of date.`}
       </p>
-      {check.pullRequest === null ? (
+      {check.findings.length > 0 && <FindingList findings={check.findings} />}
+      {pullRequest !== null && (
+        <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+          <p>
+            Pull request{" "}
+            <a
+              href={pullRequest.url}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-primary hover:underline"
+            >
+              #{pullRequest.pullRequestNumber} <ExternalLinkIcon className="inline size-3.5" aria-hidden />
+            </a>{" "}
+            {PULL_REQUEST_TEXT[pullRequest.state]}
+          </p>
+          <div>
+            <Button size="sm" variant="outline" onClick={control.onCheckAgain}>
+              Check again
+            </Button>
+          </div>
+        </div>
+      )}
+      {opensPullRequest && (
         <>
           <Field
             id="prebuild-template"
             label="Template"
             error={null}
-            hint={`Tumpel opens a pull request on ${branch} that adds it.`}
+            hint={
+              check.missing === "Devcontainer"
+                ? `Tumpel opens a pull request on ${branch} that adds it.`
+                : `Tumpel opens a pull request on ${branch} that replaces the config with it.`
+            }
           >
             <NativeSelect
               id="prebuild-template"
@@ -186,36 +233,21 @@ const MissingConfig = ({
               ))}
             </NativeSelect>
           </Field>
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button
               disabled={template === undefined || control.pending}
               onClick={() => template !== undefined && control.onOpen(template)}
             >
               {control.pending ? "Opening..." : "Open pull request"}
             </Button>
+            {pullRequest === null && (
+              <Button variant="outline" onClick={control.onCheckAgain}>
+                Check again
+              </Button>
+            )}
           </div>
           {control.error !== null && <ProblemBlock error={control.error} />}
         </>
-      ) : (
-        <div className="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
-          <p>
-            Pull request{" "}
-            <a
-              href={check.pullRequest.url}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-primary hover:underline"
-            >
-              #{check.pullRequest.pullRequestNumber} <ExternalLinkIcon className="inline size-3.5" aria-hidden />
-            </a>{" "}
-            {check.pullRequest.state === "Open" ? "is open. Merge it on GitHub, then check again." : "is merged."}
-          </p>
-          <div>
-            <Button size="sm" variant="outline" onClick={control.onCheckAgain}>
-              Check again
-            </Button>
-          </div>
-        </div>
       )}
     </div>
   );
@@ -242,7 +274,9 @@ const CheckStep = ({
       </div>
     );
   }
-  if (check.kind === "Ready") return <Findings preview={check.preview} />;
+  if (check.kind === "Ready" || check.kind === "Invalid") {
+    return <PreviewResult preview={check.preview} onCheckAgain={control.onCheckAgain} />;
+  }
   if (check.kind === "Missing") {
     return <MissingConfig check={check} repository={repository} branch={branch} control={control} />;
   }

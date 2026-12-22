@@ -1,4 +1,4 @@
-import { CircleDashedIcon, PackageCheckIcon, PackageIcon, PackageXIcon } from "lucide-react";
+import { PackageCheckIcon, PackageIcon, PackageXIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { type PrebuildLayerAbsence, type SessionPrebuildLayer, shortDigest } from "./model";
 
@@ -24,14 +24,7 @@ const Line = ({ icon, label, children }: { icon: ReactNode; label: string; child
   </div>
 );
 
-export const SessionPrebuildNote = ({ layer }: { layer: SessionPrebuildLayer | null }) => {
-  if (layer === null) {
-    return (
-      <Line icon={<CircleDashedIcon className="size-4" aria-hidden />} label="Prebuild">
-        Waiting for the checkout to compare its key files.
-      </Line>
-    );
-  }
+export const SessionPrebuildNote = ({ layer }: { layer: SessionPrebuildLayer }) => {
   if (layer.layer === "Hit") {
     return (
       <Line icon={<PackageCheckIcon className="size-4 text-[var(--fabric-good)]" aria-hidden />} label="Prebuild hit">

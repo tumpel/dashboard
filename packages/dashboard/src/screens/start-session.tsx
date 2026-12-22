@@ -277,7 +277,7 @@ const usePrebuildStart = <B extends SessionStart | SessionStartFromIssue>(
 ) => {
   const [noPrebuild, setNoPrebuild] = useState(false);
   const [retried, setRetried] = useState<Error | null>(null);
-  const configuration = usePrebuildConfigurationOf(tenantId, repository).data ?? null;
+  const configuration = usePrebuildConfigurationOf(tenantId, repository);
   const refusedByPrebuild = start.isError && PREBUILD_REFUSAL_CODES.has(problemCode(start.error) ?? "");
   const refusal = refusedByPrebuild ? start.error : start.isPending ? retried : null;
   const send = (body: B, onError?: (error: Error) => void) => {
@@ -292,22 +292,28 @@ const usePrebuildStart = <B extends SessionStart | SessionStartFromIssue>(
   };
   const choice =
     repository === null ? null : (
-      <NoPrebuildChoice
-        tenantId={tenantId}
-        configuration={configuration}
-        checked={noPrebuild}
-        onChange={(checked) => {
-          start.reset();
-          setNoPrebuild(checked);
-        }}
-      />
+      <>
+        {configuration.isError && (
+          <ProblemBlock error={configuration.error} onRetry={() => void configuration.refetch()} />
+        )}
+        <NoPrebuildChoice
+          tenantId={tenantId}
+          configuration={configuration.isError ? undefined : configuration.data}
+          checked={noPrebuild}
+          disabled={start.isPending}
+          onChange={(checked) => {
+            start.reset();
+            setNoPrebuild(checked);
+          }}
+        />
+      </>
     );
   const refusalCard =
     refusal === null ? null : (
       <PrebuildRefusal
         tenantId={tenantId}
         wording={wordingOf(failureOf(refusal))}
-        configuration={configuration}
+        configuration={configuration.data ?? null}
         pending={start.isPending}
         onStartWithoutPrebuild={retry}
       />

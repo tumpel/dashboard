@@ -1,11 +1,10 @@
 import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import type { Prebuild } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
+import { buildPoll } from "./prebuild-poll.ts";
 import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
 
-const BUILD_POLL_MS = 5_000;
 const LOG_TAIL_LINES = 20;
-const FINISHED_BUILD_STATES: ReadonlySet<Prebuild["status"]["state"]> = new Set(["Done", "Failed"]);
 
 export const prebuildKeys = {
   all: (tenantId: string) => [tenantId, "prebuilds"] as const,
@@ -24,9 +23,6 @@ export const prebuildKeys = {
   templatePullRequest: (tenantId: string, repository: string, branch: string) =>
     [tenantId, "prebuilds", "templatePullRequest", repository, branch] as const,
 };
-
-const buildPoll = (build: Prebuild | null | undefined): number | false =>
-  build !== null && build !== undefined && !FINISHED_BUILD_STATES.has(build.status.state) ? BUILD_POLL_MS : false;
 
 export const usePrebuildConfigurations = (tenantId: string) => {
   const api = useTenantApi(tenantId);
@@ -60,7 +56,7 @@ export const useNewestPrebuild = (tenantId: string, repository: string) => {
   return useQuery({
     queryKey: prebuildKeys.newest(tenantId, repository),
     queryFn: () => api.newestPrebuild(repository),
-    refetchInterval: (query) => buildPoll(query.state.data),
+    refetchInterval: ({ state }) => buildPoll(state.status, state.data),
   });
 };
 
@@ -94,7 +90,7 @@ export const useBuildLog = (tenantId: string, sessionId: string | null, build: P
             api.readTranscript(sessionId, { compact: true, after, maxBytes: TRANSCRIPT_PAGE_BYTES }, signal),
           ),
     select: (view) => view.lines.slice(-LOG_TAIL_LINES).map((line) => line.text),
-    refetchInterval: buildPoll(build),
+    refetchInterval: ({ state }) => buildPoll(state.status, build),
     gcTime: 0,
   });
 };

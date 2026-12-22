@@ -1,87 +1,83 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import { Field } from "../components/field";
+import { userEvent, within } from "storybook/test";
+import type { TumpelApi } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { SessionStateBadge } from "../components/status-badge";
-import { Button } from "../components/ui/button";
-import { Card, CardContent } from "../components/ui/card";
-import { Input } from "../components/ui/input";
-import { Textarea } from "../components/ui/textarea";
-import type { PrebuildConfiguration, SessionPrebuildLayer } from "../screens/prebuild/model";
+import type { SessionPrebuildLayer } from "../screens/prebuild/model";
 import { SessionPrebuildNote } from "../screens/prebuild/session-layer";
-import { NoPrebuildChoice, PrebuildRefusal } from "../screens/prebuild/session-start";
-import { TENANT_ID } from "./harness";
+import { fakeApi, never, problem, StoryApp, tenantPath } from "./harness";
 import { ACTIVE, FAILED_KEY, FAILING, MOBILE_390, Page } from "./prebuild-fixtures";
 
-const REFUSAL = {
-  title: "This repository's prebuild is failing",
-  detail: `The devcontainer config on main names an image. The failed key files are sha256:${FAILED_KEY.inputDigest.slice(0, 12)}.`,
-  fix: "Fix the config, or start without prebuild to fix it from a session.",
-};
+const meta: Meta<typeof StoryApp> = { title: "Dashboard/Prebuilds/SessionStart", component: StoryApp };
+export default meta;
 
-const StartForm = ({
-  configuration,
-  noPrebuild,
-  refused,
-  pending,
-}: {
-  configuration: PrebuildConfiguration | null;
-  noPrebuild: boolean;
-  refused: boolean;
-  pending: boolean;
-}) => {
-  const [checked, setChecked] = useState(noPrebuild);
-  return (
-    <Page>
-      <PageHeader title="Start a session" />
-      <Card className="max-w-2xl">
-        <CardContent className="grid gap-4">
-          <Field id="start-repository" label="Repository" error={null} hint={null}>
-            <Input id="start-repository" defaultValue="owner/web-app" />
-          </Field>
-          <NoPrebuildChoice
-            tenantId={TENANT_ID}
-            configuration={configuration}
-            checked={checked}
-            onChange={setChecked}
-          />
-          <Field id="start-prompt" label="Prompt" error={null} hint={null}>
-            <Textarea id="start-prompt" rows={3} defaultValue="Remove the image field from the devcontainer config." />
-          </Field>
-          {refused && (
-            <PrebuildRefusal
-              tenantId={TENANT_ID}
-              wording={REFUSAL}
-              configuration={configuration}
-              pending={pending}
-              onStartWithoutPrebuild={() => setChecked(true)}
-            />
-          )}
-          {!refused && (
-            <div>
-              <Button>{checked ? "Start without prebuild" : "Start session"}</Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </Page>
+type Story = StoryObj<typeof StoryApp>;
+
+const START_PATH = tenantPath(
+  "/sessions/new?source=prompt&persona=prs_placeholder01&repo=owner/web-app&model=model-name&prompt=Remove%20the%20image%20field%20from%20the%20devcontainer%20config.",
+);
+
+const refusePrebuild: TumpelApi["startSession"] = async () => {
+  throw problem(
+    409,
+    "PrebuildFailing",
+    "This repository's prebuild is failing",
+    `The devcontainer config on main names an image. The failed key files are sha256:${FAILED_KEY.inputDigest.slice(0, 12)}.`,
+    "Fix the config, or start without prebuild to fix it from a session.",
   );
 };
 
-const meta: Meta<typeof StartForm> = { title: "Dashboard/Prebuilds/SessionStart", component: StartForm };
-export default meta;
+const press = async (canvasElement: HTMLElement, name: string) =>
+  userEvent.click(await within(canvasElement).findByRole("button", { name }));
 
-type Story = StoryObj<typeof StartForm>;
-
-export const Active: Story = { args: { configuration: ACTIVE, noPrebuild: false, refused: false, pending: false } };
-export const ActiveWithoutPrebuild: Story = {
-  args: { configuration: ACTIVE, noPrebuild: true, refused: false, pending: false },
+export const Active: Story = {
+  args: { path: START_PATH, api: fakeApi({ listPrebuildConfigurations: async () => [ACTIVE] }) },
 };
-export const Failing: Story = { args: { configuration: FAILING, noPrebuild: false, refused: false, pending: false } };
-export const NotOnboarded: Story = { args: { configuration: null, noPrebuild: false, refused: false, pending: false } };
-export const Refused: Story = { args: { configuration: FAILING, noPrebuild: false, refused: true, pending: false } };
+export const ActiveWithoutPrebuild: Story = {
+  args: Active.args,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("checkbox", { name: /Start without prebuild/ }));
+  },
+};
+export const Failing: Story = {
+  args: { path: START_PATH, api: fakeApi({ listPrebuildConfigurations: async () => [FAILING] }) },
+};
+export const NotOnboarded: Story = { args: { path: START_PATH } };
+export const PrebuildUnread: Story = {
+  args: {
+    path: START_PATH,
+    api: fakeApi({
+      listPrebuildConfigurations: async () => {
+        throw problem(
+          403,
+          "Forbidden",
+          "Not allowed",
+          "Your sign-in cannot read this tenant's prebuilds.",
+          "Ask an Owner for access, then retry.",
+        );
+      },
+    }),
+  },
+};
+export const Refused: Story = {
+  args: {
+    path: START_PATH,
+    api: fakeApi({ listPrebuildConfigurations: async () => [FAILING], startSession: refusePrebuild }),
+  },
+  play: ({ canvasElement }) => press(canvasElement, "Start session"),
+};
 export const RetryingWithoutPrebuild: Story = {
-  args: { configuration: FAILING, noPrebuild: true, refused: true, pending: true },
+  args: {
+    path: START_PATH,
+    api: fakeApi({
+      listPrebuildConfigurations: async () => [FAILING],
+      startSession: (body) => (body.noPrebuild ? never() : refusePrebuild(body)),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await press(canvasElement, "Start session");
+    await press(canvasElement, "Start without prebuild");
+  },
 };
 
 export const Active390Px: Story = { ...Active, globals: MOBILE_390 };
@@ -89,13 +85,12 @@ export const ActiveWithoutPrebuild390Px: Story = { ...ActiveWithoutPrebuild, glo
 export const Failing390Px: Story = { ...Failing, globals: MOBILE_390 };
 export const Refused390Px: Story = { ...Refused, globals: MOBILE_390 };
 
-const LAYERS: { name: string; layer: SessionPrebuildLayer | null }[] = [
+const LAYERS: { name: string; layer: SessionPrebuildLayer }[] = [
   { name: "Hit", layer: { layer: "Hit", prebuildId: "pbd_active", layerDigest: "a3".repeat(32) } },
   {
     name: "Miss",
     layer: { layer: "Miss", prebuildId: "pbd_active", layerDigest: "a3".repeat(32), inputDigest: "c9".repeat(32) },
   },
-  { name: "Waiting", layer: null },
   {
     name: "None, started without prebuild",
     layer: { layer: "None", reason: "NoPrebuildRequested", detail: "started with noPrebuild" },
@@ -105,7 +100,7 @@ const LAYERS: { name: string; layer: SessionPrebuildLayer | null }[] = [
   { name: "None, host outdated", layer: { layer: "None", reason: "HostOutdated", detail: "the host is outdated" } },
 ];
 
-const SessionHeader = ({ layer }: { layer: SessionPrebuildLayer | null }) => (
+const SessionHeader = ({ layer }: { layer: SessionPrebuildLayer }) => (
   <div className="grid max-w-3xl gap-2">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="text-lg font-semibold wrap-anywhere">Fix the devcontainer config</h2>

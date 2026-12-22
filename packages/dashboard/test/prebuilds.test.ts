@@ -1,20 +1,84 @@
 import assert from "node:assert/strict";
-import { createServer as createHttpServer, type IncomingMessage, type Server } from "node:http";
+import { createServer as createHttpServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, before, test } from "node:test";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { after, type TestContext, test } from "node:test";
+import { createHttpApi } from "../src/api/http.ts";
+import { buildPoll } from "../src/prebuild-poll.ts";
+import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
+import { page } from "./page.ts";
 
-let controlPlane: Server;
-let apiOrigin = "";
-let role = "Owner";
-let starts: unknown[] = [];
-let statusSets: unknown[] = [];
+interface Reply {
+  status: number;
+  body: unknown;
+}
+
+type Routes = Record<string, (sent: unknown, url: URL) => Reply | Promise<Reply>>;
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+
+const refused = (status: number, code: string, title: string): Reply => ({
+  status,
+  body: { type: "about:blank", status, code, title, detail: `${title}.`, fix: "None." },
+});
+
+const sentIn = async (request: IncomingMessage): Promise<unknown> => {
+  let text = "";
+  for await (const chunk of request.setEncoding("utf8")) text += chunk;
+  return text === "" ? null : JSON.parse(text);
+};
+
+const serve = async (routes: Routes): Promise<{ origin: string; close: () => Promise<void> }> => {
+  const server = createHttpServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const route = routes[`${request.method} ${url.pathname}`];
+    const { status, body } =
+      route === undefined ? refused(404, "NotFound", "Not found") : await route(await sentIn(request), url);
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => {
+      server.closeAllConnections();
+      return new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+};
+
+const open = async (t: TestContext, path: string, routes: Routes) => {
+  const { origin, close } = await serve(routes);
+  const { root, client } = renderAppWithClient(origin, path);
+  t.after(async () => {
+    root.unmount();
+    await new Promise((resolve) => setImmediate(resolve));
+    await close();
+  });
+  return client;
+};
+
+const signedInAs = (role: "Owner" | "Member"): Routes => ({
+  "GET /v1/whoami": () =>
+    ok({
+      tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
+      principal: {
+        principalId: "prn_a",
+        tenantId: "tnt_a",
+        email: "user@example.com",
+        role,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    }),
+});
+
+const SETTINGS = { failureLimit: 10, keptBaseImages: 3, maxSecretSets: 100 };
 
 const FAILING = {
   prebuildConfigurationId: "pbc_a",
   repository: "https://github.com/acme/app",
   branch: "main",
-  secretSetIds: [],
+  secretSetIds: ["sst_npm"],
   automaticBuilds: true,
   rebuildOnBaseImageChange: true,
   status: {
@@ -30,144 +94,330 @@ const FAILING = {
   updatedAt: 1,
 };
 
-const bodyOf = (request: IncomingMessage): Promise<unknown> =>
-  new Promise((resolve) => {
-    let body = "";
-    request.setEncoding("utf8");
-    request.on("data", (chunk: string) => {
-      body += chunk;
-    });
-    request.on("end", () => resolve(JSON.parse(body)));
+const PERSONA = {
+  personaId: "prs_a",
+  tenantId: "tnt_a",
+  name: "Builder",
+  harness: "ClaudeCode",
+  secretSetId: "sst_a",
+  secretSetIds: ["sst_a"],
+  connectorIds: [],
+  toolIds: [],
+  boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
+  tumpelMcp: false,
+  files: [],
+  createdAt: 1,
+  updatedAt: 1,
+};
+
+const START_PATH =
+  "/t/tnt_a/sessions/new?source=prompt&persona=prs_a&repo=acme/app&model=claude-sonnet-5-5&prompt=Fix%20the%20config";
+
+const START = {
+  personaId: "prs_a",
+  repository: "https://github.com/acme/app",
+  model: "claude-sonnet-5-5",
+  prompt: "Fix the config",
+};
+
+const pressWhenEnabled = async (name: string) => {
+  const button = await screen.findByRole<HTMLButtonElement>("button", { name });
+  await waitFor(() => assert.equal(button.disabled, false));
+  fireEvent.click(button);
+};
+
+after(() => unregisterDom());
+
+test("a start refused because the prebuild is failing starts again without the prebuild in one step", async (t) => {
+  const starts: unknown[] = [];
+  await open(t, START_PATH, {
+    ...signedInAs("Owner"),
+    "GET /v1/personas": () => ok(page([PERSONA])),
+    "GET /v1/prebuild-configurations": () => ok(page([FAILING])),
+    "POST /v1/sessions": (sent) => {
+      starts.push(sent);
+      return starts.length === 1
+        ? refused(409, "PrebuildFailing", "Prebuild failing")
+        : refused(503, "NoHostAvailable", "No host available");
+    },
   });
 
-before(async () => {
-  controlPlane = createHttpServer(async (request, response) => {
-    const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const reply = (status: number, body: unknown) => {
-      response.writeHead(status, { "content-type": "application/json" });
-      response.end(JSON.stringify(body));
-    };
-    const refuse = (status: number, code: string, title: string) =>
-      reply(status, { type: "about:blank", status, code, title, detail: `${title}.`, fix: "None." });
-    if (url.pathname === "/v1/whoami") {
-      return reply(200, {
-        tenant: { tenantId: "tnt_a", name: "Tenant", tier: "Free", createdAt: 1, updatedAt: 1 },
-        principal: {
-          principalId: "prn_a",
-          tenantId: "tnt_a",
-          email: "user@example.com",
-          role,
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      });
-    }
-    if (url.pathname === "/v1/personas") {
-      return reply(200, {
-        items: [
-          {
-            personaId: "prs_a",
-            tenantId: "tnt_a",
-            name: "Builder",
-            harness: "ClaudeCode",
-            secretSetId: "sst_a",
-            secretSetIds: ["sst_a"],
-            connectorIds: [],
-            toolIds: [],
-            boxRetention: "Auto",
-            sessionLifecycle: {},
-            resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
-            tumpelMcp: false,
-            files: [],
-            createdAt: 1,
-            updatedAt: 1,
-          },
-        ],
-        nextCursor: null,
-      });
-    }
-    if (url.pathname === "/v1/prebuild-configurations") return reply(200, { items: [FAILING], nextCursor: null });
-    if (url.pathname === "/v1/prebuild-configurations/pbc_a") return reply(200, FAILING);
-    if (url.pathname === "/v1/prebuild-configurations/pbc_a/status") {
-      statusSets.push(await bodyOf(request));
-      return reply(200, FAILING);
-    }
-    if (url.pathname === "/v1/prebuild-settings") {
-      return reply(200, { failureLimit: 10, keptBaseImages: 3, maxSecretSets: 100 });
-    }
-    if (url.pathname === "/v1/prebuilds") return reply(200, { items: [], nextCursor: null });
-    if (url.pathname === "/v1/sessions" && request.method === "POST") {
-      starts.push(await bodyOf(request));
-      if (starts.length === 1) return refuse(409, "PrebuildFailing", "Prebuild failing");
-      return refuse(503, "NoHostAvailable", "No host available");
-    }
-    refuse(404, "NotFound", "Not found");
-  });
-  await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
-  apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-});
-
-after(async () => {
-  await new Promise((resolve) => setImmediate(resolve));
-  controlPlane.closeAllConnections();
-  await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
-  await unregisterDom();
-});
-
-test("a start refused because the prebuild is failing starts again without the prebuild in one step", async () => {
-  starts = [];
-  const root = renderApp(
-    apiOrigin,
-    "/t/tnt_a/sessions/new?source=prompt&persona=prs_a&repo=acme/app&model=claude-sonnet-5-5&prompt=Fix%20the%20config",
-  );
-
-  const start = await screen.findByRole<HTMLButtonElement>("button", { name: "Start session" });
-  await waitFor(() => assert.equal(start.disabled, false));
-  fireEvent.click(start);
+  await pressWhenEnabled("Start session");
   await screen.findByText("Prebuild failing");
   fireEvent.click(screen.getByRole("button", { name: "Start without prebuild" }));
 
-  await waitFor(() =>
-    assert.deepEqual(starts, [
-      {
-        personaId: "prs_a",
-        repository: "https://github.com/acme/app",
-        model: "claude-sonnet-5-5",
-        prompt: "Fix the config",
-      },
-      {
-        personaId: "prs_a",
-        repository: "https://github.com/acme/app",
-        model: "claude-sonnet-5-5",
-        prompt: "Fix the config",
-        noPrebuild: true,
-      },
-    ]),
-  );
-  root.unmount();
+  await waitFor(() => assert.deepEqual(starts, [START, { ...START, noPrebuild: true }]));
 });
 
-test("a Member cannot change a prebuild's status", async () => {
-  role = "Member";
-  statusSets = [];
-  const root = renderApp(apiOrigin, "/t/tnt_a/prebuilds/pbc_a");
+test("a start in flight locks the prebuild choice, so the same prompt cannot start twice", async (t) => {
+  await open(t, START_PATH, {
+    ...signedInAs("Owner"),
+    "GET /v1/personas": () => ok(page([PERSONA])),
+    "GET /v1/prebuild-configurations": () => ok(page([])),
+    "POST /v1/sessions": () => new Promise<Reply>(() => undefined),
+  });
+
+  await pressWhenEnabled("Start session");
+  await screen.findByRole("button", { name: "Starting..." });
+
+  const choice = screen.getByRole("checkbox", { name: /Start without prebuild/ });
+  assert.equal(choice.getAttribute("aria-disabled"), "true");
+});
+
+test("a refused prebuild lookup shows the refusal instead of a repository without a prebuild", async (t) => {
+  await open(t, START_PATH, {
+    ...signedInAs("Owner"),
+    "GET /v1/personas": () => ok(page([PERSONA])),
+    "GET /v1/prebuild-configurations": () => refused(403, "Forbidden", "Prebuilds not readable"),
+  });
+
+  await screen.findByText("Prebuilds not readable");
+  assert.equal(screen.queryByText(/This repository has no prebuild/), null);
+});
+
+test("a Member cannot change a prebuild's status", async (t) => {
+  await open(t, "/t/tnt_a/prebuilds/pbc_a", {
+    ...signedInAs("Member"),
+    "GET /v1/prebuild-configurations/pbc_a": () => ok(FAILING),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/prebuilds": () => ok(page([])),
+    "GET /v1/secret-sets": () => ok(page([])),
+  });
 
   await screen.findByText("Only an Owner changes the status.");
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Set Active" }).disabled, true);
   assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Set Inactive" }).disabled, true);
-  assert.deepEqual(statusSets, []);
-  root.unmount();
 });
 
-test("an Owner who sets a failing prebuild Active sends Active", async () => {
-  role = "Owner";
-  statusSets = [];
-  const root = renderApp(apiOrigin, "/t/tnt_a/prebuilds/pbc_a");
+test("an Owner who sets a failing prebuild Active sends Active", async (t) => {
+  const statusSets: unknown[] = [];
+  await open(t, "/t/tnt_a/prebuilds/pbc_a", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-configurations/pbc_a": () => ok(FAILING),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/prebuilds": () => ok(page([])),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "PUT /v1/prebuild-configurations/pbc_a/status": (sent) => {
+      statusSets.push(sent);
+      return ok(FAILING);
+    },
+  });
 
-  const active = await screen.findByRole<HTMLButtonElement>("button", { name: "Set Active" });
-  await waitFor(() => assert.equal(active.disabled, false));
-  fireEvent.click(active);
+  await pressWhenEnabled("Set Active");
 
   await waitFor(() => assert.deepEqual(statusSets, [{ status: "Active" }]));
-  root.unmount();
+});
+
+test("checking one secret set keeps the set another Owner attached after the page loaded", async (t) => {
+  let stored = FAILING;
+  const patches: unknown[] = [];
+  const secretSet = (secretSetId: string, name: string) => ({
+    secretSetId,
+    tenantId: "tnt_a",
+    name,
+    keys: [],
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  await open(t, "/t/tnt_a/prebuilds/pbc_a", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-configurations/pbc_a": () => ok(stored),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/prebuilds": () => ok(page([])),
+    "GET /v1/secret-sets": () =>
+      ok(page([secretSet("sst_npm", "Registry"), secretSet("sst_maps", "Maps"), secretSet("sst_cloud", "Cloud")])),
+    "PATCH /v1/prebuild-configurations/pbc_a": (sent) => {
+      patches.push(sent);
+      return ok({ ...stored, secretSetIds: ["sst_npm", "sst_maps", "sst_cloud"] });
+    },
+  });
+
+  await pressWhenEnabled("Edit");
+  const cloud = await screen.findByRole("checkbox", { name: /Cloud/ });
+  stored = { ...FAILING, secretSetIds: ["sst_npm", "sst_maps"] };
+  fireEvent.click(cloud);
+
+  await waitFor(() => assert.deepEqual(patches, [{ secretSetIds: ["sst_npm", "sst_maps", "sst_cloud"] }]));
+});
+
+test("leaving an unedited limit does not write back the value another Owner replaced", async (t) => {
+  let stored = SETTINGS;
+  const patches: unknown[] = [];
+  const client = await open(t, "/t/tnt_a/settings", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-settings": () => ok(stored),
+    "PATCH /v1/prebuild-settings": (sent) => {
+      patches.push(sent);
+      return ok({ ...stored, maxSecretSets: 7 });
+    },
+  });
+
+  await pressWhenEnabled("Edit");
+  const failureLimit = await screen.findByLabelText<HTMLInputElement>("Failed builds before Failed");
+  stored = { ...SETTINGS, failureLimit: 25 };
+  await client.refetchQueries({ queryKey: ["tnt_a", "prebuilds", "settings"] });
+  await waitFor(() => assert.equal(failureLimit.value, "25"));
+  fireEvent.focusOut(failureLimit);
+  const maxSecretSets = screen.getByLabelText("Secret sets per repository");
+  fireEvent.change(maxSecretSets, { target: { value: "7" } });
+  fireEvent.focusOut(maxSecretSets);
+
+  await waitFor(() => assert.deepEqual(patches, [{ maxSecretSets: 7 }]));
+});
+
+const PREVIEW = {
+  repository: "https://github.com/acme/app",
+  configSource: "RepositoryFile",
+  commands: [],
+  containerEnv: {},
+  branch: "main",
+  inputDigest: "d4".repeat(32),
+  findings: [],
+  keyFiles: ["package-lock.json"],
+};
+
+const templateVersion = (prebuildTemplateVersion: number) => ({
+  prebuildTemplateVersion,
+  summary: `Node with npm, version ${prebuildTemplateVersion}`,
+  installs: [],
+  toolchains: [],
+  digest: "a1".repeat(32),
+});
+
+const pullRequest = (pullRequestNumber: number, state: string) => ({
+  repository: "https://github.com/acme/app",
+  branch: "tumpel/prebuild-setup",
+  baseBranch: "main",
+  pullRequestNumber,
+  url: `https://github.com/acme/app/pull/${pullRequestNumber}`,
+  state,
+});
+
+const checkRepository = async (repository: string) => {
+  fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: repository } });
+  fireEvent.change(screen.getByLabelText("Build branch"), { target: { value: "main" } });
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+};
+
+test("a finding on the branch shows its fix and keeps Onboard disabled", async (t) => {
+  const finding = {
+    code: "ToolchainMismatch",
+    field: ".nvmrc",
+    detail: "The repository pins another Node.",
+    fix: "Update .nvmrc.",
+  };
+  await open(t, "/t/tnt_a/prebuilds/new", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "POST /v1/prebuilds/preview": () => ok({ ...PREVIEW, findings: [finding] }),
+  });
+
+  await checkRepository("https://github.com/acme/app");
+  await screen.findByText("Update .nvmrc.");
+  fireEvent.click(screen.getByRole("button", { name: /Review/ }));
+
+  assert.equal((await screen.findByRole<HTMLButtonElement>("button", { name: "Onboard" })).disabled, true);
+});
+
+test("a config without matched key files after a closed pull request opens a new one with the newest template", async (t) => {
+  const opened: unknown[] = [];
+  let catalogReads = 0;
+  await open(t, "/t/tnt_a/prebuilds/new", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "POST /v1/prebuilds/preview": () => ok({ ...PREVIEW, keyFiles: [] }),
+    "GET /v1/prebuild-templates": () => {
+      catalogReads += 1;
+      return catalogReads === 1
+        ? refused(503, "StorageFailed", "Templates unavailable")
+        : ok(page([{ prebuildTemplateId: "npm", versions: [templateVersion(2), templateVersion(1)] }]));
+    },
+    "GET /v1/prebuild-templates/pull-request": () => ok(pullRequest(41, "Closed")),
+    "POST /v1/prebuild-templates/pull-request": (sent) => {
+      opened.push(sent);
+      return ok(pullRequest(42, "Open"));
+    },
+  });
+
+  await checkRepository("https://github.com/acme/app");
+  await screen.findByText("Templates unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await screen.findByText(/was closed without merging/);
+  fireEvent.click(screen.getByRole("button", { name: "Open pull request" }));
+
+  await screen.findByRole("link", { name: "#42" });
+  assert.deepEqual(opened, [
+    {
+      repository: "https://github.com/acme/app",
+      branch: "main",
+      prebuildTemplateId: "npm",
+      prebuildTemplateVersion: 2,
+      replace: true,
+    },
+  ]);
+});
+
+test("a pull request that opens after the Owner moved to another repository stays with the first one", async (t) => {
+  const opened = pullRequest(42, "Open");
+  const finish: (() => void)[] = [];
+  const client = await open(t, "/t/tnt_a/prebuilds/new", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "POST /v1/prebuilds/preview": () => refused(409, "DevcontainerMissing", "No devcontainer config"),
+    "GET /v1/prebuild-templates": () => ok(page([{ prebuildTemplateId: "npm", versions: [templateVersion(2)] }])),
+    "GET /v1/prebuild-templates/pull-request": () => refused(404, "NotFound", "No template pull request"),
+    "POST /v1/prebuild-templates/pull-request": () =>
+      new Promise<Reply>((resolve) => finish.push(() => resolve(ok(opened)))),
+  });
+  const shownFor = (repository: string) =>
+    client.getQueryData(["tnt_a", "prebuilds", "templatePullRequest", repository, "main"]);
+
+  await checkRepository("https://github.com/acme/app");
+  await pressWhenEnabled("Open pull request");
+  await waitFor(() => assert.equal(finish.length, 1));
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await checkRepository("https://github.com/acme/other");
+  await screen.findByRole("button", { name: "Open pull request" });
+  for (const answer of finish) answer();
+  await waitFor(() => assert.equal(client.isMutating(), 0));
+
+  assert.deepEqual(shownFor("https://github.com/acme/app"), opened);
+  assert.equal(shownFor("https://github.com/acme/other"), null);
+});
+
+test("a 403 on the template pull request reaches the caller even when its body says NotFound", async (t) => {
+  const { origin, close } = await serve({
+    "GET /v1/prebuild-templates/pull-request": (_sent, url) =>
+      refused(url.searchParams.get("branch") === "main" ? 403 : 404, "NotFound", "No template pull request"),
+  });
+  t.after(close);
+  const api = createHttpApi(
+    origin,
+    "tnt_a",
+    async () => ({ kind: "Token", token: "token" }),
+    () => undefined,
+  );
+
+  await assert.rejects(api.getPrebuildTemplatePullRequest("https://github.com/acme/app", "main"));
+  assert.equal(await api.getPrebuildTemplatePullRequest("https://github.com/acme/app", "next"), null);
+});
+
+test("a running build is read again every five seconds until it finishes or a read fails", () => {
+  const running = { status: { state: "Building" as const } };
+  const done = {
+    status: {
+      state: "Done" as const,
+      layerDigest: "a3".repeat(32),
+      layerSizeBytes: 1,
+      finishedAt: "2026-12-21T11:09:00Z",
+    },
+  };
+  assert.equal(buildPoll("success", running), 5_000);
+  assert.equal(buildPoll("success", done), false);
+  assert.equal(buildPoll("error", running), false);
 });

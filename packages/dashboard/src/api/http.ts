@@ -453,6 +453,7 @@ export const createHttpApi = (
         if (
           error instanceof ApiFailure &&
           error.failure.kind === "Problem" &&
+          error.failure.status === 404 &&
           error.failure.problem.code === "NotFound"
         )
           return null;

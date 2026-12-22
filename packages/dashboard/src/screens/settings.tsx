@@ -40,7 +40,10 @@ export const SettingsScreen = () => {
   const savePrebuildSettings = useMutation({
     scope: { id: prebuildKeys.settings(tenantId).join("/") },
     mutationFn: (patch: PrebuildSettingsPatch) => api.updatePrebuildSettings(patch),
-    onSuccess: (saved) => queryClient.setQueryData(prebuildKeys.settings(tenantId), saved),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({ queryKey: prebuildKeys.settings(tenantId), exact: true });
+      queryClient.setQueryData(prebuildKeys.settings(tenantId), saved);
+    },
   });
 
   const prebuildSection = () => {

@@ -50,7 +50,7 @@ export const Repository: Story = { args: base };
 export const Checking: Story = { args: { ...base, initialStep: 1, check: { kind: "Checking" } } };
 export const CheckPassed: Story = { args: { ...base, initialStep: 1 } };
 export const CheckFindings: Story = {
-  args: { ...base, initialStep: 1, check: { kind: "Ready", preview: PREVIEW_FINDINGS } },
+  args: { ...base, initialStep: 1, check: { kind: "Invalid", preview: PREVIEW_FINDINGS } },
 };
 export const NoCacheKey: Story = {
   args: {
@@ -59,18 +59,34 @@ export const NoCacheKey: Story = {
     check: {
       kind: "Missing",
       missing: "CacheKey",
+      findings: [],
       templates: TEMPLATES,
       pullRequest: null,
     },
   },
 };
-export const TemplatePullRequestOpen: Story = {
+export const NoCacheKeyWithFindings: Story = {
+  args: {
+    ...base,
+    initialStep: 1,
+    check: {
+      kind: "Missing",
+      missing: "CacheKey",
+      findings: PREVIEW_FINDINGS.findings,
+      templates: TEMPLATES,
+      pullRequest: null,
+    },
+  },
+};
+
+const templatePullRequest = (state: "Open" | "Merged" | "Closed"): Story => ({
   args: {
     ...base,
     initialStep: 1,
     check: {
       kind: "Missing",
       missing: "Devcontainer",
+      findings: [],
       templates: [NODE],
       pullRequest: {
         repository: "https://github.com/owner/repo-name",
@@ -78,11 +94,15 @@ export const TemplatePullRequestOpen: Story = {
         baseBranch: "main",
         pullRequestNumber: 42,
         url: "https://github.com/owner/repo-name/pull/42",
-        state: "Open",
+        state,
       },
     },
   },
-};
+});
+
+export const TemplatePullRequestOpen: Story = templatePullRequest("Open");
+export const TemplatePullRequestMerged: Story = templatePullRequest("Merged");
+export const TemplatePullRequestClosed: Story = templatePullRequest("Closed");
 export const ConfigNamesImage: Story = {
   args: {
     ...base,
@@ -113,7 +133,7 @@ export const ReviewCheckNotPassed: Story = {
   args: {
     ...base,
     initialStep: 4,
-    check: { kind: "Missing", missing: "CacheKey", templates: [NODE], pullRequest: null },
+    check: { kind: "Missing", missing: "CacheKey", findings: [], templates: [NODE], pullRequest: null },
   },
 };
 export const AlreadyOnboarded: Story = {
@@ -132,6 +152,7 @@ export const Repository390Px: Story = { ...Repository, globals: MOBILE_390 };
 export const CheckFindings390Px: Story = { ...CheckFindings, globals: MOBILE_390 };
 export const NoCacheKey390Px: Story = { ...NoCacheKey, globals: MOBILE_390 };
 export const TemplatePullRequestOpen390Px: Story = { ...TemplatePullRequestOpen, globals: MOBILE_390 };
+export const TemplatePullRequestClosed390Px: Story = { ...TemplatePullRequestClosed, globals: MOBILE_390 };
 export const ConfigNamesImage390Px: Story = { ...ConfigNamesImage, globals: MOBILE_390 };
 export const SecretSets390Px: Story = { ...SecretSets, globals: MOBILE_390 };
 export const BuildSettings390Px: Story = { ...BuildSettings, globals: MOBILE_390 };
