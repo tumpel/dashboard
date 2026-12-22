@@ -201,25 +201,28 @@ const LoadingTurns = ({ label }: { label: string }) => (
   </div>
 );
 
-const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void }) => {
+const EarlierTurns = ({ ready, refreshing, onSeen }: { ready: boolean; refreshing: boolean; onSeen: () => void }) => {
   const loader = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
   const seen = useRef(onSeen);
   seen.current = onSeen;
   useEffect(() => {
     const target = loader.current;
     const viewport = target?.closest("[data-slot=message-scroller-viewport]");
     if (target === null || viewport == null || !ready) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) seen.current();
-    });
+    const observer = new IntersectionObserver((entries) => setInView(entries.at(-1)?.isIntersecting === true));
     const watch = () => observer.observe(target);
     if (viewport.scrollTop > 0 || viewport.scrollHeight <= viewport.clientHeight) watch();
     else viewport.addEventListener("scroll", watch, { once: true });
     return () => {
       viewport.removeEventListener("scroll", watch);
       observer.disconnect();
+      setInView(false);
     };
   }, [ready]);
+  useEffect(() => {
+    if (inView && !refreshing) seen.current();
+  }, [inView, refreshing]);
   return (
     <div ref={loader}>
       <LoadingTurns label="Loading earlier turns..." />
@@ -365,7 +368,7 @@ const SessionTurns = ({
   if (!opened && settled.at(-1) === true) setOpened(true);
   const end = settled.lastIndexOf(true) + 1;
   const start = settled.lastIndexOf(false, end - 1) + 1;
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = turns;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isRefetching, fetchNextPage } = turns;
 
   if (listed.length === 0) {
     return <p className="flex-1 px-7 pt-3 text-sm text-muted-foreground md:px-11">This session has no turn yet.</p>;
@@ -380,6 +383,7 @@ const SessionTurns = ({
       {!isFetchNextPageError && (start > 0 || hasNextPage) && (
         <EarlierTurns
           ready={start === 0 && hasNextPage && !isFetchingNextPage}
+          refreshing={isRefetching}
           onSeen={() => void fetchNextPage({ cancelRefetch: false })}
         />
       )}

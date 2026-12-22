@@ -3,7 +3,17 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
-import { fireEvent, notifyUpdate, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
+import { newestTurnsKey } from "../src/transcript-queries.ts";
+import {
+  fireEvent,
+  notifyUpdate,
+  renderApp,
+  renderAppWithClient,
+  screen,
+  unregisterDom,
+  waitFor,
+  within,
+} from "./app.ts";
 import { page } from "./page.ts";
 
 const whoami = {
@@ -157,6 +167,7 @@ let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
 const suspendedTurnOrders: (string | null)[] = [];
+let suspendedTurnsHeld: Promise<void> | undefined;
 const sentTurn = {
   turnId: "trn_ses_suspended_2",
   tenantId: "tnt_a",
@@ -275,7 +286,9 @@ before(async () => {
       const { prompt: _older, ...older } = olderSuspendedTurn;
       if (url.searchParams.get("after") === "older") return reply(200, page([older]));
       const { prompt: _latest, ...latest } = latestSuspendedTurn;
-      return reply(200, { items: sentPrompts.length === 0 ? [latest] : [sentTurn, latest], nextCursor: "older" });
+      const newest = { items: sentPrompts.length === 0 ? [latest] : [sentTurn, latest], nextCursor: "older" };
+      if (suspendedTurnsHeld === undefined) return reply(200, newest);
+      return void suspendedTurnsHeld.then(() => reply(200, newest));
     }
     const turns = [
       latestSuspendedTurn,
@@ -386,6 +399,40 @@ test("a suspended session renders in the session list and detail from a real API
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.deepEqual(sentPrompts, ["Continue."]), { timeout: 10_000 });
   await screen.findByText("Continue.");
+});
+
+test("reaching the top while the turn list refreshes loads the earlier turns once the refresh ends", async (t) => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  sentPrompts.length = 0;
+  let reachTop: () => void = () => assert.fail("Nothing watches the top of the transcript.");
+  const { IntersectionObserver } = globalThis;
+  globalThis.IntersectionObserver = class extends IntersectionObserver {
+    constructor(callback: IntersectionObserverCallback) {
+      super(callback);
+      reachTop = () => callback([{ isIntersecting: true } as IntersectionObserverEntry], this);
+    }
+  };
+  t.after(() => {
+    globalThis.IntersectionObserver = IntersectionObserver;
+    suspendedTurnsHeld = undefined;
+  });
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
+  root = rendered.root;
+  await screen.findByText("Loading earlier turns...", undefined, { timeout: 10_000 });
+
+  const hold = Promise.withResolvers<void>();
+  suspendedTurnsHeld = hold.promise;
+  const refreshed = rendered.client.invalidateQueries({ queryKey: newestTurnsKey("tnt_a", "ses_suspended") });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  reachTop();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(screen.queryByText("An older prompt."), null);
+  hold.resolve();
+  await refreshed;
+
+  await screen.findByText("An older prompt.", undefined, { timeout: 10_000 });
 });
 
 test("an unknown session state renders without throwing and shows the update message", async () => {
