@@ -119,6 +119,7 @@ export type GitHubIssue = Decoded<"GitHubIssueSchema">;
 export type Turn = Decoded<"TurnSchema">;
 export type TurnSummary = Decoded<"TurnSummarySchema">;
 export type Steer = Decoded<"SteerSchema">;
+export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
 export type TranscriptText = Decoded<"CompactTranscriptLineSchema">;
