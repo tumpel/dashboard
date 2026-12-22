@@ -44,6 +44,8 @@ export const transcriptOptions = (
 
 export const turnKey = (tenantId: string, turnId: string) => [tenantId, "turns", turnId] as const;
 
+export const isTurnKey = (queryKey: QueryKey): boolean => queryKey[1] === "turns" && queryKey.length === 3;
+
 export const turnOptions = (api: Pick<TumpelApi, "getTurn">, tenantId: string, turnId: string) =>
   queryOptions({
     queryKey: turnKey(tenantId, turnId),

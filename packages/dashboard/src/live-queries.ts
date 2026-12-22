@@ -3,7 +3,7 @@ import type { TenantEvent, TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { sessionListKey } from "./session-list.ts";
 import { followTranscripts } from "./transcript-follow.ts";
-import { isTranscriptKey } from "./transcript-queries.ts";
+import { isTranscriptKey, isTurnKey } from "./transcript-queries.ts";
 
 export interface LiveEventsFailure {
   reconnect?: () => void;
@@ -148,7 +148,7 @@ export const followLiveQueries = (
   };
   const recoverQuery = (query: Parameters<typeof notMistralSignIn>[0]): boolean =>
     notMistralSignIn(query) &&
-    query.queryKey[1] !== "turns" &&
+    !isTurnKey(query.queryKey) &&
     query.queryKey[2] !== "list" &&
     !isTranscriptKey(query.queryKey);
   const runReset = (): void => {

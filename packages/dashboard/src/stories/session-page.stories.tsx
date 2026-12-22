@@ -157,7 +157,18 @@ export const QueuedStartFailed: StoryObj<typeof FleetStory> = {
   render: () => (
     <FleetStory
       open={QUEUED_FAILED.sessionId}
-      api={{ getSession: async () => QUEUED_FAILED, ...turnFakes([QUEUED_FAILED.lastTurn]) }}
+      api={{
+        getSession: async () => QUEUED_FAILED,
+        readTranscript: async () => ({
+          form: "Compact",
+          sessionId: QUEUED_FAILED.sessionId,
+          sessionState: QUEUED_FAILED.state,
+          turns: [],
+          cursor: 0,
+          finished: true,
+        }),
+        ...turnFakes([QUEUED_FAILED.lastTurn]),
+      }}
     />
   ),
 };
