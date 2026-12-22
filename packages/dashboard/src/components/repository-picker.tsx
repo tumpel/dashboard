@@ -270,7 +270,7 @@ export const RepositoryPicker = ({
         </p>
       )}
       {error === null && !unlisted && (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
           {choice === null ? emptyHint(acceptsTyped) : choiceHint(choice)}
         </p>
       )}
