@@ -35,6 +35,7 @@ const base: ComponentProps<typeof OnboardingWizard> = {
     automaticBuilds: true,
     rebuildOnBaseImageChange: true,
   },
+  defaultBranchOf: () => "main",
   check: { kind: "Ready", preview: PREVIEW },
   secretSets: SECRET_SETS,
   maxSecretSets: 100,

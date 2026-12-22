@@ -11,6 +11,7 @@ import type {
 import { failureOf, problemCode } from "../api/port";
 import { type Wording, wordingOf } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
+import { useRepositoryListing } from "../components/repository-picker";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import {
@@ -27,6 +28,7 @@ import {
   useTemplatePullRequest,
 } from "../prebuild-queries";
 import { useOwner, useSecretSets } from "../queries";
+import { repositoryChoiceOf, typedPathOf } from "../repository-picker";
 import { ConfigurationList } from "./prebuild/configuration-list";
 import { ConfigurationPage } from "./prebuild/configuration-page";
 import { type ConfigurationEdit, logSessionId, withSecretSet } from "./prebuild/model";
@@ -218,6 +220,11 @@ export const OnboardPrebuildScreen = () => {
   const navigate = useNavigate();
   const settings = usePrebuildSettings(tenantId);
   const secretSets = useSecretSets(tenantId);
+  const { listing } = useRepositoryListing(tenantId);
+  const defaultBranchOf = (repository: string): string => {
+    const choice = repositoryChoiceOf(listing, typedPathOf(repository), false);
+    return choice?.kind === "Covered" ? choice.repository.defaultBranch : "";
+  };
   const [target, setTarget] = useState<CheckTarget | null>(null);
   const { check, recheck } = useBranchCheck(tenantId, target);
   const openPullRequest = useMutation({
@@ -258,11 +265,12 @@ export const OnboardPrebuildScreen = () => {
       initialStep={0}
       initialDraft={{
         repository: "",
-        branch: "",
+        branch: null,
         secretSetIds: [],
         automaticBuilds: true,
         rebuildOnBaseImageChange: true,
       }}
+      defaultBranchOf={defaultBranchOf}
       check={check}
       secretSets={choicesOf(secretSets.data)}
       maxSecretSets={settings.data.maxSecretSets}

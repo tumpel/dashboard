@@ -49,7 +49,7 @@ export interface SecretSetChoice {
 
 export interface OnboardingDraft {
   repository: string;
-  branch: string;
+  branch: string | null;
   secretSetIds: string[];
   automaticBuilds: boolean;
   rebuildOnBaseImageChange: boolean;
@@ -380,6 +380,7 @@ export const OnboardingWizard = ({
   tenantId,
   initialStep,
   initialDraft,
+  defaultBranchOf,
   check,
   secretSets,
   maxSecretSets,
@@ -393,6 +394,7 @@ export const OnboardingWizard = ({
   tenantId: string;
   initialStep: number;
   initialDraft: OnboardingDraft;
+  defaultBranchOf: (repository: string) => string;
   check: BranchCheck;
   secretSets: SecretSetChoice[];
   maxSecretSets: number;
@@ -400,17 +402,18 @@ export const OnboardingWizard = ({
   pullRequest: PullRequestControl;
   onboarding: boolean;
   onCheck: (repository: string, branch: string) => void;
-  onOnboard: (draft: OnboardingDraft) => void;
+  onOnboard: (draft: OnboardingDraft & { branch: string }) => void;
   onExit: () => void;
 }) => {
   const [step, setStep] = useState(initialStep);
   const [draft, setDraft] = useState(initialDraft);
+  const branch = draft.branch ?? defaultBranchOf(draft.repository);
   const [stepsOpen, setStepsOpen] = useState(false);
   const checkPassed = check.kind === "Ready";
   const invalid = new Set(checkPassed || step < 1 ? [] : [1]);
   const current = STEPS[step] ?? STEPS[0];
   const go = (index: number) => {
-    if (index >= 1) onCheck(draft.repository.trim(), draft.branch.trim());
+    if (index >= 1) onCheck(draft.repository.trim(), branch.trim());
     setStep(index);
     setStepsOpen(false);
   };
@@ -469,14 +472,14 @@ export const OnboardingWizard = ({
               >
                 <Input
                   id="prebuild-branch"
-                  value={draft.branch}
+                  value={branch}
                   onChange={(event) => setDraft({ ...draft, branch: event.target.value })}
                 />
               </Field>
             </div>
           )}
           {step === 1 && (
-            <CheckStep check={check} repository={draft.repository} branch={draft.branch} control={pullRequest} />
+            <CheckStep check={check} repository={draft.repository} branch={branch} control={pullRequest} />
           )}
           {step === 2 && (
             <SecretSetsStep
@@ -488,7 +491,7 @@ export const OnboardingWizard = ({
           )}
           {step === 3 && (
             <BuildSettingsFields
-              branch={draft.branch}
+              branch={branch}
               automaticBuilds={draft.automaticBuilds}
               rebuildOnBaseImageChange={draft.rebuildOnBaseImageChange}
               onChange={(change) => setDraft({ ...draft, ...change })}
@@ -499,7 +502,7 @@ export const OnboardingWizard = ({
               <DescriptionList
                 items={[
                   { label: "Repository", value: draft.repository },
-                  { label: "Build branch", value: <span className="font-mono text-[13px]">{draft.branch}</span> },
+                  { label: "Build branch", value: <span className="font-mono text-[13px]">{branch}</span> },
                   { label: "Check", value: checkPassed ? "The branch can build" : "Not passed yet" },
                   { label: "Secret sets", value: names.length === 0 ? "None" : names.join(", ") },
                   { label: "Build on merge", value: draft.automaticBuilds ? "On" : "Off" },
@@ -541,7 +544,7 @@ export const OnboardingWizard = ({
                 className="max-sm:h-12 max-sm:flex-1"
                 disabled={!checkPassed || onboarding}
                 aria-describedby={checkPassed ? undefined : "prebuild-onboard-blocked"}
-                onClick={() => onOnboard(draft)}
+                onClick={() => onOnboard({ ...draft, branch })}
               >
                 {onboarding ? "Onboarding..." : "Onboard"}
               </Button>

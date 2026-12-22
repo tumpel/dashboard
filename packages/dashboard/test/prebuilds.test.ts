@@ -300,6 +300,40 @@ const checkRepository = async (repository: string) => {
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 };
 
+test("a covered repository proposes its default branch and checks it", async (t) => {
+  const previews: unknown[] = [];
+  await open(t, "/t/tnt_a/prebuilds/new", {
+    ...signedInAs("Owner"),
+    "GET /v1/prebuild-settings": () => ok(SETTINGS),
+    "GET /v1/secret-sets": () => ok(page([])),
+    "GET /v1/github-connection/repositories": () =>
+      ok(
+        page([
+          {
+            owner: "acme",
+            name: "app",
+            defaultBranch: "trunk",
+            private: false,
+            htmlUrl: "https://github.com/acme/app",
+          },
+        ]),
+      ),
+    "POST /v1/prebuilds/preview": (sent) => {
+      previews.push(sent);
+      return ok({ ...PREVIEW, branch: "trunk" });
+    },
+  });
+
+  fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: "https://github.com/acme/app" } });
+  await waitFor(() => assert.equal(screen.getByLabelText<HTMLInputElement>("Build branch").value, "trunk"));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await screen.findByText(/The branch can build/);
+
+  assert.deepEqual(previews, [
+    { source: "RepositoryFile", repository: "https://github.com/acme/app", branch: "trunk" },
+  ]);
+});
+
 test("a finding on the branch shows its fix and keeps Onboard disabled", async (t) => {
   const finding = {
     code: "ToolchainMismatch",
