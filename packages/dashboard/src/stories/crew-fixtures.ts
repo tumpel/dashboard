@@ -234,7 +234,6 @@ export const crewApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => {
         "crew",
       );
     },
-    listOpenSubscriptions: async () => subscriptions.filter((item) => item.state !== "Ended"),
     listSubscriptions: async ({ crewId, state }) => ({
       items: subscriptions.filter((item) => item.crewId === crewId && item.state === state),
       nextCursor: null,

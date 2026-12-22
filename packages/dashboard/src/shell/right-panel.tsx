@@ -1,8 +1,10 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon, XIcon } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useState } from "react";
 
 import { Button } from "../components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet";
 
+import { useDesktop } from "./desktop";
 import { resizable, storeCollapsed, storedCollapsed, storedWidth } from "./pane";
 
 const DEFAULT_WIDTH = { third: "max(33.333%, 20rem)", "two-thirds": "66.667%" };
@@ -21,9 +23,8 @@ export function RightPanel({
   children: ReactNode;
 }) {
   const name = `panel-${width}`;
+  const desktop = useDesktop();
   const [collapsed, setCollapsed] = useState(() => storedCollapsed("panel"));
-  const panel = useRef<HTMLDivElement>(null);
-  const handle = useRef<HTMLHRElement>(null);
   const stored = storedWidth(name);
 
   const collapse = (next: boolean) => {
@@ -31,24 +32,27 @@ export function RightPanel({
     setCollapsed(next);
   };
 
-  useEffect(() => {
-    const pane = panel.current;
-    if (collapsed || pane === null || handle.current === null) return;
-    return resizable(handle.current, {
-      name,
-      edge: "start",
-      min: 320,
-      max: () => document.documentElement.clientWidth - 48,
-      width: () => pane.getBoundingClientRect().width,
-      apply: (w) => pane.style.setProperty("--panel-w", `${w}px`),
-    });
-  }, [collapsed, name]);
+  const resize = useCallback(
+    (handle: HTMLHRElement) => {
+      const pane = handle.parentElement;
+      if (pane === null) throw new Error("The resize handle needs a panel around it");
+      return resizable(handle, {
+        name,
+        edge: "start",
+        min: 320,
+        max: () => document.documentElement.clientWidth - 48,
+        width: () => pane.getBoundingClientRect().width,
+        apply: (w) => pane.style.setProperty("--panel-w", `${w}px`),
+      });
+    },
+    [name],
+  );
 
-  if (collapsed)
+  if (collapsed && desktop)
     return (
       <aside
         aria-label={title}
-        className="fixed top-14 right-0 bottom-0 z-20 hidden w-12 flex-col items-center gap-2 py-4 md:flex"
+        className="fixed top-14 right-0 bottom-0 z-20 flex w-12 flex-col items-center gap-2 py-4"
       >
         <Button
           variant="ghost"
@@ -66,25 +70,17 @@ export function RightPanel({
     );
 
   return (
-    <div className="fixed inset-0 z-40">
-      <button type="button" aria-label="Close the panel" className="absolute inset-0 bg-scrim" onClick={onClose} />
-      <div
-        ref={panel}
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        showCloseButton={false}
         style={{ "--panel-w": stored ? `${stored}px` : DEFAULT_WIDTH[width] } as CSSProperties}
-        className="absolute inset-y-0 right-0 w-full md:w-(--panel-w)"
+        className="bg-card p-0 sm:data-[side=right]:max-w-none md:data-[side=right]:w-(--panel-w)"
       >
-        <hr
-          ref={handle}
-          aria-orientation="vertical"
-          aria-label={`Resize ${title}`}
-          tabIndex={0}
-          className="pane-handle -left-1 hidden md:block"
-        />
-        <aside aria-label={title} className="flex h-full flex-col gap-4 overflow-y-auto bg-card p-6 shadow-float">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
           <header className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-title">{title}</h2>
-              {description !== undefined && <p className="text-sm text-muted-foreground">{description}</p>}
+              <SheetTitle className="text-lg font-title">{title}</SheetTitle>
+              {description !== undefined && <SheetDescription>{description}</SheetDescription>}
             </div>
             <Button
               variant="ghost"
@@ -96,13 +92,20 @@ export function RightPanel({
             >
               <PanelRightCloseIcon />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+            <SheetClose render={<Button variant="ghost" size="icon" aria-label="Close" />}>
               <XIcon />
-            </Button>
+            </SheetClose>
           </header>
           {children}
-        </aside>
-      </div>
-    </div>
+        </div>
+        <hr
+          ref={resize}
+          aria-orientation="vertical"
+          aria-label={`Resize ${title}`}
+          tabIndex={0}
+          className="pane-handle -left-1 hidden md:block"
+        />
+      </SheetContent>
+    </Sheet>
   );
 }

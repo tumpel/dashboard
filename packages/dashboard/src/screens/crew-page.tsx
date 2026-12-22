@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { PanelRightOpenIcon } from "lucide-react";
 import { useId } from "react";
-import { type Arbiter, type Crew, problemCode, type SubscriptionSummary } from "../api/port";
+import type { Arbiter, Crew, SubscriptionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL, type Wording } from "../api/wording";
 import { ForemanLink, PausedNote, WorkItemLink } from "../components/crew-work";
 import { Facts } from "../components/facts";
@@ -13,7 +13,7 @@ import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useClock } from "../context";
 import { useCrew, useCrewWork, useWorkSessions, type WorkFilter } from "../crew-queries";
-import { END_REASONS, WORK_FILTERS, workTitle } from "../crew-work";
+import { cannotListByCrew, END_REASONS, WORK_FILTERS, workTitle } from "../crew-work";
 import { personaName, relativeTime, repositoryLabel, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useArbiters, usePersonas } from "../queries";
@@ -56,11 +56,13 @@ const WorkSessions = ({ tenantId, work }: { tenantId: string; work: Subscription
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-1">
       <h4 className="text-xs text-muted-foreground">Crew sessions</h4>
-      {sessions.isPending && <RowsSkeleton />}
+      {sessions.isLoading && <RowsSkeleton />}
       {sessions.isError && sessions.data === undefined && (
         <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
       )}
-      {sessions.data?.length === 0 && <p className="text-sm text-faint">The foreman has started no session yet.</p>}
+      {(work.crewTags.length === 0 || sessions.data?.length === 0) && (
+        <p className="text-sm text-faint">The foreman has started no session yet.</p>
+      )}
       <ul className="-mx-3 -mb-2 grid">
         {sessions.data?.map((session) => (
           <ListRow
@@ -130,7 +132,7 @@ const CrewWork = ({ tenantId, crewId, filter }: { tenantId: string; crewId: stri
     if (work.isPending) return <Skeleton className="h-64 w-full" />;
     if (work.data === undefined) {
       const retry = () => void work.refetch();
-      if (problemCode(work.error) === "InvalidRequest") return <ProblemCard wording={NO_CREW_WORK} onRetry={retry} />;
+      if (cannotListByCrew(work.error)) return <ProblemCard wording={NO_CREW_WORK} onRetry={retry} />;
       return <ProblemBlock error={work.error} onRetry={retry} />;
     }
     if (work.data.length === 0)
@@ -245,7 +247,12 @@ export const CrewScreen = () => {
       )}
       {panel.hash.startsWith(WORK_HASH) && (
         <RightPanel title="Work" description={crew.data.name} onClose={panel.close}>
-          <WorkPanel key={panel.hash} tenantId={tenantId} subscriptionId={panel.hash.slice(WORK_HASH.length)} />
+          <WorkPanel
+            key={panel.hash}
+            tenantId={tenantId}
+            crewId={crewId}
+            subscriptionId={panel.hash.slice(WORK_HASH.length)}
+          />
         </RightPanel>
       )}
     </>

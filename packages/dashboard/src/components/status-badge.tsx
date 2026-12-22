@@ -1,6 +1,6 @@
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { ConnectionSummary, Host, Session, Snapshot } from "../api/port";
+import type { ConnectionSummary, Host, Snapshot } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { cn } from "../lib";
 
@@ -20,18 +20,6 @@ const CONNECTION_STATE_TINT: Partial<Record<ConnectionSummary["state"], string>>
 const CONNECTION_STATE_LABEL: Partial<Record<ConnectionSummary["state"], string>> = {
   NotConnected: "Not connected",
   NotConfigured: "Not configured",
-};
-
-const SESSION_STATE_TINT: Partial<Record<Session["state"], string>> = {
-  Queued: "[--c:var(--fabric-accent)]",
-  Starting: "[--c:var(--fabric-live)]",
-  Idle: "[--c:var(--fabric-good)]",
-  Running: "[--c:var(--fabric-live)]",
-  Stopping: "[--c:var(--fabric-warn)]",
-  Suspended: "[--c:var(--fabric-warn)]",
-  Stopped: "[--c:var(--fabric-faint)]",
-  Failed: "[--c:var(--fabric-bad)]",
-  Archived: "[--c:var(--fabric-faint)]",
 };
 
 const SNAPSHOT_OUTCOME_TINT: Partial<Record<Snapshot["outcome"]["state"], string>> = {
@@ -83,14 +71,5 @@ export const SnapshotOutcomeBadge = ({ state }: { state: Snapshot["outcome"]["st
     tint={SNAPSHOT_OUTCOME_TINT}
     fallback="[--c:var(--fabric-warn)]"
     icon={state === "Failed" ? <CircleAlertIcon className="size-3" aria-hidden /> : undefined}
-  />
-);
-
-export const SessionStateBadge = ({ state }: { state: Session["state"] }) => (
-  <StateBadge
-    state={state}
-    tint={SESSION_STATE_TINT}
-    fallback="[--c:var(--fabric-accent)]"
-    icon={state === "Failed" ? <CircleAlertIcon aria-hidden /> : undefined}
   />
 );

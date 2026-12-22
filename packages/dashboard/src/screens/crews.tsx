@@ -1,7 +1,7 @@
 import { Link, Outlet, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Crew, SubscriptionSummary } from "../api/port";
+import type { Crew } from "../api/port";
 import { ListPagination } from "../components/list-pagination";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
@@ -36,20 +36,10 @@ export const RowsSkeleton = () => (
   </div>
 );
 
-const CrewRow = ({
-  tenantId,
-  crew,
-  open,
-  workKnown,
-  selected,
-}: {
-  tenantId: string;
-  crew: Crew;
-  open: SubscriptionSummary | undefined;
-  workKnown: boolean;
-  selected: boolean;
-}) => {
+const CrewRow = ({ tenantId, crew, selected }: { tenantId: string; crew: Crew; selected: boolean }) => {
   const now = useClock();
+  const work = useOpenWork(tenantId, crew.crewId);
+  const open = work.data?.[0];
   return (
     <ListRow
       selected={selected}
@@ -65,7 +55,13 @@ const CrewRow = ({
         <span className="min-w-0 flex-1 truncate font-label">{crew.name}</span>
         {open !== undefined && <StateLabel state={open.state} />}
       </span>
-      {workKnown && (
+      {work.data === undefined ? (
+        work.isError ? (
+          <span className="text-xs text-faint">Its work could not be read</span>
+        ) : (
+          <Skeleton className="h-4 w-32" />
+        )
+      ) : (
         <span className={cn("truncate text-xs", open === undefined ? "text-faint" : "text-muted-foreground")}>
           {open === undefined ? "No work" : workTitle(open, now())}
         </span>
@@ -86,7 +82,6 @@ const CrewsList = ({
   search: string;
 }) => {
   const navigate = useNavigate();
-  const openWork = useOpenWork(tenantId);
   return (
     <>
       <div className="flex items-center gap-2">
@@ -114,7 +109,6 @@ const CrewsList = ({
           })
         }
       />
-      {openWork.isError && <ProblemBlock error={openWork.error} onRetry={() => void openWork.refetch()} />}
       {crews.isPending && <RowsSkeleton />}
       {crews.isError && crews.data === undefined && (
         <ProblemBlock error={crews.error} onRetry={() => void crews.refetch()} />
@@ -122,14 +116,7 @@ const CrewsList = ({
       {crews.data?.length === 0 && <p className="px-3 text-sm text-muted-foreground">No crew has that name.</p>}
       <ul className="grid gap-1">
         {crews.data?.map((crew) => (
-          <CrewRow
-            key={crew.crewId}
-            tenantId={tenantId}
-            crew={crew}
-            open={openWork.data?.get(crew.crewId)}
-            workKnown={openWork.data !== undefined}
-            selected={crew.crewId === selectedId}
-          />
+          <CrewRow key={crew.crewId} tenantId={tenantId} crew={crew} selected={crew.crewId === selectedId} />
         ))}
       </ul>
       <ListPagination list={crews} />

@@ -330,13 +330,12 @@ export interface TumpelApi {
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
   getPersonaFile(url: string, path: string): Promise<Blob>;
   putPersonaFile(upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
-  listCrews(query: Pick<CrewListQuery, "search" | "after">): Promise<CrewPage>;
+  listCrews(query: CrewListQuery): Promise<CrewPage>;
   getCrew(crewId: string): Promise<Crew>;
   createCrew(crew: CrewCreate): Promise<Crew>;
   updateCrew(crewId: string, crew: CrewUpdate): Promise<Crew>;
   deleteCrew(crewId: string): Promise<void>;
   listSubscriptions(query: SubscriptionListQuery): Promise<SubscriptionPage>;
-  listOpenSubscriptions(): Promise<SubscriptionSummary[]>;
   getSubscription(subscriptionId: string): Promise<Subscription>;
   pauseSubscription(subscriptionId: string, message: string): Promise<Subscription>;
   resumeSubscription(subscriptionId: string): Promise<Subscription>;

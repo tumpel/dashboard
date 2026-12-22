@@ -22,7 +22,7 @@ import {
   UsersRoundIcon,
   ZapIcon,
 } from "lucide-react";
-import { Fragment, useState, useSyncExternalStore } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
@@ -45,6 +45,7 @@ import { useDashboard, useSignedOut } from "../context";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useLiveEvents, useTenants, useWhoami } from "../queries";
+import { useDesktop } from "./desktop";
 import { SwitchingNotice, type SwitchTarget, useSwitchTenant } from "./switch-tenant";
 
 export const notifyUpdate = (unrecognised: unknown[]): void => {
@@ -104,14 +105,6 @@ const MORE_HASH = "more";
 type SectionEntry = (typeof SECTIONS)[number] | (typeof MORE_SECTIONS)[number];
 type ChildrenOf<E> = E extends { children: infer C } ? (C extends readonly { to: infer T }[] ? T : never) : never;
 type SectionTo = SectionEntry["to"] | ChildrenOf<SectionEntry>;
-
-const DESKTOP = "(min-width: 48rem)";
-const subscribeDesktop = (notify: () => void) => {
-  const media = window.matchMedia(DESKTOP);
-  media.addEventListener("change", notify);
-  return () => media.removeEventListener("change", notify);
-};
-const useDesktop = (): boolean => useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches);
 
 function SideLink({
   to,

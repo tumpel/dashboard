@@ -1,6 +1,7 @@
 import {
   type InfiniteData,
   keepPreviousData,
+  skipToken,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -15,8 +16,9 @@ import type {
   SubscriptionSummary,
 } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
-import { newestByCrew } from "./crew-work.ts";
+import { sessionOptions } from "./session-list.ts";
 
+const CREW_PAGE_SIZE = 20;
 const WORK_PAGE_SIZE = 10;
 
 export type WorkFilter = Exclude<SubscriptionState, "Unrecognised">;
@@ -26,12 +28,11 @@ export const crewKeys = {
   crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
   found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
   work: (tenantId: string) => [tenantId, "work"] as const,
-  openWork: (tenantId: string) => [tenantId, "work", "open"] as const,
+  crewWork: (tenantId: string, crewId: string | undefined) => [tenantId, "work", "crew", crewId] as const,
   workOf: (tenantId: string, crewId: string, state: WorkFilter) => [tenantId, "work", "crew", crewId, state] as const,
   workItem: (tenantId: string, subscriptionId: string) => [tenantId, "work", "item", subscriptionId] as const,
   workSessions: (tenantId: string) => [tenantId, "workSessions"] as const,
   workSessionsOf: (tenantId: string, crewTags: readonly string[]) => [tenantId, "workSessions", crewTags] as const,
-  foreman: (tenantId: string, sessionId: string) => [tenantId, "foremen", sessionId] as const,
 };
 
 export const useCrews = (tenantId: string, search: string) => {
@@ -39,7 +40,8 @@ export const useCrews = (tenantId: string, search: string) => {
   return useInfiniteQuery({
     queryKey: crewKeys.found(tenantId, search),
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam: after }) => api.listCrews({ after, ...(search !== "" && { search }) }),
+    queryFn: ({ pageParam: after }) =>
+      api.listCrews({ limit: CREW_PAGE_SIZE, after, ...(search !== "" && { search }) }),
     getNextPageParam: (page) => page.nextCursor,
     placeholderData: keepPreviousData,
     select: (data: InfiniteData<CrewPage>) => data.pages.flatMap((page) => page.items),
@@ -51,24 +53,23 @@ export const useCrew = (tenantId: string, crewId: string) => {
   return useQuery({ queryKey: crewKeys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
 };
 
-export const useOpenWork = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: crewKeys.openWork(tenantId),
-    queryFn: () => api.listOpenSubscriptions(),
-    select: newestByCrew,
-  });
-};
-
-export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter) => {
+export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter, enabled = true) => {
   const api = useTenantApi(tenantId);
   return useInfiniteQuery({
     queryKey: crewKeys.workOf(tenantId, crewId, state),
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam: after }) => api.listSubscriptions({ crewId, state, limit: WORK_PAGE_SIZE, after }),
     getNextPageParam: (page) => page.nextCursor,
     select: (data: InfiniteData<SubscriptionPage>) => data.pages.flatMap((page) => page.items),
   });
+};
+
+export const useOpenWork = (tenantId: string, crewId: string) => {
+  const active = useCrewWork(tenantId, crewId, "Active");
+  const noneActive = active.data?.length === 0;
+  const paused = useCrewWork(tenantId, crewId, "Paused", noneActive);
+  return noneActive ? paused : active;
 };
 
 export const useWorkItem = (tenantId: string, subscriptionId: string) => {
@@ -84,7 +85,7 @@ export const useWorkSessions = (tenantId: string, { crewTags, sessionId }: Subsc
   return useInfiniteQuery({
     queryKey: crewKeys.workSessionsOf(tenantId, crewTags),
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam: after }) => api.listSessions({ tag: crewTags, after }),
+    queryFn: crewTags.length === 0 ? skipToken : ({ pageParam: after }) => api.listSessions({ tag: crewTags, after }),
     getNextPageParam: (page) => page.nextCursor,
     select: (data: InfiniteData<SessionPage>) =>
       data.pages.flatMap((page) => page.items).filter((session) => session.sessionId !== sessionId),
@@ -93,7 +94,7 @@ export const useWorkSessions = (tenantId: string, { crewTags, sessionId }: Subsc
 
 export const useForeman = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: crewKeys.foreman(tenantId, sessionId), queryFn: () => api.getSession(sessionId) });
+  return useQuery(sessionOptions(api, tenantId, sessionId));
 };
 
 const useWorkChange = <T>(tenantId: string, change: (input: T) => Promise<Subscription>, onChanged: () => void) => {
@@ -102,7 +103,7 @@ const useWorkChange = <T>(tenantId: string, change: (input: T) => Promise<Subscr
     mutationFn: change,
     onSuccess: (changed) => {
       queryClient.setQueryData(crewKeys.workItem(tenantId, changed.subscriptionId), changed);
-      void queryClient.invalidateQueries({ queryKey: crewKeys.work(tenantId) });
+      void queryClient.invalidateQueries({ queryKey: crewKeys.crewWork(tenantId, changed.crewId) });
       onChanged();
     },
   });

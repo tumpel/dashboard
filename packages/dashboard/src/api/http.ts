@@ -544,15 +544,6 @@ export const createHttpApi = (
       settleEmpty("Crews_delete", client.DELETE("/v1/crews/{crewId}", { params: { path: { crewId } } })),
     listSubscriptions: (query) =>
       settle("Subscriptions_list", "SubscriptionPageSchema", client.GET("/v1/subscriptions", { params: { query } })),
-    listOpenSubscriptions: async () => {
-      const everyOne = (state: "Active" | "Paused") =>
-        settlePages(
-          "Subscriptions_list",
-          (data) => decode("SubscriptionPageSchema", data),
-          (after) => client.GET("/v1/subscriptions", { params: { query: { state, after } } }),
-        );
-      return (await Promise.all([everyOne("Active"), everyOne("Paused")])).flat();
-    },
     getSubscription: (subscriptionId) =>
       settle(
         "Subscriptions_get",

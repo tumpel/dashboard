@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import type { TumpelApi } from "../api/port";
 import { PageHeader } from "../components/page-header";
-import { SessionStateBadge } from "../components/status-badge";
+import { StateLabel } from "../components/state-label";
 import type { SessionPrebuildLayer } from "../screens/prebuild/model";
 import { SessionPrebuildNote } from "../screens/prebuild/session-layer";
 import { fakeApi, never, problem, StoryApp, tenantPath } from "./harness";
@@ -104,7 +104,7 @@ const SessionHeader = ({ layer }: { layer: SessionPrebuildLayer }) => (
   <div className="grid max-w-3xl gap-2">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="text-lg font-semibold wrap-anywhere">Fix the devcontainer config</h2>
-      <SessionStateBadge state="Running" />
+      <StateLabel state="Running" />
     </div>
     <SessionPrebuildNote layer={layer} />
   </div>

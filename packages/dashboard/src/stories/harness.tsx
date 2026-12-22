@@ -904,7 +904,6 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     updateCrew: async (crewId, updated) => ({ ...findCrew(crewId), ...updated, updatedAt: NOW }),
     deleteCrew: async () => undefined,
     listSubscriptions: async () => ({ items: [], nextCursor: null }),
-    listOpenSubscriptions: async () => [],
     getSubscription: never,
     pauseSubscription: never,
     resumeSubscription: never,

@@ -5,7 +5,8 @@ import { EmptyState } from "../components/empty-state";
 import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { HostStateBadge, SessionStateBadge } from "../components/status-badge";
+import { StateLabel } from "../components/state-label";
+import { HostStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
@@ -123,7 +124,7 @@ const SessionsTable = ({
               </Link>
             </TableCell>
             <TableCell data-mobile="summary">
-              <SessionStateBadge state={session.state} />
+              <StateLabel state={session.state} />
             </TableCell>
             <TableCell data-label="Host">{sessionHostName(hosts, session)}</TableCell>
             <TableCell data-label="Updated">{formatTime(session.updatedAt)}</TableCell>

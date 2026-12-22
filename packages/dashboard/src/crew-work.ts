@@ -1,6 +1,11 @@
 import { SubscriptionStateSchema } from "@tumpel/schemas";
 import { z } from "zod";
-import type { SubscriptionEndReason, SubscriptionPauseReason, SubscriptionSummary } from "./api/port.ts";
+import {
+  ApiFailure,
+  type SubscriptionEndReason,
+  type SubscriptionPauseReason,
+  type SubscriptionSummary,
+} from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
@@ -18,14 +23,10 @@ export const workFilterOf = ({ state }: SubscriptionSummary): WorkFilter =>
 export const workTitle = (work: SubscriptionSummary, now: number): string =>
   work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
 
-export const newestByCrew = (work: readonly SubscriptionSummary[]): Map<string, SubscriptionSummary> => {
-  const newest = new Map<string, SubscriptionSummary>();
-  for (const item of work) {
-    if (item.crewId === undefined) continue;
-    const held = newest.get(item.crewId);
-    if (held === undefined || held.createdAt < item.createdAt) newest.set(item.crewId, item);
-  }
-  return newest;
+export const cannotListByCrew = (error: unknown): boolean => {
+  if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") return false;
+  const { code, detail } = error.failure.problem;
+  return code === "InvalidRequest" && detail.includes("Unrecognized key");
 };
 
 export const END_REASONS: Record<SubscriptionEndReason, string> = {

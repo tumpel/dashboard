@@ -2,14 +2,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { Arbiter, Crew, CrewPicker } from "../api/port";
-import { UNRECOGNISED_EDIT } from "../api/wording";
+import { UNRECOGNISED_EDIT, type Wording } from "../api/wording";
 import { ForemanLink, PausedNote, TEXT_LINK, WorkItemLink } from "../components/crew-work";
 import { Facts } from "../components/facts";
+import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "../components/ui/field";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
@@ -17,6 +17,12 @@ import { useTenantApi } from "../context";
 import { crewKeys, usePauseWork, useWorkItem } from "../crew-queries";
 
 const PAUSE_MESSAGE_LIMIT = 500;
+
+const OTHER_CREW: Wording = {
+  title: "This work is not from this crew",
+  detail: "The link names work that belongs to another crew, or to no crew.",
+  fix: "Close this panel, then open the work from its own crew.",
+};
 
 const exactTime = (epochMs: number): string =>
   new Date(epochMs).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -33,8 +39,7 @@ const PauseForm = ({ tenantId, subscriptionId }: { tenantId: string; subscriptio
   const typed = message.trim();
   return (
     <ReadSection title="Pause" description="The foreman stops waking up. Crew sessions that run now carry on.">
-      <Field>
-        <FieldLabel htmlFor={id}>Why you pause it</FieldLabel>
+      <Field id={id} label="Why you pause it" error={null} hint="Shows on the work until someone resumes it.">
         <Input
           id={id}
           maxLength={PAUSE_MESSAGE_LIMIT}
@@ -42,7 +47,6 @@ const PauseForm = ({ tenantId, subscriptionId }: { tenantId: string; subscriptio
           disabled={pause.isPending}
           onChange={(event) => setMessage(event.target.value)}
         />
-        <FieldDescription>Shows on the work until someone resumes it.</FieldDescription>
       </Field>
       <Button
         variant="secondary"
@@ -57,12 +61,21 @@ const PauseForm = ({ tenantId, subscriptionId }: { tenantId: string; subscriptio
   );
 };
 
-export const WorkPanel = ({ tenantId, subscriptionId }: { tenantId: string; subscriptionId: string }) => {
+export const WorkPanel = ({
+  tenantId,
+  crewId,
+  subscriptionId,
+}: {
+  tenantId: string;
+  crewId: string;
+  subscriptionId: string;
+}) => {
   const { data: work, error, refetch } = useWorkItem(tenantId, subscriptionId);
   if (work === undefined) {
     if (error !== null) return <ProblemBlock error={error} onRetry={() => void refetch()} />;
     return <Skeleton className="h-64 w-full" />;
   }
+  if (work.crewId !== crewId) return <ProblemCard wording={OTHER_CREW} />;
   return (
     <>
       {error !== null && <ProblemBlock error={error} onRetry={() => void refetch()} />}
@@ -113,13 +126,15 @@ const PickerField = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const save = useMutation({
-    mutationFn: (arbiterId: string) =>
-      api.updateCrew(crew.crewId, {
-        name: crew.name,
-        foremanPersonaId: crew.foremanPersonaId,
-        members: crew.members,
+    mutationFn: async (arbiterId: string) => {
+      const { name, foremanPersonaId, members } = await api.getCrew(crew.crewId);
+      return api.updateCrew(crew.crewId, {
+        name,
+        foremanPersonaId,
+        members,
         picker: arbiterId === "" ? { kind: "Foreman" } : { kind: "Arbiter", arbiterId },
-      }),
+      });
+    },
     onSuccess: (saved) => {
       queryClient.setQueryData(crewKeys.crew(tenantId, saved.crewId), saved);
       void queryClient.invalidateQueries({ queryKey: crewKeys.crews(tenantId) });
@@ -128,8 +143,7 @@ const PickerField = ({
   const storedId = picker.kind === "Arbiter" ? picker.arbiterId : "";
   return (
     <>
-      <Field>
-        <FieldLabel htmlFor={id}>Picks between members</FieldLabel>
+      <Field id={id} label="Picks between members" error={null} hint="Saves when you choose. The next task uses it.">
         <NativeSelect
           id={id}
           value={save.isPending ? save.variables : storedId}
@@ -148,7 +162,6 @@ const PickerField = ({
             ))}
           </optgroup>
         </NativeSelect>
-        <FieldDescription>Saves when you choose. The next task uses it.</FieldDescription>
       </Field>
       {save.isError && <ProblemBlock error={save.error} />}
     </>

@@ -16,7 +16,7 @@ import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { SessionId } from "../components/session-name";
 import { StartedBy } from "../components/started-by";
-import { SessionStateBadge } from "../components/status-badge";
+import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
@@ -182,7 +182,7 @@ const SessionTable = ({
       column.display({
         id: "state",
         header: "State",
-        cell: ({ row }) => <SessionStateBadge state={row.original.state} />,
+        cell: ({ row }) => <StateLabel state={row.original.state} />,
       }),
       column.display({
         id: "host",

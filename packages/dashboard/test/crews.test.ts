@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { createServer as createHttpServer } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, test } from "node:test";
-import type { Root } from "react-dom/client";
-import { newestByCrew } from "../src/crew-work.ts";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor, within } from "./app.ts";
+import { after, type TestContext, test } from "node:test";
+import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor, within } from "./app.ts";
 import { page } from "./page.ts";
-
-const { act } = await import("react");
 
 const WAIT = { timeout: 20_000 };
 
@@ -22,11 +18,11 @@ const crew = {
   updatedAt: 1,
 };
 
-const summary = {
+const work = {
   subscriptionId: "sub_a",
   tenantId: "tnt_a",
   sessionId: "ses_a",
-  events: ["TurnCompleted" as const],
+  events: ["TurnCompleted"],
   crewTags: ["crew:a"],
   crewId: "crw_a",
   expiresAt: "2099-01-01T00:00:00Z",
@@ -35,40 +31,35 @@ const summary = {
   deliveryFailuresInARow: 0,
   createdAt: Date.now() - 3 * 60 * 60 * 1000,
   updatedAt: 1,
-  state: "Active" as const,
+  state: "Active",
 };
 
-const refusal = (code: string, title: string) => ({ code, title, detail: "Detail.", fix: "Fix." });
+type Answers = Record<string, (url: URL, body: string) => [status: number, body: unknown]>;
 
-const openPage = async (
-  t: import("node:test").TestContext,
-  path: string,
-  answer: (method: string, url: URL, body: string) => { status: number; body: unknown } | undefined,
-): Promise<string[]> => {
+const open = async (t: TestContext, path: string, answers: Answers): Promise<string[]> => {
   const requests: string[] = [];
-  const controlPlane = createHttpServer(async (request, response) => {
+  const controlPlane = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const method = request.method ?? "GET";
+    const route = `${request.method} ${url.pathname}`;
     let sent = "";
     for await (const chunk of request) sent += chunk;
-    requests.push(`${method} ${url.pathname}${url.search}`);
-    const { status, body } = answer(method, url, sent) ??
-      {
-        "/v1/crews": { status: 200, body: page([crew]) },
-        "/v1/crews/crw_a": { status: 200, body: crew },
-        "/v1/personas": { status: 200, body: page([]) },
-        "/v1/arbiters": { status: 200, body: page([]) },
-        "/v1/sessions": { status: 200, body: page([]) },
-      }[url.pathname] ?? { status: 404, body: refusal("NotFound", "Not found") };
+    requests.push(route);
+    const [status, body] = answers[route]?.(url, sent) ?? [
+      404,
+      { code: "NotFound", title: route, detail: "", fix: "" },
+    ];
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(body));
   });
   await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
-  const root: Root = renderApp(`http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`, path);
+  const { root, client } = renderAppWithClient(
+    `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`,
+    path,
+  );
   t.after(async () => {
-    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    await act(async () => root.unmount());
-    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false });
+    root.unmount();
+    client.clear();
+    await new Promise((resolve) => setImmediate(resolve));
     controlPlane.closeAllConnections();
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
   });
@@ -79,73 +70,106 @@ after(() => unregisterDom());
 
 test("an old crew link opens the crew's work, and a pause moves the work to Paused", async (t) => {
   const goal = "Every release issue is closed.";
-  let paused: string | null = null;
-  const stored = () =>
-    paused === null
-      ? { ...summary, goal }
-      : {
-          ...summary,
-          goal,
-          state: "Paused",
-          reason: { kind: "ByRequest", message: paused },
-          pausedAt: new Date().toISOString(),
-        };
-  const requests = await openPage(t, "/t/tnt_a/personas/crews/crw_a", (method, url, body) => {
-    if (url.pathname === "/v1/subscriptions") {
-      const kept = url.searchParams.get("state") === stored().state;
-      return { status: 200, body: page(kept ? [stored()] : []) };
-    }
-    if (method === "POST" && url.pathname === "/v1/subscriptions/sub_a/pause") paused = JSON.parse(body).message;
-    if (url.pathname.startsWith("/v1/subscriptions/sub_a")) {
-      return { status: 200, body: { ...stored(), prompt: "Close them one by one." } };
-    }
+  let stored: Record<string, unknown> = { ...work, goal };
+  await open(t, "/t/tnt_a/personas/crews/crw_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": (url) => [200, page(url.searchParams.get("state") === stored.state ? [stored] : [])],
+    "GET /v1/subscriptions/sub_a": () => [200, { ...stored, prompt: "Close them one by one." }],
+    "POST /v1/subscriptions/sub_a/pause": (_url, body) => {
+      const reason = { kind: "ByRequest", message: JSON.parse(body).message };
+      stored = { ...stored, state: "Paused", reason, pausedAt: new Date().toISOString() };
+      return [200, { ...stored, prompt: "Close them one by one." }];
+    },
   });
 
-  const card = await screen.findByRole("article", { name: goal }, WAIT);
-  assert.equal(requests.includes("GET /v1/subscriptions/sub_a"), false);
-  fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+  fireEvent.click(
+    within(await screen.findByRole("article", { name: goal }, WAIT)).getByRole("button", { name: "Details" }),
+  );
   fireEvent.input(await screen.findByLabelText("Why you pause it", undefined, WAIT), {
     target: { value: "Which issue goes first?" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Pause the work" }));
 
-  await screen.findByRole("button", { name: "Paused", pressed: true }, WAIT);
   await waitFor(() => {
-    within(screen.getByRole("article", { name: goal })).getByText("Which issue goes first?");
+    within(screen.getByRole("dialog", { name: "Work" })).getByText("Which issue goes first?");
+    screen.getByRole("button", { name: "Paused", pressed: true, hidden: true });
+    screen.getByRole("article", { name: goal, hidden: true });
   }, WAIT);
 });
 
-test("work from a control plane that leaves the goal out shows when it started", async (t) => {
-  const requests = await openPage(t, "/t/tnt_a/crews/crw_a", (_method, url) =>
-    url.pathname === "/v1/subscriptions"
-      ? { status: 200, body: page(url.searchParams.get("state") === "Active" ? [summary] : []) }
-      : undefined,
-  );
+test("work without a goal shows when it started, and without crew tags it lists no sessions", async (t) => {
+  const requests = await open(t, "/t/tnt_a/crews/crw_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [200, page([{ ...work, crewTags: [] }])],
+  });
 
   await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
-  assert.equal(requests.includes("GET /v1/subscriptions/sub_a"), false);
+  screen.getByText("The foreman has started no session yet.");
+  assert.equal(requests.includes("GET /v1/sessions"), false);
 });
 
 test("a control plane that cannot filter by crew tells the person to update it", async (t) => {
-  await openPage(t, "/t/tnt_a/crews/crw_a", (_method, url) => {
-    if (url.pathname !== "/v1/subscriptions") return undefined;
-    if (url.searchParams.has("crewId")) return { status: 400, body: refusal("InvalidRequest", "Invalid list query") };
-    return { status: 200, body: page([]) };
+  await open(t, "/t/tnt_a/crews/crw_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [
+      400,
+      {
+        code: "InvalidRequest",
+        title: "Invalid list query",
+        detail: 'subscriptions.list refused the query: body: Unrecognized key: "crewId"',
+        fix: "",
+      },
+    ],
   });
 
   await screen.findByText("Your control plane cannot list a crew's work yet", undefined, WAIT);
 });
 
-test("a crew with several open works shows the newest", () => {
-  const newest = newestByCrew([
-    { ...summary, subscriptionId: "sub_old", createdAt: 1 },
-    { ...summary, subscriptionId: "sub_new", createdAt: 3 },
-    { ...summary, subscriptionId: "sub_middle", createdAt: 2 },
-    { ...summary, subscriptionId: "sub_no_crew", crewId: undefined, createdAt: 4 },
-  ]);
+test("a link to another crew's work offers no pause", async (t) => {
+  await open(t, "/t/tnt_a/crews/crw_a#work-sub_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [200, page([])],
+    "GET /v1/subscriptions/sub_a": () => [200, { ...work, crewId: "crw_b", goal: "Goal.", prompt: "Plan." }],
+  });
 
-  assert.deepEqual(
-    [...newest].map(([crewId, work]) => [crewId, work.subscriptionId]),
-    [["crw_a", "sub_new"]],
+  await screen.findByText("This work is not from this crew", undefined, WAIT);
+  assert.equal(screen.queryByRole("button", { name: "Pause the work" }), null);
+});
+
+test("choosing who picks keeps a roster that changed after the page loaded", async (t) => {
+  let stored = crew;
+  let sent: unknown;
+  await open(t, "/t/tnt_a/crews/crw_a#roster", {
+    "GET /v1/crews/crw_a": () => [200, stored],
+    "GET /v1/subscriptions": () => [200, page([])],
+    "GET /v1/arbiters": () => [
+      200,
+      page([
+        {
+          arbiterId: "arb_a",
+          tenantId: "tnt_a",
+          name: "Judge",
+          provider: "OpenRouter",
+          model: "a-model",
+          secretSetId: "sec_a",
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ]),
+    ],
+    "PUT /v1/crews/crw_a": (_url, body) => {
+      sent = JSON.parse(body);
+      return [200, stored];
+    },
+  });
+
+  await screen.findByRole("option", { name: "Judge" }, WAIT);
+  stored = { ...crew, name: "Renamed crew" };
+  fireEvent.change(screen.getByLabelText("Picks between members"), { target: { value: "arb_a" } });
+
+  const { name, foremanPersonaId, members } = stored;
+  await waitFor(
+    () => assert.deepEqual(sent, { name, foremanPersonaId, members, picker: { kind: "Arbiter", arbiterId: "arb_a" } }),
+    WAIT,
   );
 });

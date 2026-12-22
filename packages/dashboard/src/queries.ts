@@ -31,7 +31,7 @@ import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { type SessionListFilterInput, sessionKey, sessionListOptions } from "./session-list.ts";
+import { type SessionListFilterInput, sessionKey, sessionListOptions, sessionOptions } from "./session-list.ts";
 import { transcriptKey, transcriptOptions } from "./transcript-queries.ts";
 import { isRefusal, readRefusedStarts } from "./triggers.ts";
 
@@ -167,8 +167,7 @@ export const useSessions = (tenantId: string, filters: SessionListFilterInput = 
 export const useSession = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
-    queryKey: keys.session(tenantId, sessionId),
-    queryFn: () => api.getSession(sessionId),
+    ...sessionOptions(api, tenantId, sessionId),
     refetchInterval: (query) => {
       const state = query.state.data?.state;
       if (state === undefined || TERMINAL_SESSION_STATES.has(state)) return false;
@@ -448,7 +447,10 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
     return [{ queryKey: crewKeys.work(tenantId) }];
   }
   if ("sessionId" in event) {
-    return [{ queryKey: crewKeys.workSessions(tenantId) }, { queryKey: crewKeys.foreman(tenantId, event.sessionId) }];
+    return [
+      { queryKey: crewKeys.workSessions(tenantId) },
+      { queryKey: keys.session(tenantId, event.sessionId), exact: true },
+    ];
   }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [];

@@ -10,7 +10,8 @@ import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { SessionId } from "../components/session-name";
 import { TriggerOriginNote } from "../components/started-by";
-import { SessionStateBadge, SnapshotOutcomeBadge } from "../components/status-badge";
+import { StateLabel } from "../components/state-label";
+import { SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -809,7 +810,7 @@ export const SessionDetailScreen = () => {
     <>
       <PageHeader title={sessionLabel(data)} crumb={crumb} detail={<SessionId session={data} />} actions={actions} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <SessionStateBadge state={data.state} />
+        <StateLabel state={data.state} />
         <span className="min-w-0 wrap-anywhere">
           {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}
           {HARNESS_LABELS[data.harness]} {data.harnessVersion} / {data.model ?? "harness default model"} /{" "}
