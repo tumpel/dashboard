@@ -518,17 +518,29 @@ test("a build poll stops for the log and then for the build when each read fails
     "GET /v1/secret-sets": () => ok(page([])),
     "GET /v1/prebuilds": () =>
       buildFails ? refused(503, "StorageFailed", "Builds not readable") : ok(page([building])),
-    "GET /v1/sessions/ses_build/transcript": () =>
-      logFails
+    "GET /v1/sessions/ses_build/transcript": (_sent, url) => {
+      if (url.searchParams.has("compact")) {
+        return refused(422, "TranscriptLineUnreadable", "Transcript line is not JSON");
+      }
+      return logFails
         ? refused(503, "StorageFailed", "Log not readable")
         : ok({
-            form: "Compact",
-            sessionId: "ses_build",
+            form: "Raw",
             sessionState: "Running",
-            turns: [{ turnId: "trn_a", lines: [{ lineSeq: 1, text: "added 1312 packages" }] }],
+            lines: [
+              {
+                sessionId: "ses_build",
+                lineSeq: 1,
+                tenantId: "tnt_a",
+                turnId: "trn_a",
+                text: "added 1312 packages",
+                createdAt: 1,
+              },
+            ],
             cursor: 1,
             finished: true,
-          }),
+          });
+    },
   });
   const reading = (kind: "newest" | "log") => client.isFetching({ queryKey: ["tnt_a", "prebuilds", kind] });
   const settled = async () => {

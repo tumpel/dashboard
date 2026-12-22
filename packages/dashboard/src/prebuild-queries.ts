@@ -93,7 +93,7 @@ export const useBuildLog = (tenantId: string, sessionId: string | null, build: P
       sessionId === null
         ? skipToken
         : drainTranscript((after, signal) =>
-            api.readTranscript(sessionId, { compact: true, after, maxBytes: TRANSCRIPT_PAGE_BYTES }, signal),
+            api.readTranscript(sessionId, { after, maxBytes: TRANSCRIPT_PAGE_BYTES }, signal),
           ),
     select: (view) => view.lines.slice(-LOG_TAIL_LINES).map((line) => line.text),
     refetchInterval: ({ state }) => buildPoll(state.status, build),
