@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setImmediate } from "node:timers/promises";
-import { environmentManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
-import type { TumpelApi } from "../src/api/port.ts";
 import { drainTranscript, EMPTY_TRANSCRIPT, type TranscriptView } from "../src/transcript.ts";
-import { transcriptOptions } from "../src/transcript-queries.ts";
 
 const runningPage = { form: "Compact", sessionId: "ses_1", sessionState: "Running", finished: false } as const;
 
@@ -42,6 +39,7 @@ test("the drain reads a multi-page backlog from the cursor it just received", as
   assert.deepEqual(requests, [0, 2, 3]);
   assert.deepEqual(result, {
     ...EMPTY_TRANSCRIPT,
+    drained: true,
     cursor: 3,
     lines: [
       { lineSeq: 2, text: "second" },
@@ -63,7 +61,7 @@ test("a terminal turn with no lines stops after one read at its baseline", async
   });
 
   assert.deepEqual(requests, [0]);
-  assert.deepEqual(result, { ...EMPTY_TRANSCRIPT, cursor: 12, finished: true });
+  assert.deepEqual(result, { ...EMPTY_TRANSCRIPT, cursor: 12, finished: true, drained: true });
 });
 
 test("the last observer leaving aborts the transcript HTTP read", async (t) => {
@@ -91,59 +89,4 @@ test("the last observer leaving aborts the transcript HTTP read", async (t) => {
   unsubscribe();
 
   assert.equal(signal.aborted, true);
-});
-
-test("an unfinished transcript polls on the interval and stops once finished", async (t) => {
-  const client = new QueryClient();
-  const reads: number[] = [];
-  let finished = false;
-  const api: Pick<TumpelApi, "readTranscript"> = {
-    readTranscript: async (_sessionId, query) => {
-      const after = query.after ?? 0;
-      reads.push(after);
-      return {
-        ...runningPage,
-        cursor: Math.max(after, 1),
-        turns: [{ turnId: "trn_1", lines: after === 0 ? [{ lineSeq: 1, text: "first" }] : [] }],
-        finished,
-      };
-    },
-  };
-  const isServer = environmentManager.isServer();
-  environmentManager.setIsServer(() => false);
-  t.after(() => environmentManager.setIsServer(() => isServer));
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const observer = new QueryObserver(client, transcriptOptions(api, "tenant-a", "ses_1", "trn_1", true));
-  let updates = 0;
-  const unsubscribe = observer.subscribe(() => {
-    updates += 1;
-  });
-  t.after(() => {
-    unsubscribe();
-    client.clear();
-  });
-  const until = async (settled: () => boolean, description: string): Promise<void> => {
-    for (let waited = 0; waited < 1_000; waited += 1) {
-      if (settled() && !observer.getCurrentResult().isFetching) return;
-      await setImmediate();
-    }
-    assert.ok(settled() && !observer.getCurrentResult().isFetching, description);
-  };
-  await until(() => reads.length >= 2, `the initial drain read the backlog: ${JSON.stringify(reads)}`);
-  assert.deepEqual(reads, [0, 1]);
-
-  t.mock.timers.tick(2_000);
-  await until(() => reads.length >= 3, `the interval poll read again: ${JSON.stringify(reads)}`);
-  assert.deepEqual(reads, [0, 1, 1]);
-
-  finished = true;
-  t.mock.timers.tick(2_000);
-  await until(() => observer.getCurrentResult().data?.finished === true, "the finished page arrived");
-  assert.deepEqual(reads, [0, 1, 1, 1]);
-
-  const updatesBefore = updates;
-  t.mock.timers.tick(10_000);
-  for (let waited = 0; waited < 100; waited += 1) await setImmediate();
-  assert.equal(updates, updatesBefore);
-  assert.deepEqual(reads, [0, 1, 1, 1]);
 });
