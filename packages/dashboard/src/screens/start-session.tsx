@@ -20,13 +20,13 @@ import { HARNESS_LABELS } from "../catalog.ts";
 import { Combobox, type ComboboxView } from "../components/combobox";
 import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";
+import { ModelField, typedModel } from "../components/model-field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker, useRepositoryListing } from "../components/repository-picker";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
-import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
@@ -124,12 +124,6 @@ const PersonaField = ({
     </Field>
   );
 };
-
-const ModelField = ({ id, model, onChange }: { id: string; model: string; onChange: (model: string) => void }) => (
-  <Field id={id} label="Model" error={null} hint="The model id the harness runs, such as claude-sonnet-5-5.">
-    <Input id={id} value={model} onChange={(event) => onChange(event.target.value)} />
-  </Field>
-);
 
 const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSession>) => {
   const queryClient = useQueryClient();
@@ -377,16 +371,19 @@ const IssueForm = ({
       replace: true,
     });
   };
-  const ready = personaId !== "" && target !== null && issueNumber !== null && model.trim() !== "" && !notConnected;
+  const ready = personaId !== "" && target !== null && issueNumber !== null && !notConnected;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (target === null || issueNumber === null) return;
-    prebuild.send({ personaId, owner: target.owner, name: target.name, issueNumber, model: model.trim() }, (error) => {
-      const code = problemCode(error);
-      if (code !== null && ISSUE_CODES.has(code) && target !== null) {
-        void queryClient.invalidateQueries({ queryKey: keys.issues(tenantId, target.owner, target.name) });
-      }
-    });
+    prebuild.send(
+      { personaId, owner: target.owner, name: target.name, issueNumber, model: typedModel(model) },
+      (error) => {
+        const code = problemCode(error);
+        if (code !== null && ISSUE_CODES.has(code) && target !== null) {
+          void queryClient.invalidateQueries({ queryKey: keys.issues(tenantId, target.owner, target.name) });
+        }
+      },
+    );
   };
   const emptyIssues =
     target === null ? null : (
@@ -476,7 +473,14 @@ const IssueForm = ({
               }}
             />
           </Field>
-          <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          <ModelField
+            id={modelId}
+            value={model}
+            required={false}
+            error={null}
+            disabled={false}
+            onChange={(value) => set("model", value)}
+          />
           {prebuild.choice}
           {issueNumber !== null && fieldError === null && (
             <div className="grid gap-1 rounded-lg border bg-muted/50 p-3 text-sm">
@@ -514,9 +518,9 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (choice === null) return;
-    prebuild.send({ personaId, repository: htmlUrlOf(choice), model: model.trim(), prompt: prompt.trim() });
+    prebuild.send({ personaId, repository: htmlUrlOf(choice), model: typedModel(model), prompt: prompt.trim() });
   };
-  const ready = personaId !== "" && choice !== null && model.trim() !== "" && prompt.trim() !== "";
+  const ready = personaId !== "" && choice !== null && prompt.trim() !== "";
   return (
     <form className="max-w-xl" onSubmit={submit} onKeyDown={submitOnCtrlEnter(ready)}>
       <Card>
@@ -530,7 +534,14 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
             nextFocusId={modelId}
             onPick={pick}
           />
-          <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          <ModelField
+            id={modelId}
+            value={model}
+            required={false}
+            error={null}
+            disabled={false}
+            onChange={(value) => set("model", value)}
+          />
           {prebuild.choice}
           <Field id={promptId} label="Prompt" error={null} hint={null}>
             <Textarea

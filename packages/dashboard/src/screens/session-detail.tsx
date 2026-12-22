@@ -810,7 +810,7 @@ export const SessionDetailScreen = () => {
         <SessionStateBadge state={data.state} />
         <span className="min-w-0 wrap-anywhere">
           {repositoryLabel(data.repository)} / {personaName(personas.data ?? [], data.personaId)} /{" "}
-          {HARNESS_LABELS[data.harness]} {data.harnessVersion} / {data.model} /{" "}
+          {HARNESS_LABELS[data.harness]} {data.harnessVersion} / {data.model ?? "harness default model"} /{" "}
           {sessionHostName(hosts.data ?? [], data)}
         </span>
       </div>

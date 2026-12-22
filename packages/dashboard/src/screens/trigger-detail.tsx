@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { PersonaSummary } from "../api/port";
+import type { PersonaSummary, Trigger } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
@@ -39,6 +39,9 @@ import {
 import { DeleteTriggerDialog } from "./trigger-form";
 
 const ROUTE = "/t/$tenantId/triggers/$triggerId";
+
+const modelText = ({ model, sessionId }: Pick<Trigger, "model" | "sessionId">): string =>
+  model ?? (sessionId === undefined ? "model follows the persona" : "model follows the session");
 
 const Status = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid content-start gap-1">
@@ -78,7 +81,7 @@ const ScheduleSummary = ({
           <ScheduleTarget tenantId={tenantId} trigger={trigger} />
         </Status>
         <Status label="Persona and model">
-          {personaName(personas, trigger.personaId)} · {trigger.model}
+          {personaName(personas, trigger.personaId)} · {modelText(trigger)}
         </Status>
         <div className="sm:col-span-3">
           <Status label="Prompt">
@@ -268,7 +271,7 @@ export const TriggerScreen = () => {
         <p className="mb-4 text-sm break-words text-muted-foreground">
           {sourceLabel(data.source, connectors.data ?? [])} ·{" "}
           <span className="font-mono break-all">{eventLabel(data.source)}</span> · {filterSummary(data.source)} ·{" "}
-          {personaName(personas.data ?? [], data.personaId)} · {data.model}
+          {personaName(personas.data ?? [], data.personaId)} · {modelText(data)}
           {data.source.kind === "Connector" && data.source.repository !== undefined && (
             <> · starts on {repositoryLabel(data.source.repository)}</>
           )}
