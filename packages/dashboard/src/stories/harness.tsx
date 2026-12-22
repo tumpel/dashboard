@@ -32,7 +32,7 @@ import { openRouterFakes } from "./openrouter-fixtures";
 import { type PlacedSession, sessionFakes } from "./session-fixtures";
 import { triggerFakes } from "./trigger-fixtures";
 
-const NOW = Date.parse("2026-11-15T14:02:11+01:00");
+export const NOW = Date.parse("2026-11-15T14:02:11+01:00");
 export const TENANT_ID = "tnt_placeholder01";
 
 const OLD_SUPERVISOR = "1".repeat(64);
@@ -892,7 +892,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     }),
     getPersonaFile: async () => new Blob(),
     putPersonaFile: async () => undefined,
-    listCrews: async () => CREWS,
+    listCrews: async () => ({ items: CREWS, nextCursor: null }),
     getCrew: async (crewId) => findCrew(crewId),
     createCrew: async (created) => ({
       crewId: "crw_placeholder09",
@@ -903,6 +903,11 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     }),
     updateCrew: async (crewId, updated) => ({ ...findCrew(crewId), ...updated, updatedAt: NOW }),
     deleteCrew: async () => undefined,
+    listSubscriptions: async () => ({ items: [], nextCursor: null }),
+    listOpenSubscriptions: async () => [],
+    getSubscription: never,
+    pauseSubscription: never,
+    resumeSubscription: never,
     listArbiters: async () => ARBITERS,
     getArbiter: async (arbiterId) => findArbiter(arbiterId),
     createArbiter: async (created) => ({

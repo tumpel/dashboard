@@ -26,6 +26,7 @@ import type {
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
+import { crewKeys } from "./crew-queries.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -51,8 +52,6 @@ export const keys = {
   sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
-  crews: (tenantId: string) => [tenantId, "crews"] as const,
-  crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
   arbiter: (tenantId: string, arbiterId: string) => [tenantId, "arbiters", arbiterId] as const,
   session: sessionKey,
@@ -271,16 +270,6 @@ export const usePersona = (tenantId: string, personaId: string) => {
   });
 };
 
-export const useCrews = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.crews(tenantId), queryFn: () => api.listCrews() });
-};
-
-export const useCrew = (tenantId: string, crewId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
-};
-
 export const useArbiters = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ queryKey: keys.arbiters(tenantId), queryFn: () => api.listArbiters() });
@@ -455,7 +444,12 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (event.event === "PrebuildDone" || event.event === "PrebuildFailed" || event.event === "PrebuildStartRefused") {
     return [{ queryKey: prebuildKeys.all(tenantId) }];
   }
-  if ("sessionId" in event) return [];
+  if (event.event === "SubscriptionPaused" || event.event === "SubscriptionEnded") {
+    return [{ queryKey: crewKeys.work(tenantId) }];
+  }
+  if ("sessionId" in event) {
+    return [{ queryKey: crewKeys.workSessions(tenantId) }, { queryKey: crewKeys.foreman(tenantId, event.sessionId) }];
+  }
   if ("hostId" in event) return [{ queryKey: keys.hosts(tenantId) }, { queryKey: keys.hostUsage(tenantId) }];
   return [];
 };

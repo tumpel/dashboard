@@ -59,7 +59,7 @@ const HOSTS = { to: "/t/$tenantId/hosts", label: "Hosts", icon: ServerIcon } as 
 const HARNESSES = { to: "/t/$tenantId/harnesses", label: "Harnesses", icon: LayersIcon } as const;
 const ARBITERS = { to: "/t/$tenantId/harnesses/arbiters", label: "Arbiters", icon: GavelIcon } as const;
 const PERSONAS = { to: "/t/$tenantId/personas", label: "Personas", icon: BotIcon } as const;
-const CREWS = { to: "/t/$tenantId/personas/crews", label: "Crews", icon: UsersRoundIcon } as const;
+const CREWS = { to: "/t/$tenantId/crews", label: "Crews", icon: UsersRoundIcon } as const;
 const TRIGGERS = { to: "/t/$tenantId/triggers", label: "Triggers", icon: ZapIcon } as const;
 const SECRETS = { to: "/t/$tenantId/secrets", label: "Secret sets", icon: KeyRoundIcon } as const;
 const CONNECTIONS = { to: "/t/$tenantId/connections", label: "Connections", icon: PlugIcon } as const;
@@ -75,7 +75,8 @@ const SECTIONS = [
   HOSTS,
   METRICS,
   { ...HARNESSES, children: [ARBITERS] },
-  { ...PERSONAS, children: [CREWS] },
+  PERSONAS,
+  CREWS,
   TRIGGERS,
   SECRETS,
   CONNECTIONS,
@@ -86,7 +87,8 @@ const SECTIONS = [
 ] as const;
 const MORE_SECTIONS = [
   METRICS,
-  { ...PERSONAS, children: [CREWS] },
+  PERSONAS,
+  CREWS,
   TRIGGERS,
   { ...HARNESSES, children: [ARBITERS] },
   SECRETS,
@@ -418,7 +420,7 @@ export const AppShell = () => {
             <SideLink {...ACCOUNT} collapsed={collapsed} tenantId={tenantId} />
           </div>
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col has-data-fill:h-svh">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-2 px-4 md:px-10">
             <span className="md:hidden">
               <LogoMark size={24} />
@@ -453,7 +455,7 @@ export const AppShell = () => {
           )}
           <main
             inert={signedOut}
-            className="px-4 pt-5 pb-28 data-[inert=true]:opacity-50 md:px-10 md:pt-9"
+            className="px-4 pt-5 pb-28 data-[inert=true]:opacity-50 md:px-10 md:pt-9 has-data-fill:min-h-0 has-data-fill:flex-1 has-data-fill:p-0"
             data-inert={signedOut}
           >
             <Outlet />

@@ -1,8 +1,8 @@
 import { useId } from "react";
 import type { Session } from "../api/port";
 import { Field } from "../components/field";
+import { ListPagination } from "../components/list-pagination";
 import { ProblemBlock } from "../components/problem-block";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
@@ -140,7 +140,7 @@ const SessionPicker = ({
         </NativeSelect>
       </Field>
       {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
-      <SessionListPagination sessions={sessions} />
+      <ListPagination list={sessions} />
     </div>
   );
 };

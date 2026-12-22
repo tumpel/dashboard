@@ -3,11 +3,11 @@ import { Link, useParams } from "@tanstack/react-router";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PersonaSummary, Trigger } from "../api/port";
+import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
-import { SessionListPagination } from "../components/session-list-pagination";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -298,7 +298,7 @@ export const TriggerScreen = () => {
         {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
         {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
         {runs()}
-        <SessionListPagination sessions={sessions} />
+        <ListPagination list={sessions} />
         <p className="text-xs text-muted-foreground">
           Newest first. Refused starts show for 7 days.
           {schedule?.sessionId !== undefined && " The turns this schedule sends show in its session."}

@@ -530,12 +530,7 @@ export const createHttpApi = (
       ),
     getPersonaFile: getBytes,
     putPersonaFile: putBytes,
-    listCrews: () =>
-      settlePages(
-        "Crews_list",
-        (data) => decode("CrewPageSchema", data),
-        (after) => client.GET("/v1/crews", { params: { query: { after } } }),
-      ),
+    listCrews: (query) => settle("Crews_list", "CrewPageSchema", client.GET("/v1/crews", { params: { query } })),
     getCrew: (crewId) =>
       settle("Crews_get", "CrewSchema", client.GET("/v1/crews/{crewId}", { params: { path: { crewId } } })),
     createCrew: (crew) => settle("Crews_create", "CrewSchema", client.POST("/v1/crews", { body: crew })),
@@ -547,6 +542,38 @@ export const createHttpApi = (
       ),
     deleteCrew: (crewId) =>
       settleEmpty("Crews_delete", client.DELETE("/v1/crews/{crewId}", { params: { path: { crewId } } })),
+    listSubscriptions: (query) =>
+      settle("Subscriptions_list", "SubscriptionPageSchema", client.GET("/v1/subscriptions", { params: { query } })),
+    listOpenSubscriptions: async () => {
+      const everyOne = (state: "Active" | "Paused") =>
+        settlePages(
+          "Subscriptions_list",
+          (data) => decode("SubscriptionPageSchema", data),
+          (after) => client.GET("/v1/subscriptions", { params: { query: { state, after } } }),
+        );
+      return (await Promise.all([everyOne("Active"), everyOne("Paused")])).flat();
+    },
+    getSubscription: (subscriptionId) =>
+      settle(
+        "Subscriptions_get",
+        "SubscriptionSchema",
+        client.GET("/v1/subscriptions/{subscriptionId}", { params: { path: { subscriptionId } } }),
+      ),
+    pauseSubscription: (subscriptionId, message) =>
+      settle(
+        "Subscriptions_pause",
+        "SubscriptionSchema",
+        client.POST("/v1/subscriptions/{subscriptionId}/pause", {
+          params: { path: { subscriptionId } },
+          body: { message },
+        }),
+      ),
+    resumeSubscription: (subscriptionId) =>
+      settle(
+        "Subscriptions_resume",
+        "SubscriptionSchema",
+        client.POST("/v1/subscriptions/{subscriptionId}/resume", { params: { path: { subscriptionId } } }),
+      ),
     listArbiters: () =>
       settlePages(
         "Arbiters_list",
