@@ -1,16 +1,14 @@
 import type { TurnSummary } from "../api/port";
 import { Nothing, Row, Rows } from "../components/panel-rows";
-import { formatValue, sessionCost } from "../metrics";
-
-const dollars = (value: number): string => formatValue(value, "uUSD", "Sum");
+import { sessionCost, shownCost } from "../metrics";
 
 const costText = (turns: readonly TurnSummary[]): string => {
   const { reported, billed, notBilled } = sessionCost(turns);
   if (!reported) return "Not reported";
-  if (notBilled === 0) return dollars(billed);
+  if (notBilled === 0) return shownCost(billed);
   return billed === 0
-    ? `${dollars(notBilled)}, not billed`
-    : `${dollars(billed)}, and ${dollars(notBilled)} not billed`;
+    ? `${shownCost(notBilled)}, not billed`
+    : `${shownCost(billed)}, and ${shownCost(notBilled)} not billed`;
 };
 
 const hasEnded = ({ state }: TurnSummary): boolean => state === "Completed" || state === "Failed";

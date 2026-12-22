@@ -93,6 +93,12 @@ test("a completed turn closes with its time and summed cost, and with no cost wh
     { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 300_000 } }] },
     { lineSeq: 2, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 120_000 } }] },
   ];
+  const tiny = [
+    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: { costMicroUsd: 4_200 } }] },
+  ];
+  const free = [
+    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: { costMicroUsd: 0 } }] },
+  ];
   const unpriced = [{ lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: {} }] }];
   const turn = { turnId: "trn_1", prompt: undefined, promptedAt: 1, steers: [] };
 
@@ -100,12 +106,16 @@ test("a completed turn closes with its time and summed cost, and with no cost wh
     [
       blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 960_000, linesComplete: true } }),
       blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 7_500_000, linesComplete: false } }),
+      blocksOf({ ...turn, lines: tiny, ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true } }),
+      blocksOf({ ...turn, lines: free, ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true } }),
       blocksOf({ ...turn, lines: unpriced, ended: { name: "This turn", spentMs: 45_000, linesComplete: true } }),
       blocksOf({ ...turn, lines: priced }),
     ],
     [
       [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 16 min. $0.42" }],
       [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 2 h 5 min." }],
+      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 45 s. Less than $0.01" }],
+      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 45 s. $0.00" }],
       [{ kind: "Note", id: "trn_1-end", text: "This turn finished in 45 s." }],
       [],
     ],

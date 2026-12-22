@@ -24,6 +24,7 @@ import {
   resultFor,
   seriesQuery,
   sessionCost,
+  shownCost,
   sinceWindow,
   sortValueRows,
   spanFor,
@@ -167,6 +168,13 @@ test("a session's cost adds up its turns by what was billed, and is not reported
     { billed: 2_000_000, notBilled: 30, reported: true },
   );
   assert.deepEqual(sessionCost([{}, unknown]), { billed: 0, notBilled: 0, reported: false });
+});
+
+test("a cost above zero never shows as zero, whatever the digits it is written with", () => {
+  assert.deepEqual(
+    [shownCost(30), shownCost(4_200), shownCost(4_200, 2), shownCost(0)],
+    ["less than $0.01", "$0.0042", "less than $0.01", "$0.0000"],
+  );
 });
 
 test("a tile reads each group's newest bucket and skips groups with no points", () => {
