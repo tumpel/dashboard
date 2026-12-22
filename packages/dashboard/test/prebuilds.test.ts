@@ -262,9 +262,13 @@ test("checking or clearing a secret set sends one call that names only that set"
   calls.length = 0;
   fireEvent.click(await screen.findByText("Cloud"));
   await waitFor(() => assert.deepEqual(calls, ["attach cloud", "read"]));
+  assert.equal(screen.getByRole("checkbox", { name: /Cloud/ }).getAttribute("aria-checked"), "true");
+  assert.equal(screen.queryByRole("alert"), null);
   calls.length = 0;
   fireEvent.click(await screen.findByText("Registry", { selector: "label *" }));
   await waitFor(() => assert.deepEqual(calls, ["detach npm", "read"]));
+  assert.equal(screen.getByRole("checkbox", { name: /Registry/ }).getAttribute("aria-checked"), "false");
+  assert.equal(screen.queryByRole("alert"), null);
 });
 
 test("leaving an unedited limit does not write back the value another Owner replaced", async (t) => {
