@@ -221,8 +221,8 @@ const EarlierTurns = ({ ready, refreshing, onSeen }: { ready: boolean; refreshin
     };
   }, [ready]);
   useEffect(() => {
-    if (inView && !refreshing) seen.current();
-  }, [inView, refreshing]);
+    if (ready && inView && !refreshing) seen.current();
+  }, [ready, inView, refreshing]);
   return (
     <div ref={loader}>
       <LoadingTurns label="Loading earlier turns..." />
