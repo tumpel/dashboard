@@ -7,7 +7,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { createQueryClient, createSignedOutStore, DashboardProvider } from "../context";
 import { AppShell } from "../shell/app-shell";
@@ -28,9 +28,9 @@ const FillMain = () => (
   </div>
 );
 
-const designRouter = (path: string, pages: Record<string, ComponentType>) => {
+const designRouter = (path: string, pages: Record<string, ComponentType>, shell: () => ReactNode) => {
   const root = createRootRoute({ component: Outlet });
-  const tenant = createRoute({ getParentRoute: () => root, path: "/t/$tenantId", component: AppShell });
+  const tenant = createRoute({ getParentRoute: () => root, path: "/t/$tenantId", component: shell });
   const fill = createRoute({ getParentRoute: () => tenant, id: "fill", component: FillMain });
   const routes = Object.entries({ "/$": NotInThisDesign, ...pages }).map(([page, component]) =>
     createRoute({ getParentRoute: () => fill, path: page, component }),
@@ -41,11 +41,19 @@ const designRouter = (path: string, pages: Record<string, ComponentType>) => {
   });
 };
 
-export const DesignFrame = ({ path, pages }: { path: string; pages: Record<string, ComponentType> }) => {
+export const DesignFrame = ({
+  path,
+  pages,
+  shell = AppShell,
+}: {
+  path: string;
+  pages: Record<string, ComponentType>;
+  shell?: () => ReactNode;
+}) => {
   const [state] = useState(() => {
     const signedOut = createSignedOutStore();
     return {
-      router: designRouter(path, pages),
+      router: designRouter(path, pages, shell),
       queryClient: createQueryClient(signedOut),
       context: {
         signedOut,
