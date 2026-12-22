@@ -9,12 +9,9 @@ type Story = StoryObj<typeof StoryApp>;
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
 
-const filled = tenantPath(
-  `/sessions/new?source=prompt&persona=prs_placeholder01&repo=owner/repo-name&model=model-name`,
-);
+const filled = tenantPath(`/sessions/new?source=prompt&persona=prs_placeholder01&repo=owner/repo-name`);
 
-const fromIssue = (rest: string): string =>
-  tenantPath(`/sessions/new?source=issue&persona=prs_placeholder01&model=model-name${rest}`);
+const fromIssue = (rest: string): string => tenantPath(`/sessions/new?source=issue&persona=prs_placeholder01${rest}`);
 
 const issueFilled = fromIssue("&repo=owner/repo-name&issue=42");
 const issuePicker = fromIssue("&repo=owner/repo-name");
@@ -115,6 +112,8 @@ export const NoPersona: Story = {
 export const WritePrompt: Story = { args: { path: filled } };
 
 export const WritePrompt390Px: Story = { args: WritePrompt.args, globals: MOBILE };
+
+export const WithModel: Story = { args: { path: `${filled}&model=model-name` } };
 
 export const Submitting: Story = { args: { path: filled, api: fakeApi({ startSession: never }) }, play: submit };
 

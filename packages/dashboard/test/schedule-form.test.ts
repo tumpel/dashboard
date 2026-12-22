@@ -179,12 +179,12 @@ test("switching to a schedule keeps the draft, and the form sends a cron schedul
   const name = await screen.findByLabelText<HTMLInputElement>("Name");
   await enabled(name);
   fireEvent.change(name, { target: { value: "weekday-wake-up" } });
-  fireEvent.change(screen.getByLabelText("Model"), { target: { value: "claude-opus-5-5" } });
+  fireEvent.change(screen.getByLabelText("Model (optional)"), { target: { value: "claude-opus-5-5" } });
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Restart the stalled sessions." } });
   fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Schedule" } });
   fireEvent.change(await screen.findByLabelText("Cron expression"), { target: { value: "0 9 * * 1-5" } });
   assert.equal(name.value, "weekday-wake-up");
-  assert.equal(screen.getByLabelText<HTMLInputElement>("Model").value, "claude-opus-5-5");
+  assert.equal(screen.getByLabelText<HTMLInputElement>("Model (optional)").value, "claude-opus-5-5");
   assert.equal(screen.getByLabelText<HTMLTextAreaElement>("Prompt").value, "Restart the stalled sessions.");
 
   fireEvent.change(screen.getByLabelText("Time zone"), { target: { value: "Europe/Amsterdam" } });
@@ -383,4 +383,32 @@ test("a prompt-only edit of a paused cron stored with surrounding spaces sends n
   ]);
   assert.match(status.textContent ?? "", /StatePaused.*PromptCheck the nightly build twice\./);
   await screen.findByText("No session started and no refused run yet.");
+});
+
+test("a trigger that names a model keeps asking for one, and a trigger without one saves without it", async () => {
+  const following = { ...repeated("Check the release.", "2026-10-25T01:30:30Z"), model: undefined };
+  start("/t/tnt_a/triggers/trg_once/edit", {
+    "GET /v1/triggers/trg_once": repeated("Check the release.", "2026-10-25T01:30:30Z"),
+  });
+  const named = await screen.findByLabelText<HTMLInputElement>("Model");
+  await enabled(named);
+  fireEvent.change(named, { target: { value: " " } });
+  await screen.findByText("Save needs a model.");
+  assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled, true);
+
+  start("/t/tnt_a/triggers/trg_once/edit", {
+    "GET /v1/triggers/trg_once": following,
+    "PATCH /v1/triggers/trg_once": following,
+  });
+  await enabled(await screen.findByLabelText<HTMLInputElement>("Model (optional)"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  const status = await screen.findByRole("region", { name: "Schedule status" });
+  assert.deepEqual(writes, [
+    {
+      route: "PATCH /v1/triggers/trg_once",
+      body: { name: "release-check", personaId: "prs_a", prompt: "Check the release." },
+    },
+  ]);
+  assert.match(status.textContent ?? "", /Reviewer · model follows the persona/);
 });

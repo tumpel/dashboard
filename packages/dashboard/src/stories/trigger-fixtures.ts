@@ -133,6 +133,7 @@ export const TRIGGERS: Trigger[] = [
 
 const schedule = (triggerId: string, name: string, source: ScheduleTriggerSource, prompt: string): Trigger => ({
   ...trigger(triggerId, name, "push", [], "prs_placeholder01", prompt),
+  model: undefined,
   source,
 });
 

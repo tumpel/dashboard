@@ -680,7 +680,7 @@ export const CREWS: Crew[] = [
     name: "Ticket crew",
     foremanPersonaId: "prs_placeholder01",
     members: [
-      { personaId: "prs_placeholder01", model: "claude-sonnet-5-5", description: "Works the tickets" },
+      { personaId: "prs_placeholder01", description: "Works the tickets" },
       { personaId: "prs_placeholder02", model: "claude-sonnet-5-5", description: "Reviews the work" },
     ],
     picker: { kind: "Arbiter", arbiterId: "arb_placeholder01" },
