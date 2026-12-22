@@ -93,3 +93,28 @@ test("an open transcript follows the socket, reads only to close a gap, and stop
   focusManager.setFocused(true);
   assert.deepEqual(follows.at(-1), [pair]);
 });
+
+test("a queued turn's transcript is followed once the turn starts", (t) => {
+  const client = new QueryClient();
+  const follows: TranscriptFollowPair[][] = [];
+  const stop = followLiveQueries(
+    client,
+    "tenant-a",
+    () => ({ setTranscriptFollows: (sessions) => follows.push(sessions), stop: () => undefined }),
+    () => [],
+    { queryKey: ["tenant-a"] },
+    () => undefined,
+  );
+  const options = transcriptOptions({ readTranscript: async () => page(0, []) }, "tenant-a", "ses_1", "trn_1", true);
+  const observer = new QueryObserver(client, { ...options, enabled: false });
+  const unsubscribe = observer.subscribe(() => undefined);
+  t.after(() => {
+    unsubscribe();
+    stop();
+    client.clear();
+  });
+  assert.deepEqual(follows, []);
+
+  observer.setOptions(options);
+  assert.deepEqual(follows, [[{ sessionId: "ses_1", compact: true }]]);
+});

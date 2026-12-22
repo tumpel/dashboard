@@ -9,8 +9,8 @@ import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
 import { useTenantApi } from "../context";
 import { repositoryLabel } from "../fleet";
-import { keys } from "../queries";
 import { sessionListKey } from "../session-list";
+import { showChangedSession } from "../session-view";
 
 export const STOPPABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Idle"]);
 export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idle", "Suspended", "Stopped", "Failed"]);
@@ -57,7 +57,7 @@ const SessionActionDialog = ({
         onDeleted();
         return;
       }
-      queryClient.setQueryData(keys.session(tenantId, session.sessionId), session);
+      showChangedSession(queryClient, tenantId, session);
       onClose();
     },
   });

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   BotIcon,
@@ -10,7 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
-import type { Session } from "../api/port";
+import type { SessionSummary, SessionView } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { StateLabel } from "../components/state-label";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
@@ -18,10 +19,12 @@ import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
 import { MessageScrollerProvider, useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
+import { useTenantApi } from "../context";
 import { personaName, queuedStartFailed, repositoryLabel, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { useHarnessCatalog, useNewestTurns, usePersonas, useSession, useSessions } from "../queries";
+import { useHarnessCatalog, useSessions, useSessionView, useSharedPersonas } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
+import { turnOptions } from "../transcript-queries";
 import { SessionActionDialogs } from "./session-actions";
 import { Composer, useSendTurn } from "./session-composer";
 import { SessionPanel } from "./session-panel";
@@ -46,7 +49,7 @@ export const PickSession = ({ tenantId }: { tenantId: string }) => {
   );
 };
 
-const OriginLinks = ({ session: { origin, spineItem } }: { session: Session }) => {
+const OriginLinks = ({ session: { origin, spineItem } }: { session: SessionSummary }) => {
   if (origin.kind !== "Issue" && spineItem === undefined) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-4 text-sm">
@@ -80,12 +83,25 @@ const FAILURES: Record<string, { title: string; advice: string }> = {
 };
 const OTHER_FAILURE = { title: "The last turn failed", advice: "Fix what it names, then try the same prompt again." };
 
-const FailureAlert = ({ tenantId, session }: { tenantId: string; session: Session }) => {
+type FailedTurn = Extract<SessionSummary["lastTurn"], { state: "Failed" }>;
+
+const LastTurnFailed = ({
+  tenantId,
+  session,
+  lastTurn,
+  onDismiss,
+}: {
+  tenantId: string;
+  session: SessionSummary;
+  lastTurn: FailedTurn;
+  onDismiss: () => void;
+}) => {
   const { scrollToEnd } = useMessageScroller();
-  const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
   const retry = useSendTurn(tenantId, session.sessionId, scrollToEnd);
-  const { lastTurn, state } = session;
-  if (lastTurn.state !== "Failed" || state === "Archived" || dismissedTurnId === lastTurn.turnId) return null;
+  const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const readPrompt = async () =>
+    (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurn.turnId))).prompt;
   const { title, advice } = queuedStartFailed(session)
     ? { title: "This session did not start", advice: "" }
     : (FAILURES[lastTurn.reason] ?? OTHER_FAILURE);
@@ -102,24 +118,34 @@ const FailureAlert = ({ tenantId, session }: { tenantId: string; session: Sessio
             variant="secondary"
             className="mt-2 justify-self-start"
             disabled={retry.isPending}
-            onClick={() => retry.mutate(lastTurn.prompt)}
+            onClick={() => retry.mutate(readPrompt)}
           >
             <RotateCwIcon aria-hidden /> Try again
           </Button>
         )}
         <AlertAction>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Dismiss"
-            onClick={() => setDismissedTurnId(lastTurn.turnId)}
-          >
+          <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
             <XIcon />
           </Button>
         </AlertAction>
       </Alert>
       {retry.isError && <ProblemBlock error={retry.error} />}
     </>
+  );
+};
+
+const FailureAlert = ({ tenantId, session }: { tenantId: string; session: SessionSummary }) => {
+  const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
+  const { lastTurn, state } = session;
+  if (lastTurn.state !== "Failed" || state === "Archived" || dismissedTurnId === lastTurn.turnId) return null;
+  return (
+    <LastTurnFailed
+      key={lastTurn.turnId}
+      tenantId={tenantId}
+      session={session}
+      lastTurn={lastTurn}
+      onDismiss={() => setDismissedTurnId(lastTurn.turnId)}
+    />
   );
 };
 
@@ -141,15 +167,17 @@ const QueuedAlert = ({ tenantId }: { tenantId: string }) => (
   </Alert>
 );
 
-const SessionView = ({
+const OpenSession = ({
   tenantId,
-  session,
+  view,
+  refresh,
   turnId,
   compactable,
   search,
 }: {
   tenantId: string;
-  session: Session;
+  view: SessionView;
+  refresh: { error: Error | null; refetch: () => unknown };
   turnId: string | undefined;
   compactable: boolean;
   search: z.infer<typeof SessionViewSearchSchema>;
@@ -157,8 +185,8 @@ const SessionView = ({
   const navigate = useNavigate();
   const filters = useSearch({ from: LIST_ROUTE });
   const dialog = useHashDialog();
-  const personas = usePersonas(tenantId);
-  const turns = useNewestTurns(tenantId, session.sessionId);
+  const { session, turns } = view;
+  const personas = useSharedPersonas(tenantId, session.personaId);
   const compact = compactable && search.compact[0] !== "0";
   const showPanel = (open: boolean) =>
     void navigate({ to: ".", search: (current) => ({ ...current, panel: open ? ["details"] : [] }) });
@@ -200,6 +228,7 @@ const SessionView = ({
             {!personas.isPending && <span>{personaName(personas.data ?? [], session.personaId)}</span>}
           </div>
           <OriginLinks session={session} />
+          {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
           <FailureAlert tenantId={tenantId} session={session} />
           {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
         </header>
@@ -215,13 +244,11 @@ const SessionView = ({
         <Composer
           tenantId={tenantId}
           session={session}
-          running={turns.data?.findLast((turn) => turn.state === "Running")}
+          running={turns.items.find((turn) => turn.state === "Running")}
           onSent={() => turnId !== undefined && openWhole()}
         />
       </div>
-      {search.panel.length > 0 && (
-        <SessionPanel tenantId={tenantId} session={session} onClose={() => showPanel(false)} />
-      )}
+      {search.panel.length > 0 && <SessionPanel tenantId={tenantId} view={view} onClose={() => showPanel(false)} />}
       <SessionActionDialogs
         tenantId={tenantId}
         sessionId={session.sessionId}
@@ -246,10 +273,10 @@ export const SessionDetailScreen = ({
   turnId?: string;
   search: z.infer<typeof SessionViewSearchSchema>;
 }) => {
-  const session = useSession(tenantId, sessionId);
-  const catalog = useHarnessCatalog(tenantId);
+  const view = useSessionView(tenantId, sessionId);
+  const catalog = useHarnessCatalog(tenantId, Number.POSITIVE_INFINITY);
   const filters = useSearch({ from: LIST_ROUTE });
-  const failed = [session, catalog].find((read) => read.isError && read.data === undefined);
+  const failed = [view, catalog].find((read) => read.isError && read.data === undefined);
   if (failed !== undefined) {
     return (
       <div className="px-4 pt-3 md:px-8 md:pt-6">
@@ -270,7 +297,7 @@ export const SessionDetailScreen = ({
       </div>
     );
   }
-  if (session.data === undefined || catalog.data === undefined) {
+  if (view.data === undefined || catalog.data === undefined) {
     return (
       <div aria-busy className="grid gap-3 px-4 pt-2 md:px-8 md:pt-6">
         <Skeleton className="h-8 w-1/2" />
@@ -279,15 +306,16 @@ export const SessionDetailScreen = ({
       </div>
     );
   }
-  const { harness, prebuildLayer } = session.data;
+  const { harness, prebuildLayer } = view.data.session;
   const buildsPrebuild = prebuildLayer?.layer === "None" && prebuildLayer.reason === "BuildsPrebuild";
   const compactable =
     !buildsPrebuild && catalog.data.some((entry) => entry.harness === harness && entry.compactTranscript);
   return (
-    <SessionView
+    <OpenSession
       key={sessionId}
       tenantId={tenantId}
-      session={session.data}
+      view={view.data}
+      refresh={view}
       turnId={turnId}
       compactable={compactable}
       search={search}

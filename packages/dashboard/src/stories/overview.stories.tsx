@@ -16,7 +16,7 @@ export const Default: Story = { args: { path } };
 export const Default390Px: Story = { args: { path }, globals: MOBILE };
 
 export const Loading: Story = {
-  args: { path, api: fakeApi({ listHosts: never, listHostUsage: never, listSessions: never }) },
+  args: { path, api: fakeApi({ listHosts: never, listHostUsage: never, listSessionStatuses: never }) },
 };
 
 export const Empty: Story = {
@@ -25,7 +25,7 @@ export const Empty: Story = {
     api: fakeApi({
       listHosts: async () => [],
       listHostUsage: async () => [],
-      listSessions: async () => ({ items: [], nextCursor: null }),
+      listSessionStatuses: async () => [],
     }),
   },
 };
@@ -36,7 +36,7 @@ export const Empty390Px: Story = {
     api: fakeApi({
       listHosts: async () => [],
       listHostUsage: async () => [],
-      listSessions: async () => ({ items: [], nextCursor: null }),
+      listSessionStatuses: async () => [],
     }),
   },
   globals: MOBILE,
@@ -46,7 +46,7 @@ export const TileError: Story = {
   args: {
     path,
     api: fakeApi({
-      listSessions: () => Promise.reject(new Error("Sessions_list answered 500 and did not say why.")),
+      listSessionStatuses: () => Promise.reject(new Error("SessionStatuses_list answered 500 and did not say why.")),
     }),
   },
 };

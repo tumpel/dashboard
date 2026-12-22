@@ -8,9 +8,9 @@ import type {
   TumpelApi,
   Turn,
 } from "../api/port";
-import { TURN_PAGE_SIZE } from "../api/port";
 import { sessionLabel } from "../fleet";
 import { fakeApi, NOW, PERSONAS, TENANT_ID } from "./harness";
+import { viewOf } from "./session-fixtures";
 import { type DesignSession, PERSONA_NAMES, type TurnTranscript } from "./session-page-fixtures";
 import { personaSummary } from "./summaries";
 
@@ -53,6 +53,10 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     if (found === undefined) throw new Error(`No design session ${sessionId}; add it to session-page-fixtures.ts`);
     return found;
   };
+  const newestTurns = (sessionId: string): Turn[] =>
+    find(sessionId)
+      .transcript.map(({ turn }) => turn)
+      .toReversed();
   const findTurn = (turnId: string): TurnTranscript => {
     const found = [...sessions.values()]
       .flatMap(({ transcript }) => transcript)
@@ -82,7 +86,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
       });
     }
   };
-  return {
+  const api: TumpelApi = {
     ...base,
     listPersonas: async () =>
       PERSONA_NAMES.flatMap((names) =>
@@ -98,16 +102,9 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     getSession: async (sessionId) => find(sessionId).session,
     stopSession: async (sessionId) => ({ ...find(sessionId).session, state: "Stopping" }) as Session,
     archiveSession: async (sessionId) => ({ ...find(sessionId).session, state: "Archived" }) as Session,
-    listTurns: async (sessionId) => find(sessionId).transcript.map(({ turn }) => turn),
-    listNewestTurns: async (sessionId, after) =>
-      pageAfter(
-        find(sessionId)
-          .transcript.map(({ turn }) => turn)
-          .toReversed(),
-        ({ turnId }) => turnId,
-        TURN_PAGE_SIZE,
-        after,
-      ),
+    listTurns: async (sessionId, after) =>
+      pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, Number.POSITIVE_INFINITY, after).items,
+    listOlderTurns: async (sessionId, after) => pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, 100, after),
     getTurn: async (turnId) => findTurn(turnId).turn,
     listSteers: async (turnId) => findTurn(turnId).steers,
     steerTurn: async (turnId, prompt) => {
@@ -204,4 +201,5 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     },
     ...overrides,
   };
+  return { ...api, getSessionView: viewOf(api) };
 };

@@ -24,7 +24,7 @@ import {
   SESSION_STATES,
   sessionLabel,
 } from "../fleet";
-import { useHosts, usePersonas, useSessions, useTriggers } from "../queries";
+import { useHosts, usePersonas, useSessions, useSharedHosts, useSharedPersonas, useTriggers } from "../queries";
 import { appliedTags, type SessionListState, tagFilterCorrection } from "../session-list";
 import { ARCHIVABLE, ArchiveSessionsDialog } from "./session-actions";
 
@@ -140,26 +140,19 @@ const TagField = ({ tags, onChange }: { tags: readonly string[]; onChange: (tags
   );
 };
 
-const MoreFilters = ({
-  filters,
-  tags,
-  hosts,
-  personas,
-  triggers,
-  onChange,
-}: {
+interface MoreFiltersProps {
+  tenantId: string;
   filters: Filters;
   tags: readonly string[];
-  hosts: NonNullable<ReturnType<typeof useHosts>["data"]>;
-  personas: NonNullable<ReturnType<typeof usePersonas>["data"]>;
-  triggers: NonNullable<ReturnType<typeof useTriggers>["data"]>;
   onChange: FilterChange;
-}) => (
-  <Popover>
-    <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More filters" />}>
-      <ListFilterIcon />
-    </PopoverTrigger>
-    <PopoverContent align="end">
+}
+
+const FilterFields = ({ tenantId, filters, tags, onChange }: MoreFiltersProps) => {
+  const hosts = useHosts(tenantId).data ?? [];
+  const personas = usePersonas(tenantId).data ?? [];
+  const triggers = useTriggers(tenantId).data ?? [];
+  return (
+    <>
       <Choice
         id="filter-state"
         label="State"
@@ -193,6 +186,17 @@ const MoreFilters = ({
         onChoose={(trigger) => onChange({ trigger })}
       />
       <TagField tags={tags} onChange={(tag) => onChange({ tag })} />
+    </>
+  );
+};
+
+const MoreFilters = (props: MoreFiltersProps) => (
+  <Popover>
+    <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="More filters" />}>
+      <ListFilterIcon />
+    </PopoverTrigger>
+    <PopoverContent align="end">
+      <FilterFields {...props} />
     </PopoverContent>
   </Popover>
 );
@@ -201,6 +205,24 @@ const Chip = ({ children, onRemove }: { children: string; onRemove: () => void }
   <Button size="xs" variant="secondary" className="max-w-full" aria-label={`Remove ${children}`} onClick={onRemove}>
     <span className="truncate">{children}</span> <XIcon aria-hidden />
   </Button>
+);
+
+interface NamedChipProps {
+  tenantId: string;
+  id: string;
+  onRemove: () => void;
+}
+
+const PersonaChip = ({ tenantId, id, onRemove }: NamedChipProps) => (
+  <Chip onRemove={onRemove}>{personaName(useSharedPersonas(tenantId, id).data ?? [], id)}</Chip>
+);
+
+const HostChip = ({ tenantId, id, onRemove }: NamedChipProps) => (
+  <Chip onRemove={onRemove}>{hostName(useSharedHosts(tenantId, id).data ?? [], id)}</Chip>
+);
+
+const TriggerChip = ({ tenantId, id, onRemove }: NamedChipProps) => (
+  <Chip onRemove={onRemove}>{useTriggers(tenantId).data?.find((trigger) => trigger.triggerId === id)?.name ?? id}</Chip>
 );
 
 const SessionSummaryLines = ({ session, now }: { session: SessionSummary; now: number }) => (
@@ -328,9 +350,6 @@ const SessionList = ({
   onChange: (patch: Partial<Filters>, replace?: boolean) => void;
 }) => {
   const now = useNow();
-  const hosts = useHosts(tenantId).data ?? [];
-  const personas = usePersonas(tenantId).data ?? [];
-  const triggers = useTriggers(tenantId).data ?? [];
   const tags = appliedTags(filters.tag);
   const [state] = filters.state;
   const [hostId] = filters.hostId;
@@ -410,14 +429,7 @@ const SessionList = ({
     <>
       <div className="flex items-center gap-1">
         <SearchBox search={search} onSearch={(q) => onChange({ q: q === "" ? [] : [q] }, true)} />
-        <MoreFilters
-          filters={filters}
-          tags={tags}
-          hosts={hosts}
-          personas={personas}
-          triggers={triggers}
-          onChange={onChange}
-        />
+        <MoreFilters tenantId={tenantId} filters={filters} tags={tags} onChange={onChange} />
         <Button
           variant="ghost"
           size="icon"
@@ -466,13 +478,11 @@ const SessionList = ({
           <Chip onRemove={() => onChange({ state: [] })}>{state}</Chip>
         )}
         {personaId !== undefined && (
-          <Chip onRemove={() => onChange({ personaId: [] })}>{personaName(personas, personaId)}</Chip>
+          <PersonaChip tenantId={tenantId} id={personaId} onRemove={() => onChange({ personaId: [] })} />
         )}
-        {hostId !== undefined && <Chip onRemove={() => onChange({ hostId: [] })}>{hostName(hosts, hostId)}</Chip>}
+        {hostId !== undefined && <HostChip tenantId={tenantId} id={hostId} onRemove={() => onChange({ hostId: [] })} />}
         {triggerId !== undefined && (
-          <Chip onRemove={() => onChange({ trigger: [] })}>
-            {triggers.find((trigger) => trigger.triggerId === triggerId)?.name ?? triggerId}
-          </Chip>
+          <TriggerChip tenantId={tenantId} id={triggerId} onRemove={() => onChange({ trigger: [] })} />
         )}
         {tags.map((tag) => (
           <Chip key={tag} onRemove={() => onChange({ tag: tags.filter((item) => item !== tag) })}>

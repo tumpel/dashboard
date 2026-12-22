@@ -75,18 +75,6 @@ export const OpenedAtAListedTurn: Story = {
 
 export const TurnOfAnotherSession: Story = { args: { open: "/ses_long/turns/trn_ses_idle_1" } };
 
-export const OpenedAtATurnWithoutTheList: Story = {
-  args: {
-    ...OpenedAtATurn.args,
-    api: {
-      listNewestTurns: () =>
-        Promise.reject(
-          problem(400, "InvalidRequest", "The turn list read failed", "The service refused the read.", "Retry."),
-        ),
-    },
-  },
-};
-
 export const Loading: Story = { args: { open: "/ses_idle", api: { getSession: never } } };
 export const Loading390Px: Story = { ...Loading, globals: MOBILE };
 

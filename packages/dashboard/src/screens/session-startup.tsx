@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Session } from "../api/port";
+import type { SessionSummary } from "../api/port";
 import { Nothing } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { StartupWaterfall } from "../components/startup-waterfall";
@@ -17,7 +17,7 @@ export const SessionStartup = ({
   turnName,
 }: {
   tenantId: string;
-  session: Session;
+  session: SessionSummary;
   turnName: (turnId: string) => string;
 }) => {
   const [openedAt] = useState(useClock());
