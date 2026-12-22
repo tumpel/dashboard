@@ -108,8 +108,8 @@ export const parseLocalInput = (value: string, offsetMinutes: number): number =>
 export const CUSTOM_RANGE_RULE =
   "The range must end now or earlier, start before it ends, and start within the last 400 days.";
 
-export const customRangeValid = (span: Span, now: number): boolean =>
-  span.from < span.to && span.to <= now && span.from >= now - MAX_CUSTOM_AGE_MS;
+export const customRangeValid = (span: Span, now: number, openedAt = now): boolean =>
+  span.from < span.to && span.to <= now && span.from >= openedAt - MAX_CUSTOM_AGE_MS;
 
 export const seriesQuery = (
   window: MetricWindow,
