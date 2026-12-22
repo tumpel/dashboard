@@ -3,7 +3,6 @@ import type {
   ArbiterUpdateSchema,
   ClaudeSetupHarnessSchema,
   ConnectorUpdateSchema,
-  CostBasisSchema,
   CrewCreateSchema,
   CrewListQuerySchema,
   CrewUpdateSchema,
@@ -204,7 +203,6 @@ export type MistralSignInStart = z.infer<typeof MistralSignInStartSchema>;
 export type MistralSignInStatus = MistralSignIn["status"];
 export type MistralSignInFailureReason = Extract<MistralSignInStatus, { state: "Failed" }>["reason"];
 
-export type CostBasis = z.infer<typeof CostBasisSchema>;
 export type MetricBucket = z.infer<typeof MetricBucketSchema>;
 export type MetricKind = z.infer<typeof MetricKindSchema>;
 export type MetricWindow = z.infer<typeof MetricWindowSchema>;
