@@ -18,6 +18,16 @@ export const workFilterOf = ({ state }: SubscriptionSummary): WorkFilter =>
 export const workTitle = (work: SubscriptionSummary, now: number): string =>
   work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
 
+export const newestByCrew = (work: readonly SubscriptionSummary[]): Map<string, SubscriptionSummary> => {
+  const newest = new Map<string, SubscriptionSummary>();
+  for (const item of work) {
+    if (item.crewId === undefined) continue;
+    const held = newest.get(item.crewId);
+    if (held === undefined || held.createdAt < item.createdAt) newest.set(item.crewId, item);
+  }
+  return newest;
+};
+
 export const END_REASONS: Record<SubscriptionEndReason, string> = {
   GoalMet: "The goal was met.",
   Expired: "The time ran out before the goal was met.",

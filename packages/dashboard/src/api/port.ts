@@ -335,7 +335,7 @@ export interface TumpelApi {
   createCrew(crew: CrewCreate): Promise<Crew>;
   updateCrew(crewId: string, crew: CrewUpdate): Promise<Crew>;
   deleteCrew(crewId: string): Promise<void>;
-  listSubscriptions(query: Omit<SubscriptionListQuery, "order">): Promise<SubscriptionPage>;
+  listSubscriptions(query: SubscriptionListQuery): Promise<SubscriptionPage>;
   listOpenSubscriptions(): Promise<SubscriptionSummary[]>;
   getSubscription(subscriptionId: string): Promise<Subscription>;
   pauseSubscription(subscriptionId: string, message: string): Promise<Subscription>;

@@ -508,7 +508,7 @@ const CrewEditor = ({
   const invalid = hasCrewErrors(errors) || repeated;
   const storedUnknown = crew !== null && crew.picker.kind !== "Foreman" && crew.picker.kind !== "Arbiter";
   return (
-    <>
+    <div>
       {storedUnknown && <ProblemCard wording={UNRECOGNISED_EDIT} />}
       <CrewFields
         draft={draft}
@@ -545,7 +545,7 @@ const CrewEditor = ({
         </div>
       </div>
       {guard.dialog}
-    </>
+    </div>
   );
 };
 

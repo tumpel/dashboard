@@ -15,6 +15,7 @@ import type {
   SubscriptionSummary,
 } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
+import { newestByCrew } from "./crew-work.ts";
 
 const WORK_PAGE_SIZE = 10;
 
@@ -23,7 +24,7 @@ export type WorkFilter = Exclude<SubscriptionState, "Unrecognised">;
 export const crewKeys = {
   crews: (tenantId: string) => [tenantId, "crews"] as const,
   crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
-  list: (tenantId: string, search: string) => [tenantId, "crews", "list", search] as const,
+  found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
   work: (tenantId: string) => [tenantId, "work"] as const,
   openWork: (tenantId: string) => [tenantId, "work", "open"] as const,
   workOf: (tenantId: string, crewId: string, state: WorkFilter) => [tenantId, "work", "crew", crewId, state] as const,
@@ -36,7 +37,7 @@ export const crewKeys = {
 export const useCrews = (tenantId: string, search: string) => {
   const api = useTenantApi(tenantId);
   return useInfiniteQuery({
-    queryKey: crewKeys.list(tenantId, search),
+    queryKey: crewKeys.found(tenantId, search),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam: after }) => api.listCrews({ after, ...(search !== "" && { search }) }),
     getNextPageParam: (page) => page.nextCursor,
@@ -48,16 +49,6 @@ export const useCrews = (tenantId: string, search: string) => {
 export const useCrew = (tenantId: string, crewId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ queryKey: crewKeys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
-};
-
-export const newestByCrew = (work: readonly SubscriptionSummary[]): Map<string, SubscriptionSummary> => {
-  const newest = new Map<string, SubscriptionSummary>();
-  for (const item of work) {
-    if (item.crewId === undefined) continue;
-    const held = newest.get(item.crewId);
-    if (held === undefined || held.createdAt < item.createdAt) newest.set(item.crewId, item);
-  }
-  return newest;
 };
 
 export const useOpenWork = (tenantId: string) => {
