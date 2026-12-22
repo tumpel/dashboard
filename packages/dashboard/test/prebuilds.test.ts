@@ -229,7 +229,7 @@ test("an Owner who sets a failing prebuild Active sends Active", async (t) => {
 });
 
 test("checking or clearing a secret set sends one call that names only that set", async (t) => {
-  let stored = FAILING;
+  let stored: Reply | Promise<Reply> = ok(FAILING);
   const calls: string[] = [];
   const secretSet = (secretSetId: string, name: string) => ({
     secretSetId,
@@ -241,14 +241,13 @@ test("checking or clearing a secret set sends one call that names only that set"
   });
   const store = (call: string, secretSetIds: string[]) => () => {
     calls.push(call);
-    stored = { ...FAILING, secretSetIds };
-    return ok(stored);
+    return ok({ ...FAILING, secretSetIds });
   };
   await open(t, "/t/tnt_a/prebuilds/pbc_a", {
     ...signedInAs("Owner"),
     "GET /v1/prebuild-configurations/pbc_a": () => {
       calls.push("read");
-      return ok(stored);
+      return stored;
     },
     "GET /v1/prebuild-settings": () => ok(SETTINGS),
     "GET /v1/prebuilds": () => ok(page([])),
@@ -260,15 +259,17 @@ test("checking or clearing a secret set sends one call that names only that set"
   await pressWhenEnabled("Edit");
   await waitFor(() => assert.deepEqual(calls, ["read", "read"]));
   calls.length = 0;
+  const reread = Promise.withResolvers<Reply>();
+  stored = reread.promise;
   fireEvent.click(await screen.findByText("Cloud"));
   await waitFor(() => assert.deepEqual(calls, ["attach cloud", "read"]));
-  assert.equal(screen.getByRole("checkbox", { name: /Cloud/ }).getAttribute("aria-checked"), "true");
-  assert.equal(screen.queryByRole("alert"), null);
+  await screen.findByText("Registry, Cloud", { selector: "dd" });
   calls.length = 0;
-  fireEvent.click(await screen.findByText("Registry", { selector: "label *" }));
+  fireEvent.click(await screen.findByText("Registry"));
   await waitFor(() => assert.deepEqual(calls, ["detach npm", "read"]));
-  assert.equal(screen.getByRole("checkbox", { name: /Registry/ }).getAttribute("aria-checked"), "false");
-  assert.equal(screen.queryByRole("alert"), null);
+  await screen.findByText("Cloud", { selector: "dd" });
+  reread.resolve(ok(FAILING));
+  await screen.findByText("Registry", { selector: "dd" });
 });
 
 test("leaving an unedited limit does not write back the value another Owner replaced", async (t) => {
