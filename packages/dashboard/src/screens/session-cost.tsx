@@ -1,8 +1,8 @@
 import type { TurnSummary } from "../api/port";
 import { Nothing, Row, Rows } from "../components/panel-rows";
-import { formatValue, sessionCost } from "../metrics";
+import { formatValue, sessionCost, shownCost } from "../metrics";
 
-const dollars = (value: number): string => formatValue(value, "uUSD", "Sum");
+const dollars = (value: number): string => shownCost(value, formatValue(value, "uUSD", "Sum"));
 
 const costText = (turns: readonly TurnSummary[]): string => {
   const { reported, billed, notBilled } = sessionCost(turns);

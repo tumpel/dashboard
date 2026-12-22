@@ -112,6 +112,21 @@ test("a completed turn closes with its time and summed cost, and with no cost wh
   );
 });
 
+test("a turn that costs too little to show closes with less than a cent, and a free one with nothing spent", () => {
+  const closed = (costMicroUsd: number) =>
+    blocksOf({
+      turnId: "trn_1",
+      prompt: undefined,
+      promptedAt: 1,
+      steers: [],
+      lines: [{ lineSeq: 1, text: "", parts: [{ kind: "Report", text: "[result]", usage: { costMicroUsd } }] }],
+      ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true },
+    }).map((block) => (block.kind === "Note" ? block.text : block.kind));
+
+  assert.deepEqual(closed(4_200), ["Turn 1 finished in 45 s. less than $0.01"]);
+  assert.deepEqual(closed(0), ["Turn 1 finished in 45 s. $0.00"]);
+});
+
 test("a steer sits before the lines that arrived after it was sent, whatever its state", () => {
   const blocks = blocksOf({
     turnId: "trn_1",

@@ -197,6 +197,9 @@ export const formatValue = (value: number, unit: string, stat: MetricStat): stri
   return `${plain(value, 2)} ${unit}`;
 };
 
+export const shownCost = (costMicroUsd: number, amount: string): string =>
+  costMicroUsd > 0 && Number(amount.slice(1)) === 0 ? "less than $0.01" : amount;
+
 export const unitLabel = (unit: string): string => {
   if (unit === "uUSD") return "US dollars";
   if (unit === "s") return "seconds";
