@@ -1,5 +1,6 @@
 import type { QueryFunction } from "@tanstack/react-query";
 import type { Steer, TranscriptPage, TranscriptText, TurnSummary } from "./api/port";
+import { shownCost } from "./metrics.ts";
 
 export const TRANSCRIPT_PAGE_BYTES = 262144;
 
@@ -139,7 +140,8 @@ export const blocksOf = ({
   }
   blocks.push(...steers.slice(placed).map(steerBlock));
   if (ended !== undefined) {
-    const cost = ended.linesComplete && costMicroUsd !== undefined ? ` $${(costMicroUsd / 1_000_000).toFixed(2)}` : "";
+    const cost =
+      ended.linesComplete && costMicroUsd !== undefined ? ` ${shownCost(costMicroUsd, 2).replace(/^l/, "L")}` : "";
     const text = `${ended.name} finished in ${timeSpent(ended.spentMs)}.${cost}`;
     blocks.push({ kind: "Note", id: `${turnId}-end`, text });
   }
