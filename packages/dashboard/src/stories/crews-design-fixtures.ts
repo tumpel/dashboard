@@ -11,7 +11,7 @@ const DAY = 24 * HOUR;
 const inTime = (milliseconds: number): string => new Date(NOW + milliseconds).toISOString();
 
 export const PERSONAS: Pick<PersonaSummary, "personaId" | "name">[] = [
-  { personaId: "prs_foreman", name: "Foreman" },
+  { personaId: "prs_foreman", name: "Team lead" },
   { personaId: "prs_builder", name: "Builder" },
   { personaId: "prs_reviewer", name: "Reviewer" },
   { personaId: "prs_tester", name: "Tester" },

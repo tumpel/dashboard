@@ -3,10 +3,8 @@ import { ExternalLinkIcon, PanelRightOpenIcon, PlayIcon, PlusIcon, UsersRoundIco
 import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import type { Crew } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { EmptyState } from "../components/empty-state";
 import { Facts } from "../components/facts";
 import { ListRow } from "../components/list-row";
-import { PageHeader } from "../components/page-header";
 import { ReadSection } from "../components/read-section";
 import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
@@ -18,6 +16,7 @@ import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { repositoryLabel, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
+import { cn } from "../lib";
 import { RightPanel } from "../shell/right-panel";
 import { ARBITERS, CREWS, type CrewSession, PERSONAS, sessionsOf, WORK, type Work } from "./crews-design-fixtures";
 import { CrewsShell } from "./crews-shell";
@@ -77,9 +76,6 @@ const pickerName = ({ picker }: Crew): string => {
   if (picker.kind === "Unrecognised") return UNRECOGNISED_LABEL;
   return `${ARBITERS.find((arbiter) => arbiter.arbiterId === picker.arbiterId)?.name ?? picker.arbiterId}, an arbiter`;
 };
-
-const membersLabel = (crew: Crew): string =>
-  `${personaNameOf(crew.foremanPersonaId)} and ${crew.members.length} ${crew.members.length === 1 ? "member" : "members"}`;
 
 const showing =
   (work: Filter) =>
@@ -161,18 +157,19 @@ const CrewsList = ({ selectedId }: { selectedId: string | undefined }) => {
       {shown.length === 0 && <p className="px-3 text-sm text-muted-foreground">No crew has that name.</p>}
       <ul className="grid gap-1">
         {shown.map((crew) => {
-          const state = work.find((item) => item.crewId === crew.crewId)?.state;
-          const open = state === "Active" || state === "Paused" ? state : undefined;
+          const open = work.find((item) => item.crewId === crew.crewId && item.state !== "Ended");
           return (
             <ListRow
               key={crew.crewId}
               selected={crew.crewId === selectedId}
-              render={<Link to={crewPath(crew.crewId)} search={showing(open ?? "Active")} />}
+              render={<Link to={crewPath(crew.crewId)} search={showing(open?.state ?? "Active")} />}
             >
-              <span className="truncate font-label">{crew.name}</span>
-              <span className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
-                {open === undefined ? <span className="text-faint">No work</span> : <StateLabel state={open} />}
-                <span className="truncate">{membersLabel(crew)}</span>
+              <span className="flex min-h-6 items-center gap-2">
+                <span className="min-w-0 flex-1 truncate font-label">{crew.name}</span>
+                {open !== undefined && <StateLabel state={open.state} />}
+              </span>
+              <span className={cn("truncate text-xs", open === undefined ? "text-faint" : "text-muted-foreground")}>
+                {open?.goal ?? "No work"}
               </span>
             </ListRow>
           );
@@ -182,20 +179,25 @@ const CrewsList = ({ selectedId }: { selectedId: string | undefined }) => {
   );
 };
 
-const PauseReason = ({ work }: { work: Extract<Work, { state: "Paused" }> }) => (
-  <Alert className="gap-1.5 bg-transparent px-3 py-2.5">
-    <AlertTitle>
-      {work.reason.kind === "ByRequest" ? "The crew waits for you" : "The crew stopped"}{" "}
-      <span className="font-normal text-faint">{relative(Date.parse(work.pausedAt))}</span>
-    </AlertTitle>
-    <AlertDescription>
-      {work.reason.kind === "ByRequest" ? work.reason.message : PAUSE_REASONS[work.reason.kind]}
-    </AlertDescription>
-  </Alert>
-);
+const PauseReason = ({ work }: { work: Extract<Work, { state: "Paused" }> }) => {
+  const { resume } = useWorkState(work);
+  return (
+    <Alert className="gap-1.5 bg-transparent px-3 py-3">
+      <AlertTitle>
+        {work.reason.kind === "ByRequest" ? "The crew waits for you" : "The crew stopped"}{" "}
+        <span className="font-normal text-faint">{relative(Date.parse(work.pausedAt))}</span>
+      </AlertTitle>
+      <AlertDescription>
+        {work.reason.kind === "ByRequest" ? work.reason.message : PAUSE_REASONS[work.reason.kind]}
+      </AlertDescription>
+      <Button className="mt-1.5 justify-self-start" onClick={resume}>
+        <PlayIcon aria-hidden /> Resume
+      </Button>
+    </Alert>
+  );
+};
 
 const WorkCard = ({ work }: { work: Work }) => {
-  const { resume } = useWorkState(work);
   const { foreman, crew } = sessionsOf(work);
   const titleId = useId();
   return (
@@ -204,9 +206,18 @@ const WorkCard = ({ work }: { work: Work }) => {
       className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-lg bg-card p-4 shadow-soft md:p-5"
     >
       <div className="grid gap-2">
-        <p className="flex items-center gap-2 text-xs text-faint">
-          <StateLabel state={work.state} /> {endLabel(work)}
-        </p>
+        <div className="flex items-center gap-2">
+          <StateLabel state={work.state} />
+          <span className="min-w-0 flex-1 text-xs text-faint">{endLabel(work)}</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            nativeButton={false}
+            render={<Link to="." search={(search) => search} hash={work.subscriptionId} />}
+          >
+            <PanelRightOpenIcon aria-hidden /> Details
+          </Button>
+        </div>
         <h3 id={titleId} className="max-w-2xl font-label">
           {work.goal}
         </h3>
@@ -216,7 +227,7 @@ const WorkCard = ({ work }: { work: Work }) => {
       <Facts facts={{ "Work item": <WorkItemLink work={work} />, Foreman: <SessionLink session={foreman} /> }} />
       <section className="grid grid-cols-[minmax(0,1fr)] gap-1">
         <h4 className="text-xs text-muted-foreground">Crew sessions</h4>
-        <ul className="-mx-3 grid">
+        <ul className="-mx-3 -mb-2 grid">
           {crew.map((session) => (
             <ListRow
               key={session.sessionId}
@@ -236,23 +247,19 @@ const WorkCard = ({ work }: { work: Work }) => {
           ))}
         </ul>
       </section>
-      <div className="flex flex-wrap gap-2">
-        {work.state === "Paused" && (
-          <Button onClick={resume}>
-            <PlayIcon aria-hidden /> Resume
-          </Button>
-        )}
-        <Button
-          variant="secondary"
-          nativeButton={false}
-          render={<Link to="." search={(search) => search} hash={work.subscriptionId} />}
-        >
-          <PanelRightOpenIcon aria-hidden /> Details and actions
-        </Button>
-      </div>
     </article>
   );
 };
+
+const LeftEmpty = ({ title, detail, action }: { title: string; detail: string; action?: ReactNode }) => (
+  <Empty className="items-start rounded-lg bg-card/60 text-left">
+    <EmptyHeader className="items-start">
+      <EmptyTitle>{title}</EmptyTitle>
+      <EmptyDescription>{detail}</EmptyDescription>
+    </EmptyHeader>
+    {action}
+  </Empty>
+);
 
 const NO_WORK: Record<Filter, { title: string; detail: string }> = {
   Active: {
@@ -269,19 +276,17 @@ const CrewView = ({ crew, filter }: { crew: Crew; filter: Filter }) => {
   const shown = work.filter((item) => item.crewId === crew.crewId && item.state === filter);
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-4 pt-3 pb-28 md:px-8 md:pt-6 md:pb-8">
-      <section>
-        <PageHeader
-          title={crew.name}
-          actions={
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={<Link to="." search={(search) => search} hash="roster" />}
-            >
-              <PanelRightOpenIcon aria-hidden /> Roster
-            </Button>
-          }
-        />
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="min-w-0 flex-1 text-xl font-title wrap-anywhere">{crew.name}</h1>
+          <Button
+            variant="secondary"
+            nativeButton={false}
+            render={<Link to="." search={(search) => search} hash="roster" />}
+          >
+            <PanelRightOpenIcon aria-hidden /> Roster
+          </Button>
+        </div>
         <Facts
           facts={{
             Foreman: personaNameOf(crew.foremanPersonaId),
@@ -310,24 +315,23 @@ const CrewView = ({ crew, filter }: { crew: Crew; filter: Filter }) => {
         <WorkCard key={item.subscriptionId} work={item} />
       ))}
       {shown.length === 0 && (
-        <Empty className="items-start rounded-lg bg-card/60 text-left">
-          <EmptyHeader className="items-start">
-            <EmptyTitle>{NO_WORK[filter].title}</EmptyTitle>
-            <EmptyDescription>{NO_WORK[filter].detail}</EmptyDescription>
-          </EmptyHeader>
-          {filter === "Active" && (
-            <Button variant="secondary" nativeButton={false} render={<Link to={tenantPath("/sessions/new")} />}>
-              Start a session
-            </Button>
-          )}
-        </Empty>
+        <LeftEmpty
+          {...NO_WORK[filter]}
+          action={
+            filter === "Active" && (
+              <Button variant="secondary" nativeButton={false} render={<Link to={tenantPath("/sessions/new")} />}>
+                Start a session
+              </Button>
+            )
+          }
+        />
       )}
     </div>
   );
 };
 
 const WorkPanel = ({ work }: { work: Work }) => {
-  const { pause, resume } = useWorkState(work);
+  const { pause } = useWorkState(work);
   const [message, setMessage] = useState("");
   const id = useId();
   return (
@@ -377,9 +381,6 @@ const WorkPanel = ({ work }: { work: Work }) => {
           description="The foreman wakes up and reads everything that happened since the pause."
         >
           <PauseReason work={work} />
-          <Button className="justify-self-start" onClick={resume}>
-            <PlayIcon aria-hidden /> Resume
-          </Button>
         </ReadSection>
       )}
     </>
@@ -465,9 +466,9 @@ const CrewsPage = () => {
   const opened = work.find((item) => panel.isOpen(item.subscriptionId));
   if (crews.length === 0)
     return (
-      <div className="px-4 pt-2 md:px-6 md:pt-5">
-        <PageHeader title="Crews" />
-        <EmptyState
+      <div className="grid gap-4 px-4 pt-2 md:px-6 md:pt-5">
+        <h1 className="text-xl font-title">Crews</h1>
+        <LeftEmpty
           title="No crews yet"
           detail="A crew is a foreman and the personas it gives work to. Create one, then follow its work and its sessions here."
           action={
