@@ -356,7 +356,7 @@ const WorkPanel = ({ work }: { work: Work }) => {
         />
       </ReadSection>
       {work.state === "Active" && (
-        <ReadSection title="Pause" description="The foreman stops waking up. Sessions that run now finish their turn.">
+        <ReadSection title="Pause" description="The foreman stops waking up. Crew sessions that run now carry on.">
           <Field>
             <FieldLabel htmlFor={id}>Why you pause it</FieldLabel>
             <Input id={id} maxLength={500} value={message} onChange={(event) => setMessage(event.target.value)} />
