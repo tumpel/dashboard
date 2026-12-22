@@ -79,8 +79,12 @@ export const blocksOf = ({
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
   let placed = 0;
   for (const line of lines) {
-    const { createdAt = 0 } = line;
-    for (let next = steers[placed]; next !== undefined && next.createdAt < createdAt; next = steers[placed]) {
+    const { createdAt } = line;
+    for (
+      let next = steers[placed];
+      next !== undefined && createdAt !== undefined && next.createdAt < createdAt;
+      next = steers[placed]
+    ) {
       blocks.push(steerBlock(next));
       placed += 1;
     }
