@@ -1,7 +1,6 @@
 import { type InfiniteData, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { SessionTagsSchema } from "@tumpel/schemas";
 import type { SessionListQuery, SessionPage, TumpelApi } from "./api/port.ts";
-import { refreshTurnsMissing } from "./transcript-queries.ts";
 
 export type SessionListState = NonNullable<SessionListQuery["state"]>;
 
@@ -52,11 +51,7 @@ export const sessionKey = (tenantId: string, sessionId: string) => [tenantId, "s
 export const sessionOptions = (api: Pick<TumpelApi, "getSession">, tenantId: string, sessionId: string) =>
   queryOptions({
     queryKey: sessionKey(tenantId, sessionId),
-    queryFn: async ({ client }) => {
-      const session = await api.getSession(sessionId);
-      refreshTurnsMissing(client, tenantId, session);
-      return session;
-    },
+    queryFn: () => api.getSession(sessionId),
   });
 
 const filtersKey = (tenantId: string, filters: SessionListFilters) => [...sessionListKey(tenantId), filters] as const;

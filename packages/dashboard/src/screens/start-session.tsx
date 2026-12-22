@@ -43,6 +43,7 @@ import {
   typedPathOf,
 } from "../repository-picker";
 import { sessionListKey } from "../session-list";
+import { showStartedSession } from "../session-view";
 import { MODEL_HINT, typedModel } from "../typed-model";
 import { NoPrebuildChoice, PREBUILD_REFUSAL_CODES, PrebuildRefusal } from "./prebuild/session-start";
 
@@ -138,7 +139,7 @@ const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSessio
   return useMutation({
     mutationFn: send,
     onSuccess: (started) => {
-      queryClient.setQueryData(keys.session(tenantId, started.session.sessionId), started.session);
+      showStartedSession(queryClient, tenantId, started);
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
       void navigate({
         to: "/t/$tenantId/sessions/$sessionId",

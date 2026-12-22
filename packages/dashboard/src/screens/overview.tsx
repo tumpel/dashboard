@@ -1,8 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { Host, ReportedHostUsage, SessionSummary } from "../api/port";
+import type { Host, ReportedHostUsage, SessionStatus } from "../api/port";
 import { EmptyState } from "../components/empty-state";
-import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { StateLabel } from "../components/state-label";
@@ -11,18 +10,8 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import {
-  countBy,
-  formatMib,
-  formatTime,
-  freeSlots,
-  HOST_STATES,
-  sessionHostName,
-  sessionLabel,
-  slotTotals,
-  usageByHost,
-} from "../fleet";
-import { useHosts, useHostUsage, useSessions } from "../queries";
+import { countBy, formatMib, formatTime, freeSlots, HOST_STATES, slotTotals, usageByHost } from "../fleet";
+import { useHosts, useHostUsage, useSessionStatuses } from "../queries";
 import { MetricTiles } from "./metric-tiles";
 import { ResumeSetup } from "./resume-setup";
 
@@ -92,23 +81,14 @@ const SlotsTile = ({ tenantId, usage }: { tenantId: string; usage: ReportedHostU
   );
 };
 
-const SessionsTable = ({
-  tenantId,
-  sessions,
-  hosts,
-}: {
-  tenantId: string;
-  sessions: SessionSummary[];
-  hosts: readonly Host[];
-}) => (
+const SessionsTable = ({ tenantId, sessions }: { tenantId: string; sessions: SessionStatus[] }) => (
   <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Session</TableHead>
           <TableHead>State</TableHead>
-          <TableHead>Host</TableHead>
-          <TableHead>Updated</TableHead>
+          <TableHead>Running since</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -120,14 +100,13 @@ const SessionsTable = ({
                 params={{ tenantId, sessionId: session.sessionId }}
                 className="font-medium wrap-anywhere hover:underline"
               >
-                {sessionLabel(session)}
+                {session.label}
               </Link>
             </TableCell>
             <TableCell data-mobile="summary">
               <StateLabel state={session.state} />
             </TableCell>
-            <TableCell data-label="Host">{sessionHostName(hosts, session)}</TableCell>
-            <TableCell data-label="Updated">{formatTime(session.updatedAt)}</TableCell>
+            <TableCell data-label="Running since">{formatTime(Date.parse(session.enteredAt))}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -202,14 +181,15 @@ export const OverviewScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/overview" });
   const hosts = useHosts(tenantId);
   const usage = useHostUsage(tenantId);
-  const sessions = useSessions(tenantId, { state: "Running" });
+  const statuses = useSessionStatuses(tenantId);
+  const running = statuses.data?.filter(({ state }) => state === "Running");
   const header = (
     <>
       <PageHeader title="Overview" />
       <ResumeSetup tenantId={tenantId} />
     </>
   );
-  if (hosts.data?.length === 0 && sessions.data?.length === 0 && !sessions.hasNextPage) {
+  if (hosts.data?.length === 0 && running?.length === 0) {
     return (
       <>
         {header}
@@ -249,21 +229,18 @@ export const OverviewScreen = () => {
         </Tile>
       </div>
       <h2 className="mt-8 mb-3 text-[17px] font-semibold">Running sessions</h2>
-      {sessions.isPending ? (
+      {statuses.isPending ? (
         <Skeleton className="h-40 w-full" />
-      ) : sessions.data === undefined ? (
-        <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />
+      ) : running === undefined ? (
+        <ProblemBlock error={statuses.error} onRetry={() => void statuses.refetch()} />
       ) : (
         <>
-          {sessions.data.length === 0 ? (
-            sessions.hasNextPage ? null : (
-              <p className="text-sm text-muted-foreground">No sessions running.</p>
-            )
+          {running.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No sessions running.</p>
           ) : (
-            <SessionsTable tenantId={tenantId} sessions={sessions.data} hosts={hosts.data ?? []} />
+            <SessionsTable tenantId={tenantId} sessions={running} />
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <ListPagination list={sessions} />
             <span className="text-xs text-muted-foreground">Newest first.</span>
             <Button
               variant="outline"

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { Session, Subscription } from "../api/port";
+import type { SessionSummary, SessionView, Subscription } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog";
 import { Facts } from "../components/facts";
@@ -14,16 +14,22 @@ import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
-import { formatMib, personaName, relativeTime, repositoryLabel, sessionHostName, sessionLabel } from "../fleet";
+import {
+  formatMib,
+  personaName,
+  relativeTime,
+  repositoryLabel,
+  sessionHostId,
+  sessionHostName,
+  sessionLabel,
+} from "../fleet";
 import {
   useCredentialHandovers,
-  useHosts,
-  useMembers,
-  usePersonas,
   useSessionSubscription,
+  useSharedHosts,
+  useSharedPersonas,
   useSnapshots,
   useStopFailures,
-  useTriggers,
   useTurns,
 } from "../queries";
 import { RightPanel } from "../shell/right-panel";
@@ -61,17 +67,15 @@ const ReadRows = <T,>({ read, children }: { read: Read<T>; children: (data: T) =
   return <Skeleton className="h-16 w-full" />;
 };
 
-const imageText = (image: NonNullable<Session["lastTurnImage"]>): string => {
+const imageText = (image: NonNullable<SessionSummary["lastTurnImage"]>): string => {
   if (image.kind === "Full") return `Guest image ${shortDigest(image.guestImageDigest)}`;
   if (image.kind === "Unrecognised") return UNRECOGNISED_LABEL;
   return `Base image ${shortDigest(image.baseImageDigest)} with harness layer ${shortDigest(image.harnessLayerDigest)}`;
 };
 
-const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Session; now: number }) => {
-  const personas = usePersonas(tenantId);
-  const hosts = useHosts(tenantId);
-  const members = useMembers(tenantId);
-  const triggers = useTriggers(tenantId);
+const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: SessionSummary; now: number }) => {
+  const personas = useSharedPersonas(tenantId, session.personaId);
+  const hosts = useSharedHosts(tenantId, sessionHostId(session));
   const { harness, harnessVersion, lastTurnImage, prebuildLayer } = session;
   return (
     <>
@@ -80,14 +84,7 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
           State: <StateLabel state={session.state} />,
           "Last activity": relativeTime(session.updatedAt, now),
           Started: relativeTime(session.createdAt, now),
-          "Started by": (
-            <StartedBy
-              tenantId={tenantId}
-              startedBy={session.startedBy}
-              members={members.data ?? []}
-              triggers={triggers.data ?? []}
-            />
-          ),
+          "Started by": <StartedBy tenantId={tenantId} startedBy={session.startedBy} />,
           Persona: personaName(personas.data ?? [], session.personaId),
           Harness: `${HARNESS_LABELS[harness]} ${harnessVersion}`,
           Model: session.model ?? "The harness's default",
@@ -101,7 +98,7 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
   );
 };
 
-const Actions = ({ session, onAsk }: { session: Session; onAsk: (action: SessionAction) => void }) => {
+const Actions = ({ session, onAsk }: { session: SessionSummary; onAsk: (action: SessionAction) => void }) => {
   if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
   if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
   const running = session.state === "Running";
@@ -171,24 +168,24 @@ const SubscriptionFacts = ({
 
 export const SessionPanel = ({
   tenantId,
-  session,
+  view,
   onClose,
 }: {
   tenantId: string;
-  session: Session;
+  view: SessionView;
   onClose: () => void;
 }) => {
-  const { sessionId } = session;
+  const { session } = view;
   const now = useNow();
   const navigate = useNavigate();
-  const turns = useTurns(tenantId, sessionId);
-  const subscription = useSessionSubscription(tenantId, sessionId);
-  const snapshots = useSnapshots(tenantId, sessionId);
-  const handovers = useCredentialHandovers(tenantId, sessionId);
-  const stopFailures = useStopFailures(tenantId, sessionId);
+  const turns = useTurns(tenantId, view);
+  const subscription = useSessionSubscription(tenantId, session.sessionId);
+  const snapshots = useSnapshots(tenantId, view);
+  const handovers = useCredentialHandovers(tenantId, view);
+  const stopFailures = useStopFailures(tenantId, view);
   const turnName = (turnId: string): string => {
-    const index = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
-    return index === -1 ? "Turn" : `Turn ${index + 1}`;
+    const newer = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
+    return turns.data === undefined || newer === -1 ? "Turn" : `Turn ${turns.data.length - newer}`;
   };
   return (
     <RightPanel title={sessionLabel(session)} description={repositoryLabel(session.repository)} onClose={onClose}>
@@ -216,7 +213,7 @@ export const SessionPanel = ({
         <SessionStartup tenantId={tenantId} session={session} turnName={turnName} />
       </ReadSection>
       <ReadSection title="Cost" description="What the turns cost so far.">
-        <ReadRows read={turns}>{(found) => <SessionCost turns={found} turnName={turnName} />}</ReadRows>
+        <ReadRows read={turns}>{(found) => <SessionCost turns={found.toReversed()} turnName={turnName} />}</ReadRows>
       </ReadSection>
       <ReadSection title="Snapshots" description="The files saved after each turn. A new box starts from the latest.">
         <ReadRows read={snapshots}>

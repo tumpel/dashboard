@@ -159,8 +159,8 @@ before(async () => {
       response.end(
         JSON.stringify(
           after === null
-            ? { items: [turnSummary("trn_first", 1)], nextCursor: listCursor }
-            : { items: [turnSummary("trn_latest", 2)], nextCursor: null },
+            ? { items: [turnSummary("trn_latest", 2)], nextCursor: listCursor }
+            : { items: [turnSummary("trn_first", 1)], nextCursor: null },
         ),
       );
       return;
@@ -469,15 +469,15 @@ test("a paged trigger list holding an unknown event shows the update notice and 
   assert.deepEqual(notices, [`${NOTICE} "EventFromANewerControlPlane".`]);
 });
 
-test("turns read every summary page oldest first and the latest prompt from its detail", async () => {
+test("turns read every summary page newest first and the latest prompt from its detail", async () => {
   const api = apiWithNotices();
   const turns = await api.listTurns("ses_paged");
   assert.deepEqual(
     turns.map((turn) => turn.turnId),
-    ["trn_first", "trn_latest"],
+    ["trn_latest", "trn_first"],
   );
-  assert.deepEqual(turnOrders, ["CreatedAscending", "CreatedAscending"]);
-  const latest = turns.at(-1);
+  assert.deepEqual(turnOrders, ["CreatedDescending", "CreatedDescending"]);
+  const latest = turns[0];
   assert.ok(latest !== undefined);
   assert.equal((await api.getTurn(latest.turnId)).prompt, "Ship the latest turn.");
   assert.deepEqual(notices, []);

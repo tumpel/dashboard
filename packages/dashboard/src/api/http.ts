@@ -14,7 +14,6 @@ import {
   type PersonaFileUpload,
   type PersonaSummary,
   SESSION_PAGE_SIZE,
-  TURN_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
 
@@ -268,14 +267,28 @@ export const createHttpApi = (
         "Sessions_list",
         "SessionPageSchema",
         client.GET("/v1/sessions", {
-          params: { query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, after } },
+          params: {
+            query: { ...query, order: "UpdatedDescending", limit: SESSION_PAGE_SIZE, withTotal: false, after },
+          },
         }),
+      ),
+    listSessionStatuses: () =>
+      settlePages(
+        "SessionStatuses_list",
+        (data) => decode("SessionStatusPageSchema", data),
+        (after) => client.GET("/v1/session-statuses", { params: { query: { limit: SESSION_PAGE_SIZE, after } } }),
       ),
     getSession: (sessionId) =>
       settle(
         "Sessions_get",
         "SessionSchema",
         client.GET("/v1/sessions/{sessionId}", { params: { path: { sessionId } } }),
+      ),
+    getSessionView: (sessionId) =>
+      settle(
+        "SessionViews_read",
+        "SessionViewSchema",
+        client.GET("/v1/sessions/{sessionId}/view", { params: { path: { sessionId } } }),
       ),
     startSession: (body) => settle("Sessions_start", "StartedSessionSchema", client.POST("/v1/sessions", { body })),
     startSessionFromIssue: (body) =>
@@ -298,21 +311,21 @@ export const createHttpApi = (
         "SessionSchema",
         client.POST("/v1/sessions/{sessionId}/archive", { params: { path: { sessionId } } }),
       ),
-    listTurns: (sessionId) =>
+    listTurns: (sessionId, from) =>
       settlePages(
         "Turns_list",
         (data) => decode("TurnPageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/turns", {
-            params: { path: { sessionId }, query: { order: "CreatedAscending", after } },
+            params: { path: { sessionId }, query: { order: "CreatedDescending", after } },
           }),
       ),
-    listNewestTurns: (sessionId, after) =>
+    listOlderTurns: (sessionId, after) =>
       settle(
         "Turns_list",
         "TurnPageSchema",
         client.GET("/v1/sessions/{sessionId}/turns", {
-          params: { path: { sessionId }, query: { order: "CreatedDescending", limit: TURN_PAGE_SIZE, after } },
+          params: { path: { sessionId }, query: { order: "CreatedDescending", after } },
         }),
       ),
     getTurn: (turnId) =>
@@ -344,27 +357,27 @@ export const createHttpApi = (
         "TranscriptPageSchema",
         client.GET("/v1/sessions/{sessionId}/transcript", { params: { path: { sessionId }, query }, signal }),
       ),
-    listSnapshots: (sessionId) =>
+    listSnapshots: (sessionId, from) =>
       settlePages(
         "Snapshots_list",
         (data) => decode("SnapshotPageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/snapshots", { params: { path: { sessionId }, query: { after } } }),
       ),
-    listCredentialHandovers: (sessionId) =>
+    listCredentialHandovers: (sessionId, from) =>
       settlePages(
         "Sessions_listCredentialHandovers",
         (data) => decode("CredentialHandoverPageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/credential-handovers", {
             params: { path: { sessionId }, query: { after } },
           }),
       ),
-    listStopFailures: (sessionId) =>
+    listStopFailures: (sessionId, from) =>
       settlePages(
         "Sessions_listStopFailures",
         (data) => decode("StopFailurePageSchema", data),
-        (after) =>
+        (after = from) =>
           client.GET("/v1/sessions/{sessionId}/stop-failures", { params: { path: { sessionId }, query: { after } } }),
       ),
     getSessionLifecycle: () =>

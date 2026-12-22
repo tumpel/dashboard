@@ -3,8 +3,9 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
+import { sessionViewKey } from "../src/session-view.ts";
 import type { TranscriptView } from "../src/transcript.ts";
-import { newestTurnsKey, turnTranscriptsKey } from "../src/transcript-queries.ts";
+import { turnTranscriptsKey } from "../src/transcript-queries.ts";
 import {
   fireEvent,
   notifyUpdate,
@@ -15,7 +16,7 @@ import {
   waitFor,
   within,
 } from "./app.ts";
-import { page } from "./page.ts";
+import { page, withoutPrompt } from "./page.ts";
 
 const { flushSync } = await import("react-dom");
 
@@ -172,10 +173,11 @@ let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
-const suspendedTurnOrders: (string | null)[] = [];
 const suspendedTurnReads: string[] = [];
-let holdSuspendedTurns: (() => Promise<void>) | undefined;
-const panelReads = new Map<string, unknown>();
+let suspendedTurns: object | undefined;
+let evictedPromptFails = false;
+let holdSuspendedView: (() => Promise<void>) | undefined;
+let panelLists = {};
 const sentTurn = {
   turnId: "trn_ses_suspended_2",
   tenantId: "tnt_a",
@@ -186,6 +188,13 @@ const sentTurn = {
   createdAt: 3,
   updatedAt: 3,
 };
+const otherSentTurn = { ...sentTurn, turnId: "trn_ses_suspended_other", prompt: "Someone else's prompt." };
+const newSuspendedTurns = ["Newest prompt.", "New prompt."].map((prompt, index) => ({
+  ...suspendedSession.lastTurn,
+  turnId: `trn_ses_suspended_new_${index}`,
+  prompt,
+}));
+const olderEvictedTurn = { ...evictedSession.lastTurn, turnId: "trn_ses_evicted_older", state: "Completed" };
 const olderSuspendedTurn = {
   ...suspendedSession.lastTurn,
   turnId: "trn_ses_suspended_older",
@@ -213,8 +222,7 @@ before(async () => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    if (panelReads.has(url.pathname)) return reply(200, panelReads.get(url.pathname));
-    if (request.method === "POST" && url.pathname === "/v1/sessions/ses_suspended/turns") {
+    if (request.method === "POST" && /^\/v1\/sessions\/[^/]+\/turns$/.test(url.pathname)) {
       let body = "";
       request.setEncoding("utf8");
       request.on("data", (chunk: string) => {
@@ -248,13 +256,6 @@ before(async () => {
     if (url.pathname === "/v1/harnesses") return reply(200, page([compactHarness]));
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
     if (url.pathname === "/v1/sessions") return reply(200, page(listedSessions));
-    if (url.pathname === "/v1/sessions/ses_suspended") return reply(200, suspendedSession);
-    if (url.pathname === "/v1/sessions/ses_queued") return reply(200, queuedSession);
-    if (url.pathname === "/v1/sessions/ses_future") return reply(200, unknownStateSession);
-    if (url.pathname === "/v1/sessions/ses_reason") return reply(200, unknownReasonSession);
-    if (url.pathname === "/v1/sessions/ses_evicted") return reply(200, evictedSession);
-    if (url.pathname === "/v1/sessions/ses_build") return reply(200, buildSession);
-    if (url.pathname === "/v1/sessions/ses_priced") return reply(200, pricedSession);
     if (url.pathname === "/v1/sessions/ses_priced/transcript") {
       const after = Number(url.searchParams.get("after"));
       const lines = pricedTranscript.lines
@@ -310,21 +311,27 @@ before(async () => {
     if (/^\/v1\/turns\/[^/]+\/steers$/.test(url.pathname)) return reply(200, page([]));
     const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
     if (url.pathname === "/v1/sessions/ses_suspended/turns") {
-      suspendedTurnOrders.push(url.searchParams.get("order"));
-      suspendedTurnReads.push(`${url.searchParams.get("after") ?? "newest"} asked`);
-      const { prompt: _older, ...older } = olderSuspendedTurn;
-      if (url.searchParams.get("after") === "older") return reply(200, page([older]));
-      const { prompt: _latest, ...latest } = latestSuspendedTurn;
-      const newest = { items: sentPrompts.length === 0 ? [latest] : [sentTurn, latest], nextCursor: "older" };
-      if (holdSuspendedTurns === undefined) return reply(200, newest);
-      return void holdSuspendedTurns().then(() => {
-        suspendedTurnReads.push("newest answered");
-        reply(200, newest);
-      });
+      suspendedTurnReads.push(`${url.searchParams.get("order")} after ${url.searchParams.get("after")}`);
+      if (url.searchParams.get("after") === "sent") {
+        return reply(200, {
+          items: [otherSentTurn, suspendedSession.lastTurn].map((turn) => withoutPrompt(turn)),
+          nextCursor: "older",
+        });
+      }
+      if (url.searchParams.get("after") === "gap") {
+        return reply(200, {
+          items: [newSuspendedTurns[1], suspendedSession.lastTurn].map((turn) => withoutPrompt(turn ?? {})),
+          nextCursor: "older",
+        });
+      }
+      return reply(200, page([withoutPrompt(olderSuspendedTurn)]));
     }
     const turns = [
       latestSuspendedTurn,
       olderSuspendedTurn,
+      otherSentTurn,
+      ...newSuspendedTurns,
+      olderEvictedTurn,
       queuedSession.lastTurn,
       unknownStateSession.lastTurn,
       unknownReasonSession.lastTurn,
@@ -332,10 +339,42 @@ before(async () => {
       buildSession.lastTurn,
       pricedSession.lastTurn,
     ];
-    const listed = turns.find((turn) => url.pathname === `/v1/sessions/${turn.sessionId}/turns`);
-    if (listed !== undefined) {
-      const { prompt: _, ...summary } = listed;
-      return reply(200, page([summary]));
+    const viewed = [
+      suspendedSession,
+      queuedSession,
+      unknownStateSession,
+      unknownReasonSession,
+      evictedSession,
+      buildSession,
+      pricedSession,
+    ].find(({ sessionId }) => url.pathname === `/v1/sessions/${sessionId}/view`);
+    if (viewed !== undefined) {
+      const latest = withoutPrompt(viewed.lastTurn);
+      const isSuspended = viewed === suspendedSession;
+      const view = {
+        session: { ...viewed, lastTurn: latest },
+        turns: (isSuspended && suspendedTurns) || {
+          items: isSuspended && sentPrompts.length > 0 ? [sentTurn] : [latest],
+          nextCursor: isSuspended ? (sentPrompts.length > 0 ? "sent" : "older") : null,
+        },
+        snapshots: page([]),
+        credentialHandovers: page([]),
+        stopFailures: page([]),
+        triggers: page([]),
+        ...panelLists,
+      };
+      if (!isSuspended || holdSuspendedView === undefined) return reply(200, view);
+      return void holdSuspendedView().then(() => reply(200, view));
+    }
+    if (url.pathname === "/v1/turns/trn_ses_evicted" && evictedPromptFails) {
+      return reply(400, {
+        type: "about:blank",
+        title: "The prompt read failed",
+        status: 400,
+        code: "InvalidRequest",
+        detail: "The service failed.",
+        fix: "Try again.",
+      });
     }
     const read = turns.find((turn) => url.pathname === `/v1/turns/${turn.turnId}`);
     if (read !== undefined) return reply(200, read);
@@ -408,6 +447,7 @@ after(async () => {
 test("a suspended session renders in the session list and detail from a real API read", async () => {
   listedSessions = [suspendedSession];
   sentPrompts.length = 0;
+  suspendedTurnReads.length = 0;
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/sessions?state=Suspended");
 
@@ -417,7 +457,6 @@ test("a suspended session renders in the session list and detail from a real API
   await screen.findByText("Saved state.", undefined, { timeout: 10_000 });
   await screen.findByText("Read this prompt from the turn.", undefined, { timeout: 10_000 });
   assert.equal(screen.queryByText("An older prompt."), null);
-  assert.ok(suspendedTurnOrders.includes("CreatedDescending"));
   screen.getByRole("heading", { name: "wise owl" });
 
   fireEvent.click(screen.getByRole("button", { name: /Details/ }));
@@ -431,10 +470,13 @@ test("a suspended session renders in the session list and detail from a real API
   });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => assert.deepEqual(sentPrompts, ["Continue."]), { timeout: 10_000 });
-  await screen.findByText("Continue.");
+  await screen.findByText("Someone else's prompt.", undefined, { timeout: 10_000 });
+  screen.getByText("Continue.");
+  screen.getByText("Read this prompt from the turn.");
+  assert.deepEqual(suspendedTurnReads, ["CreatedDescending after older", "CreatedDescending after sent"]);
 });
 
-test("reaching the top while the turn list refreshes loads the earlier turns once the refresh ends", async (t) => {
+test("the earlier turns load while the session refreshes, and stay when new turns fill its first page", async (t) => {
   root?.unmount();
   document.body.innerHTML = "";
   sentPrompts.length = 0;
@@ -456,7 +498,8 @@ test("reaching the top while the turn list refreshes loads the earlier turns onc
   };
   t.after(() => {
     globalThis.IntersectionObserver = IntersectionObserver;
-    holdSuspendedTurns = undefined;
+    holdSuspendedView = undefined;
+    suspendedTurns = undefined;
   });
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
@@ -465,43 +508,50 @@ test("reaching the top while the turn list refreshes loads the earlier turns onc
 
   const received = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  holdSuspendedTurns = () => {
+  holdSuspendedView = () => {
     received.resolve();
     return release.promise;
   };
   suspendedTurnReads.length = 0;
-  const refreshed = rendered.client.invalidateQueries({ queryKey: newestTurnsKey("tnt_a", "ses_suspended") });
+  const refreshed = rendered.client.invalidateQueries({ queryKey: sessionViewKey("tnt_a", "ses_suspended") });
   await received.promise;
   flushSync(() => reachTop?.());
-  assert.deepEqual(suspendedTurnReads, ["newest asked"]);
-  release.resolve();
-  await refreshed;
 
   await screen.findByText("An older prompt.", undefined, { timeout: 10_000 });
-  assert.deepEqual(suspendedTurnReads, ["newest asked", "newest answered", "older asked"]);
+  release.resolve();
+  await refreshed;
+  screen.getByText("An older prompt.");
+  assert.deepEqual(suspendedTurnReads, ["CreatedDescending after older"]);
+
+  suspendedTurns = { items: [withoutPrompt(newSuspendedTurns[0] ?? {})], nextCursor: "gap" };
+  await rendered.client.invalidateQueries({ queryKey: sessionViewKey("tnt_a", "ses_suspended") });
+  await screen.findByText("Newest prompt.", undefined, { timeout: 10_000 });
+  assert.deepEqual(
+    (await screen.findAllByText(/^(An older|Read this|New|Newest) prompt/)).map(({ textContent }) => textContent),
+    ["An older prompt.", "Read this prompt from the turn.", "New prompt.", "Newest prompt."],
+  );
+  assert.deepEqual(suspendedTurnReads, ["CreatedDescending after older", "CreatedDescending after gap"]);
 });
 
 test("the details panel keeps the API's newest-first order of handovers and stop failures", async (t) => {
   root?.unmount();
   document.body.innerHTML = "";
-  t.after(() => panelReads.clear());
+  t.after(() => {
+    panelLists = {};
+  });
   const ids = { tenantId: "tnt_a", sessionId: "ses_suspended" };
   const handover = { ...ids, turnId: "trn_1", hostId: "hst_1", boxId: "box_1", repositoryCredentialSource: "None" };
-  panelReads.set(
-    "/v1/sessions/ses_suspended/credential-handovers",
-    page([
+  const failure = { ...ids, reason: "NotAnswered", failedAt: "2026-01-01T00:00:00Z" };
+  panelLists = {
+    credentialHandovers: page([
       { ...handover, credentialHandoverId: "chd_2", variableNames: ["NEW_TOKEN"], createdAt: 2 },
       { ...handover, credentialHandoverId: "chd_1", variableNames: ["OLD_TOKEN"], createdAt: 1 },
     ]),
-  );
-  const failure = { ...ids, reason: "NotAnswered", failedAt: "2026-01-01T00:00:00Z" };
-  panelReads.set(
-    "/v1/sessions/ses_suspended/stop-failures",
-    page([
+    stopFailures: page([
       { ...failure, stopFailureId: "stf_2", detail: "New stop.", createdAt: 2 },
       { ...failure, stopFailureId: "stf_1", detail: "Old stop.", createdAt: 1 },
     ]),
-  );
+  };
   root = renderApp(
     `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`,
     "/t/tnt_a/sessions/ses_suspended",
@@ -577,6 +627,25 @@ test("a turn that failed for an unknown reason shows the update message while th
   document.body.innerHTML = "";
   root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_evicted");
   await screen.findByText("The last turn stopped: the host ran short of memory", undefined, { timeout: 10_000 });
+});
+
+test("a failed prompt read says so and leaves Try again ready, on a link to another turn", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  sentPrompts.length = 0;
+  listedSessions = [evictedSession];
+  evictedPromptFails = true;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_evicted/turns/trn_ses_evicted_older");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }, { timeout: 10_000 }));
+  await screen.findByText("The prompt read failed", undefined, { timeout: 10_000 });
+  assert.deepEqual(sentPrompts, []);
+
+  evictedPromptFails = false;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => assert.deepEqual(sentPrompts, ["Fix the bug."]), { timeout: 10_000 });
+  assert.equal(screen.queryByText("The prompt read failed"), null);
 });
 
 test("a session that builds a prebuild shows its plain log instead of the compact transcript", async () => {
@@ -655,8 +724,10 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   fireEvent.click(screen.getByRole("checkbox", { name: "Select still heron" }));
   fireEvent.click(screen.getByRole("button", { name: "Archive selected" }));
   const dialog = await screen.findByRole("dialog");
+  listedSessions = [];
   fireEvent.click(within(dialog).getByRole("button", { name: "Archive 2" }));
   await screen.findByText("Archived 2 sessions. The transcripts stay readable.");
   await screen.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  await screen.findByText("No sessions yet");
 });

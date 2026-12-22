@@ -1,24 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import type { Member, SessionSummary, TriggerSummary } from "../api/port";
+import type { SessionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
+import { useMembers, useTriggers } from "../queries";
 
-const triggerName = (triggers: readonly TriggerSummary[], triggerId: string): string =>
-  triggers.find((trigger) => trigger.triggerId === triggerId)?.name ?? triggerId;
+const PersonName = ({ tenantId, principalId }: { tenantId: string; principalId: string }) =>
+  useMembers(tenantId).data?.find((member) => member.principalId === principalId)?.email ?? "A person";
 
-export const StartedBy = ({
-  tenantId,
-  startedBy,
-  members,
-  triggers,
-}: {
-  tenantId: string;
-  startedBy: SessionSummary["startedBy"];
-  members: readonly Member[];
-  triggers: readonly TriggerSummary[];
-}) => {
-  if (startedBy.kind === "Person") {
-    return <>{members.find((member) => member.principalId === startedBy.principalId)?.email ?? "A person"}</>;
-  }
+const TriggerName = ({ tenantId, triggerId }: { tenantId: string; triggerId: string }) =>
+  useTriggers(tenantId).data?.find((trigger) => trigger.triggerId === triggerId)?.name ?? triggerId;
+
+export const StartedBy = ({ tenantId, startedBy }: { tenantId: string; startedBy: SessionSummary["startedBy"] }) => {
+  if (startedBy.kind === "Person") return <PersonName tenantId={tenantId} principalId={startedBy.principalId} />;
   if (startedBy.kind === "Turn") {
     return (
       <Link
@@ -38,7 +30,7 @@ export const StartedBy = ({
       params={{ tenantId, triggerId: startedBy.triggerId }}
       className="hover:underline"
     >
-      Trigger {triggerName(triggers, startedBy.triggerId)}
+      Trigger <TriggerName tenantId={tenantId} triggerId={startedBy.triggerId} />
     </Link>
   );
 };
