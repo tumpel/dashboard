@@ -14,37 +14,21 @@ import { turnKey } from "./transcript-queries.ts";
 export const sessionViewKey = (tenantId: string, sessionId: string) =>
   [...sessionKey(tenantId, sessionId), "view"] as const;
 
-export type ListName = "turns" | "snapshots" | "credentialHandovers" | "stopFailures";
+export const isUnfinished = ({ state }: TurnSummary): boolean =>
+  state === "Offered" || state === "Running" || state === "Unknown";
 
-interface Page<T> {
-  items: T[];
-  nextCursor: string | null;
-}
+export const neverRan = (turn: TurnSummary): boolean =>
+  turn.state === "Offered" || (turn.state === "Failed" && turn.reason === "Cancelled" && turn.lineCount === 0);
 
-const joined = <T>(known: Page<T> | undefined, read: Page<T>, idOf: (item: T) => string): Page<T> | undefined => {
-  if (known === undefined || known.items.length === 0 || read.nextCursor === null) return read;
-  const readIds = new Set(read.items.map(idOf));
-  const reached = known.items.findLastIndex((item) => readIds.has(idOf(item)));
-  if (reached === -1) return undefined;
+const olderHaveEnded = (turn: TurnSummary): boolean => turn.state !== "Unknown" && !neverRan(turn);
+
+const joined = (known: TurnPage | undefined, read: TurnPage): TurnPage | undefined => {
+  if (known === undefined || known.items.length === 0) return read.items.some(olderHaveEnded) ? read : undefined;
+  const readIds = new Set(read.items.map(({ turnId }) => turnId));
+  const reached = known.items.findLastIndex(({ turnId }) => readIds.has(turnId));
   const earlier = known.items.slice(reached + 1);
+  if (reached === -1 || earlier.some(isUnfinished)) return undefined;
   return earlier.length === 0 ? read : { items: [...read.items, ...earlier], nextCursor: known.nextCursor };
-};
-
-export const isUnfinished = ({ state }: TurnSummary): boolean => state === "Offered" || state === "Running";
-
-const joinedTurns = async (
-  known: () => TurnPage | undefined,
-  first: TurnPage,
-  readOlder: (after: string) => Promise<TurnPage>,
-): Promise<TurnPage> => {
-  let read = first;
-  while (read.nextCursor !== null) {
-    const turns = joined(known(), read, ({ turnId }) => turnId);
-    if (turns !== undefined && !turns.items.slice(read.items.length).some(isUnfinished)) return turns;
-    const older = await readOlder(read.nextCursor);
-    read = { items: [...read.items, ...older.items], nextCursor: older.nextCursor };
-  }
-  return read;
 };
 
 export const sessionViewOptions = (
@@ -56,43 +40,31 @@ export const sessionViewOptions = (
   return queryOptions({
     queryKey,
     queryFn: async ({ client }): Promise<SessionView> => {
-      const known = () => client.getQueryData<SessionView>(queryKey);
-      const read = await api.getSessionView(sessionId);
-      const turns = await joinedTurns(
-        () => known()?.turns,
-        read.turns,
-        (after) => api.listOlderTurns(sessionId, after),
-      );
-      const { snapshots, credentialHandovers, stopFailures } = read;
-      return {
-        ...read,
-        turns,
-        snapshots: joined(known()?.snapshots, snapshots, ({ snapshotId }) => snapshotId) ?? snapshots,
-        credentialHandovers:
-          joined(
-            known()?.credentialHandovers,
-            credentialHandovers,
-            ({ credentialHandoverId }) => credentialHandoverId,
-          ) ?? credentialHandovers,
-        stopFailures: joined(known()?.stopFailures, stopFailures, ({ stopFailureId }) => stopFailureId) ?? stopFailures,
-      };
+      const view = await api.getSessionView(sessionId);
+      let read = view.turns;
+      while (read.nextCursor !== null) {
+        const turns = joined(client.getQueryData<SessionView>(queryKey)?.turns, read);
+        if (turns !== undefined) return { ...view, turns };
+        const older = await api.listOlderTurns(sessionId, read.nextCursor);
+        read = { items: [...read.items, ...older.items], nextCursor: older.nextCursor };
+      }
+      return { ...view, turns: read };
     },
   });
 };
 
-export const addOlder = <K extends ListName>(
+export const addOlderTurns = (
   client: QueryClient,
-  queryKey: ReturnType<typeof sessionViewKey>,
-  name: K,
+  tenantId: string,
+  sessionId: string,
   after: string,
-  items: SessionView[K]["items"],
-  nextCursor: string | null,
-): void =>
-  void client.setQueryData<SessionView>(queryKey, (known) =>
-    known?.[name].nextCursor === after
-      ? { ...known, [name]: { items: [...known[name].items, ...items], nextCursor } }
+  older: TurnPage,
+): readonly TurnSummary[] =>
+  client.setQueryData<SessionView>(sessionViewKey(tenantId, sessionId), (known) =>
+    known?.turns.nextCursor === after
+      ? { ...known, turns: { items: [...known.turns.items, ...older.items], nextCursor: older.nextCursor } }
       : known,
-  );
+  )?.turns.items ?? [];
 
 const NOTHING_YET = { items: [], nextCursor: null };
 
@@ -118,12 +90,7 @@ export const showChangedSession = (client: QueryClient, tenantId: string, sessio
     (known) => known && { ...known, session },
   );
 
-export const addSentTurn = (client: QueryClient, tenantId: string, turn: Turn): void => {
-  const queryKey = sessionViewKey(tenantId, turn.sessionId);
+export const showSentTurn = (client: QueryClient, tenantId: string, turn: Turn): Promise<void> => {
   client.setQueryData(turnKey(tenantId, turn.turnId), turn);
-  client.setQueryData<SessionView>(queryKey, (known) => {
-    if (known === undefined || known.turns.items.some(({ turnId }) => turnId === turn.turnId)) return known;
-    return { ...known, turns: { ...known.turns, items: [turn, ...known.turns.items] } };
-  });
-  void client.invalidateQueries({ queryKey, exact: true });
+  return client.invalidateQueries({ queryKey: sessionViewKey(tenantId, turn.sessionId), exact: true });
 };

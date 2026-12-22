@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   BotIcon,
@@ -100,11 +100,8 @@ const LastTurnFailed = ({
   const retry = useSendTurn(tenantId, session.sessionId, scrollToEnd);
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const readPrompt = useMutation({
-    mutationFn: () => queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurn.turnId)),
-    onSuccess: ({ prompt }) => retry.mutate(prompt),
-  });
-  const failed = [readPrompt, retry].find(({ isError }) => isError);
+  const readPrompt = async () =>
+    (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurn.turnId))).prompt;
   const { title, advice } = queuedStartFailed(session)
     ? { title: "This session did not start", advice: "" }
     : (FAILURES[lastTurn.reason] ?? OTHER_FAILURE);
@@ -120,8 +117,8 @@ const LastTurnFailed = ({
             size="sm"
             variant="secondary"
             className="mt-2 justify-self-start"
-            disabled={readPrompt.isPending || retry.isPending}
-            onClick={() => readPrompt.mutate()}
+            disabled={retry.isPending}
+            onClick={() => retry.mutate(readPrompt)}
           >
             <RotateCwIcon aria-hidden /> Try again
           </Button>
@@ -132,7 +129,7 @@ const LastTurnFailed = ({
           </Button>
         </AlertAction>
       </Alert>
-      {failed !== undefined && <ProblemBlock error={failed.error} />}
+      {retry.isError && <ProblemBlock error={retry.error} />}
     </>
   );
 };

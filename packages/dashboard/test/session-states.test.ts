@@ -312,6 +312,12 @@ before(async () => {
     const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
     if (url.pathname === "/v1/sessions/ses_suspended/turns") {
       suspendedTurnReads.push(`${url.searchParams.get("order")} after ${url.searchParams.get("after")}`);
+      if (url.searchParams.get("after") === "sent") {
+        return reply(200, {
+          items: [otherSentTurn, suspendedSession.lastTurn].map((turn) => withoutPrompt(turn)),
+          nextCursor: "older",
+        });
+      }
       if (url.searchParams.get("after") === "gap") {
         return reply(200, {
           items: [newSuspendedTurns[1], suspendedSession.lastTurn].map((turn) => withoutPrompt(turn ?? {})),
@@ -348,8 +354,8 @@ before(async () => {
       const view = {
         session: { ...viewed, lastTurn: latest },
         turns: (isSuspended && suspendedTurns) || {
-          items: isSuspended && sentPrompts.length > 0 ? [sentTurn, withoutPrompt(otherSentTurn), latest] : [latest],
-          nextCursor: isSuspended ? "older" : null,
+          items: isSuspended && sentPrompts.length > 0 ? [sentTurn] : [latest],
+          nextCursor: isSuspended ? (sentPrompts.length > 0 ? "sent" : "older") : null,
         },
         snapshots: page([]),
         credentialHandovers: page([]),
@@ -441,6 +447,7 @@ after(async () => {
 test("a suspended session renders in the session list and detail from a real API read", async () => {
   listedSessions = [suspendedSession];
   sentPrompts.length = 0;
+  suspendedTurnReads.length = 0;
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/sessions?state=Suspended");
 
@@ -465,6 +472,8 @@ test("a suspended session renders in the session list and detail from a real API
   await waitFor(() => assert.deepEqual(sentPrompts, ["Continue."]), { timeout: 10_000 });
   await screen.findByText("Someone else's prompt.", undefined, { timeout: 10_000 });
   screen.getByText("Continue.");
+  screen.getByText("Read this prompt from the turn.");
+  assert.deepEqual(suspendedTurnReads, ["CreatedDescending after older", "CreatedDescending after sent"]);
 });
 
 test("the earlier turns load while the session refreshes, and stay when new turns fill its first page", async (t) => {
@@ -715,8 +724,10 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   fireEvent.click(screen.getByRole("checkbox", { name: "Select still heron" }));
   fireEvent.click(screen.getByRole("button", { name: "Archive selected" }));
   const dialog = await screen.findByRole("dialog");
+  listedSessions = [];
   fireEvent.click(within(dialog).getByRole("button", { name: "Archive 2" }));
   await screen.findByText("Archived 2 sessions. The transcripts stay readable.");
   await screen.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  await screen.findByText("No sessions yet");
 });

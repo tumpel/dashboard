@@ -8,7 +8,6 @@ import type {
   TumpelApi,
   Turn,
 } from "../api/port";
-import { TURN_PAGE_SIZE } from "../api/port";
 import { sessionLabel } from "../fleet";
 import { fakeApi, NOW, PERSONAS, TENANT_ID } from "./harness";
 import { viewOf } from "./session-fixtures";
@@ -105,8 +104,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     archiveSession: async (sessionId) => ({ ...find(sessionId).session, state: "Archived" }) as Session,
     listTurns: async (sessionId, after) =>
       pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, Number.POSITIVE_INFINITY, after).items,
-    listOlderTurns: async (sessionId, after) =>
-      pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, TURN_PAGE_SIZE, after),
+    listOlderTurns: async (sessionId, after) => pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, 100, after),
     getTurn: async (turnId) => findTurn(turnId).turn,
     listSteers: async (turnId) => findTurn(turnId).steers,
     steerTurn: async (turnId, prompt) => {

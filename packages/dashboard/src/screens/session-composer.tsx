@@ -9,7 +9,7 @@ import { useMessageScroller } from "../components/ui/message-scroller";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { BUSY, takesPrompts } from "../fleet";
-import { addSentTurn } from "../session-view";
+import { showSentTurn } from "../session-view";
 import { steersKey } from "../transcript-queries";
 
 const FRAME = "grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-3 pb-24 md:px-8 md:pb-4";
@@ -40,10 +40,10 @@ export const useSendTurn = (tenantId: string, sessionId: string, onSent: () => v
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (prompt: string) => api.sendTurn(sessionId, prompt),
+    mutationFn: async (readPrompt: () => string | Promise<string>) => api.sendTurn(sessionId, await readPrompt()),
     onSuccess: (turn) => {
-      addSentTurn(queryClient, tenantId, turn);
       onSent();
+      return showSentTurn(queryClient, tenantId, turn);
     },
   });
 };
@@ -88,12 +88,12 @@ export const Composer = ({
         : "Send the next prompt";
   const submit = () => {
     if (prompt === "" || pending) return;
-    if (steered === undefined) send.mutate(prompt);
+    if (steered === undefined) send.mutate(() => prompt);
     else steer.mutate({ turnId: steered.turnId, prompt });
   };
   const sendInstead = () => {
     steer.reset();
-    send.mutate(prompt);
+    send.mutate(() => prompt);
   };
   return (
     <form

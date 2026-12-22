@@ -1,5 +1,5 @@
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type SessionSummary, TURN_PAGE_SIZE, type Turn, type TurnPage, type TurnSummary } from "../api/port";
+import { type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
 import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
@@ -283,7 +283,7 @@ const OneTurn = ({
   onWhole,
 }: {
   tenantId: string;
-  turn: Turn;
+  turn: TurnSummary;
   compact: boolean;
   onWhole: () => void;
 }) => {
@@ -315,12 +315,14 @@ const OneTurn = ({
 const LinkedTurn = ({
   tenantId,
   sessionId,
+  turns,
   turnId,
   compact,
   onWhole,
 }: {
   tenantId: string;
   sessionId: string;
+  turns: TurnPage;
   turnId: string;
   compact: boolean;
   onWhole: () => void;
@@ -328,7 +330,14 @@ const LinkedTurn = ({
   const turn = useTurn(tenantId, turnId);
   if (turn.isPending) return <LoadingTranscript />;
   if (turn.data?.sessionId === sessionId)
-    return <OneTurn tenantId={tenantId} turn={turn.data} compact={compact} onWhole={onWhole} />;
+    return (
+      <OneTurn
+        tenantId={tenantId}
+        turn={turns.items.find((listed) => listed.turnId === turnId) ?? turn.data}
+        compact={compact}
+        onWhole={onWhole}
+      />
+    );
   return (
     <div className="grid flex-1 content-start gap-5 px-4 pt-3 md:px-8">
       <TurnNote onWhole={onWhole}>
@@ -339,6 +348,11 @@ const LinkedTurn = ({
       {turn.isError && <ProblemBlock error={turn.error} onRetry={() => void turn.refetch()} />}
     </div>
   );
+};
+
+const stepBack = (newestFirst: readonly TurnSummary[], from: string | undefined): string | undefined => {
+  const oldest = newestFirst.findIndex(({ turnId }) => turnId === from) + TURN_PAGE_SIZE;
+  return newestFirst[Math.min(oldest, newestFirst.length - 1)]?.turnId;
 };
 
 const SessionTurns = ({
@@ -357,9 +371,10 @@ const SessionTurns = ({
   const now = useNow();
   const whoami = useWhoami(tenantId);
   const older = useOlderTurns(tenantId, session.sessionId);
-  const [oldestAsked, setOldestAsked] = useState(
-    () => (turns.items.findLast((turn) => turn.turnId === target || isUnfinished(turn)) ?? turns.items[0])?.turnId,
-  );
+  const [oldestAsked, setOldestAsked] = useState(() => {
+    const opening = new Set([target, session.lastTurnId]);
+    return (turns.items.findLast((turn) => opening.has(turn.turnId) || isUnfinished(turn)) ?? turns.items[0])?.turnId;
+  });
   const listed = turns.items.toReversed();
   const first = Math.max(
     0,
@@ -376,9 +391,9 @@ const SessionTurns = ({
   const hasEarlier = first > 0 || nextCursor !== null;
   const failedEarlier = older.isError && nextCursor !== null;
   const askEarlier = () => {
-    if (first > 0) setOldestAsked(listed[Math.max(0, first - TURN_PAGE_SIZE)]?.turnId);
-    else if (nextCursor !== null)
-      older.mutate(nextCursor, { onSuccess: ({ items }) => setOldestAsked(items.at(-1)?.turnId) });
+    const showBefore = (known: readonly TurnSummary[]) => setOldestAsked(stepBack(known, listed[first]?.turnId));
+    if (first > 0) showBefore(turns.items);
+    else if (nextCursor !== null) older.mutate(nextCursor, { onSuccess: showBefore });
   };
 
   if (listed.length === 0) {
@@ -407,7 +422,7 @@ const SessionTurns = ({
               principalId={whoami.data?.principal.principalId}
               now={now}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
-              failureNoted={turn !== newest || session.state === "Archived"}
+              failureNoted={turn.turnId !== session.lastTurnId || session.state === "Archived"}
             />
           );
         })}
@@ -445,6 +460,7 @@ export const Transcript = ({
       <LinkedTurn
         tenantId={tenantId}
         sessionId={session.sessionId}
+        turns={turns}
         turnId={target}
         compact={compact}
         onWhole={onWhole}

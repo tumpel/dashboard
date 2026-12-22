@@ -14,7 +14,6 @@ import {
   type PersonaFileUpload,
   type PersonaSummary,
   SESSION_PAGE_SIZE,
-  TURN_PAGE_SIZE,
   type TumpelApi,
 } from "./port.ts";
 
@@ -326,7 +325,7 @@ export const createHttpApi = (
         "Turns_list",
         "TurnPageSchema",
         client.GET("/v1/sessions/{sessionId}/turns", {
-          params: { path: { sessionId }, query: { order: "CreatedDescending", limit: TURN_PAGE_SIZE, after } },
+          params: { path: { sessionId }, query: { order: "CreatedDescending", after } },
         }),
       ),
     getTurn: (turnId) =>
