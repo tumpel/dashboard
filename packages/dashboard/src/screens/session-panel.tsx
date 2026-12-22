@@ -99,30 +99,7 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
   );
 };
 
-const Actions = ({ session, onAsk }: { session: SessionSummary; onAsk: (action: SessionAction) => void }) => {
-  if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
-  if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
-  const running = session.state === "Running";
-  return (
-    <>
-      <div className="flex flex-wrap gap-2">
-        {(running || STOPPABLE.has(session.state)) && (
-          <Button variant="secondary" onClick={() => onAsk("stop")}>
-            {running ? "Cancel the turn and stop" : "Stop the session"}
-          </Button>
-        )}
-        <Button variant="secondary" disabled={!ARCHIVABLE.has(session.state)} onClick={() => onAsk("archive")}>
-          Archive
-        </Button>
-      </div>
-      {!ARCHIVABLE.has(session.state) && (
-        <p className="text-xs text-faint">You can archive this session once its turn has ended.</p>
-      )}
-    </>
-  );
-};
-
-const WaitingActions = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId" | "sessionId">) => {
+const WaitingNote = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId" | "sessionId">) => {
   const navigate = useNavigate();
   const filters = useSearch({ from: "/t/$tenantId/sessions" });
   const { scrollToEnd } = useMessageScroller();
@@ -136,21 +113,42 @@ const WaitingActions = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId"
   };
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled>
-          Stop the session
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => void navigate({ to: ".", search: (current) => current, hash: "archive" })}
-        >
-          Archive
-        </Button>
-      </div>
       <p className="text-xs text-faint">A prompt is waiting to start. Cancel it first, then stop this session.</p>
       <Button variant="secondary" className="justify-self-start" onClick={showPrompt}>
         Show the waiting prompt
       </Button>
+    </>
+  );
+};
+
+const Actions = ({
+  session,
+  waiting,
+  onAsk,
+}: {
+  session: SessionSummary;
+  waiting: boolean;
+  onAsk: (action: SessionAction) => void;
+}) => {
+  if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
+  if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
+  const running = session.state === "Running";
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {(running || STOPPABLE.has(session.state)) && (
+          <Button variant="secondary" disabled={waiting} onClick={() => onAsk("stop")}>
+            {running ? "Cancel the turn and stop" : "Stop the session"}
+          </Button>
+        )}
+        <Button variant="secondary" disabled={!ARCHIVABLE.has(session.state)} onClick={() => onAsk("archive")}>
+          Archive
+        </Button>
+      </div>
+      {!ARCHIVABLE.has(session.state) && (
+        <p className="text-xs text-faint">You can archive this session once its turn has ended.</p>
+      )}
+      {waiting && <WaitingNote tenantId={session.tenantId} sessionId={session.sessionId} />}
     </>
   );
 };
@@ -227,14 +225,11 @@ export const SessionPanel = ({
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
       <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
-        {session.state === "Idle" && view.turns.items.some(({ state }) => state === "Offered") ? (
-          <WaitingActions tenantId={tenantId} sessionId={session.sessionId} />
-        ) : (
-          <Actions
-            session={session}
-            onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
-          />
-        )}
+        <Actions
+          session={session}
+          waiting={session.state === "Idle" && view.turns.items.some(({ state }) => state === "Offered")}
+          onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
+        />
       </ReadSection>
       <ReadSection title="Subscription" description="What wakes this session up on its own.">
         <ReadRows read={subscription}>

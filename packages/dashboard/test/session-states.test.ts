@@ -8,6 +8,7 @@ import type { TranscriptView } from "../src/transcript.ts";
 import { turnTranscriptsKey } from "../src/transcript-queries.ts";
 import {
   fireEvent,
+  notifyManager,
   notifyUpdate,
   renderApp,
   renderAppWithClient,
@@ -683,7 +684,7 @@ test("a link to an older turn keeps loading while only the newest turn is ready"
     },
     { timeout: 10_000 },
   );
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise<void>((resolve) => notifyManager.schedule(() => flushSync(resolve)));
   screen.getByText("Loading the transcript...");
 
   release.resolve();

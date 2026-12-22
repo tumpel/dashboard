@@ -114,18 +114,6 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
       steers.push(steer);
       return steer;
     },
-    cancelTurn: async (turnId) => {
-      const found = findTurn(turnId);
-      const { session } = find(found.turn.sessionId);
-      const failure = {
-        reason: "Cancelled" as const,
-        detail: "user@example.com cancelled it.",
-        failedAt: new Date(NOW).toISOString(),
-      };
-      found.turn = { ...found.turn, state: "Failed", ...failure };
-      if (session.lastTurnId === turnId) Object.assign(session, { lastTurn: found.turn, lastTurnState: "Failed" });
-      return found.turn;
-    },
     sendTurn: async (sessionId, prompt) => {
       const { session, transcript } = find(sessionId);
       const turn: Turn = {

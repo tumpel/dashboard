@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
+import { createHttpApi } from "../api/http";
 import type { TumpelApi } from "../api/port";
-import { fakeApi, never, problem, SESSIONS, StoryApp, tenantPath } from "./harness";
+import { fakeApi, never, problem, SESSIONS, StoryApp, TENANT_ID, tenantPath } from "./harness";
 import { CATALOG_WITHOUT_SPEND } from "./metric-fixtures";
 import { type PlacedSession, QUEUED_FAILED, turnFakes, turnsFor } from "./session-fixtures";
 import { designApi } from "./session-page-fakes";
@@ -41,6 +42,24 @@ export const PromptWaiting390Px: Story = { ...PromptWaiting, globals: MOBILE };
 
 export const PromptWaitingPanel: Story = { args: { open: "/ses_waiting/turns/trn_ses_waiting_1?panel=details" } };
 export const PromptWaitingPanel390Px: Story = { ...PromptWaitingPanel, globals: MOBILE };
+
+export const PromptWaitingOverHttp: Story = {
+  tags: ["!dev"],
+  render: () => {
+    const { getSessionView, cancelTurn, stopSession } = createHttpApi(
+      "https://api.example.com",
+      TENANT_ID,
+      async () => ({ kind: "Token", token: "story" }),
+      () => undefined,
+    );
+    return (
+      <StoryApp
+        path={tenantPath("/sessions/ses_waiting/turns/trn_ses_waiting_1?panel=details")}
+        api={{ ...designApi(DESIGN_SESSIONS), getSessionView, cancelTurn, stopSession }}
+      />
+    );
+  },
+};
 
 export const Archived: Story = { args: { open: "/ses_archived" } };
 export const Archived390Px: Story = { ...Archived, globals: MOBILE };

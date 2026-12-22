@@ -40,7 +40,7 @@ const { DashboardProvider, createQueryClient, createSignedOutStore } = (await vi
   "/src/context.tsx",
 )) as typeof import("../src/context.tsx");
 const { createDashboardRouter } = (await vite.ssrLoadModule("/src/router.tsx")) as typeof import("../src/router.tsx");
-const { QueryClientProvider } = (await vite.ssrLoadModule(
+const { QueryClientProvider, notifyManager } = (await vite.ssrLoadModule(
   "@tanstack/react-query",
 )) as typeof import("@tanstack/react-query");
 const { RouterProvider, createMemoryHistory } = (await vite.ssrLoadModule(
@@ -52,7 +52,7 @@ const { createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
 export const { fireEvent, screen, waitFor, within } = await import("@testing-library/dom");
-export { notifyUpdate };
+export { notifyManager, notifyUpdate };
 
 export interface RenderedApp {
   root: Root;
