@@ -216,7 +216,7 @@ export const SessionPanel = ({
         <SessionStartup tenantId={tenantId} session={session} turnName={turnName} />
       </ReadSection>
       <ReadSection title="Cost" description="What the turns cost so far.">
-        <SessionCost tenantId={tenantId} session={session} turnName={turnName} />
+        <ReadRows read={turns}>{(found) => <SessionCost turns={found} turnName={turnName} />}</ReadRows>
       </ReadSection>
       <ReadSection title="Snapshots" description="The files saved after each turn. A new box starts from the latest.">
         <ReadRows read={snapshots}>
