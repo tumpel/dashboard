@@ -724,7 +724,9 @@ export const SessionDetailScreen = () => {
   const turnList = turns.data;
   const turn = turnList.find((item) => item.turnId === turnId);
   const tab: SessionTab = search.tab[0] ?? "transcript";
-  const compactable = catalog.data.some((entry) => entry.harness === data.harness && entry.compactTranscript);
+  const buildsPrebuild = data.prebuildLayer?.layer === "None" && data.prebuildLayer.reason === "BuildsPrebuild";
+  const compactable =
+    !buildsPrebuild && catalog.data.some((entry) => entry.harness === data.harness && entry.compactTranscript);
   const compact = compactable && search.compact[0] !== "0";
   const label = turnLabel(turnList, turnId);
   const hostNameOf = (hostId: string) => hostName(hosts.data ?? [], hostId);
