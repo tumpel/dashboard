@@ -96,6 +96,7 @@ const turn = (
   const turnId = `trn_${sessionId}_${index}`;
   const firstLine = index * 1000;
   const lines = linesFrom(firstLine, parts, (index) => startedAgo - (minutes * index) / parts.length);
+  const reports = parts.flatMap((part) => (part.kind === "Report" ? [part.usage.costMicroUsd] : []));
   const base = {
     turnId,
     tenantId: TENANT_ID,
@@ -106,6 +107,9 @@ const turn = (
     lineCount: parts.length,
     createdAt: at(startedAgo),
     updatedAt: at(startedAgo - minutes),
+    ...(reports.length > 0 && {
+      cost: { costBasis: "Billed" as const, costMicroUsd: reports.reduce((sum, cost) => sum + cost, 0) },
+    }),
   };
   return {
     turn: end.state === "Failed" ? { ...base, ...end, failedAt: isoAt(startedAgo - minutes) } : { ...base, ...end },

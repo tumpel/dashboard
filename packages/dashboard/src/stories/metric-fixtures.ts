@@ -1,13 +1,5 @@
 import { CostBasisSchema } from "@tumpel/schemas";
-import type {
-  CostBasis,
-  MetricBucket,
-  MetricCatalog,
-  MetricEntry,
-  MetricSeries,
-  MetricTurnPoint,
-  TumpelApi,
-} from "../api/port";
+import type { MetricBucket, MetricCatalog, MetricEntry, MetricSeries, MetricTurnPoint, TumpelApi } from "../api/port";
 import { zoned } from "../metrics";
 
 const HOST_IDS = ["hst_placeholder01", "hst_placeholder02", "hst_placeholder03"];
@@ -211,25 +203,6 @@ const turnPoint = (index: number, at: string, metric: MetricEntry): MetricTurnPo
   },
 });
 
-const sessionCostPage = (sessionId: string, from: string) => {
-  const cost = (index: number, value: number, costBasis: CostBasis): MetricTurnPoint => ({
-    turnId: `trn_${sessionId}_${index}`,
-    sessionId,
-    at: zoned(Date.parse(from) + index * 600_000, offsetOf(from)),
-    value,
-    dimensions: { harness: "ClaudeCode", model: "placeholder-model-a", costBasis },
-  });
-  return {
-    points: [
-      cost(1, 182_500, CostBasisSchema.enum.Billed),
-      cost(2, 64_000, CostBasisSchema.enum.NotBilled),
-      cost(3, 0, CostBasisSchema.enum.NotReported),
-    ],
-    cursor: "",
-    finished: true,
-  };
-};
-
 const phasePoints = (
   turnId: string,
   sessionId: string,
@@ -297,9 +270,7 @@ export const metricFakes = (): Pick<TumpelApi, "metricCatalog" | "queryMetric" |
   metricTurns: async (metric, query) => {
     const found = findMetric(metric);
     if (query.sessionId !== undefined) {
-      return metric === "turn.cost"
-        ? sessionCostPage(query.sessionId, query.from)
-        : sessionStartupPage(metric, query.sessionId, query.from);
+      return sessionStartupPage(metric, query.sessionId, query.from);
     }
     if (metric === "turn.phase") return bucketPhasePage(query);
     const page = query.cursor === undefined ? 0 : 1;

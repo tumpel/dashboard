@@ -23,7 +23,6 @@ const PHASES: [string, number][] = [
   ["Clone", 3.1],
   ["FirstOutput", 4.2],
 ];
-const COSTS = [420_000, 790_000, 260_000, 510_000];
 
 const matches = (session: SessionSummary, { search = "", state, personaId }: Partial<SessionListQuery>): boolean =>
   (state === undefined || session.state === state) &&
@@ -172,14 +171,6 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
       const turns = find(query.sessionId ?? "")
         .transcript.map(({ turn }) => turn)
         .filter(({ state }) => state !== "Offered");
-      const ended = turns.filter(({ state }) => state !== "Running");
-      const costs = ended.map(({ turnId, sessionId, updatedAt }, index) => ({
-        turnId,
-        sessionId,
-        at: new Date(updatedAt).toISOString(),
-        value: COSTS[index % COSTS.length] ?? 0,
-        dimensions: { costBasis: "Billed" },
-      }));
       const phases = turns.flatMap(phasePoints);
       const startups = turns.map(({ turnId, sessionId, createdAt }) => ({
         turnId,
@@ -188,7 +179,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
         value: PHASES.reduce((total, [, seconds]) => total + seconds, 0),
         dimensions: {},
       }));
-      const points = metric === "turn.cost" ? costs : metric === "turn.phase" ? phases : startups;
+      const points = metric === "turn.phase" ? phases : startups;
       return { points, cursor: "", finished: true };
     },
     followEvents: (events) => {

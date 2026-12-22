@@ -1,4 +1,3 @@
-import { CostBasisSchema } from "@tumpel/schemas";
 import type {
   MetricBucket,
   MetricEntry,
@@ -9,6 +8,7 @@ import type {
   MetricTurnPoint,
   MetricTurnQuery,
   MetricWindow,
+  TurnSummary,
 } from "./api/port";
 
 const MINUTE_MS = 60_000;
@@ -295,44 +295,18 @@ export const latestByGroup = (set: MetricSeriesSet): LatestPoint[] =>
     return point === undefined ? [] : [{ group: series.group, point }];
   });
 
-export const COST_METRIC = "turn.cost";
-
 export interface CostTally {
   billed: number;
   notBilled: number;
   reported: boolean;
 }
 
-const NO_COST: CostTally = { billed: 0, notBilled: 0, reported: false };
-
-export const costByTurn = (points: readonly MetricTurnPoint[]): Map<string, CostTally> => {
-  const tallies = new Map<string, CostTally>();
-  for (const point of points) {
-    const tally = tallies.get(point.turnId) ?? NO_COST;
-    const basis = CostBasisSchema.safeParse(point.dimensions.costBasis);
-    if (!basis.success || basis.data === CostBasisSchema.enum.NotReported) {
-      tallies.set(point.turnId, tally);
-      continue;
-    }
-    const billed = basis.data === CostBasisSchema.enum.Billed;
-    tallies.set(point.turnId, {
-      billed: tally.billed + (billed ? point.value : 0),
-      notBilled: tally.notBilled + (billed ? 0 : point.value),
-      reported: true,
-    });
-  }
-  return tallies;
+export const sessionCost = (turns: readonly Pick<TurnSummary, "cost">[]): CostTally => {
+  const costs = turns.flatMap(({ cost }) => (cost === undefined || cost.costBasis === "Unrecognised" ? [] : [cost]));
+  const sumOf = (basis: "Billed" | "NotBilled"): number =>
+    costs.reduce((sum, { costBasis, costMicroUsd }) => (costBasis === basis ? sum + costMicroUsd : sum), 0);
+  return { billed: sumOf("Billed"), notBilled: sumOf("NotBilled"), reported: costs.length > 0 };
 };
-
-export const sessionCost = (tallies: Iterable<CostTally>): CostTally =>
-  [...tallies].reduce<CostTally>(
-    (total, tally) => ({
-      billed: total.billed + tally.billed,
-      notBilled: total.notBilled + tally.notBilled,
-      reported: total.reported || tally.reported,
-    }),
-    NO_COST,
-  );
 
 export const sinceWindow = (startedAt: number, now: number, offsetMinutes: number): MetricWindow => ({
   from: zoned(Math.floor(startedAt / MINUTE_MS) * MINUTE_MS, offsetMinutes),
