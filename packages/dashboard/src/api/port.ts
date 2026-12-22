@@ -298,6 +298,8 @@ export interface TumpelApi {
     prebuildConfigurationId: string,
     patch: PrebuildConfigurationPatch,
   ): Promise<PrebuildConfiguration>;
+  attachPrebuildSecretSet(prebuildConfigurationId: string, secretSetId: string): Promise<PrebuildConfiguration>;
+  detachPrebuildSecretSet(prebuildConfigurationId: string, secretSetId: string): Promise<PrebuildConfiguration>;
   setPrebuildConfigurationStatus(
     prebuildConfigurationId: string,
     status: PrebuildStatusChoice,

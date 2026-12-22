@@ -228,9 +228,9 @@ test("an Owner who sets a failing prebuild Active sends Active", async (t) => {
   await waitFor(() => assert.deepEqual(statusSets, [{ status: "Active" }]));
 });
 
-test("checking one secret set keeps the set another Owner attached after the page loaded", async (t) => {
-  let stored = FAILING;
-  const patches: unknown[] = [];
+test("checking or clearing a secret set sends one call that names only that set", async (t) => {
+  let stored: Reply | Promise<Reply> = ok(FAILING);
+  const calls: string[] = [];
   const secretSet = (secretSetId: string, name: string) => ({
     secretSetId,
     tenantId: "tnt_a",
@@ -239,25 +239,37 @@ test("checking one secret set keeps the set another Owner attached after the pag
     createdAt: 1,
     updatedAt: 1,
   });
+  const store = (call: string, secretSetIds: string[]) => () => {
+    calls.push(call);
+    return ok({ ...FAILING, secretSetIds });
+  };
   await open(t, "/t/tnt_a/prebuilds/pbc_a", {
     ...signedInAs("Owner"),
-    "GET /v1/prebuild-configurations/pbc_a": () => ok(stored),
+    "GET /v1/prebuild-configurations/pbc_a": () => {
+      calls.push("read");
+      return stored;
+    },
     "GET /v1/prebuild-settings": () => ok(SETTINGS),
     "GET /v1/prebuilds": () => ok(page([])),
-    "GET /v1/secret-sets": () =>
-      ok(page([secretSet("sst_npm", "Registry"), secretSet("sst_maps", "Maps"), secretSet("sst_cloud", "Cloud")])),
-    "PATCH /v1/prebuild-configurations/pbc_a": (sent) => {
-      patches.push(sent);
-      return ok({ ...stored, secretSetIds: ["sst_npm", "sst_maps", "sst_cloud"] });
-    },
+    "GET /v1/secret-sets": () => ok(page([secretSet("sst_npm", "Registry"), secretSet("sst_cloud", "Cloud")])),
+    "PUT /v1/prebuild-configurations/pbc_a/secret-sets/sst_cloud": store("attach cloud", ["sst_npm", "sst_cloud"]),
+    "DELETE /v1/prebuild-configurations/pbc_a/secret-sets/sst_npm": store("detach npm", ["sst_cloud"]),
   });
 
   await pressWhenEnabled("Edit");
-  const cloud = await screen.findByRole("checkbox", { name: /Cloud/ });
-  stored = { ...FAILING, secretSetIds: ["sst_npm", "sst_maps"] };
-  fireEvent.click(cloud);
-
-  await waitFor(() => assert.deepEqual(patches, [{ secretSetIds: ["sst_npm", "sst_maps", "sst_cloud"] }]));
+  await waitFor(() => assert.deepEqual(calls, ["read", "read"]));
+  calls.length = 0;
+  const reread = Promise.withResolvers<Reply>();
+  stored = reread.promise;
+  fireEvent.click(await screen.findByText("Cloud"));
+  await waitFor(() => assert.deepEqual(calls, ["attach cloud", "read"]));
+  await screen.findByText("Registry, Cloud", { selector: "dd" });
+  calls.length = 0;
+  fireEvent.click(await screen.findByText("Registry"));
+  await waitFor(() => assert.deepEqual(calls, ["detach npm", "read"]));
+  await screen.findByText("Cloud", { selector: "dd" });
+  reread.resolve(ok(FAILING));
+  await screen.findByText("Registry", { selector: "dd" });
 });
 
 test("leaving an unedited limit does not write back the value another Owner replaced", async (t) => {
