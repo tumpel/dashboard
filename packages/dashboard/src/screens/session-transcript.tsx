@@ -130,6 +130,7 @@ const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started
 
 const TurnItems = ({
   turn,
+  name,
   reads: { prompt, steers, transcript },
   sender,
   now,
@@ -137,13 +138,15 @@ const TurnItems = ({
   failureNoted,
 }: {
   turn: TurnSummary;
+  name: string;
   reads: Reads[number];
   sender: Sender;
   now: number;
   rawTitle: string | null;
   failureNoted: boolean;
 }) => {
-  const { turnId, createdAt } = turn;
+  const { turnId, createdAt, updatedAt, state } = turn;
+  const linesComplete = !transcript.isError && transcript.data?.finished === true && !transcript.data.unrecognised;
   const blocks = useMemo(
     () =>
       blocksOf({
@@ -152,8 +155,9 @@ const TurnItems = ({
         promptedAt: createdAt,
         steers: steers?.data ?? [],
         lines: transcript.data?.lines ?? [],
+        ended: state === "Completed" ? { name, spentMs: updatedAt - createdAt, linesComplete } : undefined,
       }),
-    [turnId, createdAt, prompt.data, steers?.data, transcript.data],
+    [turnId, name, createdAt, updatedAt, state, linesComplete, prompt.data, steers?.data, transcript.data],
   );
   const failed = [prompt, steers, transcript].find((read) => read?.isError);
   return (
@@ -300,6 +304,7 @@ const OneTurn = ({
         </MessageScrollerItem>
         <TurnItems
           turn={turn}
+          name="This turn"
           reads={reads}
           sender="Prompt"
           now={now}
@@ -398,6 +403,7 @@ const SessionTurns = ({
             <TurnItems
               key={turn.turnId}
               turn={turn}
+              name={hasNextPage ? "This turn" : `Turn ${start + position + 1}`}
               reads={read}
               sender={
                 start + position === 0 && !hasNextPage
