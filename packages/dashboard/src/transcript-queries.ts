@@ -64,16 +64,21 @@ export const newestTurnsOptions = (api: Pick<TumpelApi, "listNewestTurns">, tena
     select: (data: InfiniteData<TurnPage>) => data.pages.flatMap((page) => page.items).reverse(),
   });
 
+const refreshNewestTurns = (client: QueryClient, tenantId: string, sessionId: string): void =>
+  void client.invalidateQueries(
+    { queryKey: newestTurnsKey(tenantId, sessionId), exact: true },
+    { cancelRefetch: false },
+  );
+
 export const refreshTurnsMissing = (
   client: QueryClient,
   tenantId: string,
   { sessionId, lastTurnId }: Pick<Session, "sessionId" | "lastTurnId">,
 ): void => {
-  const queryKey = newestTurnsKey(tenantId, sessionId);
-  const listed = client.getQueryData<InfiniteData<TurnPage>>(queryKey);
+  const listed = client.getQueryData<InfiniteData<TurnPage>>(newestTurnsKey(tenantId, sessionId));
   if (listed === undefined || listed.pages.some(({ items }) => items.some(({ turnId }) => turnId === lastTurnId)))
     return;
-  void client.invalidateQueries({ queryKey, exact: true });
+  refreshNewestTurns(client, tenantId, sessionId);
 };
 
 export const addSentTurn = (client: QueryClient, tenantId: string, turn: Turn): void => {
@@ -84,4 +89,5 @@ export const addSentTurn = (client: QueryClient, tenantId: string, turn: Turn): 
     if (first.items.some(({ turnId }) => turnId === turn.turnId)) return known;
     return { ...known, pages: [{ ...first, items: [turn, ...first.items] }, ...rest] };
   });
+  refreshNewestTurns(client, tenantId, turn.sessionId);
 };

@@ -157,6 +157,16 @@ let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 const sentPrompts: string[] = [];
 const suspendedTurnOrders: (string | null)[] = [];
+const sentTurn = {
+  turnId: "trn_ses_suspended_2",
+  tenantId: "tnt_a",
+  sessionId: "ses_suspended",
+  boxId: "box_ses_suspended",
+  state: "Offered",
+  lineCount: 0,
+  createdAt: 3,
+  updatedAt: 3,
+};
 const olderSuspendedTurn = {
   ...suspendedSession.lastTurn,
   turnId: "trn_ses_suspended_older",
@@ -197,17 +207,7 @@ before(async () => {
             ? parsed.prompt
             : "";
         sentPrompts.push(prompt);
-        reply(200, {
-          turnId: "trn_ses_suspended_2",
-          tenantId: "tnt_a",
-          sessionId: "ses_suspended",
-          boxId: "box_ses_suspended",
-          prompt,
-          state: "Offered",
-          lineCount: 0,
-          createdAt: 3,
-          updatedAt: 3,
-        });
+        reply(200, { ...sentTurn, prompt });
       });
       return;
     }
@@ -272,12 +272,10 @@ before(async () => {
     const latestSuspendedTurn = { ...suspendedSession.lastTurn, prompt: "Read this prompt from the turn." };
     if (url.pathname === "/v1/sessions/ses_suspended/turns") {
       suspendedTurnOrders.push(url.searchParams.get("order"));
-      const { prompt: _, ...summary } =
-        url.searchParams.get("after") === "older" ? olderSuspendedTurn : latestSuspendedTurn;
-      return reply(200, {
-        items: [summary],
-        nextCursor: url.searchParams.get("after") === "older" ? null : "older",
-      });
+      const { prompt: _older, ...older } = olderSuspendedTurn;
+      if (url.searchParams.get("after") === "older") return reply(200, page([older]));
+      const { prompt: _latest, ...latest } = latestSuspendedTurn;
+      return reply(200, { items: sentPrompts.length === 0 ? [latest] : [sentTurn, latest], nextCursor: "older" });
     }
     const turns = [
       latestSuspendedTurn,
