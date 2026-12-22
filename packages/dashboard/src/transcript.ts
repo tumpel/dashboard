@@ -1,5 +1,5 @@
 import type { QueryFunction } from "@tanstack/react-query";
-import type { Session, Steer, TranscriptPage, TranscriptText, TurnSummary } from "./api/port";
+import type { Steer, TranscriptPage, TranscriptText, TurnSummary } from "./api/port";
 
 export const TRANSCRIPT_PAGE_BYTES = 262144;
 
@@ -21,6 +21,7 @@ export type TranscriptBlock =
 export type Sender =
   | "You"
   | "Another person"
+  | "This session"
   | "Another session"
   | "Trigger"
   | "Subscription"
@@ -29,12 +30,13 @@ export type Sender =
   | "Steer";
 
 export const senderOf = (
-  sentBy: TurnSummary["sender"] | Session["startedBy"],
-  principalId: string | undefined,
+  sentBy: TurnSummary["sender"],
+  { principalId, sessionId }: { principalId: string | undefined; sessionId: string },
 ): Sender => {
   if (sentBy === undefined || sentBy.kind === "Unrecognised") return "Prompt";
   if (sentBy.kind === "Person") return sentBy.principalId === principalId ? "You" : "Another person";
-  return sentBy.kind === "Turn" ? "Another session" : sentBy.kind;
+  if (sentBy.kind === "Turn") return sentBy.sessionId === sessionId ? "This session" : "Another session";
+  return sentBy.kind;
 };
 
 export const EMPTY_TRANSCRIPT: TranscriptView = {

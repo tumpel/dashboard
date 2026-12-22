@@ -299,7 +299,10 @@ const OneTurn = ({
           turn={turn}
           name="This turn"
           reads={reads}
-          sender={senderOf(turn.sender, whoami.data?.principal.principalId)}
+          sender={senderOf(turn.sender, {
+            principalId: whoami.data?.principal.principalId,
+            sessionId: turn.sessionId,
+          })}
           now={now}
           rawTitle={compact ? null : rawTitleOf(turn, now)}
           failureNoted
@@ -398,10 +401,10 @@ const SessionTurns = ({
               turn={turn}
               name={hasNextPage ? "This turn" : `Turn ${start + position + 1}`}
               reads={read}
-              sender={senderOf(
-                turn.sender ?? (start + position === 0 && !hasNextPage ? session.startedBy : undefined),
-                whoami.data?.principal.principalId,
-              )}
+              sender={senderOf(turn.sender, {
+                principalId: whoami.data?.principal.principalId,
+                sessionId: turn.sessionId,
+              })}
               now={now}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
               failureNoted={turn !== newest || session.state === "Archived"}

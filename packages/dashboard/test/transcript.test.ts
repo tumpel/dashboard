@@ -147,14 +147,24 @@ test("steers follow the lines of a control plane that sends no line times", () =
 });
 
 test("only the signed-in person's prompt reads You, and a turn without a known sender stays neutral", () => {
+  const reader = { principalId: "prn_me", sessionId: "ses_1" };
   const labels = [
-    senderOf({ kind: "Person", principalId: "prn_me" }, "prn_me"),
-    senderOf({ kind: "Person", principalId: "prn_other" }, "prn_me"),
-    senderOf({ kind: "Turn", sessionId: "ses_1", turnId: "trn_1" }, "prn_me"),
-    senderOf({ kind: "Subscription", subscriptionId: "sub_1" }, "prn_me"),
-    senderOf(undefined, "prn_me"),
-    senderOf({ kind: "Unrecognised", value: "FromANewerControlPlane" }, "prn_me"),
+    senderOf({ kind: "Person", principalId: "prn_me" }, reader),
+    senderOf({ kind: "Person", principalId: "prn_other" }, reader),
+    senderOf({ kind: "Turn", sessionId: "ses_1", turnId: "trn_1" }, reader),
+    senderOf({ kind: "Turn", sessionId: "ses_2", turnId: "trn_2" }, reader),
+    senderOf({ kind: "Subscription", subscriptionId: "sub_1" }, reader),
+    senderOf(undefined, reader),
+    senderOf({ kind: "Unrecognised", value: "FromANewerControlPlane" }, reader),
   ];
 
-  assert.deepEqual(labels, ["You", "Another person", "Another session", "Subscription", "Prompt", "Prompt"]);
+  assert.deepEqual(labels, [
+    "You",
+    "Another person",
+    "This session",
+    "Another session",
+    "Subscription",
+    "Prompt",
+    "Prompt",
+  ]);
 });
