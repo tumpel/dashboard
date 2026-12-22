@@ -12,6 +12,7 @@ import {
   bucketFor,
   CUSTOM_RANGE_RULE,
   customRangeValid,
+  endByNow,
   fittingBuckets,
   localInput,
   type MetricRange,
@@ -62,8 +63,8 @@ const useLiveNow = (live: boolean): { now: number; updatedAt: number } => {
 
 export const useMetricsView = (tenantId: string, search: MetricsSearch): MetricsView => {
   const requested = { from: Date.parse(search.from[0] ?? ""), to: Date.parse(search.to[0] ?? "") };
-  const [firstNow] = useState(useClock());
-  const custom = customRangeValid(requested, firstNow);
+  const clock = useClock();
+  const custom = customRangeValid(requested, clock());
   const { now, updatedAt } = useLiveNow(!custom);
   const offsetMinutes = -new Date(now).getTimezoneOffset();
   const range: MetricRange = search.range[0] ?? "24h";
@@ -127,7 +128,7 @@ export const useZoom = (view: MetricsView): ((from: number, to: number) => void)
   return (from, to) =>
     set({
       from: [zoned(from, view.offsetMinutes)],
-      to: [zoned(Math.min(to, Math.floor(view.now / 60_000) * 60_000), view.offsetMinutes)],
+      to: [zoned(endByNow(to, view.now), view.offsetMinutes)],
       bucket: [],
       back:
         view.search.back.length > 0
@@ -141,7 +142,7 @@ export const useZoom = (view: MetricsView): ((from: number, to: number) => void)
 const CustomRange = ({ view, onApply }: { view: MetricsView; onApply: () => void }) => {
   const set = useSetSearch();
   const [from, setFrom] = useState(localInput(view.span.from, view.offsetMinutes));
-  const [to, setTo] = useState(localInput(view.span.to, view.offsetMinutes));
+  const [to, setTo] = useState(localInput(endByNow(view.span.to, view.now), view.offsetMinutes));
   const span = { from: parseLocalInput(from, view.offsetMinutes), to: parseLocalInput(to, view.offsetMinutes) };
   const valid = customRangeValid(span, view.now);
   return (

@@ -59,6 +59,8 @@ export const spanFor = (range: MetricRange, now: number): Span => {
   return { from: to - RANGE_MS[range], to };
 };
 
+export const endByNow = (to: number, now: number): number => Math.min(to, Math.floor(now / MINUTE_MS) * MINUTE_MS);
+
 export const fittingBuckets = (span: Span, now: number): MetricBucket[] =>
   BUCKETS.filter((bucket) => {
     if (bucket === "Minute" && span.from < now - MINUTE_RETENTION_MS) return false;
