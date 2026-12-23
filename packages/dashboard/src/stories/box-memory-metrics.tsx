@@ -23,9 +23,10 @@ import {
   ViewProvider,
 } from "../screens/metrics-view";
 import { DEFAULT_BOX_MIB } from "./box-memory-fixtures";
-import { LevelLabel, littleRoom, MemoryBar } from "./box-memory-parts";
+import { type Level, LevelLabel, levelOf, MemoryBar } from "./box-memory-parts";
 
 const METRIC = "turn.memory.used";
+const TURN_LIST = { title: "Memory used", order: "Heaviest turn first", panel: ["details" as const] };
 const NOT_MEASURED = "No turn has reported its memory in this period.";
 
 type Dimension = "personaId" | "repository";
@@ -56,6 +57,12 @@ const rowsOf = (set: MetricSeriesSet, dimension: Dimension): UseRow[] =>
       ];
     })
     .sort((left, right) => right.heaviestMib - left.heaviestMib);
+
+const personaLevel = (usedMib: number, reservedMib: number): Level => {
+  if (usedMib > reservedMib) return "MoreThanReserved";
+  const level = levelOf(usedMib, reservedMib);
+  return level === "Full" ? "AtTheLimit" : level;
+};
 
 const reservedBy = (persona: PersonaSummary | undefined): number => persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
 
@@ -94,7 +101,7 @@ const UseCells = ({
   reservedMib: number | undefined;
 }) => {
   const openPanel = useOpenPanel(scope.view);
-  const level = reservedMib !== undefined && littleRoom(row.heaviestMib, reservedMib) ? "LittleRoom" : "Fine";
+  const level = reservedMib === undefined ? "Fine" : personaLevel(row.heaviestMib, reservedMib);
   return (
     <>
       <TableCell data-label="Turns measured" className="tabular-nums sm:text-right">
@@ -288,7 +295,8 @@ export const MemoryMetricsScreen = ({ tenantId, search }: { tenantId: string; se
         <RangeControl view={view} />
         <p className="max-w-[70ch] text-sm text-muted-foreground">
           The most memory a box used during one turn. Give a box more than its heaviest turn: the number leaves out
-          cached files, and a box that ran out only shows its own size.
+          cached files, and a box that ran out only shows its own size. A session can have its own memory, so open the
+          turn to see the size of its box.
         </p>
       </div>
       {catalog.isError && <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />}
@@ -298,7 +306,7 @@ export const MemoryMetricsScreen = ({ tenantId, search }: { tenantId: string; se
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <UseCard scope={scope} title="By persona" dimension="personaId" />
           <UseCard scope={scope} title="By repository" dimension="repository" />
-          <BucketPanel scope={scope} />
+          <BucketPanel scope={scope} turnList={TURN_LIST} />
         </div>
       )}
     </ViewProvider>

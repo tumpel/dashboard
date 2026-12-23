@@ -33,7 +33,13 @@ const restoreClickedMark = (): void => {
 
 const DIMENSION_COLUMNS = ["harness", "hostId", "startKind", "model", "outcome"] as const;
 
-export const BucketPanel = ({ scope }: { scope: CardScope }) => {
+export interface TurnList {
+  title: string;
+  order: string;
+  panel: "details"[];
+}
+
+export const BucketPanel = ({ scope, turnList }: { scope: CardScope; turnList?: TurnList }) => {
   const { view, catalog, filter } = scope;
   const set = useSetSearch();
   const at = view.search.at[0];
@@ -48,7 +54,14 @@ export const BucketPanel = ({ scope }: { scope: CardScope }) => {
         }}
       >
         {at !== undefined && entry !== undefined && (
-          <PanelBody scope={scope} metric={entry.metric} unit={entry.unit} bucketStart={at} filter={filter} />
+          <PanelBody
+            scope={scope}
+            turnList={turnList}
+            metric={entry.metric}
+            unit={entry.unit}
+            bucketStart={at}
+            filter={filter}
+          />
         )}
       </SheetContent>
     </Sheet>
@@ -57,12 +70,14 @@ export const BucketPanel = ({ scope }: { scope: CardScope }) => {
 
 const PanelBody = ({
   scope,
+  turnList,
   metric,
   unit,
   bucketStart,
   filter,
 }: {
   scope: CardScope;
+  turnList: TurnList | undefined;
   metric: string;
   unit: string;
   bucketStart: string;
@@ -107,6 +122,7 @@ const PanelBody = ({
     }
     return (
       <div className="grid gap-3">
+        {turnList !== undefined && <p className="text-xs text-muted-foreground">{turnList.order}</p>}
         {phases.isError && <ProblemBlock error={phases.error} onRetry={() => void phases.refetch()} />}
         <Card className="overflow-hidden">
           <ul className="grid divide-y">
@@ -132,6 +148,7 @@ const PanelBody = ({
                   <Link
                     to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
                     params={{ tenantId, sessionId: item.sessionId, turnId: item.turnId }}
+                    search={{ panel: turnList?.panel ?? [] }}
                     className="font-mono text-[13px] underline underline-offset-2 hover:no-underline"
                   >
                     {item.turnId}
@@ -170,7 +187,7 @@ const PanelBody = ({
   return (
     <>
       <div className="grid gap-1 pr-8">
-        <SheetTitle className="text-[17px] font-semibold">{metric}</SheetTitle>
+        <SheetTitle className="text-[17px] font-semibold">{turnList?.title ?? metric}</SheetTitle>
         <SheetDescription className="text-sm text-muted-foreground">
           {bucketSpanLabel(Date.parse(bucketStart), bucket, view.offsetMinutes)}
           {Object.keys(group).length > 0 && `, ${groupLabel(names)}`}

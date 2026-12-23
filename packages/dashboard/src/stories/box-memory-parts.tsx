@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleAlertIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { CircleAlertIcon, RotateCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { z } from "zod";
 import type { PersonaSummary, SessionView, TurnSummary } from "../api/port";
@@ -8,14 +8,14 @@ import { Field } from "../components/field";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
-import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { useMessageScroller } from "../components/ui/message-scroller";
-import { formatMib, repositoryLabel, takesPrompts, wholeNumberOf } from "../fleet";
+import { formatMib, repositoryLabel, sessionLabel, takesPrompts, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { useTurn, useTurns } from "../queries";
+import { useSessionView, useTurn, useTurns } from "../queries";
 import { useSendTurn } from "../screens/session-composer";
 import { showChangedSession } from "../session-view";
 import {
@@ -23,6 +23,7 @@ import {
   MAX_BOX_MIB,
   type MemoryApi,
   type MemorySession,
+  type MemoryStart,
   MIN_BOX_MIB,
   memoryOf,
   type TurnBoxMemory,
@@ -31,6 +32,8 @@ import {
 const BOX_MIB = z.number().min(MIN_BOX_MIB).max(MAX_BOX_MIB);
 const RANGE = `Enter a whole number from ${MIN_BOX_MIB} to ${formatMib(MAX_BOX_MIB)}.`;
 const LITTLE_ROOM = 0.9;
+const FULL = 0.95;
+const NEWEST_TURNS = 5;
 const MEMORY_HASH = "memory";
 
 export const HEADROOM =
@@ -41,7 +44,17 @@ const number = (mib: number): string => formatMib(mib).replace(/\s*MiB$/, "");
 export const usedOf = (usedMib: number, reservedMib: number): string =>
   `${number(usedMib)} of ${formatMib(reservedMib)}`;
 
-export const littleRoom = (usedMib: number, reservedMib: number): boolean => usedMib >= reservedMib * LITTLE_ROOM;
+export type Level = "Fine" | "LittleRoom" | "Full" | "RanOut" | "AtTheLimit" | "MoreThanReserved";
+
+export const levelOf = (usedMib: number, reservedMib: number): "Fine" | "LittleRoom" | "Full" => {
+  if (usedMib >= reservedMib * FULL) return "Full";
+  return usedMib >= reservedMib * LITTLE_ROOM ? "LittleRoom" : "Fine";
+};
+
+export const StartMemorySearchSchema = z.object({
+  memory: z.array(z.string()).catch([]),
+  replaces: z.array(z.string()).catch([]),
+});
 
 const MemoryInput = ({
   id,
@@ -72,39 +85,83 @@ const MemoryInput = ({
   />
 );
 
-export const StartMemoryField = ({
-  persona,
-  initial = "",
-  onPick,
-}: {
-  persona: PersonaSummary | undefined;
-  initial?: string;
-  onPick: (mib: number) => void;
-}) => {
-  const id = useId();
-  const [text, setText] = useState(initial);
-  const inherited = persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
-  const typed = wholeNumberOf(text, BOX_MIB);
-  const invalid = text !== "" && typed === null;
-  onPick(typed ?? inherited);
+const ReplacesNotice = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
+  const waiting = useSessionView(tenantId, sessionId).data?.session;
+  if (waiting === undefined) return null;
+  if (waiting.state !== "Queued")
+    return (
+      <Alert>
+        <AlertTitle>{sessionLabel(waiting)} has a host now</AlertTitle>
+        <AlertDescription className="text-pretty">
+          It runs this work already, so you don't need a second session.
+        </AlertDescription>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="mt-2 justify-self-start"
+          nativeButton={false}
+          render={<Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} />}
+        >
+          Open it
+        </Button>
+      </Alert>
+    );
   return (
-    <Field
-      id={id}
-      label="Memory in MiB (optional)"
-      error={invalid ? RANGE : null}
-      hint={`The box reserves this on its host. Leave empty for the ${formatMib(inherited)} of ${persona?.name ?? "the persona"}.`}
-    >
-      <MemoryInput id={id} text={text} invalid={invalid} placeholder={String(inherited)} onChange={setText} />
-    </Field>
+    <p className="rounded-lg border bg-muted/50 p-3 text-sm text-pretty">
+      This start replaces <span className="font-medium">{sessionLabel(waiting)}</span>, which still waits for a host.
+      Tumpel deletes that session when you start this one, so the work runs only once.
+    </p>
   );
 };
 
-type Level = "Fine" | "LittleRoom" | "RanOut";
+export const StartMemoryField = ({
+  tenantId,
+  persona,
+  onChange,
+}: {
+  tenantId: string;
+  persona: PersonaSummary | undefined;
+  onChange: (start: MemoryStart) => void;
+}) => {
+  const id = useId();
+  const navigate = useNavigate();
+  const search = StartMemorySearchSchema.parse(useSearch({ strict: false }));
+  const text = search.memory[0] ?? "";
+  const replaces = search.replaces[0];
+  const inherited = persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
+  const typed = wholeNumberOf(text, BOX_MIB);
+  const invalid = text !== "" && typed === null;
+  onChange({ boxMemoryMib: typed ?? inherited, replaces });
+  const keepInAddress = (value: string) => {
+    const memory = value === "" ? [] : [value];
+    void navigate({ to: ".", search: (current) => Object.assign({ ...current }, { memory }), replace: true });
+  };
+  return (
+    <>
+      <Field
+        id={id}
+        label="Memory in MiB (optional)"
+        error={invalid ? RANGE : null}
+        hint={`The box reserves this on its host. Leave empty for the ${formatMib(inherited)} of ${persona?.name ?? "the persona"}.`}
+      >
+        <MemoryInput id={id} text={text} invalid={invalid} placeholder={String(inherited)} onChange={keepInAddress} />
+      </Field>
+      {replaces !== undefined && <ReplacesNotice tenantId={tenantId} sessionId={replaces} />}
+    </>
+  );
+};
 
-const LEVELS: Record<Level, { bar: string; label: string | null }> = {
-  Fine: { bar: "bg-primary", label: null },
-  LittleRoom: { bar: "bg-warning", label: "Little room left" },
-  RanOut: { bar: "bg-destructive", label: "Ran out of memory" },
+const LEVELS: Record<Level, { bar: string; icon: string; label: string | null }> = {
+  Fine: { bar: "bg-primary", icon: "", label: null },
+  LittleRoom: { bar: "bg-warning", icon: "text-warning", label: "Little room left" },
+  Full: {
+    bar: "bg-destructive",
+    icon: "text-destructive",
+    label: "The box was full. A program may have been stopped.",
+  },
+  RanOut: { bar: "bg-destructive", icon: "text-destructive", label: "Ran out of memory" },
+  AtTheLimit: { bar: "bg-destructive", icon: "text-destructive", label: "At the limit" },
+  MoreThanReserved: { bar: "bg-warning", icon: "text-warning", label: "More than the persona reserves" },
 };
 
 export const MemoryBar = ({
@@ -121,24 +178,30 @@ export const MemoryBar = ({
   <span aria-hidden className={cn("block h-1.5 overflow-hidden rounded-full bg-muted", className)}>
     <span
       className={cn("block h-full rounded-full", LEVELS[level].bar)}
-      style={{ width: `${level === "RanOut" ? 100 : Math.min(100, (usedMib / reservedMib) * 100)}%` }}
+      style={{
+        width: `${LEVELS[level].bar === "bg-destructive" ? 100 : Math.min(100, (usedMib / reservedMib) * 100)}%`,
+      }}
     />
   </span>
 );
 
 export const LevelLabel = ({ level }: { level: Level }) => {
-  const { label } = LEVELS[level];
+  const { bar, icon, label } = LEVELS[level];
   if (label === null) return null;
-  const Icon = level === "RanOut" ? CircleAlertIcon : TriangleAlertIcon;
+  const Icon = bar === "bg-destructive" ? CircleAlertIcon : TriangleAlertIcon;
   return (
     <span className="inline-flex items-center gap-1 text-xs">
-      <Icon className={cn("size-3.5", level === "RanOut" ? "text-destructive" : "text-warning")} aria-hidden />
+      <Icon className={cn("size-3.5 shrink-0", icon)} aria-hidden />
       {label}
     </span>
   );
 };
 
-const ranOut = (turn: TurnSummary): boolean => turn.state === "Failed" && turn.reason === "HarnessOutOfMemory";
+const turnLevel = (turn: TurnSummary, usedMib: number, reservedMib: number): Level => {
+  const level = levelOf(usedMib, reservedMib);
+  const outOfMemory = turn.state === "Failed" && turn.reason === "HarnessOutOfMemory";
+  return level === "Full" && outOfMemory ? "RanOut" : level;
+};
 
 const TurnMemoryRow = ({
   title,
@@ -157,7 +220,7 @@ const TurnMemoryRow = ({
         </span>
       </Row>
     );
-  const level: Level = ranOut(turn) ? "RanOut" : littleRoom(usedMib, reservedMib) ? "LittleRoom" : "Fine";
+  const level = turnLevel(turn, usedMib, reservedMib);
   return (
     <Row title={title} aside={usedOf(usedMib, reservedMib)}>
       <MemoryBar usedMib={usedMib} reservedMib={reservedMib} level={level} />
@@ -176,14 +239,27 @@ const boxNowOf = ({ session, turns }: SessionView): number | undefined => {
 
 const nextBoxOf = (session: MemorySession): number => session.boxMemoryMib ?? DEFAULT_BOX_MIB;
 
-const hintFor = (turns: readonly TurnSummary[]): string => {
-  const failed = turns.find(ranOut);
-  const reserved = failed && memoryOf(failed)?.reservedMib;
-  if (reserved !== undefined) return `A turn ran out at ${formatMib(reserved)}, so its work needs more than that.`;
-  const used = turns.flatMap((turn) => memoryOf(turn)?.usedMib ?? []);
-  if (used.length === 0) return `From ${MIN_BOX_MIB} to ${formatMib(MAX_BOX_MIB)}.`;
-  return `The heaviest turn used ${formatMib(Math.max(...used))}. A box needs more than that.`;
+const needOf = (turn: TurnSummary): { mib: number; hint: string }[] => {
+  const { usedMib, reservedMib = 0 } = memoryOf(turn) ?? {};
+  if (usedMib === undefined) return [];
+  const level = turnLevel(turn, usedMib, reservedMib);
+  if (level === "RanOut")
+    return [
+      { mib: reservedMib, hint: `A turn ran out at ${formatMib(reservedMib)}, so its work needs more than that.` },
+    ];
+  if (level === "Full")
+    return [
+      {
+        mib: reservedMib,
+        hint: `A turn filled its box of ${formatMib(reservedMib)}, so its work may need more than that.`,
+      },
+    ];
+  return [{ mib: usedMib, hint: `The heaviest turn used ${formatMib(usedMib)}. A box needs more than that.` }];
 };
+
+const hintFor = (turns: readonly TurnSummary[]): string =>
+  turns.flatMap(needOf).toSorted((left, right) => right.mib - left.mib)[0]?.hint ??
+  `From ${MIN_BOX_MIB} to ${formatMib(MAX_BOX_MIB)}.`;
 
 const showInMiddle = (row: HTMLLIElement | null) => row?.scrollIntoView({ block: "center" });
 
@@ -230,33 +306,33 @@ const NextBoxForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView
 };
 
 const QueuedMemory = ({ session }: { session: MemorySession }) => {
-  const { tenantId, personaId, repository, origin, lastTurnId } = session;
+  const { tenantId, sessionId, personaId, repository, origin, model, lastTurnId } = session;
   const prompt = useTurn(tenantId, lastTurnId).data?.prompt;
-  const start = { persona: [personaId], repo: [repositoryLabel(repository)], model: [] };
+  const fromIssue = origin.kind === "Issue";
+  const search = {
+    source: [fromIssue ? ("issue" as const) : ("prompt" as const)],
+    persona: [personaId],
+    repo: [repositoryLabel(repository)],
+    model: model === undefined ? [] : [model],
+    issue: fromIssue ? [String(origin.issueNumber)] : [],
+    prompt: fromIssue || prompt === undefined ? [] : [prompt],
+    memory: [String(nextBoxOf(session))],
+    replaces: [sessionId],
+  };
   return (
     <>
       <Rows>
         <Row title="First box" aside={<BoxNumber mib={nextBoxOf(session)} />} />
       </Rows>
       <Nothing>
-        This session waits for a host, so its memory cannot change. Start it again with another number, then archive
-        this one.
+        This session waits for a host, so its memory cannot change. Start it again with another number. The new session
+        takes the place of this one.
       </Nothing>
       <Button
         variant="secondary"
         className="justify-self-start"
         nativeButton={false}
-        render={
-          <Link
-            to="/t/$tenantId/sessions/new"
-            params={{ tenantId }}
-            search={
-              origin.kind === "Issue"
-                ? { ...start, source: ["issue"], issue: [String(origin.issueNumber)], prompt: [] }
-                : { ...start, source: ["prompt"], issue: [], prompt: prompt === undefined ? [] : [prompt] }
-            }
-          />
-        }
+        render={<Link to="/t/$tenantId/sessions/new" params={{ tenantId }} search={search} />}
       >
         Start it again
       </Button>
@@ -312,11 +388,14 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
 };
 
 const TurnsMemory = ({ turns }: { turns: readonly TurnSummary[] }) => {
+  const [all, setAll] = useState(false);
   const rows = turns.flatMap((turn, newer) => {
     const memory = memoryOf(turn);
     return memory === undefined ? [] : [{ turn, memory, title: `Turn ${turns.length - newer}` }];
   });
   if (rows.length === 0) return null;
+  const heaviest = rows.toSorted((left, right) => (right.memory.usedMib ?? 0) - (left.memory.usedMib ?? 0))[0];
+  const shown = all ? rows : rows.filter((row, newer) => newer < NEWEST_TURNS || row === heaviest);
   return (
     <>
       <div className="pt-1 text-sm">
@@ -324,10 +403,15 @@ const TurnsMemory = ({ turns }: { turns: readonly TurnSummary[] }) => {
         <p className="text-xs text-faint">{HEADROOM}</p>
       </div>
       <Rows>
-        {rows.map((row) => (
+        {shown.map((row) => (
           <TurnMemoryRow key={row.turn.turnId} {...row} />
         ))}
       </Rows>
+      {shown.length < rows.length && (
+        <Button size="sm" variant="secondary" className="justify-self-start" onClick={() => setAll(true)}>
+          Show all {rows.length} turns
+        </Button>
+      )}
     </>
   );
 };
@@ -352,6 +436,8 @@ const RanOut = ({ session, reservedMib }: { session: MemorySession; reservedMib:
   const prompt = useTurn(tenantId, lastTurnId).data?.prompt;
   const next = nextBoxOf(session);
   const boxIsUp = BOX_IS_UP.has(session.state);
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) return null;
   const step = () => {
     if (next <= reservedMib)
       return {
@@ -361,6 +447,11 @@ const RanOut = ({ session, reservedMib }: { session: MemorySession; reservedMib:
             Change the memory
           </Button>
         ),
+      };
+    if (session.state === "Stopping")
+      return {
+        text: `The session is stopping. You can try again when it has stopped. The next box gets ${formatMib(next)}.`,
+        button: null,
       };
     if (boxIsUp)
       return {
@@ -388,10 +479,15 @@ const RanOut = ({ session, reservedMib }: { session: MemorySession; reservedMib:
   const { text, button } = step();
   return (
     <>
-      <Alert variant="destructive">
+      <Alert variant="destructive" className="has-data-[slot=alert-action]:pr-12">
         <AlertTitle>The last turn ran out of memory</AlertTitle>
         <AlertDescription className="text-pretty text-foreground!">{text}</AlertDescription>
-        <div className="mt-2">{button}</div>
+        {button !== null && <div className="mt-2">{button}</div>}
+        <AlertAction>
+          <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => setDismissed(true)}>
+            <XIcon />
+          </Button>
+        </AlertAction>
       </Alert>
       {retry.isError && <ProblemBlock error={retry.error} />}
     </>
@@ -400,7 +496,8 @@ const RanOut = ({ session, reservedMib }: { session: MemorySession; reservedMib:
 
 export const ranOutAlert = (session: MemorySession) => {
   const { lastTurn } = session;
-  const reservedMib = memoryOf(lastTurn)?.reservedMib;
-  if (!ranOut(lastTurn) || session.state === "Archived" || reservedMib === undefined) return null;
-  return <RanOut session={session} reservedMib={reservedMib} />;
+  const { usedMib, reservedMib = 0 } = memoryOf(lastTurn) ?? {};
+  if (usedMib === undefined || session.state === "Archived") return null;
+  if (turnLevel(lastTurn, usedMib, reservedMib) !== "RanOut") return null;
+  return <RanOut key={lastTurn.turnId} session={session} reservedMib={reservedMib} />;
 };

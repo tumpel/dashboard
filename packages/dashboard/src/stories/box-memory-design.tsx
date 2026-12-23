@@ -19,14 +19,14 @@ import { SessionsSearchSchema, SessionViewSearchSchema } from "../sessions-searc
 import { AppShell } from "../shell/app-shell";
 import { type MemoryApi, memoryApi } from "./box-memory-fixtures";
 import { MemoryMetricsScreen } from "./box-memory-metrics";
-import { MemorySection, ranOutAlert, StartMemoryField } from "./box-memory-parts";
+import { MemorySection, ranOutAlert, StartMemoryField, StartMemorySearchSchema } from "./box-memory-parts";
 import { fakeAuth, NOW, TENANT_ID, tenantPath } from "./harness";
 
 const NotInThisDesign = () => (
   <EmptyState title="This page is not part of the design" detail="Open Sessions to go back to it." action={null} />
 );
 
-const designRouter = (path: string, api: MemoryApi, typedMemory: string | undefined) => {
+const designRouter = (path: string, api: MemoryApi) => {
   const slots = {
     alert: ranOutAlert,
     section: (view: Parameters<typeof MemorySection>[0]["view"]) => <MemorySection api={api} view={view} />,
@@ -36,10 +36,10 @@ const designRouter = (path: string, api: MemoryApi, typedMemory: string | undefi
   const start = createRoute({
     getParentRoute: () => tenant,
     path: "/sessions/new",
-    validateSearch: StartSearchSchema,
+    validateSearch: StartSearchSchema.extend(StartMemorySearchSchema.shape),
     component: () => (
       <StartSessionScreen
-        memory={(persona) => <StartMemoryField persona={persona} initial={typedMemory} onPick={api.startWith} />}
+        memory={(persona) => <StartMemoryField tenantId={TENANT_ID} persona={persona} onChange={api.startWith} />}
       />
     ),
   });
@@ -83,13 +83,13 @@ const designRouter = (path: string, api: MemoryApi, typedMemory: string | undefi
   });
 };
 
-export const BoxMemoryDesign = ({ path, typedMemory }: { path: string; typedMemory?: string }) => {
+export const BoxMemoryDesign = ({ path }: { path: string }) => {
   const [state] = useState(() => {
     const signedOut = createSignedOutStore();
     const offset = NOW - Date.now();
     const api = memoryApi();
     return {
-      router: designRouter(path, api, typedMemory),
+      router: designRouter(path, api),
       queryClient: createQueryClient(signedOut),
       context: {
         signedOut,

@@ -10,6 +10,7 @@ import type {
 import { filterEntry, zoned } from "../metrics";
 import { NOW, PERSONAS, problem } from "./harness";
 import { METRIC_CATALOG, metricFakes } from "./metric-fixtures";
+import { viewOf } from "./session-fixtures";
 import { designApi } from "./session-page-fakes";
 import { calls, costs, type DesignSession, designed, says, type TurnTranscript, turn } from "./session-page-fixtures";
 import { personaSummary } from "./summaries";
@@ -21,6 +22,8 @@ export interface TurnBoxMemory {
 
 export type MemoryTurn = TurnSummary & { boxMemory?: TurnBoxMemory };
 export type MemorySession = SessionSummary & { boxMemoryMib?: number };
+
+export const memoryOf = (turn: MemoryTurn): TurnBoxMemory | undefined => turn.boxMemory;
 
 export const MIN_BOX_MIB = 512;
 export const MAX_BOX_MIB = 65_536;
@@ -37,6 +40,13 @@ const withNextBox = (design: DesignSession, boxMemoryMib: number): DesignSession
 });
 
 const HOUR = 60;
+
+const boxRanOut = (boxMib: number): string =>
+  `the box ran out of its ${boxMib} MiB of memory and the kernel killed node (Out of memory: Killed process 2207 (node) total-vm:5242880kB); give the session or its persona more boxMemoryMib, or have it run lighter builds`;
+
+const outOfMemory = (detail: string) => ({
+  end: { state: "Failed" as const, reason: "HarnessOutOfMemory" as const, detail },
+});
 
 const STEADY = withNextBox(
   designed(
@@ -111,6 +121,32 @@ const CHANGED = withNextBox(
   6144,
 );
 
+const FULL = withNextBox(
+  designed(
+    { sessionId: "ses_full", name: "calm heron", state: "Idle", repo: "acme/payments-api", ago: 16, startedAgo: 70 },
+    [
+      withMemory(
+        turn("ses_full", 1, "Which tests cover the refund flow?", 70, 5, [
+          calls("Grep", "refund test"),
+          says("Four files do. None of them covers a refund in parts."),
+          costs(120_000),
+        ]),
+        { reservedMib: 4096, usedMib: 1420 },
+      ),
+      withMemory(
+        turn("ses_full", 2, "Add that test and run the whole suite.", 40, 24, [
+          calls("Edit", "test/refund.test.ts"),
+          calls("Bash", "npm test"),
+          says("The new test passes. The whole suite was killed twice, so I ran it in three parts. All parts pass."),
+          costs(540_000),
+        ]),
+        { reservedMib: 4096, usedMib: 3939 },
+      ),
+    ],
+  ),
+  4096,
+);
+
 const RAN_OUT = withNextBox(
   designed({ sessionId: "ses_ranout", name: "brave otter", state: "Idle", repo: "acme/web", ago: 7, startedAgo: 80 }, [
     withMemory(
@@ -132,18 +168,174 @@ const RAN_OUT = withNextBox(
           says("The file is split in 14 parts. I'm running the type check, the build and the tests together."),
           calls("Bash", "npm run typecheck & npm run build & npm test"),
         ],
-        {
-          end: {
-            state: "Failed",
-            reason: "HarnessOutOfMemory",
-            detail: "the box ran out of its 4096 MiB of memory and the kernel killed node",
-          },
-        },
+        outOfMemory(boxRanOut(3939)),
       ),
-      { reservedMib: 4096, usedMib: 3994 },
+      { reservedMib: 4096, usedMib: 3939 },
     ),
   ]),
   4096,
+);
+
+const LIMITED_GROUP = withNextBox(
+  designed({ sessionId: "ses_group", name: "keen magpie", state: "Idle", repo: "acme/web", ago: 9, startedAgo: 25 }, [
+    withMemory(
+      turn(
+        "ses_group",
+        1,
+        "Start the test database in its container and load the big data set.",
+        25,
+        16,
+        [
+          calls("Bash", "docker compose up -d database"),
+          says("The database is up. I'm loading the data set now."),
+          calls("Bash", "npm run load -- --set big"),
+        ],
+        outOfMemory(
+          "a group of processes in the box reached its own memory limit and the kernel killed postgres (Memory cgroup out of memory: Killed process 4121 (postgres) total-vm:1310720kB); raise the limit of that group or have it run lighter builds",
+        ),
+      ),
+      { reservedMib: 4096, usedMib: 1200 },
+    ),
+  ]),
+  4096,
+);
+
+const STOPPING = withNextBox(
+  designed(
+    {
+      sessionId: "ses_stopping",
+      name: "swift wren",
+      state: "Stopping",
+      personaId: "prs_writer",
+      repo: "acme/docs",
+      ago: 1,
+      startedAgo: 45,
+    },
+    [
+      withMemory(
+        turn("ses_stopping", 1, "List the pages that still show the old logo.", 45, 6, [
+          says("Eleven pages do. Nine of them share one header."),
+          costs(90_000),
+        ]),
+        { reservedMib: 2048, usedMib: 640 },
+      ),
+      withMemory(
+        turn(
+          "ses_stopping",
+          2,
+          "Replace it everywhere, then build the whole site.",
+          30,
+          22,
+          [calls("Edit", "src/header.tsx"), calls("Bash", "npm run build")],
+          outOfMemory(boxRanOut(1990)),
+        ),
+        { reservedMib: 2048, usedMib: 1990 },
+      ),
+    ],
+  ),
+  4096,
+);
+
+const GROWN = withNextBox(
+  designed(
+    {
+      sessionId: "ses_grown",
+      name: "bold badger",
+      state: "Idle",
+      personaId: "prs_light",
+      repo: "acme/web",
+      ago: 14,
+      startedAgo: 3 * HOUR,
+    },
+    [
+      withMemory(
+        turn(
+          "ses_grown",
+          1,
+          "Run the browser tests of the checkout.",
+          3 * HOUR,
+          20,
+          [calls("Bash", "npm run test:browser")],
+          outOfMemory(boxRanOut(3939)),
+        ),
+        { reservedMib: 4096, usedMib: 3939 },
+      ),
+      withMemory(
+        turn("ses_grown", 2, "Run the browser tests of the checkout.", 2 * HOUR, 35, [
+          calls("Bash", "npm run test:browser"),
+          says("All 212 tests pass."),
+          costs(410_000),
+        ]),
+        { reservedMib: 8192, usedMib: 6900 },
+      ),
+      withMemory(
+        turn("ses_grown", 3, "Write down which tests are slow.", 20, 6, [
+          says("Three tests take more than a minute each. They're listed in the pull request."),
+          costs(80_000),
+        ]),
+        { reservedMib: 8192, usedMib: 1260 },
+      ),
+    ],
+  ),
+  8192,
+);
+
+const REVIEW_ROUNDS: [string, number][] = [
+  ["Read the review of the search page and list what must change.", 980],
+  ["Fix the first two points.", 1720],
+  ["Now the empty state.", 1510],
+  ["Rename the filter as the review asks.", 1330],
+  ["Run the tests of the search page.", 2640],
+  ["Fix the test that fails.", 1890],
+  ["Build the site and check the page on a phone.", 3120],
+  ["The clear button is too small there. Fix it.", 1640],
+  ["Answer the open comments.", 860],
+  ["Take the changes of main into this branch.", 1980],
+  ["Run the tests again.", 2590],
+  ["Shorten the texts of the page.", 1210],
+  ["Check that the pull request says what changed.", 790],
+  ["Mark it ready for review.", 740],
+];
+
+const LONG = withNextBox(
+  designed(
+    { sessionId: "ses_long", name: "patient crane", state: "Idle", repo: "acme/web", ago: 6, startedAgo: 9 * HOUR },
+    REVIEW_ROUNDS.map(([prompt, usedMib], index) =>
+      withMemory(turn("ses_long", index + 1, prompt, 9 * HOUR - index * 41, 7, [says("Done."), costs(110_000)]), {
+        reservedMib: 4096,
+        usedMib,
+      }),
+    ) as [TurnTranscript, ...TurnTranscript[]],
+  ),
+  4096,
+);
+
+const PLANNING = withNextBox(
+  designed(
+    {
+      sessionId: "ses_planning",
+      name: "clever robin",
+      state: "Idle",
+      personaId: "prs_foreman",
+      repo: "acme/payments-api",
+      ago: 50,
+      startedAgo: 4 * HOUR,
+    },
+    [
+      withMemory(
+        turn("ses_planning", 1, "Split the export work in small tasks.", 4 * HOUR, 11, [
+          says("There are three tasks. The first one has no open questions."),
+          costs(170_000),
+        ]),
+        { reservedMib: 2048, usedMib: 1180 },
+      ),
+      withMemory(
+        turn("ses_planning", 2, "Write them on the issue.", 60, 4, [says("They're on the issue now."), costs(60_000)]),
+        { reservedMib: 2048, usedMib: 760 },
+      ),
+    ],
+  ),
+  2048,
 );
 
 const RUNNING = withNextBox(
@@ -188,38 +380,30 @@ const personas = (): PersonaSummary[] =>
 const METRIC = "turn.memory.used";
 const HARNESS = "ClaudeCode";
 
-interface Use {
-  personaId: string;
-  repository: string;
-  turnsADay: number;
-  p90: number;
-  max: number;
-}
+const DESIGNS = [STEADY, FULL, CHANGED, RAN_OUT, LIMITED_GROUP, STOPPING, GROWN, LONG, PLANNING, RUNNING, QUEUED];
 
-const USES: Use[] = [
-  { personaId: "prs_builder", repository: "https://github.com/acme/web", turnsADay: 9, p90: 3310, max: 3994 },
-  { personaId: "prs_builder", repository: "https://github.com/acme/payments-api", turnsADay: 6, p90: 2640, max: 3120 },
-  { personaId: "prs_foreman", repository: "https://github.com/acme/payments-api", turnsADay: 5, p90: 910, max: 1180 },
-  { personaId: "prs_writer", repository: "https://github.com/acme/docs", turnsADay: 4, p90: 780, max: 1050 },
-  { personaId: "prs_light", repository: "https://github.com/acme/docs", turnsADay: 7, p90: 1020, max: 1390 },
-  { personaId: "prs_light", repository: "https://github.com/acme/web", turnsADay: 3, p90: 1240, max: 1460 },
-];
+interface MeasuredTurn {
+  turn: TurnSummary;
+  usedMib: number;
+  dimensions: Record<string, string>;
+}
 
 const nameOf = (personaId: string): string =>
   PERSONA_MEMORY.find((persona) => persona.personaId === personaId)?.name ?? personaId;
 
-const dimensionsOf = ({ personaId, repository }: Use): Record<string, string> => ({
-  personaId,
-  personaName: nameOf(personaId),
-  repository,
-  harness: HARNESS,
-});
+const MEASURED: MeasuredTurn[] = DESIGNS.flatMap(({ session, transcript }) =>
+  transcript.flatMap(({ turn }) => {
+    const usedMib = memoryOf(turn)?.usedMib;
+    if (usedMib === undefined) return [];
+    const { personaId, repository } = session;
+    return [{ turn, usedMib, dimensions: { personaId, personaName: nameOf(personaId), repository, harness: HARNESS } }];
+  }),
+);
 
-const usesMatching = (filter: readonly string[]): Use[] =>
-  USES.filter((use) => {
-    const dimensions = dimensionsOf(use);
-    return filter.every((entry) => Object.entries(dimensions).some((pair) => filterEntry(...pair) === entry));
-  });
+const measuredFor = (filter: readonly string[]): MeasuredTurn[] =>
+  MEASURED.filter(({ dimensions }) =>
+    filter.every((entry) => Object.entries(dimensions).some((pair) => filterEntry(...pair) === entry)),
+  );
 
 const MEMORY_CATALOG: MetricCatalog = {
   metrics: [
@@ -231,7 +415,7 @@ const MEMORY_CATALOG: MetricCatalog = {
       description: "The most memory in use in the box of a turn.",
       facets: ["personaId", "personaName", "repository", "harness"].map((dimension) => ({
         dimension,
-        values: [...new Set(USES.map((use) => dimensionsOf(use)[dimension] ?? ""))].map((value) => ({
+        values: [...new Set(MEASURED.map(({ dimensions }) => dimensions[dimension] ?? ""))].map((value) => ({
           value,
           seriesCount: 1,
         })),
@@ -241,77 +425,103 @@ const MEMORY_CATALOG: MetricCatalog = {
 };
 
 const DAY_MS = 24 * HOUR * 60_000;
-const HEAVIEST_DAY = 2;
 const OFFSET_MINUTES = 60;
 
 const memorySeries = (query: Parameters<TumpelApi["queryMetric"]>[1]): MetricSeriesSet => {
   const [dimension] = query.groupBy ?? [];
-  const uses = usesMatching(query.filter ?? []);
-  const groups = Map.groupBy(uses, (use) => (dimension === undefined ? "" : (dimensionsOf(use)[dimension] ?? "")));
+  const groups = Map.groupBy(measuredFor(query.filter ?? []), ({ dimensions }) =>
+    dimension === undefined ? "" : (dimensions[dimension] ?? ""),
+  );
   const days = Math.max(1, Math.round((Date.parse(query.to) - Date.parse(query.from)) / DAY_MS));
   const today = Date.parse(`${zoned(NOW, OFFSET_MINUTES).slice(0, 10)}T00:00:00+01:00`);
   return {
     metric: METRIC,
     unit: "MiB",
     bucket: "Day",
-    series: [...groups].map(([value, group]) => ({
-      group: dimension === undefined ? {} : { [dimension]: value },
-      points: Array.from({ length: days }, (_, index) => days - 1 - index).map((daysAgo) => {
-        const share = daysAgo === Math.min(HEAVIEST_DAY, days - 1) ? 1 : 0.8 + ((daysAgo * 7) % 5) / 40;
-        const count = group.reduce((total, use) => total + use.turnsADay, 0);
-        const max = Math.max(...group.map((use) => use.max)) * share;
-        const p90 = Math.max(...group.map((use) => use.p90)) * share;
-        return {
-          bucketStart: zoned(today - daysAgo * DAY_MS, OFFSET_MINUTES),
-          count,
-          sum: p90 * 0.7 * count,
-          min: p90 * 0.4,
-          max,
-          p50: p90 * 0.7,
-          p90,
-          p99: max,
-        };
-      }),
-    })),
+    series: [...groups].map(([value, group]) => {
+      const used = group.map(({ usedMib }) => usedMib).sort((left, right) => left - right);
+      const below = (share: number): number => used[Math.ceil(share * used.length) - 1] ?? 0;
+      return {
+        group: dimension === undefined ? {} : { [dimension]: value },
+        points: Array.from({ length: days }, (_, index) => days - 1 - index).map((daysAgo) => {
+          const share = daysAgo === 0 ? 1 : 0.7 + ((daysAgo * 7) % 5) / 25;
+          return {
+            bucketStart: zoned(today - daysAgo * DAY_MS, OFFSET_MINUTES),
+            count: used.length + ((daysAgo * 3) % 4),
+            sum: used.reduce((total, mib) => total + mib, 0) * share,
+            min: (used[0] ?? 0) * share,
+            max: below(1) * share,
+            p50: below(0.5) * share,
+            p90: below(0.9) * share,
+            p99: below(1) * share,
+          };
+        }),
+      };
+    }),
   };
 };
 
 const memoryTurns: TumpelApi["metricTurns"] = async (_, query) => ({
-  points: usesMatching(query.filter ?? []).flatMap((use, row) =>
-    [1, 0.72, 0.64, 0.55].map((share, index) => ({
-      turnId: `trn_memory_${row + 1}_${index + 1}`,
-      sessionId: "ses_changed",
-      at: zoned(Date.parse(query.from) + (9 + row + index * 2) * HOUR * 60_000, OFFSET_MINUTES),
-      value: use.max * share,
-      dimensions: { ...dimensionsOf(use), model: "claude-opus-5-6", outcome: "Completed" },
+  points: measuredFor(query.filter ?? [])
+    .toSorted((left, right) => right.usedMib - left.usedMib)
+    .map(({ turn: { turnId, sessionId, state, updatedAt }, usedMib, dimensions }) => ({
+      turnId,
+      sessionId,
+      at: zoned(updatedAt, OFFSET_MINUTES),
+      value: usedMib,
+      dimensions: { ...dimensions, model: "claude-opus-5-6", outcome: state },
     })),
-  ),
   cursor: "",
   finished: true,
 });
 
+export interface MemoryStart {
+  boxMemoryMib: number;
+  replaces: string | undefined;
+}
+
 export interface MemoryApi extends TumpelApi {
-  startWith: (boxMemoryMib: number) => void;
+  startWith: (start: MemoryStart) => void;
   patchSession: (sessionId: string, patch: { boxMemoryMib: number }) => Promise<MemorySession>;
 }
 
+const SAVING_FILES_MS = 4_000;
+
 export const memoryApi = (): MemoryApi => {
   const metrics = metricFakes();
-  const base = designApi([STEADY, CHANGED, RAN_OUT, RUNNING, QUEUED]);
-  const read = async (sessionId: string): Promise<MemorySession> => base.getSession(sessionId);
+  const base = designApi(DESIGNS);
+  const stored = async (sessionId: string): Promise<MemorySession> => base.getSession(sessionId);
+  const deleted = new Set<string>();
   let boxes = 0;
-  let startMib = DEFAULT_BOX_MIB;
+  let next: MemoryStart = { boxMemoryMib: DEFAULT_BOX_MIB, replaces: undefined };
   const started = async ({ personaId, prompt }: { personaId: string; prompt: string }): Promise<StartedSession> => {
+    const { boxMemoryMib, replaces } = next;
+    if (replaces !== undefined) {
+      if ((await stored(replaces)).state !== "Queued")
+        throw problem(
+          409,
+          "Conflict",
+          "The waiting session has started",
+          "It got a host and runs this work now",
+          "Open it from Sessions. No second session was started",
+        );
+      deleted.add(replaces);
+    }
     const session = await base.getSession("ses_running");
     const [turn] = await base.listTurns("ses_running");
     if (turn === undefined) throw new Error("ses_running has no turn; add one to box-memory-fixtures.ts");
-    const whole = Object.assign(await base.getTurn(turn.turnId), { prompt, boxMemory: { reservedMib: startMib } });
-    return { session: Object.assign(session, { personaId, boxMemoryMib: startMib }), turn: whole };
+    const whole = Object.assign(await base.getTurn(turn.turnId), { prompt, boxMemory: { reservedMib: boxMemoryMib } });
+    return { session: Object.assign(session, { personaId, boxMemoryMib }), turn: whole };
   };
-  return {
+  const api: MemoryApi = {
     ...base,
-    startWith: (boxMemoryMib) => {
-      startMib = boxMemoryMib;
+    startWith: (start) => {
+      next = start;
+    },
+    getSession: async (sessionId) => ({ ...(await base.getSession(sessionId)) }),
+    listSessions: async (query) => {
+      const page = await base.listSessions(query);
+      return { ...page, items: page.items.filter(({ sessionId }) => !deleted.has(sessionId)) };
     },
     startSession: started,
     startSessionFromIssue: async ({ personaId, owner, name, issueNumber }) => {
@@ -326,9 +536,13 @@ export const memoryApi = (): MemoryApi => {
     queryMetric: (metric, query) =>
       metric === METRIC ? Promise.resolve(memorySeries(query)) : metrics.queryMetric(metric, query),
     metricTurns: (metric, query) => (metric === METRIC ? memoryTurns(metric, query) : base.metricTurns(metric, query)),
-    stopSession: async (sessionId) => Object.assign(await base.getSession(sessionId), { state: "Stopped" as const }),
+    stopSession: async (sessionId) => {
+      const session = Object.assign(await base.getSession(sessionId), { state: "Stopping" as const });
+      setTimeout(() => Object.assign(session, { state: "Stopped" }), SAVING_FILES_MS);
+      return { ...session };
+    },
     sendTurn: async (sessionId, prompt) => {
-      const session = await read(sessionId);
+      const session = await stored(sessionId);
       const kept = session.state === "Stopped" ? undefined : (await base.listTurns(sessionId)).find(memoryOf);
       const boxMemory: TurnBoxMemory = {
         reservedMib: (kept === undefined ? session.boxMemoryMib : memoryOf(kept)?.reservedMib) ?? DEFAULT_BOX_MIB,
@@ -338,19 +552,7 @@ export const memoryApi = (): MemoryApi => {
       Object.assign(session, { boxId });
       return Object.assign(await base.sendTurn(sessionId, prompt), { boxMemory, boxId });
     },
-    patchSession: async (sessionId, patch) => {
-      const session = await read(sessionId);
-      if (session.state === "Queued")
-        throw problem(
-          409,
-          "Conflict",
-          "This session has no box yet",
-          "It still waits for a host",
-          "Start it again with the right memory, then archive this one",
-        );
-      return { ...Object.assign(session, patch) };
-    },
+    patchSession: async (sessionId, patch) => ({ ...Object.assign(await stored(sessionId), patch) }),
   };
+  return { ...api, getSessionView: viewOf(api) };
 };
-
-export const memoryOf = (turn: MemoryTurn): TurnBoxMemory | undefined => turn.boxMemory;
