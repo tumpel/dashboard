@@ -531,6 +531,7 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (event.event === "SubscriptionPaused" || event.event === "SubscriptionEnded") {
     return [{ queryKey: crewKeys.work(tenantId) }, { queryKey: keys.subscription(tenantId, event.sessionId) }];
   }
+  if (event.event === "SoftLimitPassed") return [];
   if ("sessionId" in event) {
     return [
       { queryKey: crewKeys.workSessions(tenantId) },
