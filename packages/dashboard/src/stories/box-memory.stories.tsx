@@ -11,7 +11,7 @@ const START = "/sessions/new?persona=prs_builder&repo=owner/repo-name";
 const PROMPT = "prompt=Fix+the+typo+on+the+pricing+page.";
 
 const AGAIN =
-  "/sessions/new?persona=prs_builder&repo=acme/web&source=prompt&memory=8192&prompt=Run+the+whole+browser+test+suite+and+fix+what+fails.";
+  "/sessions/new?persona=prs_builder&repo=acme/web&source=prompt&model=claude-opus-5-6&memory=8192&prompt=Run+the+whole+browser+test+suite+and+fix+what+fails.";
 
 const page = (path: string): Story => ({ args: { path } });
 
