@@ -9,7 +9,7 @@ import {
   SquareKanbanIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
@@ -167,9 +167,15 @@ const QueuedAlert = ({ tenantId }: { tenantId: string }) => (
   </Alert>
 );
 
+export interface MemorySlots {
+  alert: (session: SessionSummary) => ReactNode;
+  section: (view: SessionView) => ReactNode;
+}
+
 const OpenSession = ({
   tenantId,
   view,
+  memory,
   refresh,
   turnId,
   compactable,
@@ -177,6 +183,7 @@ const OpenSession = ({
 }: {
   tenantId: string;
   view: SessionView;
+  memory: MemorySlots | undefined;
   refresh: { error: Error | null; refetch: () => unknown };
   turnId: string | undefined;
   compactable: boolean;
@@ -229,7 +236,7 @@ const OpenSession = ({
           </div>
           <OriginLinks session={session} />
           {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
-          <FailureAlert tenantId={tenantId} session={session} />
+          {memory?.alert(session) ?? <FailureAlert tenantId={tenantId} session={session} />}
           {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
         </header>
         <Transcript
@@ -248,7 +255,9 @@ const OpenSession = ({
           onSent={() => turnId !== undefined && openWhole()}
         />
       </div>
-      {search.panel.length > 0 && <SessionPanel tenantId={tenantId} view={view} onClose={() => showPanel(false)} />}
+      {search.panel.length > 0 && (
+        <SessionPanel tenantId={tenantId} view={view} memory={memory?.section(view)} onClose={() => showPanel(false)} />
+      )}
       <SessionActionDialogs
         tenantId={tenantId}
         sessionId={session.sessionId}
@@ -267,10 +276,12 @@ export const SessionDetailScreen = ({
   sessionId,
   turnId,
   search,
+  memory,
 }: {
   tenantId: string;
   sessionId: string;
   turnId?: string;
+  memory?: MemorySlots;
   search: z.infer<typeof SessionViewSearchSchema>;
 }) => {
   const view = useSessionView(tenantId, sessionId);
@@ -315,6 +326,7 @@ export const SessionDetailScreen = ({
       key={sessionId}
       tenantId={tenantId}
       view={view.data}
+      memory={memory}
       refresh={view}
       turnId={turnId}
       compactable={compactable}

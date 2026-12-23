@@ -1,7 +1,7 @@
 import { type UseMutationResult, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { SessionStartFromIssueSchema } from "@tumpel/schemas";
-import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { z } from "zod";
 import {
   ApiFailure,
@@ -93,6 +93,8 @@ const SourceTabs = ({ source, onPick }: { source: StartSource; onPick: (source: 
     ))}
   </div>
 );
+
+export type MemorySlot = (persona: PersonaSummary | undefined) => ReactNode;
 
 const personaHint = (persona: PersonaSummary | undefined): string =>
   persona === undefined
@@ -339,10 +341,12 @@ const useRepositorySearch = (tenantId: string, acceptsTyped: boolean, reset: () 
 const IssueForm = ({
   tenantId,
   personas,
+  memory,
   onWritePrompt,
 }: {
   tenantId: string;
   personas: PersonaSummary[];
+  memory: MemorySlot | undefined;
   onWritePrompt: () => void;
 }) => {
   const api = useTenantApi(tenantId);
@@ -480,6 +484,7 @@ const IssueForm = ({
             />
           </Field>
           <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          {memory?.(personas.find((persona) => persona.personaId === personaId))}
           {prebuild.choice}
           {issueNumber !== null && fieldError === null && (
             <div className="grid gap-1 rounded-lg border bg-muted/50 p-3 text-sm">
@@ -497,7 +502,15 @@ const IssueForm = ({
   );
 };
 
-const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: PersonaSummary[] }) => {
+const PromptForm = ({
+  tenantId,
+  personas,
+  memory,
+}: {
+  tenantId: string;
+  personas: PersonaSummary[];
+  memory: MemorySlot | undefined;
+}) => {
   const api = useTenantApi(tenantId);
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
@@ -534,6 +547,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
             onPick={pick}
           />
           <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          {memory?.(personas.find((persona) => persona.personaId === personaId))}
           {prebuild.choice}
           <Field id={promptId} label="Prompt" error={null} hint={null}>
             <Textarea
@@ -555,7 +569,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   );
 };
 
-export const StartSessionScreen = () => {
+export const StartSessionScreen = ({ memory }: { memory?: MemorySlot }) => {
   const { tenantId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
@@ -606,9 +620,9 @@ export const StartSessionScreen = () => {
       );
     }
     if (source === "issue") {
-      return <IssueForm tenantId={tenantId} personas={personas.data} onWritePrompt={writePrompt} />;
+      return <IssueForm tenantId={tenantId} personas={personas.data} memory={memory} onWritePrompt={writePrompt} />;
     }
-    return <PromptForm tenantId={tenantId} personas={personas.data} />;
+    return <PromptForm tenantId={tenantId} personas={personas.data} memory={memory} />;
   };
   return (
     <>

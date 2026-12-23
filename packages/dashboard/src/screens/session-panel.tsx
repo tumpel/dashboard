@@ -202,10 +202,12 @@ const SubscriptionFacts = ({
 export const SessionPanel = ({
   tenantId,
   view,
+  memory,
   onClose,
 }: {
   tenantId: string;
   view: SessionView;
+  memory?: ReactNode;
   onClose: () => void;
 }) => {
   const { session } = view;
@@ -232,6 +234,7 @@ export const SessionPanel = ({
           onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
         />
       </ReadSection>
+      {memory}
       <ReadSection title="Subscription" description="What wakes this session up on its own.">
         <ReadRows read={subscription}>
           {(found) =>
