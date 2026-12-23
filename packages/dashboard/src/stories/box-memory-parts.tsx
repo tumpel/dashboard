@@ -17,6 +17,7 @@ import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useTurn, useTurns } from "../queries";
 import { useSendTurn } from "../screens/session-composer";
+import { sessionListKey } from "../session-list";
 import { showChangedSession } from "../session-view";
 import {
   DEFAULT_BOX_MIB,
@@ -237,6 +238,7 @@ const ChangeForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView;
     mutationFn: (boxMemoryMib: number) => api.patchSession(session.sessionId, { boxMemoryMib }),
     onSuccess: (changed) => {
       showChangedSession(queryClient, session.tenantId, changed);
+      void queryClient.invalidateQueries({ queryKey: sessionListKey(session.tenantId) });
       onClose();
     },
   });
@@ -288,6 +290,11 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
   const next = nextBoxOf(session);
   const toCome = boxToCome(session);
   const [askedForFirstBox, setAskedForFirstBox] = useState(false);
+  const [formClosed, setFormClosed] = useState(false);
+  const close = () => {
+    setFormClosed(true);
+    dialog.close();
+  };
   const open = () => {
     setAskedForFirstBox(toCome === "first");
     openForm();
@@ -298,7 +305,7 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
         {now === undefined && session.state === "Starting" && <Row title="This box" aside="Starting" />}
         {now !== undefined && <Row title="This box" aside={<BoxNumber mib={now} />} />}
         {dialog.isOpen(MEMORY_HASH) ? (
-          <ChangeForm api={api} view={view} onClose={dialog.close} />
+          <ChangeForm api={api} view={view} onClose={close} />
         ) : (
           <Row
             title={toCome === "first" ? "First box" : "Next box"}
@@ -308,6 +315,7 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
                 <Button
                   size="sm"
                   variant="secondary"
+                  autoFocus={formClosed}
                   aria-label={`Change the memory of the ${toCome} box`}
                   onClick={open}
                 >
