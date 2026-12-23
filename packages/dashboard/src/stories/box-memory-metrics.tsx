@@ -59,6 +59,13 @@ const rowsOf = (set: MetricSeriesSet, dimension: Dimension): UseRow[] =>
 
 const reservedBy = (persona: PersonaSummary | undefined): number => persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
 
+const groupFor = (
+  personas: readonly PersonaSummary[] | undefined,
+  dimension: Dimension,
+  value: string,
+): Record<string, string> =>
+  dimension === "repository" ? { repository: value } : { personaName: recordedPersonaName(personas ?? [], value) };
+
 const RowName = ({ scope, dimension, value }: { scope: CardScope; dimension: Dimension; value: string }) => {
   const { tenantId } = scope.view;
   const personas = usePersonas(tenantId);
@@ -100,7 +107,7 @@ const UseCells = ({
         <span className="grid justify-items-end gap-1">
           <button
             type="button"
-            className="text-right text-primary hover:underline max-sm:min-h-0"
+            className="text-right text-primary hover:underline"
             onClick={() => openPanel(METRIC, Date.parse(row.heaviestAt), group)}
           >
             {formatMib(row.heaviestMib)}
@@ -127,6 +134,7 @@ const Breakdown = ({
   columns: number;
 }) => {
   const inner = OTHER[dimension];
+  const personas = usePersonas(scope.view.tenantId);
   const query = useSeries(scope, METRIC, [inner], [filterEntry(dimension, value)]);
   if (query.data === undefined)
     return (
@@ -145,7 +153,12 @@ const Breakdown = ({
       <TableCell data-mobile="primary" className="wrap-anywhere text-muted-foreground sm:pl-10">
         <RowName scope={scope} dimension={inner} value={row.key} />
       </TableCell>
-      <UseCells scope={scope} row={row} group={{ [dimension]: value, [inner]: row.key }} reservedMib={undefined} />
+      <UseCells
+        scope={scope}
+        row={row}
+        group={{ ...groupFor(personas.data, dimension, value), ...groupFor(personas.data, inner, row.key) }}
+        reservedMib={undefined}
+      />
       {columns > 4 && <TableCell />}
     </TableRow>
   ));
@@ -204,7 +217,12 @@ const UseCard = ({ scope, title, dimension }: { scope: CardScope; title: string;
                             <RowName scope={scope} dimension={dimension} value={row.key} />
                           </span>
                         </TableCell>
-                        <UseCells scope={scope} row={row} group={{ [dimension]: row.key }} reservedMib={reservedMib} />
+                        <UseCells
+                          scope={scope}
+                          row={row}
+                          group={groupFor(personas.data, dimension, row.key)}
+                          reservedMib={reservedMib}
+                        />
                         {reservedMib !== undefined && (
                           <TableCell data-label="Persona reserves" className="tabular-nums sm:text-right">
                             {formatMib(reservedMib)}

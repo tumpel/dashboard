@@ -15,7 +15,7 @@ import { useMessageScroller } from "../components/ui/message-scroller";
 import { formatMib, repositoryLabel, takesPrompts, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { useTurn } from "../queries";
+import { useTurn, useTurns } from "../queries";
 import { useSendTurn } from "../screens/session-composer";
 import { showChangedSession } from "../session-view";
 import {
@@ -185,6 +185,8 @@ const hintFor = (turns: readonly TurnSummary[]): string => {
   return `The heaviest turn used ${formatMib(Math.max(...used))}. A box needs more than that.`;
 };
 
+const showInMiddle = (row: HTMLLIElement | null) => row?.scrollIntoView({ block: "center" });
+
 const NextBoxForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView; onClose: () => void }) => {
   const id = useId();
   const queryClient = useQueryClient();
@@ -203,7 +205,7 @@ const NextBoxForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView
     if (typed !== null) save.mutate(typed);
   };
   return (
-    <li className="py-3">
+    <li ref={showInMiddle} className="py-3">
       <form className="grid gap-3" onSubmit={submit}>
         <Field
           id={id}
@@ -273,23 +275,9 @@ const useMemoryNavigation = () => {
   };
 };
 
-const NextBoxNote = ({ running, onStop }: { running: boolean; onStop: () => void }) => (
-  <>
-    <Nothing>
-      The change starts with the next box. The session gets one after it rests for a while, or at once when you stop it
-      and send a prompt.
-    </Nothing>
-    {!running && (
-      <Button variant="secondary" className="justify-self-start" onClick={onStop}>
-        Stop the session
-      </Button>
-    )}
-  </>
-);
-
 const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
   const dialog = useHashDialog();
-  const { openForm, askToStop } = useMemoryNavigation();
+  const { openForm } = useMemoryNavigation();
   const { session } = view;
   const now = boxNowOf(view);
   const next = nextBoxOf(session);
@@ -313,7 +301,12 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
           />
         )}
       </Rows>
-      {now !== undefined && now !== next && <NextBoxNote running={session.state === "Running"} onStop={askToStop} />}
+      {now !== undefined && now !== next && (
+        <Nothing>
+          The change starts with the next box. The session gets one after it rests for a while, or at once when you stop
+          it and send a prompt.
+        </Nothing>
+      )}
     </>
   );
 };
@@ -340,12 +333,13 @@ const TurnsMemory = ({ turns }: { turns: readonly TurnSummary[] }) => {
 };
 
 export const MemorySection = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
-  const { session, turns } = view;
+  const { session } = view;
+  const turns = useTurns(session.tenantId, view).data ?? view.turns.items;
   return (
     <ReadSection title="Memory" description="What each box of this session reserves on its host.">
       {session.state === "Queued" && <QueuedMemory session={session} />}
       {session.state !== "Queued" && takesPrompts(session) && <Boxes api={api} view={view} />}
-      <TurnsMemory turns={turns.items} />
+      <TurnsMemory turns={turns} />
     </ReadSection>
   );
 };
