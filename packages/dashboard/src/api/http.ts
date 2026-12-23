@@ -321,7 +321,8 @@ export const createHttpApi = (
           "BulkSessionEditResultSchema",
           client.POST("/v1/sessions/bulk-edit", {
             body: { sessionIds: batch, edit: { kind: "Archive" } },
-            fetch: limitedFetch(BULK_EDIT_LIMIT_MS),
+            fetch: async (request) =>
+              cancelled.aborted ? Response.json({ results: [] }) : limitedFetch(BULK_EDIT_LIMIT_MS)(request),
           }),
           undefined,
           BULK_EDIT_LIMIT_MS,

@@ -852,34 +852,24 @@ test("bulk archive sends 120 sessions in three requests and shows the refused on
   await waitFor(() => assert.equal(screen.getAllByText("calm heron").length, 2), { timeout: 10_000 });
 });
 
-const confirmBulkArchive = async (
-  count: number,
-  onUnrecognised?: (unrecognised: unknown[]) => void,
-): Promise<ReturnType<typeof within>> => {
+test("cancelling a bulk archive sends no further batch and keeps the open sessions selected", async () => {
   root?.unmount();
   document.body.innerHTML = "";
-  listedSessions = Array.from({ length: count }, (_, index) => session(`ses_${index}`, "calm heron", "Idle", 10));
+  listedSessions = Array.from({ length: 60 }, (_, index) => session(`ses_${index}`, "calm heron", "Idle", 10));
   refusedArchives = [];
-  unknownArchives = [];
-  bulkEditAnswered = undefined;
-  bulkEditFails = false;
   bulkEdits.length = 0;
-  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  root = renderApp(apiOrigin, "/t/tnt_a/sessions", onUnrecognised);
-
-  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
-  if (count > 50) fireEvent.click(await screen.findByText("Show more sessions", undefined, { timeout: 10_000 }));
-  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, count), { timeout: 10_000 });
-  fireEvent.click(screen.getByText("Select all"));
-  await screen.findByText(`${count} selected`);
-  fireEvent.click(screen.getByText("Archive"));
-  return within(await screen.findByRole("dialog", undefined, { timeout: 10_000 }));
-};
-
-test("cancelling a bulk archive sends no further batch and keeps the open sessions selected", async () => {
-  const dialog = await confirmBulkArchive(60);
   const held = Promise.withResolvers<void>();
   bulkEditAnswered = held.promise;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
+  fireEvent.click(await screen.findByText("Show more sessions", undefined, { timeout: 10_000 }));
+  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, 60), { timeout: 10_000 });
+  fireEvent.click(screen.getByText("Select all"));
+  await screen.findByText("60 selected");
+  fireEvent.click(screen.getByText("Archive"));
+  const dialog = within(await screen.findByRole("dialog", undefined, { timeout: 10_000 }));
   fireEvent.click(dialog.getByRole("button", { name: "Archive 60" }));
   await waitFor(() => assert.equal(bulkEdits.length, 1));
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
@@ -893,8 +883,19 @@ test("cancelling a bulk archive sends no further batch and keeps the open sessio
 });
 
 test("a bulk archive that lost its answer keeps its error when the refreshed list is empty", async () => {
-  const dialog = await confirmBulkArchive(2);
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = [session("ses_0", "calm heron", "Idle", 10), session("ses_1", "calm heron", "Idle", 10)];
   bulkEditFails = true;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
+  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, 2), { timeout: 10_000 });
+  fireEvent.click(screen.getByText("Select all"));
+  await screen.findByText("2 selected");
+  fireEvent.click(screen.getByText("Archive"));
+  const dialog = within(await screen.findByRole("dialog", undefined, { timeout: 10_000 }));
   listedSessions = [];
   fireEvent.click(dialog.getByRole("button", { name: "Archive 2" }));
 
@@ -909,8 +910,20 @@ test("a bulk archive that lost its answer keeps its error when the refreshed lis
 
 test("a bulk archive outcome this version does not know is never counted as archived", async () => {
   const unrecognised: unknown[] = [];
-  const dialog = await confirmBulkArchive(2, (values) => unrecognised.push(...values));
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = [session("ses_0", "calm heron", "Idle", 10), session("ses_1", "calm heron", "Idle", 10)];
+  bulkEditFails = false;
   unknownArchives = ["ses_1"];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions", (values) => unrecognised.push(...values));
+
+  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
+  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, 2), { timeout: 10_000 });
+  fireEvent.click(screen.getByText("Select all"));
+  await screen.findByText("2 selected");
+  fireEvent.click(screen.getByText("Archive"));
+  const dialog = within(await screen.findByRole("dialog", undefined, { timeout: 10_000 }));
   listedSessions = listedSessions.slice(1);
   fireEvent.click(dialog.getByRole("button", { name: "Archive 2" }));
 
