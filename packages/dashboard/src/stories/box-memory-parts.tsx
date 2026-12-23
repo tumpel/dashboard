@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { CircleAlertIcon, RotateCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { z } from "zod";
@@ -91,9 +91,9 @@ const ReplacesNotice = ({ tenantId, sessionId }: { tenantId: string; sessionId: 
   if (waiting.state !== "Queued")
     return (
       <Alert>
-        <AlertTitle>{sessionLabel(waiting)} has a host now</AlertTitle>
+        <AlertTitle>{sessionLabel(waiting)} has started already</AlertTitle>
         <AlertDescription className="text-pretty">
-          It runs this work already, so you don't need a second session.
+          This work runs in that session, so you don't need a second one.
         </AlertDescription>
         <Button
           size="sm"
@@ -389,13 +389,17 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
 
 const TurnsMemory = ({ turns }: { turns: readonly TurnSummary[] }) => {
   const [all, setAll] = useState(false);
+  const { turnId: openTurnId } = useParams({ strict: false });
   const rows = turns.flatMap((turn, newer) => {
     const memory = memoryOf(turn);
-    return memory === undefined ? [] : [{ turn, memory, title: `Turn ${turns.length - newer}` }];
+    const title = `Turn ${turns.length - newer}${turn.turnId === openTurnId ? " · open now" : ""}`;
+    return memory === undefined ? [] : [{ turn, memory, title }];
   });
   if (rows.length === 0) return null;
   const heaviest = rows.toSorted((left, right) => (right.memory.usedMib ?? 0) - (left.memory.usedMib ?? 0))[0];
-  const shown = all ? rows : rows.filter((row, newer) => newer < NEWEST_TURNS || row === heaviest);
+  const shown = all
+    ? rows
+    : rows.filter((row, newer) => newer < NEWEST_TURNS || row === heaviest || row.turn.turnId === openTurnId);
   return (
     <>
       <div className="pt-1 text-sm">
