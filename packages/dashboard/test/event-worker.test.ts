@@ -245,6 +245,38 @@ test("two tabs on one sign-in share one socket and receive its events", async (t
   assert.equal(tabs.sockets.length, 1);
 });
 
+test("a passed soft limit reaches the tab without an update notice", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const opened = tabs.nextSocket();
+  const ready = Promise.withResolvers<void>();
+  const received = Promise.withResolvers<string>();
+  const notices: unknown[][] = [];
+  tabs.attach(
+    createAuth(origin, origin),
+    { onReady: () => ready.resolve(), onEvent: (event) => received.resolve(event.event) },
+    (values) => notices.push(values),
+  );
+  const socket = await opened;
+  socket.receive({ event: "EventsReady", lastEventId: 0 });
+  await ready.promise;
+  socket.receive({
+    event: "SoftLimitPassed",
+    eventId: 1,
+    tenantId: "tenant-a",
+    createdAt: 60_000,
+    sessionId: "ses_1",
+    limit: "Writes",
+    scope: "Tenant",
+    softPerMinute: 120,
+    used: 121,
+    since: 0,
+    most: { client: { kind: "Session", sessionId: "ses_1" }, used: 90, calls: [{ call: "sendTurn", used: 90 }] },
+  });
+
+  assert.equal(await received.promise, "SoftLimitPassed");
+  assert.deepEqual(notices, []);
+});
+
 test("the first ready frame refreshes an active view past its first read", async (t) => {
   const tabs = tabsAndSockets(t);
   const client = new QueryClient();

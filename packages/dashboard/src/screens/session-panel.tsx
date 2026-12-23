@@ -52,6 +52,7 @@ const EVENT_NAMES: Partial<Record<Subscription["events"][number], string>> = {
   SubscriptionEnded: "ended work",
   StartRefused: "a refused start",
   CapacityAvailable: "room on a host",
+  SoftLimitPassed: "requests nearing a limit",
 };
 
 const EVENT_LIST = new Intl.ListFormat("en-GB", { type: "disjunction" });
