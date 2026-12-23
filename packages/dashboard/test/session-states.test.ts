@@ -174,6 +174,8 @@ let pricedTranscript: { lines: { lineSeq: number; costMicroUsd: number }[]; fini
 let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
+let refusedArchives: string[] = [];
+const bulkEdits: { sessionIds: string[]; edit: unknown }[] = [];
 const sentPrompts: string[] = [];
 const suspendedTurnReads: string[] = [];
 let suspendedTurns: object | undefined;
@@ -248,8 +250,39 @@ before(async () => {
     if (request.method === "POST" && url.pathname === "/v1/sessions/ses_queued/archive") {
       return reply(200, { ...queuedSession, state: queuedArchiveState, updatedAt: 11 });
     }
-    if (request.method === "POST" && url.pathname === "/v1/sessions/ses_stopped/archive") {
-      return reply(200, { ...stoppedSession, state: "Archived", updatedAt: 11 });
+    if (request.method === "POST" && url.pathname === "/v1/sessions/bulk-edit") {
+      let body = "";
+      request.setEncoding("utf8");
+      request.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        const sent: { sessionIds: string[]; edit: unknown } = JSON.parse(body);
+        bulkEdits.push(sent);
+        const results = sent.sessionIds.map((sessionId) =>
+          refusedArchives.includes(sessionId)
+            ? {
+                kind: "Refused",
+                sessionId,
+                problem: {
+                  code: "SessionNotStopped",
+                  title: "Session not stopped",
+                  detail: `session ${sessionId} is Running`,
+                  fix: "Wait until it stops",
+                },
+              }
+            : {
+                kind: "Edited",
+                sessionId,
+                session:
+                  sessionId === "ses_queued"
+                    ? { ...queuedSession, state: queuedArchiveState }
+                    : session(sessionId, sessionId, "Archived", 11),
+              },
+        );
+        reply(200, { results });
+      });
+      return;
     }
     if (url.pathname === "/v1/hosts") return reply(200, page([host]));
     if (url.pathname === "/v1/personas") return reply(200, page([persona]));
@@ -257,7 +290,12 @@ before(async () => {
     if (url.pathname === "/v1/triggers") return reply(200, page([]));
     if (url.pathname === "/v1/harnesses") return reply(200, page([compactHarness]));
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
-    if (url.pathname === "/v1/sessions") return reply(200, page(listedSessions));
+    if (url.pathname === "/v1/sessions") {
+      const start = Number(url.searchParams.get("after")?.split(":")[1] ?? 0);
+      const end = start + Number(url.searchParams.get("limit"));
+      const nextCursor = end < listedSessions.length ? `1:${end}` : null;
+      return reply(200, { items: listedSessions.slice(start, end), nextCursor });
+    }
     if (url.pathname === "/v1/sessions/ses_priced/transcript") {
       const after = Number(url.searchParams.get("after"));
       const lines = pricedTranscript.lines
@@ -763,4 +801,41 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   await screen.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
   await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
   await screen.findByText("No sessions yet");
+});
+
+test("bulk archive sends 120 sessions in three requests and shows the refused ones", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = Array.from({ length: 120 }, (_, index) => session(`ses_${index}`, `session ${index}`, "Idle", 10));
+  const sessionIds = listedSessions.map(({ sessionId }) => sessionId);
+  refusedArchives = ["ses_7", "ses_110"];
+  bulkEdits.length = 0;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions");
+
+  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
+  for (const loaded of [50, 100]) {
+    await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, loaded));
+    fireEvent.click(screen.getByText("Show more sessions"));
+  }
+  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, 120));
+  fireEvent.click(screen.getByText("Select all"));
+  fireEvent.click(screen.getByText("Archive"));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Archive 120" }));
+
+  await dialog.findByText("2 of 120 sessions were not archived");
+  assert.deepEqual(
+    dialog.getAllByRole("listitem").map(({ textContent }) => textContent),
+    [
+      "owner/repo-name: session ses_7 is Running. Wait until it stops",
+      "owner/repo-name: session ses_110 is Running. Wait until it stops",
+    ],
+  );
+  const edit = { kind: "Archive" };
+  assert.deepEqual(bulkEdits, [
+    { sessionIds: sessionIds.slice(0, 50), edit },
+    { sessionIds: sessionIds.slice(50, 100), edit },
+    { sessionIds: sessionIds.slice(100), edit },
+  ]);
 });

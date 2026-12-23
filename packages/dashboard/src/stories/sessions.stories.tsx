@@ -141,12 +141,14 @@ export const ArchiveMixedSelection: Story = {
         items: [QUEUED, ...SESSIONS.filter((session) => session.sessionId === "ses_6")],
         nextCursor: null,
       }),
-      archiveSession: async (sessionId) => {
-        if (sessionId === QUEUED.sessionId) return QUEUED;
-        const session = SESSIONS.find((item) => item.sessionId === sessionId);
-        if (session === undefined) throw new Error(`No story session ${sessionId}; add it to SESSIONS in harness.tsx`);
-        return { ...session, state: "Archived" };
-      },
+      archiveSessions: async (sessionIds) =>
+        sessionIds.map((sessionId) => {
+          if (sessionId === QUEUED.sessionId) return { kind: "Edited", sessionId, session: QUEUED };
+          const session = SESSIONS.find((item) => item.sessionId === sessionId);
+          if (session === undefined)
+            throw new Error(`No story session ${sessionId}; add it to SESSIONS in harness.tsx`);
+          return { kind: "Edited", sessionId, session: { ...session, state: "Archived" } };
+        }),
     }),
   },
   play: async () => {

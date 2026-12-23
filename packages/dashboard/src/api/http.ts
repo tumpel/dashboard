@@ -9,6 +9,7 @@ import type { TokenLookup } from "../auth/oauth";
 import { followEvents } from "./event-tab.ts";
 import {
   ApiFailure,
+  type BulkSessionEditOutcome,
   type Decoded,
   type DecodeKey,
   type PersonaFileUpload,
@@ -27,6 +28,7 @@ type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { s
 
 const REQUEST_LIMIT_MS = 15_000;
 const MISTRAL_SIGN_IN_LIMIT_MS = 45_000;
+const BULK_EDIT_LIMIT_MS = 45_000;
 
 const limitedFetch =
   (limitMs: number) =>
@@ -75,13 +77,12 @@ const answered = async (
 };
 
 const PAGE_ITEM_LIMIT = 100;
+const BULK_EDIT_SESSION_LIMIT = 50;
 type Page<T> = { items: T[]; nextCursor: string | null };
 type OlderPersona = Extract<ReturnType<typeof decodeV81<"PersonaSchema">>, { success: true }>["data"];
 
-const chunksOf = (rows: readonly unknown[]): unknown[][] =>
-  Array.from({ length: Math.ceil(rows.length / PAGE_ITEM_LIMIT) }, (_, index) =>
-    rows.slice(index * PAGE_ITEM_LIMIT, (index + 1) * PAGE_ITEM_LIMIT),
-  );
+const chunksOf = <T>(rows: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(rows.length / size) }, (_, index) => rows.slice(index * size, (index + 1) * size));
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -154,7 +155,7 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
     ): Promise<T[]> => {
       let data = await answered(operation, request(), notify);
       if (Array.isArray(data))
-        return chunksOf(data).flatMap(
+        return chunksOf(data, PAGE_ITEM_LIMIT).flatMap(
           (rows) => decoded(operation, decodePage({ items: rows, nextCursor: null })).items,
         );
       const items: T[] = [];
@@ -311,6 +312,23 @@ export const createHttpApi = (
         "SessionSchema",
         client.POST("/v1/sessions/{sessionId}/archive", { params: { path: { sessionId } } }),
       ),
+    archiveSessions: async (sessionIds) => {
+      const outcomes: BulkSessionEditOutcome[] = [];
+      for (const batch of chunksOf(sessionIds, BULK_EDIT_SESSION_LIMIT)) {
+        const { results } = await settle(
+          "Sessions_bulkEdit",
+          "BulkSessionEditResultSchema",
+          client.POST("/v1/sessions/bulk-edit", {
+            body: { sessionIds: batch, edit: { kind: "Archive" } },
+            fetch: limitedFetch(BULK_EDIT_LIMIT_MS),
+          }),
+          undefined,
+          BULK_EDIT_LIMIT_MS,
+        );
+        outcomes.push(...results);
+      }
+      return outcomes;
+    },
     listTurns: (sessionId, from) =>
       settlePages(
         "Turns_list",

@@ -91,6 +91,7 @@ export interface EventSubscription {
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Decoded<"SessionSchema">;
+export type BulkSessionEditOutcome = Decoded<"BulkSessionEditResultSchema">["results"][number];
 export type SessionPage = Decoded<"SessionPageSchema">;
 export type SessionSummary = SessionPage["items"][number];
 export type SessionView = Decoded<"SessionViewSchema">;
@@ -254,12 +255,6 @@ export const failureOf = (error: unknown): Failure =>
     ? error.failure
     : { kind: "Unexpected", status: 0, detail: error instanceof Error ? error.message : String(error) };
 
-export const refusedAlone = (error: unknown): error is ApiFailure =>
-  error instanceof ApiFailure &&
-  error.failure.kind === "Problem" &&
-  error.failure.status !== 401 &&
-  error.failure.status !== 403;
-
 export const problemCode = (error: unknown): Problem["code"] | null =>
   error instanceof ApiFailure && error.failure.kind === "Problem" ? error.failure.problem.code : null;
 
@@ -283,6 +278,7 @@ export interface TumpelApi {
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;
+  archiveSessions(sessionIds: readonly string[]): Promise<BulkSessionEditOutcome[]>;
   listTurns(sessionId: string, after?: string): Promise<TurnSummary[]>;
   listOlderTurns(sessionId: string, after: string): Promise<TurnPage>;
   getTurn(turnId: string): Promise<Turn>;

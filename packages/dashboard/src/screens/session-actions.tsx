@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast as notify } from "sonner";
-import { type ApiFailure, failureOf, refusedAlone, type Session, type SessionSummary } from "../api/port";
-import { wordingOf } from "../api/wording";
+import type { Session, SessionSummary } from "../api/port";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -158,17 +157,11 @@ export const ArchiveSessionsDialog = ({
   const [sessions] = useState(chosen);
   const includesQueued = sessions.some((session) => session.state === "Queued");
   const run = useMutation({
-    mutationFn: async (): Promise<{ session: SessionSummary; failure: ApiFailure }[]> => {
-      const settled = await Promise.allSettled(sessions.map((session) => api.archiveSession(session.sessionId)));
-      void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
-      const fault = settled.find((outcome) => outcome.status === "rejected" && !refusedAlone(outcome.reason));
-      if (fault?.status === "rejected") throw fault.reason;
-      return settled.flatMap((outcome, index) => {
-        const session = sessions[index];
-        if (outcome.status === "fulfilled" || session === undefined || !refusedAlone(outcome.reason)) return [];
-        return [{ session, failure: outcome.reason }];
-      });
+    mutationFn: async () => {
+      const outcomes = await api.archiveSessions(sessions.map(({ sessionId }) => sessionId));
+      return outcomes.filter((outcome) => outcome.kind === "Refused");
     },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) }),
     onSuccess: (refused) => {
       onArchived();
       if (refused.length > 0) return;
@@ -198,12 +191,12 @@ export const ArchiveSessionsDialog = ({
               {refused.length} of {sessions.length} sessions were not archived
             </p>
             <ul className="grid gap-1">
-              {refused.map(({ session, failure }) => {
-                const wording = wordingOf(failureOf(failure));
+              {sessions.map(({ sessionId, repository }) => {
+                const problem = refused.find((outcome) => outcome.sessionId === sessionId)?.problem;
+                if (problem === undefined) return null;
                 return (
-                  <li key={session.sessionId}>
-                    <span className="font-medium">{repositoryLabel(session.repository)}</span>: {wording.detail}.{" "}
-                    {wording.fix}
+                  <li key={sessionId}>
+                    <span className="font-medium">{repositoryLabel(repository)}</span>: {problem.detail}. {problem.fix}
                   </li>
                 );
               })}
