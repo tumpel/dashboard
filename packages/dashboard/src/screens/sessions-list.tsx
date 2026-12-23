@@ -390,7 +390,7 @@ const SessionList = ({
         </div>
       );
     }
-    if (rows.length === 0) return <NoMatch onClear={() => onChange(NO_FILTERS)} />;
+    if (rows.length === 0) return archiving ? null : <NoMatch onClear={() => onChange(NO_FILTERS)} />;
     return (
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
         {rows.map((session) =>
@@ -423,7 +423,7 @@ const SessionList = ({
     );
   };
 
-  if (sessions.data?.length === 0 && !filtered && !sessions.isPlaceholderData)
+  if (sessions.data?.length === 0 && !filtered && !sessions.isPlaceholderData && !archiving)
     return <NoSessions tenantId={tenantId} />;
   return (
     <>

@@ -175,6 +175,9 @@ let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
 let refusedArchives: string[] = [];
+let unknownArchives: string[] = [];
+let bulkEditAnswered: Promise<void> | undefined;
+let bulkEditFails = false;
 const bulkEdits: { sessionIds: string[]; edit: unknown }[] = [];
 const sentPrompts: string[] = [];
 const suspendedTurnReads: string[] = [];
@@ -256,29 +259,36 @@ before(async () => {
       request.on("data", (chunk: string) => {
         body += chunk;
       });
-      request.on("end", () => {
+      request.on("end", async () => {
         const sent: { sessionIds: string[]; edit: unknown } = JSON.parse(body);
         bulkEdits.push(sent);
+        await bulkEditAnswered;
+        if (bulkEditFails) {
+          request.socket.destroy();
+          return;
+        }
         const results = sent.sessionIds.map((sessionId) =>
-          refusedArchives.includes(sessionId)
-            ? {
-                kind: "Refused",
-                sessionId,
-                problem: {
-                  code: "SessionNotStopped",
-                  title: "Session not stopped",
-                  detail: `session ${sessionId} is Running`,
-                  fix: "Wait until it stops",
+          unknownArchives.includes(sessionId)
+            ? { kind: "Deferred", sessionId }
+            : refusedArchives.includes(sessionId)
+              ? {
+                  kind: "Refused",
+                  sessionId,
+                  problem: {
+                    code: "SessionNotStopped",
+                    title: "Session not stopped",
+                    detail: `session ${sessionId} is Running`,
+                    fix: "Wait until it stops",
+                  },
+                }
+              : {
+                  kind: "Edited",
+                  sessionId,
+                  session:
+                    sessionId === "ses_queued"
+                      ? { ...queuedSession, state: queuedArchiveState }
+                      : session(sessionId, "still heron", "Archived", 11),
                 },
-              }
-            : {
-                kind: "Edited",
-                sessionId,
-                session:
-                  sessionId === "ses_queued"
-                    ? { ...queuedSession, state: queuedArchiveState }
-                    : session(sessionId, "still heron", "Archived", 11),
-              },
         );
         reply(200, { results });
       });
@@ -782,7 +792,7 @@ test("stop and archive follow the response when a queued start began before conf
   }
 });
 
-test("bulk archive says that a mixed selection deleted its queued starts", async () => {
+test("bulk archive closes without a message when every session is archived or deleted", async () => {
   root?.unmount();
   document.body.innerHTML = "";
   listedSessions = [queuedSession, stoppedSession];
@@ -797,10 +807,9 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
   const dialog = await screen.findByRole("dialog");
   listedSessions = [];
   fireEvent.click(within(dialog).getByRole("button", { name: "Archive 2" }));
-  await screen.findByText("Archived 2 sessions. The transcripts stay readable.");
-  await screen.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
-  await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
+  await waitFor(() => assert.equal(screen.queryAllByRole("dialog").length, 0));
   await screen.findByText("No sessions yet");
+  assert.equal(screen.queryAllByText(/Archived 2 sessions/).length, 0);
 });
 
 test("bulk archive sends 120 sessions in three requests and shows the refused ones", async () => {
@@ -841,4 +850,71 @@ test("bulk archive sends 120 sessions in three requests and shows the refused on
     { sessionIds: sessionIds.slice(100), edit },
   ]);
   await waitFor(() => assert.equal(screen.getAllByText("calm heron").length, 2), { timeout: 10_000 });
+});
+
+const confirmBulkArchive = async (
+  count: number,
+  onUnrecognised?: (unrecognised: unknown[]) => void,
+): Promise<ReturnType<typeof within>> => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = Array.from({ length: count }, (_, index) => session(`ses_${index}`, "calm heron", "Idle", 10));
+  refusedArchives = [];
+  unknownArchives = [];
+  bulkEditAnswered = undefined;
+  bulkEditFails = false;
+  bulkEdits.length = 0;
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions", onUnrecognised);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
+  if (count > 50) fireEvent.click(await screen.findByText("Show more sessions", undefined, { timeout: 10_000 }));
+  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, count), { timeout: 10_000 });
+  fireEvent.click(screen.getByText("Select all"));
+  await screen.findByText(`${count} selected`);
+  fireEvent.click(screen.getByText("Archive"));
+  return within(await screen.findByRole("dialog", undefined, { timeout: 10_000 }));
+};
+
+test("cancelling a bulk archive sends no further batch and keeps the open sessions selected", async () => {
+  const dialog = await confirmBulkArchive(60);
+  const held = Promise.withResolvers<void>();
+  bulkEditAnswered = held.promise;
+  fireEvent.click(dialog.getByRole("button", { name: "Archive 60" }));
+  await waitFor(() => assert.equal(bulkEdits.length, 1));
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await dialog.findByRole("button", { name: "Stopping..." });
+  listedSessions = listedSessions.slice(50);
+  held.resolve();
+
+  await waitFor(() => assert.equal(screen.queryAllByRole("dialog").length, 0), { timeout: 10_000 });
+  await screen.findByText("10 selected", undefined, { timeout: 10_000 });
+  assert.equal(bulkEdits.length, 1);
+});
+
+test("a bulk archive that lost its answer keeps its error when the refreshed list is empty", async () => {
+  const dialog = await confirmBulkArchive(2);
+  bulkEditFails = true;
+  listedSessions = [];
+  fireEvent.click(dialog.getByRole("button", { name: "Archive 2" }));
+
+  await waitFor(() => assert.equal(screen.queryAllByText("calm heron").length, 0), { timeout: 10_000 });
+  const shown = within(screen.getByRole("dialog"));
+  shown.getByText("The control plane did not answer");
+  shown.getByText(/Some of these sessions may already be archived\. Close this and check the list/);
+  assert.equal(shown.queryByText(/were not sent/), null);
+  fireEvent.click(shown.getByText("Close", { selector: "button" }));
+  await screen.findByText("No sessions yet");
+});
+
+test("a bulk archive outcome this version does not know is never counted as archived", async () => {
+  const unrecognised: unknown[] = [];
+  const dialog = await confirmBulkArchive(2, (values) => unrecognised.push(...values));
+  unknownArchives = ["ses_1"];
+  listedSessions = listedSessions.slice(1);
+  fireEvent.click(dialog.getByRole("button", { name: "Archive 2" }));
+
+  await dialog.findByText("1 of 2 sessions may not be archived", undefined, { timeout: 10_000 });
+  assert.deepEqual(unrecognised, ["Deferred"]);
+  await screen.findByText("1 selected", undefined, { timeout: 10_000 });
 });

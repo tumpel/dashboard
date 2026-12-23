@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { toast as notify } from "sonner";
 import type { Session, SessionSummary } from "../api/port";
 import { ConfirmDialog } from "../components/confirm-dialog";
-import { ProblemBlock } from "../components/problem-block";
+import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
 import { useTenantApi } from "../context";
@@ -155,26 +155,36 @@ export const ArchiveSessionsDialog = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const [sessions] = useState(chosen);
+  const [unsent] = useState(() => new AbortController());
+  const [stopping, setStopping] = useState(false);
   const includesQueued = sessions.some((session) => session.state === "Queued");
   const run = useMutation({
-    mutationFn: async () => {
-      const outcomes = await api.archiveSessions(sessions.map(({ sessionId }) => sessionId));
-      return outcomes.filter((outcome) => outcome.kind === "Refused");
-    },
+    mutationFn: () =>
+      api.archiveSessions(
+        sessions.map(({ sessionId }) => sessionId),
+        unsent.signal,
+      ),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) }),
-    onSuccess: (refused) => {
-      onArchived();
-      if (refused.length > 0) return;
-      notify(`Archived ${sessions.length} sessions. The transcripts stay readable.`, {
-        description: includesQueued ? "Tumpel deleted the queued starts. Their prompts never ran." : undefined,
-      });
+    onSuccess: (outcomes) => {
+      if (outcomes.some((outcome) => outcome.kind !== "Edited")) return;
+      if (outcomes.length === sessions.length) onArchived();
       onClose();
     },
   });
-  const refused = run.data ?? [];
-  const finished = run.error !== null || refused.length > 0;
+  const outcomes = run.data ?? [];
+  const refused = outcomes.filter((outcome) => outcome.kind === "Refused");
+  const unknownCount = outcomes.filter((outcome) => outcome.kind === "Unrecognised").length;
+  const finished = run.isError || run.isSuccess;
+  const close = () => {
+    if (!run.isPending) {
+      onClose();
+      return;
+    }
+    unsent.abort();
+    setStopping(true);
+  };
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <Dialog open onOpenChange={(next) => !next && close()}>
       <DialogContent>
         <DialogTitle>Archive {sessions.length} sessions?</DialogTitle>
         <DialogDescription render={<div className="grid gap-1" />}>
@@ -184,11 +194,28 @@ export const ArchiveSessionsDialog = ({
             <p>Tumpel deletes each queued start. Its prompt never runs, and the session cannot be opened again.</p>
           )}
         </DialogDescription>
-        {run.error !== null && <ProblemBlock error={run.error} />}
+        {run.error !== null && (
+          <>
+            <ProblemBlock error={run.error} />
+            <p>
+              Some of these sessions may already be archived. Close this and check the list before you archive again.
+              The sessions that are still open stay selected.
+            </p>
+          </>
+        )}
+        {unknownCount > 0 && (
+          <ProblemCard
+            wording={{
+              title: `${unknownCount} of ${outcomes.length} sessions may not be archived`,
+              detail: "The service gave an answer for them that this version does not recognise.",
+              fix: "Close this and check the list. The sessions that are still open stay selected.",
+            }}
+          />
+        )}
         {refused.length > 0 && (
           <div role="alert" className="grid gap-2 rounded-lg border-2 border-destructive bg-card p-4 text-sm">
             <p className="font-semibold">
-              {refused.length} of {sessions.length} sessions were not archived
+              {refused.length} of {outcomes.length} sessions were not archived
             </p>
             <ul className="grid gap-1">
               {sessions.map(({ sessionId, repository }) => {
@@ -204,8 +231,8 @@ export const ArchiveSessionsDialog = ({
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} autoFocus>
-            {finished ? "Close" : "Cancel"}
+          <Button variant="outline" disabled={stopping && !finished} onClick={close} autoFocus>
+            {finished ? "Close" : stopping ? "Stopping..." : "Cancel"}
           </Button>
           {!finished && (
             <Button variant="destructive" disabled={run.isPending} onClick={() => run.mutate()}>

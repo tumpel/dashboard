@@ -312,9 +312,10 @@ export const createHttpApi = (
         "SessionSchema",
         client.POST("/v1/sessions/{sessionId}/archive", { params: { path: { sessionId } } }),
       ),
-    archiveSessions: async (sessionIds) => {
+    archiveSessions: async (sessionIds, cancelled) => {
       const outcomes: BulkSessionEditOutcome[] = [];
       for (const batch of chunksOf(sessionIds, BULK_EDIT_SESSION_LIMIT)) {
+        if (cancelled.aborted) break;
         const { results } = await settle(
           "Sessions_bulkEdit",
           "BulkSessionEditResultSchema",

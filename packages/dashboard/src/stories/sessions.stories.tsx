@@ -141,14 +141,6 @@ export const ArchiveMixedSelection: Story = {
         items: [QUEUED, ...SESSIONS.filter((session) => session.sessionId === "ses_6")],
         nextCursor: null,
       }),
-      archiveSessions: async (sessionIds) =>
-        sessionIds.map((sessionId) => {
-          if (sessionId === QUEUED.sessionId) return { kind: "Edited", sessionId, session: QUEUED };
-          const session = SESSIONS.find((item) => item.sessionId === sessionId);
-          if (session === undefined)
-            throw new Error(`No story session ${sessionId}; add it to SESSIONS in harness.tsx`);
-          return { kind: "Edited", sessionId, session: { ...session, state: "Archived" } };
-        }),
     }),
   },
   play: async () => {
@@ -157,8 +149,6 @@ export const ArchiveMixedSelection: Story = {
     await userEvent.click(await page.findByRole("checkbox", { name: "Select ses_queued" }));
     await userEvent.click(page.getByRole("checkbox", { name: "Select ses_6" }));
     await userEvent.click(page.getByRole("button", { name: "Archive selected" }));
-    const dialog = within(await page.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Archive 2" }));
-    await page.findByText("Tumpel deleted the queued starts. Their prompts never ran.");
+    await page.findByRole("dialog");
   },
 };
