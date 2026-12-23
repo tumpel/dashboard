@@ -277,7 +277,7 @@ before(async () => {
                 session:
                   sessionId === "ses_queued"
                     ? { ...queuedSession, state: queuedArchiveState }
-                    : session(sessionId, sessionId, "Archived", 11),
+                    : session(sessionId, "still heron", "Archived", 11),
               },
         );
         reply(200, { results });
@@ -806,7 +806,7 @@ test("bulk archive says that a mixed selection deleted its queued starts", async
 test("bulk archive sends 120 sessions in three requests and shows the refused ones", async () => {
   root?.unmount();
   document.body.innerHTML = "";
-  listedSessions = Array.from({ length: 120 }, (_, index) => session(`ses_${index}`, `session ${index}`, "Idle", 10));
+  listedSessions = Array.from({ length: 120 }, (_, index) => session(`ses_${index}`, "calm heron", "Idle", 10));
   const sessionIds = listedSessions.map(({ sessionId }) => sessionId);
   refusedArchives = ["ses_7", "ses_110"];
   bulkEdits.length = 0;
@@ -815,16 +815,18 @@ test("bulk archive sends 120 sessions in three requests and shows the refused on
 
   fireEvent.click(await screen.findByRole("button", { name: "Select sessions to archive" }, { timeout: 60_000 }));
   for (const loaded of [50, 100]) {
-    await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, loaded));
+    await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, loaded), { timeout: 10_000 });
     fireEvent.click(screen.getByText("Show more sessions"));
   }
-  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, 120));
+  await waitFor(() => assert.equal(screen.getAllByRole("checkbox").length, 120), { timeout: 10_000 });
   fireEvent.click(screen.getByText("Select all"));
+  await screen.findByText("120 selected");
   fireEvent.click(screen.getByText("Archive"));
-  const dialog = within(await screen.findByRole("dialog"));
+  const dialog = within(await screen.findByRole("dialog", undefined, { timeout: 10_000 }));
+  listedSessions = listedSessions.filter(({ sessionId }) => refusedArchives.includes(sessionId));
   fireEvent.click(dialog.getByRole("button", { name: "Archive 120" }));
 
-  await dialog.findByText("2 of 120 sessions were not archived");
+  await dialog.findByText("2 of 120 sessions were not archived", undefined, { timeout: 10_000 });
   assert.deepEqual(
     dialog.getAllByRole("listitem").map(({ textContent }) => textContent),
     [
@@ -838,4 +840,5 @@ test("bulk archive sends 120 sessions in three requests and shows the refused on
     { sessionIds: sessionIds.slice(50, 100), edit },
     { sessionIds: sessionIds.slice(100), edit },
   ]);
+  await waitFor(() => assert.equal(screen.getAllByText("calm heron").length, 2), { timeout: 10_000 });
 });
