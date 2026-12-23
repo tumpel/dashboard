@@ -1,4 +1,4 @@
-import { PencilIcon } from "lucide-react";
+import { CheckIcon, PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
@@ -15,9 +15,10 @@ import {
   type LimitsProfile,
   type ProfileKey,
   type RateKey,
+  type Tier,
   type UsageLimit,
 } from "./limits-fixtures";
-import { count, SignalList } from "./limits-notice";
+import { capitalised, count, SignalList } from "./limits-notice";
 
 interface LimitRow {
   key: string;
@@ -36,7 +37,11 @@ const RATE_ROWS: { key: RateKey; title: string; counts: string }[] = [
     title: "Webhook deliveries",
     counts: "Events a service such as GitHub sends, per service",
   },
-  { key: "hostFrames", title: "Host messages", counts: "Session output and reports, per host" },
+  {
+    key: "hostFrames",
+    title: "Host messages",
+    counts: "What a host sends to Tumpel, such as session output and status reports, per host",
+  },
 ];
 
 const USAGE_TITLES: Record<UsageLimit["measure"], string> = {
@@ -52,7 +57,7 @@ const rowsOf = (profile: LimitsProfile): LimitRow[] => [
       key,
       title,
       counts,
-      units: ["a minute", "at once"],
+      units: ["per minute", "at once"],
       soft: [soft.perMinute, soft.burst],
       hard: [hard.perMinute, hard.burst],
     };
@@ -60,8 +65,8 @@ const rowsOf = (profile: LimitsProfile): LimitRow[] => [
   ...profile.usage.map(({ measure, window, soft, limit }) => ({
     key: `${measure}-${window}`,
     title: USAGE_TITLES[measure],
-    counts: measure === "Requests" ? "The whole tenant" : "Database rows, the whole tenant",
-    units: [window === "Hour" ? "an hour" : "a day"],
+    counts: measure === "Requests" ? "The whole tenant together" : "Database rows, the whole tenant together",
+    units: [`per ${window.toLowerCase()}`],
     soft: [soft],
     hard: [limit],
   })),
@@ -87,25 +92,55 @@ const withRow = (profile: LimitsProfile, row: LimitRow): LimitsProfile => {
 const valueText = (values: number[], units: string[]): string =>
   values.map((value, index) => `${count(value)} ${units[index]}`).join(", ");
 
-const sameValues = (row: LimitRow, other: LimitRow): boolean =>
-  String([row.soft, row.hard]) === String([other.soft, other.hard]);
-
 type Side = "soft" | "hard";
 
+const sameSide = (row: LimitRow, other: LimitRow, side: Side): boolean => String(row[side]) === String(other[side]);
+
+const loweredTo = (row: LimitRow, most: LimitRow): LimitRow => {
+  const lower = (side: Side): number[] => row[side].map((value, index) => Math.min(value, most[side][index] ?? value));
+  return { ...row, soft: lower("soft"), hard: lower("hard") };
+};
+
+const rowFor = (rows: LimitRow[], key: string): LimitRow => {
+  const row = rows.find((other) => other.key === key);
+  if (row === undefined) throw new Error(`No limit ${key} in this profile; add it to the fixture.`);
+  return row;
+};
+
 const SIDES: { side: Side; title: string; effect: string }[] = [
-  { side: "soft", title: "Soft", effect: "Passing it leaves a notice and refuses nothing." },
+  { side: "soft", title: "Soft", effect: "Passing it leaves a warning and refuses nothing." },
   { side: "hard", title: "Hard", effect: "Past it, Tumpel refuses until there is room again." },
 ];
 
-const LimitsTable = ({
-  rows,
-  defaults,
-  onEdit,
-}: {
-  rows: LimitRow[];
-  defaults: LimitRow[];
-  onEdit: ((row: LimitRow) => void) | null;
-}) => (
+const sideValues = (row: LimitRow, other: LimitRow): string =>
+  SIDES.filter(({ side }) => !sameSide(row, other, side))
+    .map(({ side }) => `${side} ${valueText(row[side], row.units)}`)
+    .join("; ");
+
+interface TierLimits {
+  preset: ProfileKey;
+  presetName: string;
+  most: ProfileKey;
+  mostName: string;
+}
+
+const TIERS: Record<Tier, TierLimits> = {
+  Configured: {
+    preset: "configured",
+    presetName: "Configured defaults",
+    most: "ceiling",
+    mostName: "Configured ceiling",
+  },
+  Free: { preset: "free", presetName: "Free preset", most: "free", mostName: "Free preset" },
+};
+
+interface ShownLimit {
+  row: LimitRow;
+  notes: string[];
+  most: LimitRow | null;
+}
+
+const LimitsTable = ({ rows, onEdit }: { rows: ShownLimit[]; onEdit: ((row: LimitRow) => void) | null }) => (
   <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
     <Table>
       <TableHeader>
@@ -117,62 +152,55 @@ const LimitsTable = ({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => {
-          const standard = defaults.find(({ key }) => key === row.key);
-          return (
-            <TableRow key={row.key}>
-              <TableCell data-mobile="primary" className="whitespace-normal">
-                <span className="grid gap-0.5">
-                  <span className="font-medium">{row.title}</span>
-                  <span className="text-xs font-normal text-muted-foreground">{row.counts}</span>
-                  {standard !== undefined && !sameValues(row, standard) && (
-                    <span className="text-xs">
-                      Default:{" "}
-                      {SIDES.filter(({ side }) => String(row[side]) !== String(standard[side]))
-                        .map(({ side }) => `${side} ${valueText(standard[side], standard.units)}`)
-                        .join("; ")}
+        {rows.map(({ row, notes, most }) => (
+          <TableRow key={row.key}>
+            <TableCell data-mobile="primary" className="whitespace-normal">
+              <span className="grid gap-0.5">
+                <span className="font-medium">{row.title}</span>
+                <span className="text-xs font-normal text-muted-foreground">{row.counts}</span>
+                {notes.map((note) => (
+                  <span key={note} className="text-xs font-normal">
+                    {note}
+                  </span>
+                ))}
+              </span>
+            </TableCell>
+            {SIDES.map(({ side, title }) => (
+              <TableCell key={side} data-label={title} className="tabular-nums">
+                <span className="grid gap-0.5 max-sm:text-right">
+                  {valueText(row[side], row.units)}
+                  {most !== null && (
+                    <span className="text-xs text-muted-foreground">
+                      {sameSide(row, most, side) ? "The maximum" : `At most ${valueText(most[side], most.units)}`}
                     </span>
                   )}
                 </span>
               </TableCell>
-              <TableCell data-label="Soft" className="tabular-nums">
-                {valueText(row.soft, row.units)}
+            ))}
+            {onEdit !== null && (
+              <TableCell data-mobile="action" className="text-right">
+                <Button variant="secondary" size="sm" aria-label={`Edit ${row.title}`} onClick={() => onEdit(row)}>
+                  <PencilIcon aria-hidden /> Edit
+                </Button>
               </TableCell>
-              <TableCell data-label="Hard" className="tabular-nums">
-                {valueText(row.hard, row.units)}
-              </TableCell>
-              {onEdit !== null && (
-                <TableCell data-mobile="action" className="text-right">
-                  <Button variant="secondary" size="sm" aria-label={`Edit ${row.title}`} onClick={() => onEdit(row)}>
-                    <PencilIcon aria-hidden /> Edit
-                  </Button>
-                </TableCell>
-              )}
-            </TableRow>
-          );
-        })}
+            )}
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   </div>
 );
 
-const UNIT_LABELS: Record<string, string> = {
-  "a minute": "A minute",
-  "at once": "At once",
-  "an hour": "An hour",
-  "a day": "A day",
-};
-
 const LimitForm = ({
   row,
-  highest,
+  most,
   whose,
   effect,
   onSave,
   onClose,
 }: {
   row: LimitRow;
-  highest: LimitRow | undefined;
+  most: LimitRow | null;
   whose: string;
   effect: string;
   onSave: (row: LimitRow) => void;
@@ -180,30 +208,37 @@ const LimitForm = ({
 }) => {
   const id = useId();
   const [drafts, setDrafts] = useState({ soft: row.soft.map(String), hard: row.hard.map(String) });
-  const numberAt = (side: Side, index: number): number => Number(drafts[side][index]);
-  const errorAt = (side: Side, index: number): string | null => {
-    const text = drafts[side][index] ?? "";
-    const max = highest?.[side][index];
-    if (!/^[1-9]\d*$/.test(text)) return "Enter a whole number of 1 or more.";
-    if (max !== undefined && Number(text) > max) return `Enter ${count(max)} or less.`;
-    if (side === "soft" && Number(text) > numberAt("hard", index)) {
-      return `Enter ${count(numberAt("hard", index))} or less, or raise the hard number too.`;
-    }
-    return null;
-  };
-  const invalid = SIDES.some(({ side }) => row.units.some((_, index) => errorAt(side, index) !== null));
   const [tried, setTried] = useState(false);
+  const fields = SIDES.flatMap(({ side }) =>
+    row.units.map((unit, index) => {
+      const text = drafts[side][index] ?? "";
+      const max = most?.[side][index];
+      const hard = Number(drafts.hard[index]);
+      const problem = (): string | null => {
+        if (!/^[1-9]\d*$/.test(text)) return "Enter a whole number of 1 or more.";
+        if (max !== undefined && Number(text) > max) return `Enter ${count(max)} or less.`;
+        if (side === "soft" && Number(text) > hard)
+          return `Enter ${count(hard)} or less, or raise the hard number too.`;
+        return null;
+      };
+      return { id: `${id}-${side}-${index}`, side, index, unit, text, max, problem: problem() };
+    }),
+  );
   const save = () => {
-    setTried(true);
-    if (invalid) return;
+    const wrong = fields.find(({ problem }) => problem !== null);
+    if (wrong !== undefined) {
+      setTried(true);
+      document.getElementById(wrong.id)?.focus();
+      return;
+    }
     onSave({ ...row, soft: drafts.soft.map(Number), hard: drafts.hard.map(Number) });
     onClose();
   };
   return (
     <>
-      <SheetHeader>
+      <SheetHeader className="pr-10">
         <SheetTitle className="text-[17px] font-semibold">
-          {row.title} for {whose}
+          {row.title}: {whose}
         </SheetTitle>
         <SheetDescription>{row.counts}.</SheetDescription>
       </SheetHeader>
@@ -213,39 +248,34 @@ const LimitForm = ({
             <legend className="font-semibold">{title}</legend>
             <p className="text-sm text-muted-foreground">{sideEffect}</p>
             <div className="grid grid-cols-2 items-start gap-4">
-              {row.units.map((unit, index) => {
-                const fieldId = `${id}-${side}-${index}`;
-                const error = errorAt(side, index);
-                const max = highest?.[side][index];
-                return (
-                  <Field
-                    key={unit}
-                    id={fieldId}
-                    label={UNIT_LABELS[unit] ?? unit}
-                    error={error}
-                    hint={max === undefined ? null : `At most ${count(max)}`}
-                  >
-                    <Input
-                      id={fieldId}
-                      inputMode="numeric"
-                      aria-invalid={error !== null}
-                      aria-describedby={error === null ? undefined : `${fieldId}-error`}
-                      value={drafts[side][index]}
-                      onChange={(event) => {
-                        const next = [...drafts[side]];
-                        next[index] = event.target.value;
-                        setDrafts({ ...drafts, [side]: next });
-                      }}
-                    />
-                  </Field>
-                );
-              })}
+              {fields
+                .filter((field) => field.side === side)
+                .map((field) => {
+                  const error = tried ? field.problem : null;
+                  return (
+                    <Field
+                      key={field.id}
+                      id={field.id}
+                      label={capitalised(field.unit)}
+                      error={error}
+                      hint={field.max === undefined ? "No maximum" : `At most ${count(field.max)}`}
+                    >
+                      <Input
+                        id={field.id}
+                        inputMode="numeric"
+                        aria-invalid={error !== null}
+                        aria-describedby={error === null ? undefined : `${field.id}-error`}
+                        value={field.text}
+                        onChange={(event) =>
+                          setDrafts({ ...drafts, [side]: drafts[side].with(field.index, event.target.value) })
+                        }
+                      />
+                    </Field>
+                  );
+                })}
             </div>
           </fieldset>
         ))}
-        <p className="text-sm text-muted-foreground">
-          Find out why a client passed a limit before you raise it. Then raise it in small steps.
-        </p>
       </div>
       <SheetFooter className="mt-0">
         <p className="text-sm">{effect}</p>
@@ -255,11 +285,6 @@ const LimitForm = ({
             Cancel
           </Button>
         </div>
-        {tried && invalid && (
-          <p role="alert" className="text-sm text-destructive">
-            Nothing saved. Correct the marked numbers first.
-          </p>
-        )}
       </SheetFooter>
     </>
   );
@@ -277,12 +302,24 @@ const LimitSheet = ({
   </Sheet>
 );
 
+const whereFrom = (tier: Tier, isOwner: boolean, changed: boolean): string => {
+  const { presetName, mostName } = TIERS[tier];
+  const source = `This tenant is on the ${tier} tier. Its limits are the ${presetName}${
+    changed ? ", except where an Owner changed them" : ""
+  }.`;
+  if (!isOwner) return `${source} Only an Owner changes them.`;
+  if (presetName === mostName) return `${source} The ${mostName} is also the most you may set.`;
+  return `${source} You may set each one up to the ${mostName}.`;
+};
+
 export const TenantLimitsCard = ({
+  tier,
   initial,
   signals,
   isOwner,
   editing: initiallyEditing,
 }: {
+  tier: Tier;
   initial: LimitsProfile;
   signals: LimitSignal[];
   isOwner: boolean;
@@ -291,35 +328,56 @@ export const TenantLimitsCard = ({
   const [profile, setProfile] = useState(initial);
   const [editing, setEditing] = useState(initiallyEditing);
   const [resetting, setResetting] = useState(false);
-  const rows = rowsOf(profile);
-  const defaults = rowsOf(DEPLOYMENT_LIMITS.configured);
-  const changed = rows.some((row) => defaults.some((other) => other.key === row.key && !sameValues(row, other)));
+  const { preset, presetName, most, mostName } = TIERS[tier];
+  const defaults = rowsOf(DEPLOYMENT_LIMITS[preset]);
+  const highest = rowsOf(DEPLOYMENT_LIMITS[most]);
+  const rows = rowsOf(profile).map((wanted) => {
+    const standard = rowFor(defaults, wanted.key);
+    const max = rowFor(highest, wanted.key);
+    const row = loweredTo(wanted, max);
+    const lowered = sideValues(wanted, row);
+    const original = sideValues(standard, row);
+    const notes = [
+      ...(lowered === "" ? [] : [`An Owner set ${lowered}. The ${mostName} lowers it.`]),
+      ...(original === "" ? [] : [`${capitalised(presetName)}: ${original}`]),
+    ];
+    return { row, notes, max, showsMost: isOwner && (preset !== most || notes.length > 0) };
+  });
+  const changed = rows.some(({ notes }) => notes.length > 0);
+  const edited = rows.find(({ row }) => row.key === editing);
   return (
-    <Card id="limits" className="max-w-3xl scroll-mt-16">
+    <Card className="max-w-4xl">
       <CardHeader>
         <CardTitle>Limits</CardTitle>
         <CardDescription>
-          Passing a soft limit leaves a notice. Past a hard limit, Tumpel refuses. "At once" is what a client may send
-          after a quiet time. "A minute" is what it may keep sending.
+          Passing a soft limit leaves a warning and refuses nothing. Past a hard limit, Tumpel refuses until there is
+          room again. "At once" is what a client may send after a quiet time. "Per minute" is what it may keep sending.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {!isOwner && <p className="text-sm text-muted-foreground">Only an Owner changes these limits.</p>}
-        <LimitsTable rows={rows} defaults={defaults} onEdit={isOwner ? (row) => setEditing(row.key) : null} />
+        <p className="text-sm">{whereFrom(tier, isOwner, changed)}</p>
+        <LimitsTable
+          rows={rows.map(({ row, notes, max, showsMost }) => ({ row, notes, most: showsMost ? max : null }))}
+          onEdit={isOwner ? (row) => setEditing(row.key) : null}
+        />
         {isOwner && changed && (
           <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setResetting(true)}>
-            Reset to the defaults
+            Reset to the {presetName}
           </Button>
         )}
-        <section id="passed-limits" className="grid scroll-mt-16 gap-2">
-          <h3 className="font-semibold">Passed soft limits</h3>
+        <section className="grid gap-2">
+          <h3 className="font-semibold">Soft-limit warnings</h3>
           <SignalList signals={signals} />
         </section>
       </CardContent>
       <LimitSheet
-        row={rows.find(({ key }) => key === editing)}
-        highest={rowsOf(DEPLOYMENT_LIMITS.ceiling).find(({ key }) => key === editing)}
-        effect="Counts from the next request."
+        row={edited?.row}
+        most={edited?.max ?? null}
+        effect={
+          editing === "hostFrames"
+            ? "A connected host picks up the change within about a minute."
+            : "The change counts from the next request."
+        }
         whose="this tenant"
         onSave={(row) => setProfile(withRow(profile, row))}
         onClose={() => setEditing(undefined)}
@@ -327,8 +385,8 @@ export const TenantLimitsCard = ({
       <ConfirmDialog
         open={resetting}
         onClose={() => setResetting(false)}
-        title="Reset every limit to the default?"
-        description="The limits you changed for this tenant are dropped. The defaults count from the next request."
+        title={`Reset every limit to the ${presetName}?`}
+        description={`The limits an Owner changed for this tenant are dropped. The ${presetName} count from the next request, and on a connected host within about a minute.`}
         cancelLabel="Cancel"
         confirmLabel="Reset"
         pendingLabel="Resetting..."
@@ -337,7 +395,7 @@ export const TenantLimitsCard = ({
         mutation={null}
         refusalActions={null}
         onConfirm={() => {
-          setProfile(DEPLOYMENT_LIMITS.configured);
+          setProfile(DEPLOYMENT_LIMITS[preset]);
           setResetting(false);
         }}
       />
@@ -345,29 +403,36 @@ export const TenantLimitsCard = ({
   );
 };
 
-const PROFILES: { key: ProfileKey; label: string; whose: string; help: string; effect: string }[] = [
-  {
-    key: "configured",
-    label: "Configured",
-    whose: "Configured tenants",
-    help: "What a Configured tenant runs under where its Owner changed nothing.",
-    effect: "Reaches every Configured tenant without its own value within a minute.",
+const PROFILES: Record<ProfileKey, { label: string; help: string; effect: string }> = {
+  configured: {
+    label: "Configured defaults",
+    help: "What a Configured tenant runs under until its Owner changes a limit.",
+    effect:
+      "This changes the limit of every Configured tenant whose Owner did not change it, within about a minute. The others keep their own.",
   },
-  {
-    key: "free",
-    label: "Free",
-    whose: "Free tenants",
-    help: "What a Free tenant runs under. Its Owner may set less, never more.",
-    effect: "Reaches every Free tenant within a minute.",
+  free: {
+    label: "Free preset",
+    help: "What a Free tenant runs under, and the most its Owner may set.",
+    effect:
+      "This changes the limit of every Free tenant within about a minute. It is also the most a Free Owner may set.",
   },
-  {
-    key: "ceiling",
-    label: "Highest allowed",
-    whose: "any tenant, at most",
+  ceiling: {
+    label: "Configured ceiling",
     help: "The most an Owner of a Configured tenant may set.",
-    effect: "A tenant above a lower number runs at that number within a minute.",
+    effect:
+      "If you lower it, every Configured tenant above the new number runs at that number within about a minute, also where an Owner set a higher one.",
   },
-];
+};
+
+const PROFILE_KEYS: ProfileKey[] = ["configured", "free", "ceiling"];
+
+const HIGHEST_RATE = 5000;
+
+const highestStorable = (row: LimitRow): LimitRow | null => {
+  if (row.units.length === 1) return null;
+  const highest = row.units.map(() => HIGHEST_RATE);
+  return { ...row, soft: highest, hard: highest };
+};
 
 export const DeploymentLimitsCard = ({
   initial,
@@ -384,19 +449,26 @@ export const DeploymentLimitsCard = ({
   const [limits, setLimits] = useState(initial);
   const [shown, setShown] = useState(initialProfile);
   const [editing, setEditing] = useState(initiallyEditing);
-  const profile = PROFILES.find(({ key }) => key === shown);
-  if (profile === undefined) throw new Error(`No limits profile ${shown}; add it to PROFILES.`);
+  const { label, help, effect } = PROFILES[shown];
   const rows = rowsOf(limits[shown]);
+  const edited = rows.find(({ key }) => key === editing);
+  const most = (row: LimitRow): LimitRow | null =>
+    shown === "configured" ? rowFor(rowsOf(limits.ceiling), row.key) : highestStorable(row);
   return (
-    <Card className="max-w-3xl">
+    <Card className="max-w-4xl">
       <CardHeader>
         <CardTitle>Limits of this deployment</CardTitle>
         <CardDescription>What every tenant starts from, and the most an Owner may set.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {isOperator ? (
-          <div className="max-w-xs">
-            <Field id={`${id}-tier`} label="A new tenant is" error={null} hint="Saves when you choose.">
+          <div className="max-w-sm">
+            <Field
+              id={`${id}-tier`}
+              label="Default tier for new tenants"
+              error={null}
+              hint="Existing tenants keep their tier. Saves when you choose."
+            >
               <NativeSelect
                 id={`${id}-tier`}
                 value={limits.defaultTier}
@@ -410,13 +482,14 @@ export const DeploymentLimitsCard = ({
             </Field>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            Only an operator changes these limits. A new tenant is {limits.defaultTier}.
+          <p className="text-sm">
+            New tenants start on the {limits.defaultTier} tier, and existing tenants keep theirs. Only an operator
+            changes these limits.
           </p>
         )}
         <div className="grid gap-2">
           <fieldset aria-label="Show the limits of" className="flex flex-wrap gap-1">
-            {PROFILES.map(({ key, label }) => (
+            {PROFILE_KEYS.map((key) => (
               <Button
                 key={key}
                 size="sm"
@@ -424,19 +497,23 @@ export const DeploymentLimitsCard = ({
                 aria-pressed={key === shown}
                 onClick={() => setShown(key)}
               >
-                {label}
+                {key === shown && <CheckIcon aria-hidden />}
+                {PROFILES[key].label}
               </Button>
             ))}
           </fieldset>
-          <p className="text-sm text-muted-foreground">{profile.help}</p>
+          <p className="text-sm text-muted-foreground">{help}</p>
         </div>
-        <LimitsTable rows={rows} defaults={[]} onEdit={isOperator ? (row) => setEditing(row.key) : null} />
+        <LimitsTable
+          rows={rows.map((row) => ({ row, notes: [], most: null }))}
+          onEdit={isOperator ? (row) => setEditing(row.key) : null}
+        />
       </CardContent>
       <LimitSheet
-        row={rows.find(({ key }) => key === editing)}
-        highest={shown === "configured" ? rowsOf(limits.ceiling).find(({ key }) => key === editing) : undefined}
-        effect={profile.effect}
-        whose={profile.whose}
+        row={edited}
+        most={edited === undefined ? null : most(edited)}
+        effect={effect}
+        whose={label}
         onSave={(row) => setLimits({ ...limits, [shown]: withRow(limits[shown], row) })}
         onClose={() => setEditing(undefined)}
       />

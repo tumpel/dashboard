@@ -30,10 +30,12 @@ const designRouter = (path: string, notice: ReactNode, cards: ReactNode) => {
     getParentRoute: () => tenant,
     path: "/overview",
     component: () => (
-      <div className="flex flex-col *:order-2 [&>:has(h1)]:order-none">
-        <div className="order-1!">{notice}</div>
-        <OverviewScreen />
-      </div>
+      <>
+        <PageHeader title="Overview" actions={notice} />
+        <div className="[&>:has(h1)]:hidden">
+          <OverviewScreen />
+        </div>
+      </>
     ),
   });
   const settings = createRoute({

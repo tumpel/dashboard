@@ -23,48 +23,47 @@ export type LimitsProfile = Record<RateKey, RateLimit> & { usage: UsageLimit[] }
 
 export type ProfileKey = "configured" | "free" | "ceiling";
 
-export type DeploymentLimits = Record<ProfileKey, LimitsProfile> & { defaultTier: "Free" | "Configured" };
+export type DeploymentLimits = Record<ProfileKey, LimitsProfile> & { defaultTier: Tier };
+
+export type Tier = "Free" | "Configured";
 
 export type LimitClient =
   | { kind: "Session"; sessionId: string }
-  | { kind: "Device"; deviceId: string }
-  | { kind: "SignIn"; grantId: string }
+  | { kind: "Device"; deviceId: string; name?: string }
+  | { kind: "SignIn"; grantId: string; name?: string }
   | { kind: "Webhook"; source: string }
   | { kind: "Host"; hostId: string };
 
-export interface LimitedCall {
-  call: string;
-  used: number;
-}
-
-interface LimitUse {
+export interface LimitUse {
   client: LimitClient;
-  calls: LimitedCall[];
+  used: number;
+  calls: { call: string; used: number }[];
 }
 
-export type RateSignal = LimitUse & {
+export interface RateSignal {
   event: "SoftLimitPassed";
   eventId: number;
   createdAt: number;
+  limit: "Writes" | "Reads" | "WebhookDeliveries" | "HostFrames";
   scope: "Client" | "Tenant";
-  limit: RateKey;
-  soft: Rate;
+  softPerMinute: number;
+  softBurst?: number;
   used: number;
   since: number;
-};
+  most?: LimitUse;
+}
 
-export type UsageSignal = {
+export interface UsageSignal {
   event: "UsageNearLimit";
   eventId: number;
   createdAt: number;
   measure: UsageLimit["measure"];
   window: UsageLimit["window"];
-  soft: number;
   used: number;
+  soft?: number;
   limit: number;
   resetsAt: string;
-  most: LimitUse;
-};
+}
 
 export type LimitSignal = RateSignal | UsageSignal;
 
@@ -116,131 +115,167 @@ export const DEPLOYMENT_LIMITS: DeploymentLimits = {
 export const TENANT_LIMITS: LimitsProfile = {
   ...DEPLOYMENT_LIMITS.configured,
   reads: both(rate(80, 160), rate(600, 600)),
+  webhookDeliveries: both(rate(160, 340), rate(900, 900)),
 };
 
-export const CLIENT_NAMES: Record<string, string> = {
-  ses_1: "wise owl",
-  ses_4: "elegant elephant",
-  dev_placeholder01: "thinkpad",
-  grt_dashboard: "Dashboard of user@example.com",
-  grt_claude: "Claude, signed in by user@example.com",
-  hst_placeholder01: "host-a",
+export const FREE_TENANT_LIMITS: LimitsProfile = {
+  ...DEPLOYMENT_LIMITS.free,
+  writes: both(rate(10, 20), rate(40, 70)),
 };
 
-const STOP_LOOP: RateSignal = {
+export const NAMES: Record<string, string> = { ses_1: "wise owl", hst_placeholder01: "host-a" };
+
+export const CALL_NAMES: Record<string, string> = {
+  "POST /v1/sessions": "Start session",
+  "GET /v1/sessions": "List sessions",
+  "POST /v1/sessions/{sessionId}/archive": "Archive session",
+  "POST /v1/sessions/{sessionId}/stop": "Stop session",
+  "POST /v1/sessions/{sessionId}/turns": "Send prompt",
+  "PATCH /v1/sessions/{sessionId}/tags": "Change session tags",
+  "GET /v1/sessions/{sessionId}/transcript": "Read transcript",
+  check_run: "Check run",
+  workflow_job: "Workflow job",
+  push: "Push",
+  TurnLines: "Session output",
+  TurnComplete: "Turn completed",
+};
+
+const DASHBOARD: LimitClient = { kind: "SignIn", grantId: "grt_dashboard", name: "the tumpel dashboard" };
+
+export const SIGNALS: LimitSignal[] = [
+  {
+    event: "SoftLimitPassed",
+    eventId: 9107,
+    createdAt: NOW - 4 * MINUTE,
+    limit: "Writes",
+    scope: "Client",
+    softPerMinute: 20,
+    softBurst: 40,
+    used: 63,
+    since: NOW - 4 * MINUTE - 66 * SECOND,
+    most: {
+      client: { kind: "Session", sessionId: "ses_1" },
+      used: 63,
+      calls: [
+        { call: "POST /v1/sessions/{sessionId}/stop", used: 51 },
+        { call: "POST /v1/sessions/{sessionId}/turns", used: 9 },
+        { call: "PATCH /v1/sessions/{sessionId}/tags", used: 3 },
+      ],
+    },
+  },
+  {
+    event: "SoftLimitPassed",
+    eventId: 9052,
+    createdAt: NOW - 3 * HOUR,
+    limit: "Writes",
+    scope: "Client",
+    softPerMinute: 20,
+    softBurst: 40,
+    used: 41,
+    since: NOW - 3 * HOUR - 2 * SECOND,
+    most: {
+      client: DASHBOARD,
+      used: 41,
+      calls: [
+        { call: "POST /v1/sessions/{sessionId}/archive", used: 40 },
+        { call: "POST /v1/sessions", used: 1 },
+      ],
+    },
+  },
+  {
+    event: "SoftLimitPassed",
+    eventId: 8990,
+    createdAt: NOW - 7 * HOUR,
+    limit: "Reads",
+    scope: "Client",
+    softPerMinute: 80,
+    softBurst: 160,
+    used: 321,
+    since: NOW - 7 * HOUR - 120 * SECOND,
+    most: {
+      client: { kind: "Device", deviceId: "dev_placeholder01", name: "thinkpad" },
+      used: 321,
+      calls: [
+        { call: "GET /v1/sessions/{sessionId}/transcript", used: 298 },
+        { call: "GET /v1/sessions", used: 23 },
+      ],
+    },
+  },
+  {
+    event: "UsageNearLimit",
+    eventId: 8911,
+    createdAt: NOW - 11 * HOUR,
+    measure: "RowsWritten",
+    window: "Hour",
+    used: 50_214,
+    soft: 50_000,
+    limit: 3_300_000,
+    resetsAt: new Date(NOW - 10.9 * HOUR).toISOString(),
+  },
+  {
+    event: "SoftLimitPassed",
+    eventId: 8874,
+    createdAt: NOW - 19 * HOUR,
+    limit: "WebhookDeliveries",
+    scope: "Client",
+    softPerMinute: 160,
+    softBurst: 340,
+    used: 821,
+    since: NOW - 19 * HOUR - 180 * SECOND,
+    most: {
+      client: { kind: "Webhook", source: "GitHub" },
+      used: 821,
+      calls: [
+        { call: "check_run", used: 604 },
+        { call: "workflow_job", used: 171 },
+        { call: "push", used: 46 },
+      ],
+    },
+  },
+  {
+    event: "SoftLimitPassed",
+    eventId: 8702,
+    createdAt: NOW - 31 * HOUR,
+    limit: "HostFrames",
+    scope: "Client",
+    softPerMinute: 220,
+    softBurst: 300,
+    used: 337,
+    since: NOW - 31 * HOUR - 10 * SECOND,
+    most: {
+      client: { kind: "Host", hostId: "hst_placeholder01" },
+      used: 337,
+      calls: [
+        { call: "TurnLines", used: 312 },
+        { call: "TurnComplete", used: 25 },
+      ],
+    },
+  },
+];
+
+const TENANT_WRITES: RateSignal = {
   event: "SoftLimitPassed",
   eventId: 9107,
   createdAt: NOW - 4 * MINUTE,
-  scope: "Client",
-  limit: "writes",
-  soft: rate(20, 40),
-  used: 63,
-  since: NOW - 4 * MINUTE - 66 * SECOND,
-  client: { kind: "Session", sessionId: "ses_1" },
-  calls: [
-    { call: "POST /v1/sessions/{sessionId}/stop", used: 51 },
-    { call: "POST /v1/sessions/{sessionId}/turns", used: 9 },
-    { call: "PATCH /v1/sessions/{sessionId}/tags", used: 3 },
-  ],
+  limit: "Writes",
+  scope: "Tenant",
+  softPerMinute: 120,
+  used: 121,
+  since: NOW - 4 * MINUTE - 48 * SECOND,
 };
-
-const ARCHIVE_CLICKS: RateSignal = {
-  event: "SoftLimitPassed",
-  eventId: 9052,
-  createdAt: NOW - 3 * HOUR,
-  scope: "Client",
-  limit: "writes",
-  soft: rate(20, 40),
-  used: 41,
-  since: NOW - 3 * HOUR - 2 * SECOND,
-  client: { kind: "SignIn", grantId: "grt_dashboard" },
-  calls: [
-    { call: "POST /v1/sessions/{sessionId}/archive", used: 40 },
-    { call: "POST /v1/sessions", used: 1 },
-  ],
-};
-
-const READ_SCRIPT: RateSignal = {
-  event: "SoftLimitPassed",
-  eventId: 8990,
-  createdAt: NOW - 7 * HOUR,
-  scope: "Client",
-  limit: "reads",
-  soft: rate(80, 160),
-  used: 321,
-  since: NOW - 7 * HOUR - 120 * SECOND,
-  client: { kind: "Device", deviceId: "dev_placeholder01" },
-  calls: [
-    { call: "GET /v1/sessions/{sessionId}/transcript", used: 298 },
-    { call: "GET /v1/sessions", used: 23 },
-  ],
-};
-
-const ROWS: UsageSignal = {
-  event: "UsageNearLimit",
-  eventId: 8911,
-  createdAt: NOW - 11 * HOUR,
-  measure: "RowsWritten",
-  window: "Hour",
-  soft: 50_000,
-  used: 50_214,
-  limit: 3_300_000,
-  resetsAt: new Date(NOW - 10.9 * HOUR).toISOString(),
-  most: {
-    client: { kind: "Session", sessionId: "ses_4" },
-    calls: [
-      { call: "POST /v1/sessions/{sessionId}/turns", used: 18_420 },
-      { call: "PUT /v1/personas/{personaId}", used: 6_105 },
-    ],
-  },
-};
-
-const CHECK_RUNS: RateSignal = {
-  event: "SoftLimitPassed",
-  eventId: 8874,
-  createdAt: NOW - 19 * HOUR,
-  scope: "Client",
-  limit: "webhookDeliveries",
-  soft: rate(160, 340),
-  used: 821,
-  since: NOW - 19 * HOUR - 180 * SECOND,
-  client: { kind: "Webhook", source: "GitHub" },
-  calls: [
-    { call: "check_run", used: 604 },
-    { call: "workflow_job", used: 171 },
-    { call: "push", used: 46 },
-  ],
-};
-
-const HOST_OUTPUT: RateSignal = {
-  event: "SoftLimitPassed",
-  eventId: 8702,
-  createdAt: NOW - 31 * HOUR,
-  scope: "Client",
-  limit: "hostFrames",
-  soft: rate(220, 300),
-  used: 337,
-  since: NOW - 31 * HOUR - 10 * SECOND,
-  client: { kind: "Host", hostId: "hst_placeholder01" },
-  calls: [
-    { call: "TranscriptChunk", used: 312 },
-    { call: "TurnEnded", used: 25 },
-  ],
-};
-
-export const SIGNALS: LimitSignal[] = [STOP_LOOP, ARCHIVE_CLICKS, READ_SCRIPT, ROWS, CHECK_RUNS, HOST_OUTPUT];
 
 export const TENANT_WIDE_SIGNALS: LimitSignal[] = [
   {
-    ...ARCHIVE_CLICKS,
-    createdAt: NOW - 4 * MINUTE,
-    scope: "Tenant",
-    soft: rate(120, 120),
-    used: 121,
-    since: NOW - 4 * MINUTE - 48 * SECOND,
-    calls: [
-      { call: "POST /v1/sessions/{sessionId}/archive", used: 96 },
-      { call: "POST /v1/sessions", used: 2 },
-    ],
+    ...TENANT_WRITES,
+    most: {
+      client: DASHBOARD,
+      used: 98,
+      calls: [
+        { call: "POST /v1/sessions/{sessionId}/archive", used: 96 },
+        { call: "POST /v1/sessions", used: 2 },
+      ],
+    },
   },
 ];
+
+export const NO_CLIENT_SIGNALS: LimitSignal[] = [TENANT_WRITES];
