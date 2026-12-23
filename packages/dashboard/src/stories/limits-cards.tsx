@@ -90,6 +90,13 @@ const valueText = (values: number[], units: string[]): string =>
 const sameValues = (row: LimitRow, other: LimitRow): boolean =>
   String([row.soft, row.hard]) === String([other.soft, other.hard]);
 
+type Side = "soft" | "hard";
+
+const SIDES: { side: Side; title: string; effect: string }[] = [
+  { side: "soft", title: "Soft", effect: "Passing it leaves a notice and refuses nothing." },
+  { side: "hard", title: "Hard", effect: "Past it, Tumpel refuses until there is room again." },
+];
+
 const LimitsTable = ({
   rows,
   defaults,
@@ -119,9 +126,11 @@ const LimitsTable = ({
                   <span className="font-medium">{row.title}</span>
                   <span className="text-xs font-normal text-muted-foreground">{row.counts}</span>
                   {standard !== undefined && !sameValues(row, standard) && (
-                    <span className="text-xs font-normal text-warning">
-                      Changed. Default: soft {valueText(standard.soft, standard.units)}; hard{" "}
-                      {valueText(standard.hard, standard.units)}
+                    <span className="text-xs">
+                      Default:{" "}
+                      {SIDES.filter(({ side }) => String(row[side]) !== String(standard[side]))
+                        .map(({ side }) => `${side} ${valueText(standard[side], standard.units)}`)
+                        .join("; ")}
                     </span>
                   )}
                 </span>
@@ -147,13 +156,6 @@ const LimitsTable = ({
   </div>
 );
 
-type Side = "soft" | "hard";
-
-const SIDES: { side: Side; title: string; effect: string }[] = [
-  { side: "soft", title: "Soft", effect: "Passing it leaves a notice and refuses nothing." },
-  { side: "hard", title: "Hard", effect: "Past it, Tumpel refuses until there is room again." },
-];
-
 const UNIT_LABELS: Record<string, string> = {
   "a minute": "A minute",
   "at once": "At once",
@@ -164,15 +166,15 @@ const UNIT_LABELS: Record<string, string> = {
 const LimitForm = ({
   row,
   highest,
+  whose,
   effect,
-  saveLabel,
   onSave,
   onClose,
 }: {
   row: LimitRow;
   highest: LimitRow | undefined;
+  whose: string;
   effect: string;
-  saveLabel: string;
   onSave: (row: LimitRow) => void;
   onClose: () => void;
 }) => {
@@ -185,7 +187,7 @@ const LimitForm = ({
     if (!/^[1-9]\d*$/.test(text)) return "Enter a whole number of 1 or more.";
     if (max !== undefined && Number(text) > max) return `Enter ${count(max)} or less.`;
     if (side === "soft" && Number(text) > numberAt("hard", index)) {
-      return `Enter ${count(numberAt("hard", index))} or less, or raise the hard value first.`;
+      return `Enter ${count(numberAt("hard", index))} or less, or raise the hard number too.`;
     }
     return null;
   };
@@ -200,7 +202,9 @@ const LimitForm = ({
   return (
     <>
       <SheetHeader>
-        <SheetTitle className="text-[17px] font-semibold">{row.title}</SheetTitle>
+        <SheetTitle className="text-[17px] font-semibold">
+          {row.title} for {whose}
+        </SheetTitle>
         <SheetDescription>{row.counts}.</SheetDescription>
       </SheetHeader>
       <div className="grid gap-6">
@@ -246,7 +250,7 @@ const LimitForm = ({
       <SheetFooter className="mt-0">
         <p className="text-sm">{effect}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={save}>{saveLabel}</Button>
+          <Button onClick={save}>Save</Button>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -295,8 +299,8 @@ export const TenantLimitsCard = ({
       <CardHeader>
         <CardTitle>Limits</CardTitle>
         <CardDescription>
-          Passing a soft limit leaves a notice. Passing a hard limit gets the request refused. A client that was quiet
-          may send the "at once" number in one go, then the "a minute" number.
+          Passing a soft limit leaves a notice. Past a hard limit, Tumpel refuses. "At once" is what a client may send
+          after a quiet time. "A minute" is what it may keep sending.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -307,7 +311,7 @@ export const TenantLimitsCard = ({
             Reset to the defaults
           </Button>
         )}
-        <section className="grid gap-2">
+        <section id="passed-limits" className="grid scroll-mt-16 gap-2">
           <h3 className="font-semibold">Passed soft limits</h3>
           <SignalList signals={signals} />
         </section>
@@ -316,7 +320,7 @@ export const TenantLimitsCard = ({
         row={rows.find(({ key }) => key === editing)}
         highest={rowsOf(DEPLOYMENT_LIMITS.ceiling).find(({ key }) => key === editing)}
         effect="Counts from the next request."
-        saveLabel="Save"
+        whose="this tenant"
         onSave={(row) => setProfile(withRow(profile, row))}
         onClose={() => setEditing(undefined)}
       />
@@ -341,22 +345,25 @@ export const TenantLimitsCard = ({
   );
 };
 
-const PROFILES: { key: ProfileKey; label: string; help: string; effect: string }[] = [
+const PROFILES: { key: ProfileKey; label: string; whose: string; help: string; effect: string }[] = [
   {
     key: "configured",
     label: "Configured",
+    whose: "Configured tenants",
     help: "What a Configured tenant runs under where its Owner changed nothing.",
     effect: "Reaches every Configured tenant without its own value within a minute.",
   },
   {
     key: "free",
     label: "Free",
+    whose: "Free tenants",
     help: "What a Free tenant runs under. Its Owner may set less, never more.",
     effect: "Reaches every Free tenant within a minute.",
   },
   {
     key: "ceiling",
     label: "Highest allowed",
+    whose: "any tenant, at most",
     help: "The most an Owner of a Configured tenant may set.",
     effect: "A tenant above a lower number runs at that number within a minute.",
   },
@@ -429,7 +436,7 @@ export const DeploymentLimitsCard = ({
         row={rows.find(({ key }) => key === editing)}
         highest={shown === "configured" ? rowsOf(limits.ceiling).find(({ key }) => key === editing) : undefined}
         effect={profile.effect}
-        saveLabel="Save for all tenants"
+        whose={profile.whose}
         onSave={(row) => setLimits({ ...limits, [shown]: withRow(limits[shown], row) })}
         onClose={() => setEditing(undefined)}
       />

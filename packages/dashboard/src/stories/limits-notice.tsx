@@ -18,6 +18,7 @@ import {
   type UsageLimit,
 } from "./limits-fixtures";
 
+const ACTION_LINK = `text-sm no-underline! ${TEXT_LINK}`;
 const DAY = 24 * 60 * 60_000;
 
 export const RATE_NOUNS: Record<RateKey, string> = {
@@ -41,41 +42,45 @@ const nameOf = (id: string): string => {
   return name;
 };
 
-const ClientName = ({ client }: { client: LimitClient }) => {
+const clientName = (client: LimitClient): string => {
   switch (client.kind) {
     case "Session":
-      return (
-        <>
-          Session{" "}
-          <Link
-            to="/t/$tenantId/sessions/$sessionId"
-            params={{ tenantId: TENANT_ID, sessionId: client.sessionId }}
-            className={TEXT_LINK}
-          >
-            {nameOf(client.sessionId)}
-          </Link>
-        </>
-      );
+      return `Session ${nameOf(client.sessionId)}`;
     case "Host":
-      return (
-        <>
-          Host{" "}
-          <Link
-            to="/t/$tenantId/hosts/$hostId"
-            params={{ tenantId: TENANT_ID, hostId: client.hostId }}
-            className={TEXT_LINK}
-          >
-            {nameOf(client.hostId)}
-          </Link>
-        </>
-      );
+      return `Host ${nameOf(client.hostId)}`;
     case "Device":
-      return <>The CLI on {nameOf(client.deviceId)}</>;
+      return `The CLI on ${nameOf(client.deviceId)}`;
     case "SignIn":
-      return <>{nameOf(client.grantId)}</>;
+      return nameOf(client.grantId);
     case "Webhook":
-      return <>{client.source}</>;
+      return client.source;
   }
+};
+
+const ClientLink = ({ client }: { client: LimitClient }) => {
+  if (client.kind === "Session") {
+    return (
+      <Link
+        to="/t/$tenantId/sessions/$sessionId"
+        params={{ tenantId: TENANT_ID, sessionId: client.sessionId }}
+        className={ACTION_LINK}
+      >
+        Open session
+      </Link>
+    );
+  }
+  if (client.kind === "Host") {
+    return (
+      <Link
+        to="/t/$tenantId/hosts/$hostId"
+        params={{ tenantId: TENANT_ID, hostId: client.hostId }}
+        className={ACTION_LINK}
+      >
+        Open host
+      </Link>
+    );
+  }
+  return null;
 };
 
 const seconds = (signal: RateSignal): number => Math.max(1, Math.round((signal.createdAt - signal.since) / 1000));
@@ -100,7 +105,7 @@ const howMuch = (signal: LimitSignal): string => {
     return `${count(signal.used)} ${noun} in ${span(total)}. The soft limit is ${count(signal.soft.burst)} at once.`;
   }
   const pace = Math.round((signal.used * 60) / total);
-  return `About ${count(pace)} ${noun} a minute for ${span(total)}. The soft limit is ${count(signal.soft.perMinute)}.`;
+  return `about ${count(pace)} ${noun} a minute for ${span(total)}. The soft limit is ${count(signal.soft.perMinute)}.`;
 };
 
 const mostOf = (signal: LimitSignal): { client: LimitClient; calls: LimitedCall[] } =>
@@ -111,12 +116,10 @@ const isShared = (signal: LimitSignal): boolean => signal.event === "UsageNearLi
 const limitNoun = (signal: LimitSignal): string =>
   signal.event === "UsageNearLimit" ? MEASURE_NOUNS[signal.measure] : RATE_NOUNS[signal.limit];
 
-const SignalTitle = ({ signal }: { signal: LimitSignal }) => (
-  <>
-    {isShared(signal) ? "This tenant" : <ClientName client={mostOf(signal).client} />} passed{" "}
-    {isShared(signal) ? "the" : "its"} soft limit for {limitNoun(signal)}
-  </>
-);
+const titleOf = (signal: LimitSignal): string =>
+  isShared(signal)
+    ? `This tenant passed the soft limit for ${limitNoun(signal)}`
+    : `${clientName(mostOf(signal).client)} passed its soft limit for ${limitNoun(signal)}`;
 
 const Path = ({ children }: { children: string }) => (
   <span className="font-mono text-[13px] wrap-anywhere text-foreground">{children}</span>
@@ -128,14 +131,7 @@ const MainCall = ({ signal }: { signal: LimitSignal }) => {
   if (top === undefined) return null;
   return (
     <p>
-      {isShared(signal) ? (
-        <>
-          <ClientName client={client} /> sent the most, mainly
-        </>
-      ) : (
-        "Mainly"
-      )}{" "}
-      <Path>{top.call}</Path>
+      {isShared(signal) ? `${clientName(client)} sent the most, mainly` : "Mainly"} <Path>{top.call}</Path>
     </p>
   );
 };
@@ -187,20 +183,22 @@ const SignalBody = ({
   const [open, setOpen] = useState(initiallyOpen);
   return (
     <>
-      <p>{howMuch(signal)}</p>
+      <p>
+        {relativeTime(signal.createdAt, now())}, {howMuch(signal)}
+      </p>
       <MainCall signal={signal} />
       <div className="mt-1 flex flex-wrap items-center gap-x-3">
-        <span className="text-xs">{relativeTime(signal.createdAt, now())}</span>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
           aria-expanded={open}
           aria-controls={callsId}
           onClick={() => setOpen((current) => !current)}
         >
-          {open ? "Hide the calls" : "Show the calls"}
+          {open ? "Hide calls" : "Show calls"}
           <ChevronDownIcon aria-hidden className={cn("transition-transform", open && "rotate-180")} />
         </Button>
+        <ClientLink client={mostOf(signal).client} />
         {children}
       </div>
       <div id={callsId}>{open && <Calls signal={signal} />}</div>
@@ -217,13 +215,16 @@ export const LimitNotice = ({ signals, open }: { signals: LimitSignal[]; open?: 
   return (
     <Alert role="status" className="mb-6 max-w-3xl px-3 py-3">
       <GaugeIcon className="text-warning!" aria-hidden />
-      <AlertTitle className="wrap-anywhere">
-        <SignalTitle signal={newest} />
-      </AlertTitle>
-      <AlertDescription className="min-w-0 text-wrap max-sm:col-span-2">
+      <AlertTitle className="wrap-anywhere">{titleOf(newest)}</AlertTitle>
+      <AlertDescription className="min-w-0 text-wrap max-sm:col-span-2 [&_p]:mb-0!">
         <SignalBody signal={newest} initiallyOpen={open}>
-          <Link to="/t/$tenantId/settings" params={{ tenantId: TENANT_ID }} hash="limits" className="text-sm">
-            {others === 0 ? "Limits" : `${others} more in the last day`}
+          <Link
+            to="/t/$tenantId/settings"
+            params={{ tenantId: TENANT_ID }}
+            hash={others === 0 ? "limits" : "passed-limits"}
+            className={ACTION_LINK}
+          >
+            {others === 0 ? "Limits" : `${others} more`}
           </Link>
         </SignalBody>
       </AlertDescription>
@@ -243,9 +244,7 @@ export const SignalList = ({ signals }: { signals: LimitSignal[] }) => {
       <ul className="grid divide-y rounded-lg border px-3">
         {signals.slice(0, all ? signals.length : SHOWN).map((signal) => (
           <li key={signal.eventId} className="grid gap-0.5 py-3 text-sm text-muted-foreground">
-            <h4 className="font-medium wrap-anywhere text-foreground">
-              <SignalTitle signal={signal} />
-            </h4>
+            <h4 className="font-medium wrap-anywhere text-foreground">{titleOf(signal)}</h4>
             <SignalBody signal={signal} />
           </li>
         ))}

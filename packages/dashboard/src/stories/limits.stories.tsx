@@ -41,7 +41,7 @@ export const TenantEdit: Story = settings({
   cards: <TenantLimitsCard initial={TENANT_LIMITS} signals={SIGNALS} isOwner editing="writes" />,
 });
 
-export const TenantEditRefused: Story = {
+export const TenantEditWrongNumber: Story = {
   ...TenantEdit,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
