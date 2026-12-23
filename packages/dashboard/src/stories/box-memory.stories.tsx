@@ -10,9 +10,6 @@ type Story = StoryObj<typeof BoxMemoryDesign>;
 const START = "/sessions/new?persona=prs_builder&repo=owner/repo-name";
 const PROMPT = "prompt=Fix+the+typo+on+the+pricing+page.";
 
-const AGAIN =
-  "/sessions/new?persona=prs_builder&repo=acme/web&source=prompt&model=claude-opus-5-6&memory=8192&prompt=Run+the+whole+browser+test+suite+and+fix+what+fails.";
-
 const page = (path: string): Story => ({ args: { path } });
 
 export const StartWithAPrompt: Story = page(`${START}&source=prompt&${PROMPT}`);
@@ -20,10 +17,6 @@ export const StartWithAPrompt: Story = page(`${START}&source=prompt&${PROMPT}`);
 export const StartFromAnIssue: Story = page(`${START}&source=issue&issue=42&memory=2048`);
 
 export const StartOutOfRange: Story = page(`${START}&source=prompt&${PROMPT}&memory=100000`);
-
-export const StartAgain: Story = page(`${AGAIN}&replaces=ses_queued`);
-
-export const StartAgainWhileItRuns: Story = page(`${AGAIN}&replaces=ses_running`);
 
 export const Session: Story = page("/sessions/ses_steady?panel=details");
 
@@ -48,6 +41,26 @@ export const GroupLimitReached: Story = page("/sessions/ses_group");
 export const GroupLimitReachedDetails: Story = page("/sessions/ses_group?panel=details");
 
 export const Queued: Story = page("/sessions/ses_queued?panel=details");
+
+export const QueuedChange: Story = page("/sessions/ses_queued?panel=details#memory");
+
+const saveMemory =
+  (mib: string): NonNullable<Story["play"]> =>
+  async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("button", { name: "Change the memory of the first box" }));
+    const field = await body.findByLabelText("Memory of the first box in MiB");
+    await userEvent.clear(field);
+    await userEvent.type(field, mib);
+    await userEvent.click(body.getByRole("button", { name: "Save" }));
+  };
+
+export const QueuedTooLarge: Story = { ...Queued, play: saveMemory("60000") };
+
+export const QueuedGotAHostFirst: Story = {
+  ...page("/sessions/ses_taken?panel=details"),
+  play: saveMemory("4096"),
+};
 
 export const Metrics: Story = page("/metrics/memory");
 

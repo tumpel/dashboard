@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { CircleAlertIcon, RotateCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { z } from "zod";
@@ -12,10 +12,10 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { useMessageScroller } from "../components/ui/message-scroller";
-import { formatMib, repositoryLabel, sessionLabel, takesPrompts, wholeNumberOf } from "../fleet";
+import { formatMib, takesPrompts, wholeNumberOf } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
-import { useSessionView, useTurn, useTurns } from "../queries";
+import { useTurn, useTurns } from "../queries";
 import { useSendTurn } from "../screens/session-composer";
 import { showChangedSession } from "../session-view";
 import {
@@ -23,7 +23,6 @@ import {
   MAX_BOX_MIB,
   type MemoryApi,
   type MemorySession,
-  type MemoryStart,
   MIN_BOX_MIB,
   memoryOf,
   type TurnBoxMemory,
@@ -53,7 +52,6 @@ export const levelOf = (usedMib: number, reservedMib: number): "Fine" | "LittleR
 
 export const StartMemorySearchSchema = z.object({
   memory: z.array(z.string()).catch([]),
-  replaces: z.array(z.string()).catch([]),
 });
 
 const MemoryInput = ({
@@ -85,69 +83,33 @@ const MemoryInput = ({
   />
 );
 
-const ReplacesNotice = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
-  const waiting = useSessionView(tenantId, sessionId).data?.session;
-  if (waiting === undefined) return null;
-  if (waiting.state !== "Queued")
-    return (
-      <Alert>
-        <AlertTitle>{sessionLabel(waiting)} has started already</AlertTitle>
-        <AlertDescription className="text-pretty">
-          This work runs in that session, so you don't need a second one.
-        </AlertDescription>
-        <Button
-          size="sm"
-          variant="secondary"
-          className="mt-2 justify-self-start"
-          nativeButton={false}
-          render={<Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} />}
-        >
-          Open it
-        </Button>
-      </Alert>
-    );
-  return (
-    <p className="rounded-lg border bg-muted/50 p-3 text-sm text-pretty">
-      This start replaces <span className="font-medium">{sessionLabel(waiting)}</span>, which still waits for a host.
-      Tumpel deletes that session when you start this one, so the work runs only once.
-    </p>
-  );
-};
-
 export const StartMemoryField = ({
-  tenantId,
   persona,
   onChange,
 }: {
-  tenantId: string;
   persona: PersonaSummary | undefined;
-  onChange: (start: MemoryStart) => void;
+  onChange: (boxMemoryMib: number) => void;
 }) => {
   const id = useId();
   const navigate = useNavigate();
-  const search = StartMemorySearchSchema.parse(useSearch({ strict: false }));
-  const text = search.memory[0] ?? "";
-  const replaces = search.replaces[0];
+  const text = StartMemorySearchSchema.parse(useSearch({ strict: false })).memory[0] ?? "";
   const inherited = persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
   const typed = wholeNumberOf(text, BOX_MIB);
   const invalid = text !== "" && typed === null;
-  onChange({ boxMemoryMib: typed ?? inherited, replaces });
+  onChange(typed ?? inherited);
   const keepInAddress = (value: string) => {
     const memory = value === "" ? [] : [value];
     void navigate({ to: ".", search: (current) => Object.assign({ ...current }, { memory }), replace: true });
   };
   return (
-    <>
-      <Field
-        id={id}
-        label="Memory in MiB (optional)"
-        error={invalid ? RANGE : null}
-        hint={`The box reserves this on its host. Leave empty for the ${formatMib(inherited)} of ${persona?.name ?? "the persona"}.`}
-      >
-        <MemoryInput id={id} text={text} invalid={invalid} placeholder={String(inherited)} onChange={keepInAddress} />
-      </Field>
-      {replaces !== undefined && <ReplacesNotice tenantId={tenantId} sessionId={replaces} />}
-    </>
+    <Field
+      id={id}
+      label="Memory in MiB (optional)"
+      error={invalid ? RANGE : null}
+      hint={`The box reserves this on its host. Leave empty for the ${formatMib(inherited)} of ${persona?.name ?? "the persona"}.`}
+    >
+      <MemoryInput id={id} text={text} invalid={invalid} placeholder={String(inherited)} onChange={keepInAddress} />
+    </Field>
   );
 };
 
@@ -237,6 +199,8 @@ const boxNowOf = ({ session, turns }: SessionView): number | undefined => {
   return inThisBox && memoryOf(inThisBox)?.reservedMib;
 };
 
+const boxToCome = (session: MemorySession): "first" | "next" => (session.state === "Queued" ? "first" : "next");
+
 const nextBoxOf = (session: MemorySession): number => session.boxMemoryMib ?? DEFAULT_BOX_MIB;
 
 const needOf = (turn: TurnSummary): { mib: number; hint: string }[] => {
@@ -263,7 +227,7 @@ const hintFor = (turns: readonly TurnSummary[]): string =>
 
 const showInMiddle = (row: HTMLLIElement | null) => row?.scrollIntoView({ block: "center" });
 
-const NextBoxForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView; onClose: () => void }) => {
+const ChangeForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView; onClose: () => void }) => {
   const id = useId();
   const queryClient = useQueryClient();
   const { session, turns } = view;
@@ -285,7 +249,7 @@ const NextBoxForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView
       <form className="grid gap-3" onSubmit={submit}>
         <Field
           id={id}
-          label="Memory of the next box in MiB"
+          label={`Memory of the ${boxToCome(session)} box in MiB`}
           error={typed === null ? RANGE : null}
           hint={hintFor(turns.items)}
         >
@@ -302,41 +266,6 @@ const NextBoxForm = ({ api, view, onClose }: { api: MemoryApi; view: SessionView
         </div>
       </form>
     </li>
-  );
-};
-
-const QueuedMemory = ({ session }: { session: MemorySession }) => {
-  const { tenantId, sessionId, personaId, repository, origin, model, lastTurnId } = session;
-  const prompt = useTurn(tenantId, lastTurnId).data?.prompt;
-  const fromIssue = origin.kind === "Issue";
-  const search = {
-    source: [fromIssue ? ("issue" as const) : ("prompt" as const)],
-    persona: [personaId],
-    repo: [repositoryLabel(repository)],
-    model: model === undefined ? [] : [model],
-    issue: fromIssue ? [String(origin.issueNumber)] : [],
-    prompt: fromIssue || prompt === undefined ? [] : [prompt],
-    memory: [String(nextBoxOf(session))],
-    replaces: [sessionId],
-  };
-  return (
-    <>
-      <Rows>
-        <Row title="First box" aside={<BoxNumber mib={nextBoxOf(session)} />} />
-      </Rows>
-      <Nothing>
-        This session waits for a host, so its memory cannot change. Start it again with another number. The new session
-        takes the place of this one.
-      </Nothing>
-      <Button
-        variant="secondary"
-        className="justify-self-start"
-        nativeButton={false}
-        render={<Link to="/t/$tenantId/sessions/new" params={{ tenantId }} search={search} />}
-      >
-        Start it again
-      </Button>
-    </>
   );
 };
 
@@ -357,19 +286,31 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
   const { session } = view;
   const now = boxNowOf(view);
   const next = nextBoxOf(session);
+  const toCome = boxToCome(session);
+  const [askedForFirstBox, setAskedForFirstBox] = useState(false);
+  const open = () => {
+    setAskedForFirstBox(toCome === "first");
+    openForm();
+  };
   return (
     <>
       <Rows>
+        {now === undefined && session.state === "Starting" && <Row title="This box" aside="Starting" />}
         {now !== undefined && <Row title="This box" aside={<BoxNumber mib={now} />} />}
         {dialog.isOpen(MEMORY_HASH) ? (
-          <NextBoxForm api={api} view={view} onClose={dialog.close} />
+          <ChangeForm api={api} view={view} onClose={dialog.close} />
         ) : (
           <Row
-            title="Next box"
+            title={toCome === "first" ? "First box" : "Next box"}
             aside={
               <span className="flex items-center gap-3">
                 <BoxNumber mib={next} />
-                <Button size="sm" variant="secondary" aria-label="Change the memory of the next box" onClick={openForm}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label={`Change the memory of the ${toCome} box`}
+                  onClick={open}
+                >
                   Change
                 </Button>
               </span>
@@ -377,8 +318,16 @@ const Boxes = ({ api, view }: { api: MemoryApi; view: SessionView }) => {
           />
         )}
       </Rows>
+      {session.state === "Queued" && (
+        <Nothing>
+          This session waits for a host. With less memory it can find room sooner. A change keeps its prompts and its
+          place in the queue.
+        </Nothing>
+      )}
       {now !== undefined && now !== next && (
         <Nothing>
+          {askedForFirstBox &&
+            `This session got its host just before your change, so this box keeps ${formatMib(now)}. `}
           The change starts with the next box. The session gets one after it rests for a while, or at once when you stop
           it and send a prompt.
         </Nothing>
@@ -392,8 +341,7 @@ const TurnsMemory = ({ turns }: { turns: readonly TurnSummary[] }) => {
   const { turnId: openTurnId } = useParams({ strict: false });
   const rows = turns.flatMap((turn, newer) => {
     const memory = memoryOf(turn);
-    const title = `Turn ${turns.length - newer}${turn.turnId === openTurnId ? " · open now" : ""}`;
-    return memory === undefined ? [] : [{ turn, memory, title }];
+    return memory === undefined ? [] : [{ turn, memory, title: `Turn ${turns.length - newer}` }];
   });
   if (rows.length === 0) return null;
   const heaviest = rows.toSorted((left, right) => (right.memory.usedMib ?? 0) - (left.memory.usedMib ?? 0))[0];
@@ -407,8 +355,18 @@ const TurnsMemory = ({ turns }: { turns: readonly TurnSummary[] }) => {
         <p className="text-xs text-faint">{HEADROOM}</p>
       </div>
       <Rows>
-        {shown.map((row) => (
-          <TurnMemoryRow key={row.turn.turnId} {...row} />
+        {shown.map(({ title, ...row }) => (
+          <TurnMemoryRow
+            key={row.turn.turnId}
+            {...row}
+            title={[
+              title,
+              row.turn === heaviest?.turn && rows.length > NEWEST_TURNS && "heaviest",
+              row.turn.turnId === openTurnId && "open now",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
         ))}
       </Rows>
       {shown.length < rows.length && (
@@ -425,8 +383,7 @@ export const MemorySection = ({ api, view }: { api: MemoryApi; view: SessionView
   const turns = useTurns(session.tenantId, view).data ?? view.turns.items;
   return (
     <ReadSection title="Memory" description="What each box of this session reserves on its host.">
-      {session.state === "Queued" && <QueuedMemory session={session} />}
-      {session.state !== "Queued" && takesPrompts(session) && <Boxes api={api} view={view} />}
+      {takesPrompts(session) && <Boxes api={api} view={view} />}
       <TurnsMemory turns={turns} />
     </ReadSection>
   );

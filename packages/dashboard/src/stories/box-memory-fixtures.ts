@@ -355,13 +355,29 @@ const RUNNING = withNextBox(
 
 const QUEUED = withNextBox(
   designed(
-    { sessionId: "ses_queued", name: "bright finch", state: "Queued", repo: "acme/web", ago: 4, startedAgo: 4 },
+    {
+      sessionId: "ses_queued",
+      name: "bright finch",
+      state: "Queued",
+      repo: "acme/web",
+      tags: ["crew:checkout"],
+      ago: 4,
+      startedAgo: 11,
+    },
     [
-      turn("ses_queued", 1, "Run the whole browser test suite and fix what fails.", 4, 0, [], {
+      turn("ses_queued", 1, "Run the whole browser test suite and fix what fails.", 11, 0, [], {
         end: { state: "Offered" },
       }),
+      turn("ses_queued", 2, "Then write down which tests are slow.", 4, 0, [], { end: { state: "Offered" } }),
     ],
   ),
+  8192,
+);
+
+const TAKEN = withNextBox(
+  designed({ sessionId: "ses_taken", name: "early lark", state: "Queued", repo: "acme/web", ago: 5, startedAgo: 5 }, [
+    turn("ses_taken", 1, "Check every link on the help pages.", 5, 0, [], { end: { state: "Offered" } }),
+  ]),
   8192,
 );
 
@@ -380,7 +396,20 @@ const personas = (): PersonaSummary[] =>
 const METRIC = "turn.memory.used";
 const HARNESS = "ClaudeCode";
 
-const DESIGNS = [STEADY, FULL, CHANGED, RAN_OUT, LIMITED_GROUP, STOPPING, GROWN, LONG, PLANNING, RUNNING, QUEUED];
+const DESIGNS = [
+  STEADY,
+  FULL,
+  CHANGED,
+  RAN_OUT,
+  LIMITED_GROUP,
+  STOPPING,
+  GROWN,
+  LONG,
+  PLANNING,
+  RUNNING,
+  QUEUED,
+  TAKEN,
+];
 
 interface MeasuredTurn {
   turn: TurnSummary;
@@ -475,54 +504,43 @@ const memoryTurns: TumpelApi["metricTurns"] = async (_, query) => ({
   finished: true,
 });
 
-export interface MemoryStart {
-  boxMemoryMib: number;
-  replaces: string | undefined;
-}
-
 export interface MemoryApi extends TumpelApi {
-  startWith: (start: MemoryStart) => void;
+  startWith: (boxMemoryMib: number) => void;
   patchSession: (sessionId: string, patch: { boxMemoryMib: number }) => Promise<MemorySession>;
 }
 
 const SAVING_FILES_MS = 4_000;
+const BOOTING_MS = 4_000;
+const ROOM_NOW_MIB = 4096;
+const LARGEST_HOST_MIB = 54_272;
 
 export const memoryApi = (): MemoryApi => {
   const metrics = metricFakes();
   const base = designApi(DESIGNS);
   const stored = async (sessionId: string): Promise<MemorySession> => base.getSession(sessionId);
-  const deleted = new Set<string>();
   let boxes = 0;
-  let next: MemoryStart = { boxMemoryMib: DEFAULT_BOX_MIB, replaces: undefined };
+  let startMib = DEFAULT_BOX_MIB;
   const started = async ({ personaId, prompt }: { personaId: string; prompt: string }): Promise<StartedSession> => {
-    const { boxMemoryMib, replaces } = next;
-    if (replaces !== undefined) {
-      if ((await stored(replaces)).state !== "Queued")
-        throw problem(
-          409,
-          "Conflict",
-          "The waiting session has started",
-          "It got a host and runs this work now",
-          "Open it from Sessions. No second session was started",
-        );
-      deleted.add(replaces);
-    }
     const session = await base.getSession("ses_running");
     const [turn] = await base.listTurns("ses_running");
     if (turn === undefined) throw new Error("ses_running has no turn; add one to box-memory-fixtures.ts");
-    const whole = Object.assign(await base.getTurn(turn.turnId), { prompt, boxMemory: { reservedMib: boxMemoryMib } });
-    return { session: Object.assign(session, { personaId, boxMemoryMib }), turn: whole };
+    const whole = Object.assign(await base.getTurn(turn.turnId), { prompt, boxMemory: { reservedMib: startMib } });
+    return { session: Object.assign(session, { personaId, boxMemoryMib: startMib }), turn: whole };
+  };
+  const claimed = async (session: MemorySession): Promise<void> => {
+    const first = (await base.listTurns(session.sessionId)).at(-1);
+    if (first === undefined) throw new Error(`${session.sessionId} has no turn; add one to box-memory-fixtures.ts`);
+    const boxId = `box_${session.sessionId}`;
+    Object.assign(first, { state: "Running", boxId, boxMemory: { reservedMib: session.boxMemoryMib } });
+    Object.assign(session, { state: "Running", boxId });
   };
   const api: MemoryApi = {
     ...base,
-    startWith: (start) => {
-      next = start;
+    startWith: (boxMemoryMib) => {
+      startMib = boxMemoryMib;
     },
-    getSession: async (sessionId) => ({ ...(await base.getSession(sessionId)) }),
-    listSessions: async (query) => {
-      const page = await base.listSessions(query);
-      return { ...page, items: page.items.filter(({ sessionId }) => !deleted.has(sessionId)) };
-    },
+    getSession: async (sessionId) => structuredClone(await base.getSession(sessionId)),
+    listTurns: async (sessionId, after) => structuredClone(await base.listTurns(sessionId, after)),
     startSession: started,
     startSessionFromIssue: async ({ personaId, owner, name, issueNumber }) => {
       const issue = (await base.listIssues({ owner, name })).find((listed) => listed.issueNumber === issueNumber);
@@ -552,7 +570,24 @@ export const memoryApi = (): MemoryApi => {
       Object.assign(session, { boxId });
       return Object.assign(await base.sendTurn(sessionId, prompt), { boxMemory, boxId });
     },
-    patchSession: async (sessionId, patch) => ({ ...Object.assign(await stored(sessionId), patch) }),
+    patchSession: async (sessionId, { boxMemoryMib }) => {
+      const session = await stored(sessionId);
+      if (session.state === "Queued" && boxMemoryMib > LARGEST_HOST_MIB)
+        throw problem(
+          409,
+          "NoHostAvailable",
+          "No host can take the session",
+          `its box would need ${boxMemoryMib} MiB of memory, and the largest host gives its boxes ${LARGEST_HOST_MIB} MiB together`,
+          `Enter a smaller number, or enrol a larger host. The session still waits with ${session.boxMemoryMib} MiB`,
+        );
+      if (sessionId === TAKEN.session.sessionId && session.state === "Queued") await claimed(session);
+      const changed = Object.assign(session, { boxMemoryMib });
+      if (session.state === "Queued" && boxMemoryMib <= ROOM_NOW_MIB) {
+        Object.assign(session, { state: "Starting" });
+        setTimeout(() => void claimed(session), BOOTING_MS);
+      }
+      return structuredClone(changed);
+    },
   };
   return { ...api, getSessionView: viewOf(api) };
 };

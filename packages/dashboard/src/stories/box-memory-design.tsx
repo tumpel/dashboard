@@ -38,9 +38,7 @@ const designRouter = (path: string, api: MemoryApi) => {
     path: "/sessions/new",
     validateSearch: StartSearchSchema.extend(StartMemorySearchSchema.shape),
     component: () => (
-      <StartSessionScreen
-        memory={(persona) => <StartMemoryField tenantId={TENANT_ID} persona={persona} onChange={api.startWith} />}
-      />
+      <StartSessionScreen memory={(persona) => <StartMemoryField persona={persona} onChange={api.startWith} />} />
     ),
   });
   const sessions = createRoute({
