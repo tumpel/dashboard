@@ -5,6 +5,7 @@ import { after, before, type TestContext, test } from "node:test";
 import { createHttpApi } from "../src/api/http.ts";
 import { failureOf } from "../src/api/port.ts";
 import { updateNotice, wordingOf } from "../src/api/wording.ts";
+import type { TokenLookup } from "../src/auth/oauth.ts";
 import { knownPersona, knownSecretSet } from "../src/fleet.ts";
 import { EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
 import { eventLabel, filterSummary, knownTrigger } from "../src/triggers.ts";
@@ -534,4 +535,35 @@ test("a bare persona array from an older control plane loads its files without a
 test("a transcript page of an unrecognised form stops reads but leaves the turn unfinished", () => {
   const view = mergePage(EMPTY_TRANSCRIPT, { form: "Unrecognised" });
   assert.deepEqual([view.finished, view.unrecognised], [false, true]);
+});
+
+test("cancelling a bulk archive while its token lookup is pending sends no request", async (t) => {
+  const requests: (string | undefined)[] = [];
+  const controlPlane = createServer((request, response) => {
+    requests.push(request.url);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ results: [] }));
+  });
+  await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => controlPlane.close(() => resolve())));
+  const lookupStarted = Promise.withResolvers<void>();
+  const lookup = Promise.withResolvers<TokenLookup>();
+  const api = createHttpApi(
+    `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`,
+    "tenant-a",
+    () => {
+      lookupStarted.resolve();
+      return lookup.promise;
+    },
+    () => assert.fail("unrecognised"),
+  );
+  const cancel = new AbortController();
+
+  const archived = api.archiveSessions(["ses_a"], cancel.signal);
+  await lookupStarted.promise;
+  cancel.abort();
+  lookup.resolve({ kind: "Token", token: "token" });
+
+  assert.deepEqual(await archived, []);
+  assert.deepEqual(requests, []);
 });

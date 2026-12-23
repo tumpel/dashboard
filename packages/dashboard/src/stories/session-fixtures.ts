@@ -22,6 +22,7 @@ type SessionApi = Pick<
   | "startSessionFromIssue"
   | "stopSession"
   | "archiveSession"
+  | "archiveSessions"
   | "listTurns"
   | "listSteers"
   | "getTurn"
@@ -262,6 +263,12 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
       const { name: _, ...archived } = find(sessionId);
       return { ...archived, state: "Archived" };
     },
+    archiveSessions: async (sessionIds) =>
+      sessionIds.map((sessionId) => ({
+        kind: "Edited",
+        sessionId,
+        session: { ...find(sessionId), state: "Archived" },
+      })),
     listTurns: async (sessionId) => turnsFor(find(sessionId)).toReversed(),
     listSteers: async () => [],
     getTurn: async (turnId) => {

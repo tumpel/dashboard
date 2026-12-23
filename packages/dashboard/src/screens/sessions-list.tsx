@@ -423,7 +423,7 @@ const SessionList = ({
     );
   };
 
-  if (sessions.data?.length === 0 && !filtered && !sessions.isPlaceholderData)
+  if (sessions.data?.length === 0 && !filtered && !sessions.isPlaceholderData && !archiving)
     return <NoSessions tenantId={tenantId} />;
   return (
     <>

@@ -102,6 +102,12 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
     getSession: async (sessionId) => find(sessionId).session,
     stopSession: async (sessionId) => ({ ...find(sessionId).session, state: "Stopping" }) as Session,
     archiveSession: async (sessionId) => ({ ...find(sessionId).session, state: "Archived" }) as Session,
+    archiveSessions: async (sessionIds) =>
+      sessionIds.map((sessionId) => ({
+        kind: "Edited",
+        sessionId,
+        session: { ...find(sessionId).session, state: "Archived" } as Session,
+      })),
     listTurns: async (sessionId, after) =>
       pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, Number.POSITIVE_INFINITY, after).items,
     listOlderTurns: async (sessionId, after) => pageAfter(newestTurns(sessionId), ({ turnId }) => turnId, 100, after),

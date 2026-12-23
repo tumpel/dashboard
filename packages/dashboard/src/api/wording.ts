@@ -14,8 +14,8 @@ export const wordingOf = (failure: Failure): Wording => {
   if (failure.kind === "Unreachable") {
     return {
       title: "The control plane did not answer",
-      detail: `${failure.detail} Your changes, if any, were not sent.`,
-      fix: "Check your connection, then retry.",
+      detail: failure.detail,
+      fix: "Check your connection. If you sent a change, check whether it was saved before you send it again.",
     };
   }
   if (failure.kind === "OutOfStep") {
