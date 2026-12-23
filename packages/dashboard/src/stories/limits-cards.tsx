@@ -30,8 +30,8 @@ interface LimitRow {
 }
 
 const RATE_ROWS: { key: RateKey; title: string; counts: string }[] = [
-  { key: "writes", title: "Writes", counts: "Requests that change something, per session, CLI or sign-in" },
-  { key: "reads", title: "Reads", counts: "Requests that only read, per session, CLI or sign-in" },
+  { key: "writes", title: "Writes", counts: "Requests that change something, per session, sign-in or CLI" },
+  { key: "reads", title: "Reads", counts: "Requests that only read, per session, sign-in or CLI" },
   {
     key: "webhookDeliveries",
     title: "Webhook deliveries",
