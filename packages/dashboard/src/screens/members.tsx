@@ -190,13 +190,13 @@ const ListTable = <T,>({
 
 const memberColumn = createColumnHelper<Member>();
 
-const MEMBER_MOBILE: MobileCell = {
+export const MEMBER_MOBILE: MobileCell = {
   email: "primary",
   role: "summary",
   actions: "action",
 };
 
-const memberColumnsFor = (yourId: string, owner: boolean, onRemove: (member: Member) => void) => [
+export const memberColumnsFor = (yourId: string, owner: boolean, onRemove: (member: Member) => void) => [
   memberColumn.display({
     id: "email",
     header: "Email",
@@ -231,13 +231,13 @@ const memberColumnsFor = (yourId: string, owner: boolean, onRemove: (member: Mem
 
 const invitationColumn = createColumnHelper<Invitation>();
 
-const INVITATION_MOBILE: MobileCell = {
+export const INVITATION_MOBILE: MobileCell = {
   email: "primary",
   role: "summary",
   actions: "action",
 };
 
-const invitationColumnsFor = (owner: boolean, onRevoke: (invitation: Invitation) => void) => [
+export const invitationColumnsFor = (owner: boolean, onRevoke: (invitation: Invitation) => void) => [
   invitationColumn.display({
     id: "email",
     header: "Invited email",

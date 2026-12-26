@@ -27,14 +27,14 @@ import { cn } from "../lib";
 import { keys, useHosts, useHostUsage } from "../queries";
 import { EnrolHostDialog } from "./enrol-host";
 
-interface HostRow {
+export interface HostRow {
   host: Host;
   usage: ReportedHostUsage | undefined;
 }
 
 const column = createColumnHelper<HostRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
   name: "primary",
   state: "summary",
   actions: "action",
@@ -77,7 +77,7 @@ const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host:
   );
 };
 
-const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Host) => void) => [
+export const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Host) => void) => [
   column.display({
     id: "name",
     header: "Host",

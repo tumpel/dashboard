@@ -19,7 +19,13 @@ const releasedArchitectures = (
     .filter((image) => image.harness === harness && image.harnessVersion === harnessVersion)
     .map((image) => image.architecture);
 
-const ReleaseCell = ({ release, entry }: { release: UseQueryResult<ReleaseManifest>; entry: HarnessCatalogEntry }) => {
+export const ReleaseCell = ({
+  release,
+  entry,
+}: {
+  release: UseQueryResult<ReleaseManifest>;
+  entry: HarnessCatalogEntry;
+}) => {
   if (release.isPending) return <span className="text-muted-foreground">...</span>;
   if (release.isError) return <span className="text-muted-foreground">release unavailable</span>;
   const architectures = releasedArchitectures(release.data, entry.harness, entry.harnessVersion);

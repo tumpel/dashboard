@@ -21,7 +21,7 @@ import { OpenRouterSection } from "./openrouter-connect";
 const isExpired = (key: SecretKey, now: number): boolean =>
   key.kind === "SubscriptionToken" && Date.parse(key.expiresAt) <= now;
 
-const expiryCell = (key: SecretKey, now: number) => {
+export const expiryCell = (key: SecretKey, now: number) => {
   const expiry = credentialExpiry(key);
   if (expiry === undefined) return null;
   return Date.parse(expiry) <= now ? (
@@ -96,7 +96,7 @@ export const SecretSetDetailScreen = () => {
   const set = secretSet.data;
   const now = Date.now();
   const shown = set.keys.flatMap((key) => (key.kind === "Unrecognised" ? [] : [key]));
-  const users = (personas.data ?? []).filter((persona) => persona.secretSetId === set.secretSetId);
+  const users = (personas.data ?? []).filter((persona) => persona.secretSetIds.includes(set.secretSetId));
   const expired = set.keys.flatMap((key) => (key.kind === "SubscriptionToken" && isExpired(key, now) ? [key] : []));
   return (
     <>

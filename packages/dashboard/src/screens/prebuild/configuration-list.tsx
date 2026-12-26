@@ -19,12 +19,12 @@ export interface ConfigurationRow {
 
 const column = createColumnHelper<ConfigurationRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
   repository: "primary",
   status: "summary",
 };
 
-const COLUMNS = [
+export const COLUMNS = [
   column.display({
     id: "repository",
     header: "Repository",
@@ -36,7 +36,7 @@ const COLUMNS = [
           tenantId: row.original.tenantId,
           prebuildConfigurationId: row.original.configuration.prebuildConfigurationId,
         }}
-        className="font-medium wrap-anywhere hover:underline"
+        className="font-medium whitespace-normal wrap-anywhere hover:underline"
       >
         {repositoryName(row.original.configuration.repository)}
       </Link>
@@ -63,13 +63,20 @@ const COLUMNS = [
       row.original.newestBuildAt === null ? (
         <span className="text-muted-foreground">none yet</span>
       ) : (
-        <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.newestBuildAt))}</span>
+        <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.newestBuildAt)).slice(0, 16)}</span>
       ),
   }),
   column.display({
     id: "builds",
     header: "Builds on merge",
     cell: ({ row }) => (row.original.configuration.automaticBuilds ? "On" : "Off"),
+  }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">{formatTime(row.original.configuration.updatedAt).slice(0, 16)}</span>
+    ),
   }),
 ];
 

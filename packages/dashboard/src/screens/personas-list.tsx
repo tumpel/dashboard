@@ -7,33 +7,33 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
-import type { PersonaSummary } from "../api/port";
+import type { PersonaSummary, SecretSet } from "../api/port";
 import { HARNESS_LABELS } from "../catalog";
 import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { SecretSetLink } from "../components/references";
+import { SecretSetLinks } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { formatKib } from "../fleet";
+import { formatKib, formatTime } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
 
-interface PersonaRow {
+export interface PersonaRow {
   persona: PersonaSummary;
-  secretSetName: string;
+  secretSets: Pick<SecretSet, "secretSetId" | "name">[];
 }
 
 const column = createColumnHelper<PersonaRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
   name: "primary",
   harness: "summary",
 };
 
-const columnsFor = (tenantId: string) => [
+export const columnsFor = (tenantId: string) => [
   column.display({
     id: "name",
     header: "Persona",
@@ -62,13 +62,12 @@ const columnsFor = (tenantId: string) => [
     ),
   }),
   column.display({
-    id: "secretSet",
-    header: "Secret set",
+    id: "secretSets",
+    header: "Secret sets",
     cell: ({ row }) => (
-      <SecretSetLink
-        tenantId={tenantId}
-        secretSet={{ secretSetId: row.original.persona.secretSetId, name: row.original.secretSetName }}
-      />
+      <span className="whitespace-normal">
+        <SecretSetLinks tenantId={tenantId} secretSets={row.original.secretSets} />
+      </span>
     ),
   }),
   column.display({
@@ -83,6 +82,13 @@ const columnsFor = (tenantId: string) => [
         </span>
       );
     },
+  }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">{formatTime(row.original.persona.updatedAt).slice(0, 16)}</span>
+    ),
   }),
 ];
 
@@ -162,7 +168,10 @@ export const PersonasListScreen = () => {
   );
   const secretSetName = (secretSetId: string): string =>
     secretSets.data?.find((set) => set.secretSetId === secretSetId)?.name ?? secretSetId;
-  const rows = (personas.data ?? []).map((persona) => ({ persona, secretSetName: secretSetName(persona.secretSetId) }));
+  const rows = (personas.data ?? []).map((persona) => ({
+    persona,
+    secretSets: persona.secretSetIds.map((secretSetId) => ({ secretSetId, name: secretSetName(secretSetId) })),
+  }));
   const body = () => {
     if (personas.isPending) return <TableSkeleton />;
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
