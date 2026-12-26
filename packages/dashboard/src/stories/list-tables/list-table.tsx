@@ -210,6 +210,7 @@ export const ListTable = <T,>({
   const { query, pages, change } = useListSearch();
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const top = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const rows = page?.items ?? [];
   const table = useReactTable({
     data: rows,
@@ -224,10 +225,14 @@ export const ListTable = <T,>({
   const searchable = narrowed || refreshing || paged || rows.length >= SEARCH_FROM_ITEMS;
   const first = pages.length * pageSize + 1;
   const order = query.order ?? standardOrder;
-  const setOrder = (next: string[]) => change({ order: next, after: [] });
+  const setOrder = (next: string[]) => {
+    scroller.current?.scrollTo({ top: 0 });
+    change({ order: next, after: [] });
+  };
   const turnTo = (after: string[]) => {
     if (refreshing) return;
     top.current?.scrollIntoView({ block: "start" });
+    scroller.current?.scrollTo({ top: 0 });
     change({ after });
   };
   const amount = `${rows.length} ${rows.length === 1 ? noun : plural}`;
@@ -263,7 +268,7 @@ export const ListTable = <T,>({
         </Empty>
       ) : (
         <div
-          key={query.after ?? "first"}
+          ref={scroller}
           data-mobile-table="true"
           aria-busy={refreshing}
           className={cn(
