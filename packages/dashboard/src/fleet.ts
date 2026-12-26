@@ -296,11 +296,9 @@ export const setupTarget = (
   if (persona?.harness !== "ClaudeCode") return null;
   const checked = readyPersona([persona], sets, catalog, now);
   if (checked.kind !== "Refused") return null;
-  const held = sets.filter((set) => persona.secretSetIds.includes(set.secretSetId));
-  const holding = (secret: Parameters<typeof overlaps>[1]) =>
-    held.filter((set) => knownKeys(set).some((key) => overlaps(key, secret)));
-  const [secretSet = checked.secretSet, ...others] = holding({ name: CLAUDE_TOKEN, provider: "Anthropic" });
-  if (others.length > 0) return null;
-  const gitHubTokenElsewhere = holding({ name: GITHUB_TOKEN }).some((set) => set !== secretSet);
-  return { ...checked, secretSet, gitHubTokenElsewhere };
+  const others = sets.filter((set) => set !== checked.secretSet && persona.secretSetIds.includes(set.secretSetId));
+  const heldElsewhere = (secret: Parameters<typeof overlaps>[1]) =>
+    others.some((set) => knownKeys(set).some((key) => overlaps(key, secret)));
+  if (heldElsewhere({ name: CLAUDE_TOKEN, provider: "Anthropic" })) return null;
+  return { ...checked, gitHubTokenElsewhere: heldElsewhere({ name: GITHUB_TOKEN }) };
 };

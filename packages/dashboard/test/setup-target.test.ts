@@ -69,19 +69,16 @@ test("setup fills the default persona's set with the expired token, also when an
   assert.equal(target?.problem.code, "CredentialExpired");
 });
 
-test("setup never offers a set whose Claude token would overlap another set of the persona", () => {
-  const file = (name: string, provider: "OpenAi" | "Anthropic"): SecretKey => ({
+test("setup offers nothing when another set of the persona holds a secret the Claude token would overlap", () => {
+  const login: SecretKey = {
     kind: "CredentialFile",
-    name,
-    provider,
+    name: "CLAUDE_CODE_OAUTH_TOKEN",
+    provider: "OpenAi",
     expiresAt: "2027-12-04T00:00:00Z",
     updatedAt: 0,
-  });
-  const sameName = [set("empty", []), set("file", [file("CLAUDE_CODE_OAUTH_TOKEN", "OpenAi")])];
-  const target = setupTarget([persona("Default", ["empty", "file"])], sameName, catalog, now);
-  assert.equal(target?.secretSet.secretSetId, "file");
-  const twoSets = [...sameName, set("login", [file("LOGIN", "Anthropic")])];
-  assert.equal(setupTarget([persona("Default", ["empty", "file", "login"])], twoSets, catalog, now), null);
+  };
+  const sets = [set("empty", []), set("file", [login])];
+  assert.equal(setupTarget([persona("Default", ["empty", "file"])], sets, catalog, now), null);
 });
 
 test("a GitHub token counts as held elsewhere only in another set of the same persona", () => {
