@@ -17,7 +17,7 @@ import type {
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
-import { type CredentialProblem, checkCredential, credentialProblem } from "./credentials.ts";
+import { type CredentialProblem, checkCredential, credentialProblem, knownKeys } from "./credentials.ts";
 
 export const wholeNumberOf = (text: string, schema: z.ZodType<number>): number | null => {
   if (!/^\d+$/.test(text)) return null;
@@ -240,7 +240,7 @@ export const lastTurnFailed = (session: SessionSummary): boolean =>
 
 export type PersonaReadiness =
   | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }
-  | { kind: "Refused"; persona: PersonaSummary; secretSet: SecretSet; problem: CredentialProblem }
+  | { kind: "Refused"; persona: PersonaSummary; problem: CredentialProblem }
   | { kind: "Missing" };
 
 export const readyPersona = (
@@ -249,30 +249,31 @@ export const readyPersona = (
   catalog: readonly HarnessCatalogEntry[],
   now: number,
 ): PersonaReadiness => {
-  const byId = new Map(sets.map((set) => [set.secretSetId, set]));
   let refused: PersonaReadiness = { kind: "Missing" };
   for (const persona of personas) {
-    const secretSet = byId.get(persona.secretSetId);
+    const held = sets.filter((set) => persona.secretSetIds.includes(set.secretSetId));
     const entry = catalog.find((each) => each.harness === persona.harness);
-    if (secretSet === undefined || entry === undefined) continue;
-    const checked = checkCredential(entry, secretSet.keys, now);
+    if (held.length === 0 || entry === undefined) continue;
+    const checked = checkCredential(entry.credentials, held.flatMap(knownKeys), now);
     if (checked.kind === "Usable") {
-      const { credential } = checked;
+      const { key } = checked;
+      const secretSet = held.find((set) => set.keys.includes(key));
+      if (secretSet === undefined) throw new Error(`no secret set holds ${key.name}`);
       return {
         kind: "Ready",
         persona,
         secretSet,
-        expiresAt: credential.kind === "SubscriptionToken" ? credential.expiresAt : null,
+        expiresAt: key.kind === "SubscriptionToken" ? key.expiresAt : null,
       };
     }
     if (refused.kind === "Missing") {
       const problem = credentialProblem(
         checked,
-        `secret set ${secretSet.name}`,
+        `persona ${persona.name}`,
         HARNESS_LABELS[persona.harness],
         "start a session",
       );
-      refused = { kind: "Refused", persona, secretSet, problem };
+      refused = { kind: "Refused", persona, problem };
     }
   }
   return refused;

@@ -45,7 +45,7 @@ import {
   LifecycleTimeoutFields,
   settingOf,
 } from "./lifecycle-timeouts";
-import { PersonaSecretSetsCard, RunsOn, SecretSetChoices } from "./persona-secret-sets";
+import { PersonaSecretSetsCard, RunsOn, SecretSetChoices, useSecretSetsSave } from "./persona-secret-sets";
 
 type FileDraft =
   | { kind: "Stored"; file: KnownPersona["files"][number] }
@@ -334,6 +334,7 @@ const PersonaEditor = ({
   lifecycle,
   initialHarness,
   openFile,
+  secretSetsSave,
   onSaved,
 }: {
   tenantId: string;
@@ -344,6 +345,7 @@ const PersonaEditor = ({
   lifecycle: SessionLifecycleRead;
   initialHarness: Harness;
   openFile: string | undefined;
+  secretSetsSave: ReturnType<typeof useSecretSetsSave>;
   onSaved: () => void;
 }) => {
   const api = useTenantApi(tenantId);
@@ -455,7 +457,13 @@ const PersonaEditor = ({
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
         <div className="grid content-start gap-6">
           {persona !== null && (
-            <PersonaSecretSetsCard tenantId={tenantId} persona={persona} entry={entry} secretSets={secretSets} />
+            <PersonaSecretSetsCard
+              tenantId={tenantId}
+              persona={persona}
+              entry={entry}
+              secretSets={secretSets}
+              save={secretSetsSave}
+            />
           )}
           <Card>
             <CardHeader>
@@ -747,6 +755,7 @@ const PersonaPage = ({
   const secretSets = useSecretSets(tenantId);
   const connectors = useConnectors(tenantId);
   const lifecycle = useSessionLifecycle(tenantId);
+  const secretSetsSave = useSecretSetsSave(tenantId, persona?.personaId ?? "");
   const [saves, setSaves] = useState(0);
   const body = (): ReactNode => {
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
@@ -784,6 +793,7 @@ const PersonaPage = ({
         lifecycle={lifecycle.data}
         initialHarness={firstHarness}
         openFile={openFile}
+        secretSetsSave={secretSetsSave}
         onSaved={() => setSaves((count) => count + 1)}
       />
     );

@@ -5,6 +5,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Arbiter, type ArbiterProvider, failureOf, type SecretSet } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
+import { PROVIDER_LABELS } from "../catalog";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
@@ -24,11 +25,6 @@ import { useHashDialog } from "../hash-dialog";
 import { keys, useArbiter, useSecretSets } from "../queries";
 
 const PROVIDERS: ArbiterProvider[] = ["OpenRouter", "TypeSafe"];
-
-const PROVIDER_LABELS: Record<ArbiterProvider, string> = {
-  OpenRouter: "OpenRouter",
-  TypeSafe: "TypeSafe",
-};
 
 const closesOrSwitchesPanel: Leaves = (current, next) =>
   current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search);
@@ -358,7 +354,7 @@ const ArbiterData = ({ arbiter, secretSetName }: { arbiter: Arbiter; secretSetNa
     <CardContent className="grid gap-2 text-sm">
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">Provider</span>
-        <span>{arbiter.provider === "Unrecognised" ? "Unknown" : PROVIDER_LABELS[arbiter.provider]}</span>
+        <span>{PROVIDER_LABELS[arbiter.provider]}</span>
       </div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">Model</span>

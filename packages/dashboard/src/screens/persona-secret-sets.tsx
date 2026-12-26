@@ -11,8 +11,9 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "../compone
 import { Checkbox } from "../components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import { useTenantApi } from "../context";
+import { isLoginFile, knownKeys } from "../credentials";
 import { expiryDate } from "../fleet";
-import { accountsOf, contentsOf, knownKeys, replacedBy } from "../persona-account";
+import { accountsOf, contentsOf, setsReplacedBy } from "../persona-account";
 import { keys } from "../queries";
 
 export const RunsOn = ({
@@ -27,7 +28,10 @@ export const RunsOn = ({
   const accounts = accountsOf(entry, secretSets);
   const now = Date.now();
   if (accounts.length === 0) {
-    const names = secretSets.flatMap((secretSet) => knownKeys(secretSet).map((key) => key.name));
+    const names = secretSets
+      .flatMap(knownKeys)
+      .filter((key) => !isLoginFile(key))
+      .map((key) => key.name);
     return (
       <div className="grid gap-1">
         <p className="font-medium">No account that {HARNESS_LABELS[entry.harness]} knows</p>
@@ -65,10 +69,9 @@ export const SecretSetChoices = ({
   onChange: (secretSetIds: string[]) => void;
 }) => {
   const id = useId();
-  const [chosenFirst] = useState(() =>
-    [...secretSets].sort(
-      (left, right) => Number(chosenIds.includes(right.secretSetId)) - Number(chosenIds.includes(left.secretSetId)),
-    ),
+  const [firstIds] = useState(chosenIds);
+  const chosenFirst = [...secretSets].sort(
+    (left, right) => Number(firstIds.includes(right.secretSetId)) - Number(firstIds.includes(left.secretSetId)),
   );
   const chosen = secretSets.filter((set) => chosenIds.includes(set.secretSetId));
   return (
@@ -76,7 +79,7 @@ export const SecretSetChoices = ({
       {chosenFirst.map((set) => {
         const checked = chosenIds.includes(set.secretSetId);
         const last = keepsOne && checked && chosenIds.length === 1;
-        const replaced = checked ? [] : replacedBy(set, chosen);
+        const replaced = checked ? [] : setsReplacedBy(set, chosen);
         const inputId = `${id}-${set.secretSetId}`;
         return (
           <label
@@ -116,31 +119,42 @@ export const SecretSetChoices = ({
   );
 };
 
+export const useSecretSetsSave = (tenantId: string, personaId: string) => {
+  const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const personaKey = keys.persona(tenantId, personaId);
+  const mutationKey = [...personaKey, "secretSets"];
+  return useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join("/") },
+    mutationFn: (secretSetIds: string[]) => api.patchPersona(personaId, { secretSetIds }),
+    onSuccess: ({ secretSetId, secretSetIds }) => {
+      queryClient.setQueryData<KnownPersona>(
+        personaKey,
+        (stored) => stored && { ...stored, secretSetId, secretSetIds },
+      );
+      void queryClient.invalidateQueries({ queryKey: keys.personas(tenantId) });
+    },
+  });
+};
+
 export const PersonaSecretSetsCard = ({
   tenantId,
   persona,
   entry,
   secretSets,
+  save,
 }: {
   tenantId: string;
   persona: KnownPersona;
   entry: HarnessCatalogEntry | undefined;
   secretSets: SecretSet[];
+  save: ReturnType<typeof useSecretSetsSave>;
 }) => {
-  const api = useTenantApi(tenantId);
-  const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const personaKey = keys.persona(tenantId, persona.personaId);
-  const save = useMutation({
-    scope: { id: [...personaKey, "secretSets"].join("/") },
-    mutationFn: (secretSetIds: string[]) => api.patchPersona(persona.personaId, { secretSetIds }),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(personaKey, saved);
-      void queryClient.invalidateQueries({ queryKey: keys.personas(tenantId) });
-    },
-  });
   const chosenIds = save.isPending ? save.variables : persona.secretSetIds;
   const chosen = secretSets.filter((set) => chosenIds.includes(set.secretSetId));
+  const refusal = save.isError && <ProblemBlock error={save.error} onRetry={() => save.mutate(save.variables)} />;
   return (
     <Card>
       <CardHeader>
@@ -169,12 +183,13 @@ export const PersonaSecretSetsCard = ({
             ))}
           </ul>
         </div>
+        {!editing && refusal}
       </CardContent>
       <Sheet
         open={editing}
         onOpenChange={(open) => {
           setEditing(open);
-          save.reset();
+          if (save.isError) save.reset();
         }}
       >
         <SheetContent className="overflow-y-auto sm:max-w-md">
@@ -192,7 +207,7 @@ export const PersonaSecretSetsCard = ({
               onChange={(ids) => save.mutate(ids)}
             />
           </fieldset>
-          {save.isError && <ProblemBlock error={save.error} onRetry={() => save.mutate(save.variables)} />}
+          {refusal}
         </SheetContent>
       </Sheet>
     </Card>

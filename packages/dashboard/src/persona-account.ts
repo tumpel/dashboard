@@ -1,9 +1,10 @@
-import type { HarnessCatalogEntry, SecretKey, SecretSet } from "./api/port";
+import type { HarnessCatalogEntry, SecretSet } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { PROVIDER_LABELS } from "./catalog.ts";
+import { heldCredentials, knownKeys } from "./credentials.ts";
+import { overlaps } from "./secret-wizard.ts";
 
 type Credential = HarnessCatalogEntry["credentials"][number];
-type KnownKey = Exclude<SecretKey, { kind: "Unrecognised" }>;
 
 export interface Account {
   label: string;
@@ -21,38 +22,27 @@ const KIND_LABELS: Record<Credential["kind"], string> = {
 const accountLabel = ({ provider, kind }: Pick<Credential, "provider" | "kind">): string =>
   `${PROVIDER_LABELS[provider]} ${KIND_LABELS[kind]}`;
 
-export const knownKeys = (secretSet: SecretSet): KnownKey[] =>
-  secretSet.keys.flatMap((key) => (key.kind === "Unrecognised" ? [] : [key]));
-
 export const accountsOf = (
   entry: Pick<HarnessCatalogEntry, "credentials" | "credentialChoice">,
   secretSets: readonly SecretSet[],
 ): Account[] => {
-  const held = secretSets.flatMap((secretSet) => knownKeys(secretSet).map((key) => ({ secretSet, key })));
-  const matched = entry.credentials.flatMap((credential) => {
-    const named = held.find(({ key }) => key.name === credential.variable);
-    const found =
-      credential.kind === "CredentialFile"
-        ? named
-        : (named ??
-          held.find(
-            ({ key }) =>
-              key.kind !== "Variable" && key.kind === credential.kind && key.provider === credential.provider,
-          ));
-    return found === undefined ? [] : [{ credential, ...found }];
-  });
+  const matched = heldCredentials(entry.credentials, secretSets.flatMap(knownKeys));
   const used =
     entry.credentialChoice === "CatalogOrder"
       ? matched.slice(0, 1)
       : matched.filter(
-          ({ credential }, index) =>
-            matched.findIndex((other) => other.credential.provider === credential.provider) === index,
+          ({ accepted }, index) =>
+            matched.findIndex((other) => other.accepted.provider === accepted.provider) === index,
         );
-  return used.map(({ credential, secretSet, key }) => ({
-    label: accountLabel(credential),
-    secretSet,
-    expiresAt: key.kind === "SubscriptionToken" ? key.expiresAt : null,
-  }));
+  return used.flatMap(({ accepted, key }) =>
+    secretSets
+      .filter((secretSet) => secretSet.keys.includes(key))
+      .map((secretSet) => ({
+        label: accountLabel(accepted),
+        secretSet,
+        expiresAt: key.kind === "SubscriptionToken" ? key.expiresAt : null,
+      })),
+  );
 };
 
 export const contentsOf = (secretSet: SecretSet): string => {
@@ -64,14 +54,5 @@ export const contentsOf = (secretSet: SecretSet): string => {
   return [...accounts, ...counted, ...unknown].join(", ") || "Empty";
 };
 
-const clashes = (left: SecretSet, right: SecretSet): boolean =>
-  knownKeys(left).some((key) =>
-    knownKeys(right).some(
-      (other) =>
-        key.name === other.name ||
-        (key.kind !== "Variable" && other.kind !== "Variable" && key.provider === other.provider),
-    ),
-  );
-
-export const replacedBy = (secretSet: SecretSet, chosen: readonly SecretSet[]): SecretSet[] =>
-  chosen.filter((other) => clashes(secretSet, other));
+export const setsReplacedBy = (secretSet: SecretSet, chosen: readonly SecretSet[]): SecretSet[] =>
+  chosen.filter((other) => knownKeys(other).some((key) => knownKeys(secretSet).some((added) => overlaps(key, added))));
