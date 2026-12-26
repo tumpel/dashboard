@@ -68,7 +68,7 @@ test("removing a host after the confirm step deletes it and drops it from the Ho
   const hostA = offlineHost("hst_a", "host-a", "Offline");
   const hostB = offlineHost("hst_b", "host-b", "Revoked");
   const plan: Record<string, { status: number; body?: unknown }[]> = {
-    "GET /v1/hosts": [
+    "GET /v1/hosts?order=NameAscending&limit=25": [
       { status: 200, body: page([hostA, hostB]) },
       { status: 200, body: page([hostB]) },
     ],

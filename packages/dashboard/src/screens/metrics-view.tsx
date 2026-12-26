@@ -96,7 +96,7 @@ export const useSetSearch = (): ((patch: Partial<MetricsSearch>) => void) => {
 };
 
 export const NameSearch = ({ noun, total, shown }: { noun: string; total: number; shown: number }) => {
-  const set = useSetSearch();
+  const navigate = useNavigate();
   const search = useContext(ViewContext)?.search.q[0] ?? "";
   if (search === "" && total < SEARCH_FROM_ITEMS) return null;
   return (
@@ -104,7 +104,9 @@ export const NameSearch = ({ noun, total, shown }: { noun: string; total: number
       <SearchBox
         hint={`Search ${noun}`}
         search={search}
-        onSearch={(text) => set({ q: text === "" ? [] : [text] })}
+        onSearch={(text) =>
+          void navigate({ to: ".", search: (shown) => ({ ...shown, q: text === "" ? [] : [text] }), replace: true })
+        }
         className={LIST_SEARCH_WIDTH}
       />
       {shown === 0 && <p className="text-sm text-muted-foreground">No {noun} match. Try another word.</p>}
