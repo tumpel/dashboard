@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
+import { TEXT_LINK, TriggerLink } from "../components/references";
 import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
 import { Button } from "../components/ui/button";
 import { Message, MessageContent, MessageFooter, MessageHeader } from "../components/ui/message";
@@ -35,13 +37,62 @@ const ACTIVITY: Partial<Record<SessionSummary["state"], string>> = {
   Stopping: "Saving the files, then stopping...",
 };
 
-const SentMessage = ({ sender, at, text, note }: { sender: Sender; at: string; text: string; note?: string }) => {
+const SenderLink = ({
+  tenantId,
+  sentBy,
+  sender,
+}: {
+  tenantId: string;
+  sentBy: TurnSummary["sender"];
+  sender: Sender;
+}) => {
+  if (sentBy?.kind === "Trigger") return <TriggerLink tenantId={tenantId} triggerId={sentBy.triggerId} />;
+  if (sentBy?.kind === "Turn") {
+    const { sessionId, turnId } = sentBy;
+    return (
+      <Link
+        to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
+        params={{ tenantId, sessionId, turnId }}
+        className={TEXT_LINK}
+      >
+        {sender}
+      </Link>
+    );
+  }
+  if (sentBy?.kind === "Subscription") {
+    return (
+      <Link to="." search={(search) => ({ ...search, panel: ["details"] })} className={TEXT_LINK}>
+        {sender}
+      </Link>
+    );
+  }
+  if (sender !== "Another person") return sender;
+  return (
+    <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
+      {sender}
+    </Link>
+  );
+};
+
+const SentMessage = ({
+  sender,
+  from = sender,
+  at,
+  text,
+  note,
+}: {
+  sender: Sender;
+  from?: ReactNode;
+  at: string;
+  text: string;
+  note?: string;
+}) => {
   const own = OWN.has(sender);
   return (
     <Message align={own ? "end" : "start"}>
       <MessageContent>
         <MessageHeader className="gap-2">
-          {sender} <span className="font-normal text-faint">{at}</span>
+          {from} <span className="font-normal text-faint">{at}</span>
         </MessageHeader>
         <Bubble variant={own ? "default" : "tinted"}>
           <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
@@ -52,45 +103,59 @@ const SentMessage = ({ sender, at, text, note }: { sender: Sender; at: string; t
   );
 };
 
-const MessageBlock = memo(({ block, sender, now }: { block: TranscriptBlock; sender: Sender; now: number }) => {
-  if (block.kind === "Note") return <p className="px-3 text-xs text-faint">{block.text}</p>;
-  if (block.kind === "Prompt")
-    return <SentMessage sender={sender} at={relativeTime(block.at, now)} text={block.text} />;
-  if (block.kind === "Steer") {
+const MessageBlock = memo(
+  ({ block, turn, sender, now }: { block: TranscriptBlock; turn: TurnSummary; sender: Sender; now: number }) => {
+    if (block.kind === "Note") return <p className="px-3 text-xs text-faint">{block.text}</p>;
+    if (block.kind === "Prompt")
+      return (
+        <SentMessage
+          sender={sender}
+          from={<SenderLink tenantId={turn.tenantId} sentBy={turn.sender} sender={sender} />}
+          at={relativeTime(block.at, now)}
+          text={block.text}
+        />
+      );
+    if (block.kind === "Steer") {
+      return (
+        <SentMessage
+          sender="Steer"
+          at={relativeTime(block.at, now)}
+          text={block.text}
+          note={STEER_NOTES[block.state]}
+        />
+      );
+    }
     return (
-      <SentMessage sender="Steer" at={relativeTime(block.at, now)} text={block.text} note={STEER_NOTES[block.state]} />
+      <Message>
+        <MessageContent>
+          <MessageHeader>{block.kind}</MessageHeader>
+          {block.kind === "Agent" ? (
+            <BubbleGroup>
+              {block.texts.map(({ id, text }) => (
+                <Bubble key={id} variant="muted">
+                  <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
+                </Bubble>
+              ))}
+            </BubbleGroup>
+          ) : (
+            <BubbleGroup className="gap-1">
+              {block.calls.map(({ id, tool, argument }) => (
+                <Bubble key={id} variant="outline" className="max-w-full md:max-w-[80%]">
+                  <BubbleContent className="flex gap-2 py-1.5 font-mono text-xs">
+                    <span className="shrink-0 text-muted-foreground">{tool}</span>
+                    <span className="truncate" title={argument}>
+                      {argument}
+                    </span>
+                  </BubbleContent>
+                </Bubble>
+              ))}
+            </BubbleGroup>
+          )}
+        </MessageContent>
+      </Message>
     );
-  }
-  return (
-    <Message>
-      <MessageContent>
-        <MessageHeader>{block.kind}</MessageHeader>
-        {block.kind === "Agent" ? (
-          <BubbleGroup>
-            {block.texts.map(({ id, text }) => (
-              <Bubble key={id} variant="muted">
-                <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
-              </Bubble>
-            ))}
-          </BubbleGroup>
-        ) : (
-          <BubbleGroup className="gap-1">
-            {block.calls.map(({ id, tool, argument }) => (
-              <Bubble key={id} variant="outline" className="max-w-full md:max-w-[80%]">
-                <BubbleContent className="flex gap-2 py-1.5 font-mono text-xs">
-                  <span className="shrink-0 text-muted-foreground">{tool}</span>
-                  <span className="truncate" title={argument}>
-                    {argument}
-                  </span>
-                </BubbleContent>
-              </Bubble>
-            ))}
-          </BubbleGroup>
-        )}
-      </MessageContent>
-    </Message>
-  );
-});
+  },
+);
 
 const RawTurn = ({
   title,
@@ -162,7 +227,7 @@ const TurnItems = ({
       {rawTitle === null ? (
         blocks.map((block) => (
           <MessageScrollerItem key={block.id} messageId={block.id}>
-            <MessageBlock block={block} sender={sender} now={now} />
+            <MessageBlock block={block} turn={turn} sender={sender} now={now} />
           </MessageScrollerItem>
         ))
       ) : (

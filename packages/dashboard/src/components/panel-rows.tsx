@@ -4,7 +4,7 @@ export const Rows = ({ children }: { children: ReactNode }) => (
   <ul className="grid grid-cols-[minmax(0,1fr)] divide-y rounded-lg border px-3 text-sm">{children}</ul>
 );
 
-export const Row = ({ title, aside, children }: { title: string; aside: ReactNode; children?: ReactNode }) => (
+export const Row = ({ title, aside, children }: { title: ReactNode; aside: ReactNode; children?: ReactNode }) => (
   <li className="grid grid-cols-[minmax(0,1fr)] gap-1 py-2">
     <span className="flex items-center justify-between gap-3">
       <span>{title}</span>

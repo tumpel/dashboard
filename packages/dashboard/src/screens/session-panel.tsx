@@ -7,6 +7,7 @@ import { Facts } from "../components/facts";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
+import { HarnessLink, HostLink, PersonaLink, RepositoryLink, TEXT_LINK } from "../components/references";
 import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
@@ -15,24 +16,8 @@ import { useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
-import {
-  formatMib,
-  personaName,
-  relativeTime,
-  repositoryLabel,
-  sessionHostId,
-  sessionHostName,
-  sessionLabel,
-} from "../fleet";
-import {
-  useCredentialHandovers,
-  useSessionSubscription,
-  useSharedHosts,
-  useSharedPersonas,
-  useSnapshots,
-  useStopFailures,
-  useTurns,
-} from "../queries";
+import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
+import { useCredentialHandovers, useSessionSubscription, useSnapshots, useStopFailures, useTurns } from "../queries";
 import { RightPanel } from "../shell/right-panel";
 import { shortDigest } from "./prebuild/model";
 import { SessionPrebuildNote } from "./prebuild/session-layer";
@@ -76,8 +61,7 @@ const imageText = (image: NonNullable<SessionSummary["lastTurnImage"]>): string 
 };
 
 const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: SessionSummary; now: number }) => {
-  const personas = useSharedPersonas(tenantId, session.personaId);
-  const hosts = useSharedHosts(tenantId, sessionHostId(session));
+  const hostId = sessionHostId(session);
   const { harness, harnessVersion, lastTurnImage, prebuildLayer } = session;
   return (
     <>
@@ -87,15 +71,21 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
           "Last activity": relativeTime(session.updatedAt, now),
           Started: relativeTime(session.createdAt, now),
           "Started by": <StartedBy tenantId={tenantId} startedBy={session.startedBy} />,
-          Persona: personaName(personas.data ?? [], session.personaId),
-          Harness: `${HARNESS_LABELS[harness]} ${harnessVersion}`,
+          Persona: <PersonaLink tenantId={tenantId} personaId={session.personaId} />,
+          Harness: (
+            <HarnessLink tenantId={tenantId}>
+              {HARNESS_LABELS[harness]} {harnessVersion}
+            </HarnessLink>
+          ),
           Model: session.model ?? "The harness's default",
-          Host: sessionHostName(hosts.data ?? [], session),
+          Host: hostId === undefined ? "Not placed yet" : <HostLink tenantId={tenantId} hostId={hostId} />,
           ...(lastTurnImage === undefined ? {} : { Image: imageText(lastTurnImage) }),
           Id: <span className="font-mono text-xs wrap-anywhere">{session.sessionId}</span>,
         }}
       />
-      {prebuildLayer !== undefined && <SessionPrebuildNote layer={prebuildLayer} />}
+      {prebuildLayer !== undefined && (
+        <SessionPrebuildNote tenantId={tenantId} repository={session.repository} layer={prebuildLayer} />
+      )}
     </>
   );
 };
@@ -157,11 +147,7 @@ const Actions = ({
 const CrewLink = ({ tenantId, crewId }: { tenantId: string; crewId: string }) => {
   const crew = useCrew(tenantId, crewId);
   return (
-    <Link
-      to="/t/$tenantId/crews/$crewId"
-      params={{ tenantId, crewId }}
-      className="text-primary hover:underline max-sm:items-start"
-    >
+    <Link to="/t/$tenantId/crews/$crewId" params={{ tenantId, crewId }} className={TEXT_LINK}>
       {crew.data?.name ?? "Open the crew"}
     </Link>
   );
@@ -216,12 +202,26 @@ export const SessionPanel = ({
   const snapshots = useSnapshots(tenantId, view);
   const handovers = useCredentialHandovers(tenantId, view);
   const stopFailures = useStopFailures(tenantId, view);
-  const turnName = (turnId: string): string => {
+  const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const turnLink = (turnId: string): ReactNode => {
     const newer = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
-    return turns.data === undefined || newer === -1 ? "Turn" : `Turn ${turns.data.length - newer}`;
+    return (
+      <Link
+        to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
+        params={{ tenantId, sessionId: session.sessionId, turnId }}
+        search={({ compact }) => ({ ...filters, compact, panel: [] })}
+        className={TEXT_LINK}
+      >
+        {turns.data === undefined || newer === -1 ? "Turn" : `Turn ${turns.data.length - newer}`}
+      </Link>
+    );
   };
   return (
-    <RightPanel title={sessionLabel(session)} description={repositoryLabel(session.repository)} onClose={onClose}>
+    <RightPanel
+      title={sessionLabel(session)}
+      description={<RepositoryLink repository={session.repository} />}
+      onClose={onClose}
+    >
       <ReadSection title="Status" description="What the session is doing and where it runs.">
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
@@ -244,10 +244,10 @@ export const SessionPanel = ({
         </ReadRows>
       </ReadSection>
       <ReadSection title="Startup" description="How long each turn took to its first output.">
-        <SessionStartup tenantId={tenantId} session={session} turnName={turnName} />
+        <SessionStartup tenantId={tenantId} session={session} turnLink={turnLink} />
       </ReadSection>
       <ReadSection title="Cost" description="What the turns cost so far.">
-        <ReadRows read={turns}>{(found) => <SessionCost turns={found.toReversed()} turnName={turnName} />}</ReadRows>
+        <ReadRows read={turns}>{(found) => <SessionCost turns={found.toReversed()} turnLink={turnLink} />}</ReadRows>
       </ReadSection>
       <ReadSection title="Snapshots" description="The files saved after each turn. A new box starts from the latest.">
         <ReadRows read={snapshots}>
@@ -261,7 +261,7 @@ export const SessionPanel = ({
                   .map(({ snapshotId, turnId, outcome, createdAt }) => (
                     <Row
                       key={snapshotId}
-                      title={turnName(turnId)}
+                      title={turnLink(turnId)}
                       aside={
                         <span className="flex items-center gap-2">
                           {relativeTime(createdAt, now)} <SnapshotOutcomeBadge state={outcome.state} />
@@ -287,7 +287,7 @@ export const SessionPanel = ({
             ) : (
               <Rows>
                 {found.map(({ credentialHandoverId, turnId, variableNames, createdAt }) => (
-                  <Row key={credentialHandoverId} title={turnName(turnId)} aside={relativeTime(createdAt, now)}>
+                  <Row key={credentialHandoverId} title={turnLink(turnId)} aside={relativeTime(createdAt, now)}>
                     <span className="font-mono text-xs wrap-anywhere text-muted-foreground">
                       {variableNames.join(", ")}
                     </span>

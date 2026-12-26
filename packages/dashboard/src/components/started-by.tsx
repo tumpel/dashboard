@@ -1,22 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import type { SessionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { useMembers, useTriggers } from "../queries";
+import { useMembers } from "../queries";
+import { TEXT_LINK, TriggerLink } from "./references";
 
-const PersonName = ({ tenantId, principalId }: { tenantId: string; principalId: string }) =>
-  useMembers(tenantId).data?.find((member) => member.principalId === principalId)?.email ?? "A person";
-
-const TriggerName = ({ tenantId, triggerId }: { tenantId: string; triggerId: string }) =>
-  useTriggers(tenantId).data?.find((trigger) => trigger.triggerId === triggerId)?.name ?? triggerId;
+const PersonLink = ({ tenantId, principalId }: { tenantId: string; principalId: string }) => (
+  <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
+    {useMembers(tenantId).data?.find((member) => member.principalId === principalId)?.email ?? "A person"}
+  </Link>
+);
 
 export const StartedBy = ({ tenantId, startedBy }: { tenantId: string; startedBy: SessionSummary["startedBy"] }) => {
-  if (startedBy.kind === "Person") return <PersonName tenantId={tenantId} principalId={startedBy.principalId} />;
+  if (startedBy.kind === "Person") return <PersonLink tenantId={tenantId} principalId={startedBy.principalId} />;
   if (startedBy.kind === "Turn") {
     return (
       <Link
         to="/t/$tenantId/sessions/$sessionId"
         params={{ tenantId, sessionId: startedBy.sessionId }}
-        className="hover:underline"
+        className={TEXT_LINK}
       >
         Another session
       </Link>
@@ -24,13 +25,5 @@ export const StartedBy = ({ tenantId, startedBy }: { tenantId: string; startedBy
   }
   if (startedBy.kind === "Prebuild") return <>Prebuild</>;
   if (startedBy.kind === "Unrecognised") return <>{UNRECOGNISED_LABEL}</>;
-  return (
-    <Link
-      to="/t/$tenantId/triggers/$triggerId"
-      params={{ tenantId, triggerId: startedBy.triggerId }}
-      className="hover:underline"
-    >
-      Trigger <TriggerName tenantId={tenantId} triggerId={startedBy.triggerId} />
-    </Link>
-  );
+  return <TriggerLink tenantId={tenantId} triggerId={startedBy.triggerId} />;
 };

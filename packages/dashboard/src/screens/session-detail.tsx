@@ -13,6 +13,7 @@ import { useState } from "react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
+import { PersonaLink, RepositoryLink } from "../components/references";
 import { StateLabel } from "../components/state-label";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
@@ -20,9 +21,9 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "..
 import { MessageScrollerProvider, useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
-import { personaName, queuedStartFailed, repositoryLabel, sessionLabel, takesPrompts } from "../fleet";
+import { queuedStartFailed, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { useHarnessCatalog, useSessions, useSessionView, useSharedPersonas } from "../queries";
+import { useHarnessCatalog, useSessions, useSessionView } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
 import { turnOptions } from "../transcript-queries";
 import { SessionActionDialogs } from "./session-actions";
@@ -186,7 +187,6 @@ const OpenSession = ({
   const filters = useSearch({ from: LIST_ROUTE });
   const dialog = useHashDialog();
   const { session, turns } = view;
-  const personas = useSharedPersonas(tenantId, session.personaId);
   const compact = compactable && search.compact[0] !== "0";
   const showPanel = (open: boolean) =>
     void navigate({ to: ".", search: (current) => ({ ...current, panel: open ? ["details"] : [] }) });
@@ -224,8 +224,10 @@ const OpenSession = ({
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <StateLabel state={session.state} />
-            <span className="wrap-anywhere">{repositoryLabel(session.repository)}</span>
-            {!personas.isPending && <span>{personaName(personas.data ?? [], session.personaId)}</span>}
+            <RepositoryLink repository={session.repository} />
+            <span>
+              Persona <PersonaLink tenantId={tenantId} personaId={session.personaId} />
+            </span>
           </div>
           <OriginLinks session={session} />
           {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}

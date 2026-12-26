@@ -5,31 +5,32 @@ import { EmptyState } from "../components/empty-state";
 import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { PersonaLink, RepositoryLink, TEXT_LINK, TriggerFilter, TriggerSourceLabel } from "../components/references";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { formatTime, personaName, repositoryLabel } from "../fleet";
+import { formatTime } from "../fleet";
 import { useConnectors, useOwner, usePersonas, useRefusedStarts, useSessions, useTriggers } from "../queries";
 import {
   eventLabel,
-  filterSummary,
   isSchedule,
   lastRunText,
   nextRunText,
   runsOf,
   type ScheduleTrigger,
   scheduleWhenText,
-  sourceLabel,
 } from "../triggers";
 
 const LastRun = ({
+  tenantId,
   triggerId,
   sessions,
   refusals,
   hasMore,
 }: {
+  tenantId: string;
   triggerId: string;
   sessions: SessionSummary[];
   refusals: TriggerStartRefused[];
@@ -41,7 +42,17 @@ const LastRun = ({
   return (
     <div className="grid justify-items-start gap-0.5">
       <RunState run={last} />
-      <span className="text-xs text-muted-foreground">{formatTime(last.at)}</span>
+      {last.kind === "Session" ? (
+        <Link
+          to="/t/$tenantId/sessions/$sessionId"
+          params={{ tenantId, sessionId: last.session.sessionId }}
+          className={`text-xs ${TEXT_LINK}`}
+        >
+          {formatTime(last.at)}
+        </Link>
+      ) : (
+        <span className="text-xs text-muted-foreground">{formatTime(last.at)}</span>
+      )}
     </div>
   );
 };
@@ -134,18 +145,26 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: TriggerSum
                     {trigger.name}
                   </Link>
                 </TableCell>
-                <TableCell data-label="Source">{sourceLabel(trigger.source, connectors.data ?? [])}</TableCell>
+                <TableCell data-label="Source">
+                  <TriggerSourceLabel tenantId={tenantId} source={trigger.source} connectors={connectors.data ?? []} />
+                </TableCell>
                 <TableCell data-label="Event" className="font-mono text-xs break-all">
                   {eventLabel(trigger.source)}
                 </TableCell>
                 <TableCell data-label="Filter" className="max-w-80 whitespace-normal break-words">
-                  {filterSummary(trigger.source)}
+                  <span>
+                    <TriggerFilter source={trigger.source} />
+                  </span>
                 </TableCell>
-                <TableCell data-label="Persona">{personaName(personas.data ?? [], trigger.personaId)}</TableCell>
+                <TableCell data-label="Persona">
+                  <PersonaLink tenantId={tenantId} personaId={trigger.personaId} />
+                </TableCell>
                 <TableCell data-label="Target">
                   {trigger.sessionId === undefined ? (
                     trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
-                      `New session on ${repositoryLabel(trigger.source.repository)}`
+                      <span>
+                        New session on <RepositoryLink repository={trigger.source.repository} />
+                      </span>
                     ) : (
                       "New session"
                     )
@@ -161,6 +180,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: TriggerSum
                 </TableCell>
                 <TableCell data-mobile="summary">
                   <LastRun
+                    tenantId={tenantId}
                     triggerId={trigger.triggerId}
                     sessions={sessions.data ?? []}
                     hasMore={sessions.hasNextPage}

@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ScheduleTriggerSource, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { repositoryLabel } from "../fleet";
 import { cn } from "../lib";
 import type { ScheduleTrigger } from "../triggers";
+import { RepositoryLink } from "./references";
 import { Badge } from "./ui/badge";
 
 export const ScheduleStateBadge = ({ state }: { state: ScheduleTriggerSource["state"] }) => {
@@ -29,7 +29,8 @@ export const ScheduleTarget = ({
   tenantId: string;
   trigger: ScheduleTrigger<TriggerSummary>;
 }) => {
-  const repository = trigger.source.repository === undefined ? "" : repositoryLabel(trigger.source.repository);
+  const repository =
+    trigger.source.repository === undefined ? "" : <RepositoryLink repository={trigger.source.repository} />;
   if (trigger.sessionId !== undefined) {
     return (
       <>

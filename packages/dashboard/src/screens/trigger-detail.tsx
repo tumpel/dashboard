@@ -2,10 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { PersonaSummary, Trigger } from "../api/port";
+import type { Trigger } from "../api/port";
 import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { PersonaLink, RepositoryLink, TriggerFilter, TriggerSourceLabel } from "../components/references";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
 import { TableSkeleton } from "../components/table-skeleton";
@@ -14,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
-import { formatTime, personaName, repositoryLabel } from "../fleet";
+import { formatTime, repositoryLabel } from "../fleet";
 import {
   triggerKeys,
   useConnectors,
@@ -26,7 +27,6 @@ import {
 } from "../queries";
 import {
   eventLabel,
-  filterSummary,
   isSchedule,
   lastRunText,
   nextRunText,
@@ -34,7 +34,6 @@ import {
   type ScheduleTrigger,
   scheduleWhenText,
   shortDelivery,
-  sourceLabel,
 } from "../triggers";
 import { DeleteTriggerDialog } from "./trigger-form";
 
@@ -50,15 +49,7 @@ const Status = ({ label, children }: { label: string; children: ReactNode }) => 
   </div>
 );
 
-const ScheduleSummary = ({
-  tenantId,
-  trigger,
-  personas,
-}: {
-  tenantId: string;
-  trigger: ScheduleTrigger;
-  personas: PersonaSummary[];
-}) => {
+const ScheduleSummary = ({ tenantId, trigger }: { tenantId: string; trigger: ScheduleTrigger }) => {
   const { when, state, lastRun } = trigger.source;
   return (
     <Card role="region" className="mb-4" aria-label="Schedule status">
@@ -81,7 +72,7 @@ const ScheduleSummary = ({
           <ScheduleTarget tenantId={tenantId} trigger={trigger} />
         </Status>
         <Status label="Persona and model">
-          {personaName(personas, trigger.personaId)} · {modelText(trigger)}
+          <PersonaLink tenantId={tenantId} personaId={trigger.personaId} /> · {modelText(trigger)}
         </Status>
         <div className="sm:col-span-3">
           <Status label="Prompt">
@@ -266,14 +257,18 @@ export const TriggerScreen = () => {
       />
       {toggle.isError && <ProblemBlock className="mb-4" error={toggle.error} />}
       {schedule !== null ? (
-        <ScheduleSummary tenantId={tenantId} trigger={schedule} personas={personas.data ?? []} />
+        <ScheduleSummary tenantId={tenantId} trigger={schedule} />
       ) : (
         <p className="mb-4 text-sm break-words text-muted-foreground">
-          {sourceLabel(data.source, connectors.data ?? [])} ·{" "}
-          <span className="font-mono break-all">{eventLabel(data.source)}</span> · {filterSummary(data.source)} ·{" "}
-          {personaName(personas.data ?? [], data.personaId)} · {modelText(data)}
+          <TriggerSourceLabel tenantId={tenantId} source={data.source} connectors={connectors.data ?? []} /> ·{" "}
+          <span className="font-mono break-all">{eventLabel(data.source)}</span> ·{" "}
+          <TriggerFilter source={data.source} /> · <PersonaLink tenantId={tenantId} personaId={data.personaId} /> ·{" "}
+          {modelText(data)}
           {data.source.kind === "Connector" && data.source.repository !== undefined && (
-            <> · starts on {repositoryLabel(data.source.repository)}</>
+            <>
+              {" "}
+              · starts on <RepositoryLink repository={data.source.repository} />
+            </>
           )}
           {data.sessionId !== undefined && (
             <>

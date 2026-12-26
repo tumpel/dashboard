@@ -1,6 +1,7 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext } from "react";
-import { createSignedOutStore, DashboardProvider } from "../context";
+import { createQueryClient, createSignedOutStore, DashboardProvider } from "../context";
 import type { Prebuild, PrebuildConfiguration, PrebuildPreview } from "../screens/prebuild/model";
 import type { SecretSetChoice } from "../screens/prebuild/onboarding-wizard";
 import { fakeApi, fakeAuth, TENANT_ID } from "./harness";
@@ -15,6 +16,9 @@ const ports = {
   now: () => Date.parse("2026-12-21T14:02:11+01:00"),
 };
 
+const signedOut = createSignedOutStore();
+const queryClient = createQueryClient(signedOut);
+
 const PageContent = createContext<ReactNode>(null);
 
 const PageBody = () => (
@@ -27,10 +31,12 @@ const router = createRouter({
 });
 
 export const Page = ({ children }: { children: ReactNode }) => (
-  <DashboardProvider value={{ ports, signedOut: createSignedOutStore() }}>
-    <PageContent.Provider value={children}>
-      <RouterProvider router={router} />
-    </PageContent.Provider>
+  <DashboardProvider value={{ ports, signedOut }}>
+    <QueryClientProvider client={queryClient}>
+      <PageContent.Provider value={children}>
+        <RouterProvider router={router} />
+      </PageContent.Provider>
+    </QueryClientProvider>
   </DashboardProvider>
 );
 
