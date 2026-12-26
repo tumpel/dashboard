@@ -61,11 +61,18 @@ export const byTime = (order: string, label: string): ColumnSort => ({
   labels: { ascending: `${label}, oldest first`, descending: `${label}, newest first` },
 });
 
+export const bySoonest = (order: string, label: string): ColumnSort => ({
+  ascending: `${order}Ascending`,
+  descending: `${order}Descending`,
+  first: "ascending",
+  labels: { ascending: `${label}, soonest first`, descending: `${label}, latest first` },
+});
+
 export const useListSearch = () => {
   const { q, order, after, state } = ListSearchSchema.parse(useSearch({ strict: false }));
   const navigate = useNavigate();
   const change = (patch: Partial<ListSearch>, replace = false): void =>
-    void navigate({ to: ".", search: { q, order, after, state, ...patch }, replace });
+    void navigate({ to: ".", search: () => ({ q, order, after, state, ...patch }) as never, replace });
   const query: ListQuery = { search: q[0] ?? "", order: order[0], after: after.at(-1), state: state[0] };
   return { query, pages: after, change };
 };
@@ -202,6 +209,7 @@ export const ListTable = <T,>({
 }: ListTableProps<T>) => {
   const { query, pages, change } = useListSearch();
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const top = useRef<HTMLDivElement>(null);
   const rows = page?.items ?? [];
   const table = useReactTable({
     data: rows,
@@ -217,9 +225,14 @@ export const ListTable = <T,>({
   const first = pages.length * pageSize + 1;
   const order = query.order ?? standardOrder;
   const setOrder = (next: string[]) => change({ order: next, after: [] });
+  const turnTo = (after: string[]) => {
+    if (refreshing) return;
+    top.current?.scrollIntoView({ block: "start" });
+    change({ after });
+  };
   const amount = `${rows.length} ${rows.length === 1 ? noun : plural}`;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <div ref={top} className="grid scroll-mt-4 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {searchable && (
           <SearchBox
@@ -250,6 +263,7 @@ export const ListTable = <T,>({
         </Empty>
       ) : (
         <div
+          key={query.after ?? "first"}
           data-mobile-table="true"
           aria-busy={refreshing}
           className={cn(
@@ -316,8 +330,8 @@ export const ListTable = <T,>({
                 variant="outline"
                 size="sm"
                 className="max-sm:h-11"
-                disabled={pages.length === 0 || refreshing}
-                onClick={() => change({ after: pages.slice(0, -1) })}
+                disabled={pages.length === 0}
+                onClick={() => turnTo(pages.slice(0, -1))}
               >
                 Previous
               </Button>
@@ -325,8 +339,8 @@ export const ListTable = <T,>({
                 variant="outline"
                 size="sm"
                 className="max-sm:h-11"
-                disabled={page.nextCursor === null || refreshing}
-                onClick={() => page.nextCursor !== null && change({ after: [...pages, page.nextCursor] })}
+                disabled={page.nextCursor === null}
+                onClick={() => page.nextCursor !== null && turnTo([...pages, page.nextCursor])}
               >
                 Next
               </Button>

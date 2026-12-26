@@ -27,7 +27,7 @@ import { cn } from "../lib";
 import { keys, useHosts, useHostUsage } from "../queries";
 import { EnrolHostDialog } from "./enrol-host";
 
-interface HostRow {
+export interface HostRow {
   host: Host;
   usage: ReportedHostUsage | undefined;
 }

@@ -30,7 +30,7 @@ const credentialLabel = (key: SecretKey): string => {
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
-interface SecretSetRow {
+export interface SecretSetRow {
   secretSet: SecretSet;
   usedBy: number | undefined;
 }

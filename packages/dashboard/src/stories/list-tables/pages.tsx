@@ -2,16 +2,24 @@ import { Link } from "@tanstack/react-router";
 import { type ColumnDef, createColumnHelper } from "@tanstack/react-table";
 import { CalendarClockIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Connector, Device, HarnessCatalogEntry, SecretKey, TriggerSummary } from "../../api/port";
+import type { Connector, Device, HarnessCatalogEntry, KnownSecretKey, TriggerSummary } from "../../api/port";
 import { HARNESS_LABELS } from "../../catalog";
 import { PageHeader } from "../../components/page-header";
 import { ScheduleStateBadge, ScheduleTarget } from "../../components/schedule-state";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import { formatDate, formatTime, HOST_STATES, repositoryLabel, SECRET_KIND_NAMES, soonestExpiry } from "../../fleet";
+import {
+  formatDate,
+  formatTime,
+  HOST_STATES,
+  knownSecretSet,
+  repositoryLabel,
+  SECRET_KIND_NAMES,
+  soonestExpiry,
+} from "../../fleet";
 import { MOBILE_CELL as ARBITER_MOBILE, columnsFor as arbiterColumns } from "../../screens/arbiters-list";
 import { AUTH_LABELS, FAILURES, RowActions, StatusBadge, Webhook } from "../../screens/connectors";
-import { MOBILE_CELL as HOST_MOBILE, columnsFor as hostColumns } from "../../screens/hosts-list";
+import { MOBILE_CELL as HOST_MOBILE, type HostRow, columnsFor as hostColumns } from "../../screens/hosts-list";
 import { INVITATION_MOBILE, invitationColumnsFor, MEMBER_MOBILE, memberColumnsFor } from "../../screens/members";
 import { MOBILE_CELL as PERSONA_MOBILE, columnsFor as personaColumns } from "../../screens/personas-list";
 import {
@@ -19,12 +27,24 @@ import {
   MOBILE_CELL as REPOSITORY_MOBILE,
 } from "../../screens/prebuild/configuration-list";
 import { expiryCell } from "../../screens/secret-set-detail";
-import { MOBILE_CELL as SET_MOBILE, columnsFor as secretSetColumns } from "../../screens/secret-sets-list";
-import { filterSummary, isSchedule, nextRunText, scheduleWhenText } from "../../triggers";
+import {
+  MOBILE_CELL as SET_MOBILE,
+  type SecretSetRow,
+  columnsFor as secretSetColumns,
+} from "../../screens/secret-sets-list";
+import { eventLabel, filterSummary, isSchedule, nextRunText, scheduleWhenText } from "../../triggers";
 import { CONNECTORS } from "../connector-fixtures";
 import { CATALOG, NOW, RELEASE, SECRET_SETS, TENANT_ID } from "../harness";
 import { type MadeUpList, useMadeUpList } from "./list-server";
-import { byText, byTime, type ColumnSort, ListTable, type ListTableProps, useListSearch } from "./list-table";
+import {
+  bySoonest,
+  byText,
+  byTime,
+  type ColumnSort,
+  ListTable,
+  type ListTableProps,
+  useListSearch,
+} from "./list-table";
 import {
   ARBITER_ROWS,
   DEVICE_ROWS,
@@ -77,12 +97,12 @@ export const PersonasPage = () => (
   </>
 );
 
-const setRows = SETS.map((secretSet) => ({
+const setRows: SecretSetRow[] = SETS.map((secretSet) => ({
   secretSet,
   usedBy: PERSONA_ROWS.filter(({ persona }) => persona.secretSetId === secretSet.secretSetId).length,
 }));
 
-const SET_LIST: MadeUpList<(typeof setRows)[number]> = {
+const SET_LIST: MadeUpList<SecretSetRow> = {
   name: "secret-sets",
   rows: setRows,
   text: ({ secretSet }) => [secretSet.name, ...secretSet.keys.map((key) => key.name)].join("\n"),
@@ -108,7 +128,7 @@ export const SecretSetsPage = () => (
   </>
 );
 
-const HOST_LIST: MadeUpList<(typeof HOST_ROWS)[number]> = {
+const HOST_LIST: MadeUpList<HostRow> = {
   name: "hosts",
   rows: HOST_ROWS,
   text: ({ host }) => [host.name, ...host.labels].join("\n"),
@@ -179,7 +199,7 @@ const TRIGGER_COLUMNS = [
     header: "Starts on",
     cell: ({ row: { original: trigger } }) =>
       isSchedule(trigger) ? (
-        <span className="grid justify-items-start gap-0.5">
+        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-52">
           <span className="inline-flex items-center gap-1.5">
             <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="font-mono text-xs break-all">{scheduleWhenText(trigger.source.when)}</span>
@@ -189,10 +209,10 @@ const TRIGGER_COLUMNS = [
           )}
         </span>
       ) : (
-        <span className="grid max-w-80 justify-items-start gap-0.5 whitespace-normal">
+        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-52">
           <span>
             {trigger.source.kind === "GitHub" ? "GitHub" : "Issue tracker"}{" "}
-            <span className="font-mono text-xs break-all">{"event" in trigger.source ? trigger.source.event : ""}</span>
+            <span className="font-mono text-xs break-all">{eventLabel(trigger.source)}</span>
           </span>
           <span className="text-xs text-muted-foreground wrap-anywhere">{filterSummary(trigger.source)}</span>
         </span>
@@ -206,7 +226,7 @@ const TRIGGER_COLUMNS = [
         to="/t/$tenantId/personas/$personaId"
         params={{ tenantId: TENANT_ID, personaId: row.original.personaId }}
         search={{ file: [] }}
-        className="wrap-anywhere hover:underline"
+        className="block whitespace-normal wrap-anywhere hover:underline sm:w-32"
       >
         {personaNameOf(row.original.personaId)}
       </Link>
@@ -216,7 +236,7 @@ const TRIGGER_COLUMNS = [
     id: "target",
     header: "Target",
     cell: ({ row: { original: trigger } }) => (
-      <span className="block max-w-64 whitespace-normal wrap-anywhere">
+      <span className="block whitespace-normal wrap-anywhere sm:w-40">
         {isSchedule(trigger) ? (
           <ScheduleTarget tenantId={TENANT_ID} trigger={trigger} />
         ) : trigger.sessionId === undefined ? (
@@ -243,7 +263,7 @@ const TRIGGER_COLUMNS = [
     cell: ({ row: { original: trigger } }) => {
       if (!isSchedule(trigger)) return <span className="text-muted-foreground">On the event</span>;
       if (trigger.source.state.kind !== "Armed") return <ScheduleStateBadge state={trigger.source.state} />;
-      return <span className="whitespace-nowrap">{nextRunText(trigger.source.state)}</span>;
+      return <span className="whitespace-nowrap">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
     },
   }),
   triggerColumn.display({
@@ -252,7 +272,7 @@ const TRIGGER_COLUMNS = [
     cell: ({ row }) => {
       const at = LAST_RUNS.get(row.original.triggerId);
       if (at === undefined || at === null) return <span className="text-muted-foreground">Never</span>;
-      return <span className="whitespace-nowrap">{formatTime(at)}</span>;
+      return <span className="whitespace-nowrap">{formatTime(at).slice(0, 16)}</span>;
     },
   }),
 ];
@@ -273,7 +293,7 @@ export const TriggersPage = () => (
       sorts={{ name: byText("Name", "Trigger") }}
       standard={NEWEST}
       keyOf={({ triggerId }) => triggerId}
-      mobileCell={{ name: "primary", next: "summary" }}
+      mobileCell={{ name: "primary" }}
       noun="trigger"
       hint="Search name or prompt"
     />
@@ -439,7 +459,7 @@ export const InvitesPage = () => (
       sorts={{
         email: byText("Email", "Email"),
         invited: byTime("Created", "Invited"),
-        expires: byTime("Expires", "Expires"),
+        expires: bySoonest("Expires", "Expires"),
       }}
       standard={NEWEST}
       keyOf={({ invitationId }) => invitationId}
@@ -592,7 +612,7 @@ export const HarnessesPage = () => (
   </>
 );
 
-const secretColumn = createColumnHelper<SecretKey>();
+const secretColumn = createColumnHelper<KnownSecretKey>();
 
 const SECRET_COLUMNS = [
   secretColumn.display({
@@ -611,9 +631,9 @@ const SECRET_COLUMNS = [
   secretColumn.display({ id: "updated", header: "Updated", cell: ({ row }) => formatTime(row.original.updatedAt) }),
 ];
 
-const SECRET_LIST: MadeUpList<SecretKey> = {
+const SECRET_LIST: MadeUpList<KnownSecretKey> = {
   name: "secrets",
-  rows: SECRET_SETS[0]?.keys ?? [],
+  rows: SECRET_SETS.slice(0, 1).flatMap((set) => knownSecretSet(set)?.keys ?? []),
   text: ({ name }) => name,
   orders: {
     Name: ({ name }) => name,
@@ -628,7 +648,7 @@ const SECRET_SORTS: Record<string, ColumnSort> = {
   name: byText("Name", "Name"),
   kind: byText("Kind", "Kind"),
   provider: byText("Provider", "Provider"),
-  expires: { ...byTime("Expires", "Expires"), first: "ascending" },
+  expires: bySoonest("Expires", "Expires"),
   updated: byTime("Updated", "Updated"),
 };
 

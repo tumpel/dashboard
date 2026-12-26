@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { formatKib } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
 
-interface PersonaRow {
+export interface PersonaRow {
   persona: PersonaSummary;
   secretSetName: string;
 }

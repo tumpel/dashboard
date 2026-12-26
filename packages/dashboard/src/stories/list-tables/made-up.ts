@@ -1,7 +1,9 @@
 import type { Arbiter, Device, Host, Invitation, Member, PersonaSummary, SecretKey, SecretSet } from "../../api/port";
-import { ARBITERS, HOSTS, NOW, PERSONAS, SECRET_SETS } from "../harness";
+import type { HostRow } from "../../screens/hosts-list";
+import { ARBITERS, HOSTS, NOW, PERSONAS, SECRET_SETS, USAGE } from "../harness";
 import { DEVICES, INVITATIONS, MEMBERS } from "../member-fixtures";
 import { ACTIVE, FAILED, FAILING, INACTIVE, PENDING } from "../prebuild-fixtures";
+import { personaSummary } from "../summaries";
 import { SCHEDULES, TRIGGERS } from "../trigger-fixtures";
 
 const HOUR = 3_600_000;
@@ -92,7 +94,7 @@ export const PERSONA_ROWS = PERSONA_NAMES.map(([name, harness], index) => {
   const base = PERSONAS[index % PERSONAS.length] ?? first(PERSONAS);
   const secretSet = SETS[hashOf(name) % SETS.length] ?? first(SETS);
   const persona: PersonaSummary = {
-    ...base,
+    ...personaSummary(base),
     personaId: `prs_design${index}`,
     name,
     harness,
@@ -103,7 +105,7 @@ export const PERSONA_ROWS = PERSONA_NAMES.map(([name, harness], index) => {
   return { persona, secretSetName: secretSet.name };
 });
 
-export const HOST_ROWS = (
+export const HOST_ROWS: HostRow[] = (
   [
     ["attic", "Online", ["home"]],
     ["basement", "Online", ["home", "gpu"]],
@@ -120,30 +122,30 @@ export const HOST_ROWS = (
 ).map(([name, state, labels], index) => {
   const base = HOSTS.find((host) => host.state === state) ?? first(HOSTS);
   return {
-    host: { ...base, hostId: `hst_design${index}`, name, labels, createdAt: agoOf(index, name) } as Host,
-    usage: undefined,
+    host: { ...base, hostId: `hst_design${index}`, name, labels, createdAt: agoOf(index, name) },
+    usage: USAGE[index % USAGE.length],
   };
 });
 
-const TRIGGER_NAMES = [
-  "review-on-ready",
-  "work-on-label",
-  "main-checks-failed",
-  "nightly-tests",
-  "weekly-costs",
-  "release-notes",
-  "docs-after-merge",
-  "morning-report",
-  "dependency-check",
-  "answer-posted",
-  "stale-branches",
-  "friday-summary",
+const TRIGGER_NAMES: [string, string][] = [
+  ["review-after-merge", "trg_placeholder01"],
+  ["morning-report", "trg_placeholder07"],
+  ["work-on-label", "trg_placeholder03"],
+  ["agent-review", "trg_placeholder02"],
+  ["release-check", "trg_placeholder08"],
+  ["wake-on-checks", "trg_placeholder04"],
+  ["scrape-on-request", "trg_placeholder05"],
+  ["usage-reset", "trg_placeholder10"],
+  ["wake-on-answer", "trg_placeholder06"],
+  ["triage-bugs", "trg_placeholder03"],
+  ["weekday-costs", "trg_placeholder07"],
+  ["docs-after-merge", "trg_placeholder01"],
 ];
 
-const madeUpTriggers = [...SCHEDULES, ...TRIGGERS];
+const madeUpTriggers = new Map([...SCHEDULES, ...TRIGGERS].map((trigger) => [trigger.triggerId, trigger]));
 
-export const TRIGGER_ROWS = TRIGGER_NAMES.map((name, index) => ({
-  ...(madeUpTriggers[(index * 4) % madeUpTriggers.length] ?? first(madeUpTriggers)),
+export const TRIGGER_ROWS = TRIGGER_NAMES.map(([name, copied], index) => ({
+  ...(madeUpTriggers.get(copied) ?? first(TRIGGERS)),
   triggerId: `trg_design${index}`,
   name,
   personaId: PERSONA_ROWS[(index * 3) % PERSONA_ROWS.length]?.persona.personaId ?? "",
