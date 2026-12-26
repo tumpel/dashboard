@@ -181,7 +181,7 @@ const TRIGGER_COLUMNS = [
       <Link
         to="/t/$tenantId/triggers/$triggerId"
         params={{ tenantId: TENANT_ID, triggerId: row.original.triggerId }}
-        className="font-medium wrap-anywhere hover:underline"
+        className="block font-medium whitespace-normal wrap-anywhere hover:underline sm:w-36"
       >
         {row.original.name}
       </Link>
@@ -192,7 +192,7 @@ const TRIGGER_COLUMNS = [
     header: "Starts on",
     cell: ({ row: { original: trigger } }) =>
       isSchedule(trigger) ? (
-        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-52">
+        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-44">
           <span className="inline-flex items-center gap-1.5">
             <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="font-mono text-xs break-all">{scheduleWhenText(trigger.source.when)}</span>
@@ -202,7 +202,7 @@ const TRIGGER_COLUMNS = [
           )}
         </span>
       ) : (
-        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-52">
+        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-44">
           <span>
             {trigger.source.kind === "GitHub" ? "GitHub" : "Issue tracker"}{" "}
             <span className="font-mono text-xs break-all">{eventLabel(trigger.source)}</span>
@@ -219,7 +219,7 @@ const TRIGGER_COLUMNS = [
         to="/t/$tenantId/personas/$personaId"
         params={{ tenantId: TENANT_ID, personaId: row.original.personaId }}
         search={{ file: [] }}
-        className="block whitespace-normal wrap-anywhere hover:underline sm:w-32"
+        className="block whitespace-normal wrap-anywhere hover:underline sm:w-28"
       >
         {personaNameOf(row.original.personaId)}
       </Link>
@@ -229,7 +229,7 @@ const TRIGGER_COLUMNS = [
     id: "target",
     header: "Target",
     cell: ({ row: { original: trigger } }) => (
-      <span className="block whitespace-normal wrap-anywhere sm:w-40">
+      <span className="block whitespace-normal wrap-anywhere sm:w-32">
         {isSchedule(trigger) ? (
           <ScheduleTarget tenantId={TENANT_ID} trigger={trigger} />
         ) : trigger.sessionId === undefined ? (
@@ -254,9 +254,10 @@ const TRIGGER_COLUMNS = [
     id: "next",
     header: "Next run",
     cell: ({ row: { original: trigger } }) => {
-      if (!isSchedule(trigger)) return <span className="text-muted-foreground">On the event</span>;
+      if (!isSchedule(trigger))
+        return <span className="block whitespace-normal text-muted-foreground sm:w-20">On the event</span>;
       if (trigger.source.state.kind !== "Armed") return <ScheduleStateBadge state={trigger.source.state} />;
-      return <span className="whitespace-nowrap">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
+      return <span className="block whitespace-normal sm:w-20">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
     },
   }),
   triggerColumn.display({
@@ -265,13 +266,15 @@ const TRIGGER_COLUMNS = [
     cell: ({ row }) => {
       const at = LAST_RUNS.get(row.original.triggerId);
       if (at === undefined || at === null) return <span className="text-muted-foreground">Never</span>;
-      return <span className="whitespace-nowrap">{formatTime(at).slice(0, 16)}</span>;
+      return <span className="block whitespace-normal sm:w-20">{formatTime(at).slice(0, 16)}</span>;
     },
   }),
   triggerColumn.display({
     id: "updated",
     header: "Updated",
-    cell: ({ row }) => <span className="whitespace-nowrap">{formatTime(row.original.updatedAt).slice(0, 16)}</span>,
+    cell: ({ row }) => (
+      <span className="block whitespace-normal sm:w-20">{formatTime(row.original.updatedAt).slice(0, 16)}</span>
+    ),
   }),
 ];
 

@@ -35,7 +35,7 @@ export const COLUMNS = [
           tenantId: row.original.tenantId,
           prebuildConfigurationId: row.original.configuration.prebuildConfigurationId,
         }}
-        className="font-medium wrap-anywhere hover:underline"
+        className="font-medium whitespace-normal wrap-anywhere hover:underline"
       >
         {repositoryName(row.original.configuration.repository)}
       </Link>
@@ -58,7 +58,7 @@ export const COLUMNS = [
       row.original.newestBuildAt === null ? (
         <span className="text-muted-foreground">none yet</span>
       ) : (
-        <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.newestBuildAt))}</span>
+        <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.newestBuildAt)).slice(0, 16)}</span>
       ),
   }),
   column.display({

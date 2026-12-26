@@ -157,7 +157,10 @@ export const TRIGGER_ROWS = TRIGGER_NAMES.map(([name, copied], index) => ({
 }));
 
 export const LAST_RUNS = new Map(
-  TRIGGER_ROWS.map(({ triggerId, name }, index) => [triggerId, index % 5 === 4 ? null : agoOf(index, name)]),
+  TRIGGER_ROWS.map(({ triggerId, name }, index) => [
+    triggerId,
+    index % 5 === 4 ? null : NOW - (hashOf(name) % 90) * HOUR,
+  ]),
 );
 
 export const ARBITER_ROWS = ["pick-a-reviewer", "pick-a-builder", "size-of-a-task"].map((name, index) => {
