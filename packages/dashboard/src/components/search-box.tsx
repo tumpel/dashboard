@@ -18,10 +18,14 @@ export const SearchBox = ({
   className: string;
 }) => {
   const [draft, setDraft] = useState(search);
+  const [sent, setSent] = useState(search);
   const [applied, setApplied] = useState(search);
   if (applied !== search) {
     setApplied(search);
-    if (search === "") setDraft("");
+    if (search !== sent) {
+      setSent(search);
+      setDraft(search);
+    }
   }
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -41,7 +45,10 @@ export const SearchBox = ({
         onChange={({ target: { value } }) => {
           setDraft(value);
           clearTimeout(timer.current);
-          timer.current = setTimeout(() => onSearch(value.trim()), SEARCH_DELAY_MS);
+          timer.current = setTimeout(() => {
+            setSent(value.trim());
+            onSearch(value.trim());
+          }, SEARCH_DELAY_MS);
         }}
       />
     </search>

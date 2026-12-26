@@ -92,7 +92,8 @@ export const useSetSearch = (): ((patch: Partial<MetricsSearch>) => void) => {
   const navigate = useNavigate();
   const view = useContext(ViewContext);
   if (view === null) throw new Error("useSetSearch needs a metrics view");
-  return (patch) => void navigate({ to: ".", search: { ...view.search, at: [], group: [], ...patch } });
+  return (patch) =>
+    void navigate({ to: ".", search: { ...view.search, at: [], group: [], ...patch }, resetScroll: false });
 };
 
 export const NameSearch = ({ noun, total, shown }: { noun: string; total: number; shown: number }) => {
@@ -105,7 +106,12 @@ export const NameSearch = ({ noun, total, shown }: { noun: string; total: number
         hint={`Search ${noun}`}
         search={search}
         onSearch={(text) =>
-          void navigate({ to: ".", search: (shown) => ({ ...shown, q: text === "" ? [] : [text] }), replace: true })
+          void navigate({
+            to: ".",
+            search: (shown) => ({ ...shown, q: text === "" ? [] : [text] }),
+            replace: true,
+            resetScroll: false,
+          })
         }
         className={LIST_SEARCH_WIDTH}
       />

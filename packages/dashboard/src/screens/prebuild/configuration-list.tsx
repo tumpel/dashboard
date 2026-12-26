@@ -7,7 +7,7 @@ import { ListTable, type MobileCell } from "../../components/list-table";
 import { PageHeader } from "../../components/page-header";
 import { BranchLink } from "../../components/references";
 import { Button } from "../../components/ui/button";
-import { formatTime } from "../../fleet";
+import { formatMinute } from "../../fleet";
 import { byTime, type ListSearch } from "../../list-search";
 import { type PrebuildConfiguration, repositoryName } from "./model";
 import { PrebuildStatusBadge } from "./status";
@@ -66,7 +66,7 @@ const COLUMNS = [
       row.original.newestBuildAt === null ? (
         <span className="text-muted-foreground">none yet</span>
       ) : (
-        <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.newestBuildAt)).slice(0, 16)}</span>
+        <span className="whitespace-nowrap">{formatMinute(Date.parse(row.original.newestBuildAt))}</span>
       ),
   }),
   column.display({
@@ -77,9 +77,7 @@ const COLUMNS = [
   column.display({
     id: "updated",
     header: "Updated",
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">{formatTime(row.original.configuration.updatedAt).slice(0, 16)}</span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(row.original.configuration.updatedAt)}</span>,
   }),
 ];
 

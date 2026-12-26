@@ -10,7 +10,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
-import { expiryDate, formatTime, soonestExpiry } from "../fleet";
+import { expiryDate, formatMinute, soonestExpiry } from "../fleet";
 import { byText, byTime, useListPage, useListSearch } from "../list-search";
 import { usePersonas } from "../queries";
 import { secretSetKeys } from "../secret-set-queries";
@@ -93,9 +93,7 @@ const columnsFor = (tenantId: string, now: number) => [
   column.display({
     id: "updated",
     header: "Updated",
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">{formatTime(row.original.secretSet.updatedAt).slice(0, 16)}</span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(row.original.secretSet.updatedAt)}</span>,
   }),
 ];
 

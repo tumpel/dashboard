@@ -98,7 +98,12 @@ export const useListSearch = <Order extends string>(
     },
     change: (patch: Partial<ListParameters>, replace = false): void => {
       const changed = Object.entries({ after: [], ...patch }).map(([name, texts]) => [`${prefix}${name}`, texts]);
-      void navigate({ to: ".", search: (shown) => ({ ...shown, ...Object.fromEntries(changed) }), replace });
+      void navigate({
+        to: ".",
+        search: (shown) => ({ ...shown, ...Object.fromEntries(changed) }),
+        replace,
+        resetScroll: false,
+      });
     },
   };
 };

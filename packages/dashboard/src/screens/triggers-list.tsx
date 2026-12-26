@@ -20,10 +20,10 @@ import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
-import { formatTime } from "../fleet";
+import { formatMinute } from "../fleet";
 import { byText, byTime, useListPage, useListSearch } from "../list-search";
 import { triggerKeys, useConnectors, useOwner, useRefusedStarts, useSessions } from "../queries";
-import { eventLabel, isSchedule, lastRunText, nextRunText, runsOf, scheduleWhenText } from "../triggers";
+import { eventLabel, isSchedule, lastRunText, runsOf, scheduleWhenText } from "../triggers";
 
 const EventSource = ({ tenantId, trigger }: { tenantId: string; trigger: TriggerSummary }) => {
   const connectors = useConnectors(tenantId);
@@ -41,7 +41,7 @@ const LastEventRun = ({ tenantId, triggerId }: { tenantId: string; triggerId: st
         {sessions.hasNextPage ? "No run in loaded sessions" : "Never"}
       </span>
     );
-  const at = formatTime(last.at).slice(0, 16);
+  const at = formatMinute(last.at);
   return (
     <div className="grid justify-items-start gap-0.5 whitespace-normal sm:w-24">
       <RunState run={last} />
@@ -153,26 +153,28 @@ const columnsFor = (tenantId: string) => [
     cell: ({ row: { original: trigger } }) => {
       if (!isSchedule(trigger))
         return <span className="block whitespace-normal text-muted-foreground sm:w-22">On the event</span>;
-      if (trigger.source.state.kind !== "Armed") return <ScheduleStateBadge state={trigger.source.state} />;
-      return <span className="block whitespace-normal sm:w-22">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
+      const { state } = trigger.source;
+      if (state.kind !== "Armed") return <ScheduleStateBadge state={state} />;
+      return <span className="block whitespace-normal sm:w-22">{formatMinute(Date.parse(state.nextRunAt))}</span>;
     },
   }),
   column.display({
     id: "last",
     header: "Last run",
-    cell: ({ row: { original: trigger } }) =>
-      isSchedule(trigger) ? (
-        <span className="block whitespace-normal sm:w-22">{lastRunText(trigger.source.lastRun).slice(0, 16)}</span>
-      ) : (
-        <LastEventRun tenantId={tenantId} triggerId={trigger.triggerId} />
-      ),
+    cell: ({ row: { original: trigger } }) => {
+      if (!isSchedule(trigger)) return <LastEventRun tenantId={tenantId} triggerId={trigger.triggerId} />;
+      const { lastRun } = trigger.source;
+      return (
+        <span className="block whitespace-normal sm:w-22">
+          {lastRun.kind === "Ran" ? formatMinute(Date.parse(lastRun.firedAt)) : lastRunText(lastRun)}
+        </span>
+      );
+    },
   }),
   column.display({
     id: "updated",
     header: "Updated",
-    cell: ({ row }) => (
-      <span className="block whitespace-normal sm:w-22">{formatTime(row.original.updatedAt).slice(0, 16)}</span>
-    ),
+    cell: ({ row }) => <span className="block whitespace-normal sm:w-22">{formatMinute(row.original.updatedAt)}</span>,
   }),
 ];
 

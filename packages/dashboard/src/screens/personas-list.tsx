@@ -11,7 +11,7 @@ import { SecretSetLinks } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
-import { formatKib, formatTime } from "../fleet";
+import { formatKib, formatMinute } from "../fleet";
 import { byText, byTime, useListPage, useListSearch } from "../list-search";
 import { keys, useSecretSets } from "../queries";
 
@@ -86,9 +86,7 @@ const columnsFor = (tenantId: string) => [
   column.display({
     id: "updated",
     header: "Updated",
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">{formatTime(row.original.persona.updatedAt).slice(0, 16)}</span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(row.original.persona.updatedAt)}</span>,
   }),
 ];
 

@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
 import { page } from "./page.ts";
 
 const { act } = await import("react");
@@ -36,6 +36,7 @@ test("a link to the personas opens its search, order and page, and a row shows e
     updatedAt: 1,
   });
   const reads: Record<string, string>[] = [];
+  let lastPageEmptied = false;
   const controlPlane: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, body: unknown) => {
@@ -44,7 +45,8 @@ test("a link to the personas opens its search, order and page, and a row shows e
     };
     if (url.pathname === "/v1/personas") {
       reads.push(Object.fromEntries(url.searchParams));
-      return reply(200, { items: [planner], nextCursor: url.searchParams.has("after") ? null : "cursor-2" });
+      if (!url.searchParams.has("after")) return reply(200, { items: [planner], nextCursor: "cursor-2" });
+      return reply(200, { items: lastPageEmptied ? [] : [planner], nextCursor: null });
     }
     if (url.pathname === "/v1/secret-sets") {
       return reply(200, page([secretSet("sst_a", "anthropic"), secretSet("sst_b", "github")]));
@@ -68,7 +70,11 @@ test("a link to the personas opens its search, order and page, and a row shows e
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
     await unregisterDom();
   });
-  root = renderApp(apiOrigin, "/t/tnt_a/personas?q=plan&order=NameAscending&after=cursor-1&after=cursor-2");
+  const app = renderAppWithClient(
+    apiOrigin,
+    "/t/tnt_a/personas?q=plan&order=NameAscending&after=cursor-1&after=cursor-2",
+  );
+  root = app.root;
 
   const row = (await screen.findByRole("link", { name: "github" }, { timeout: 20_000 })).closest("tr");
   assert.match(row?.textContent ?? "", /planner.*anthropic, github/);
@@ -79,8 +85,14 @@ test("a link to the personas opens its search, order and page, and a row shows e
   fireEvent.click(screen.getByRole("button", { name: "Persona" }));
   await waitFor(() => assert.deepEqual(reads.slice(1), [{ search: "plan", order: "NameDescending", limit: "25" }]));
   await screen.findByText("1 to 1");
+  lastPageEmptied = true;
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   await waitFor(() =>
-    assert.deepEqual(reads.slice(2), [{ search: "plan", order: "NameDescending", after: "cursor-2", limit: "25" }]),
+    assert.deepEqual(reads[2], { search: "plan", order: "NameDescending", after: "cursor-2", limit: "25" }),
   );
+  await waitFor(() => {
+    assert.ok(screen.getByText("1 to 1"));
+    assert.equal(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled"), "true");
+    assert.equal(app.client.isFetching(), 0);
+  });
 });

@@ -29,7 +29,7 @@ import type {
   TurnSummary,
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
-import { connectorsKey, connectorsOptions, type PendingAuthorization } from "./connectors.ts";
+import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
 import { BUSY } from "./fleet.ts";
@@ -365,9 +365,9 @@ export const useArbiter = (tenantId: string, arbiterId: string) => {
   return useQuery({ queryKey: keys.arbiter(tenantId, arbiterId), queryFn: () => api.getArbiter(arbiterId) });
 };
 
-export const useConnectors = (tenantId: string, awaiting: PendingAuthorization | null = null) => {
+export const useConnectors = (tenantId: string) => {
   const api = useTenantApi(tenantId);
-  return useQuery(connectorsOptions(api, tenantId, awaiting));
+  return useQuery({ queryKey: keys.connectors(tenantId), queryFn: () => api.listConnectors() });
 };
 
 export const connectionKeys = {

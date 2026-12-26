@@ -27,14 +27,15 @@ export const stillAwaiting = (pending: PendingAuthorization, now: number): boole
 
 export const connectorsKey = (tenantId: string) => [tenantId, "connectors"] as const;
 
-export const connectorsOptions = (
+export const authorizationWaitOptions = (
   api: Pick<TumpelApi, "listConnectors">,
   tenantId: string,
-  awaiting: PendingAuthorization | null = null,
+  awaiting: PendingAuthorization | null,
 ) =>
   queryOptions({
-    queryKey: connectorsKey(tenantId),
+    queryKey: [...connectorsKey(tenantId), "awaiting", awaiting?.callbackDueAt],
     queryFn: () => api.listConnectors(),
+    enabled: awaiting !== null,
     refetchInterval: ({ state }) =>
       state.status !== "error" && awaiting !== null && stillAwaiting(awaiting, Date.now())
         ? AUTHORIZATION_READ_MS

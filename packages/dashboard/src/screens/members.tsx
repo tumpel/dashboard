@@ -11,7 +11,7 @@ import { ProblemBlock } from "../components/problem-block";
 import { RoleBadge } from "../components/role-badge";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
-import { formatTime } from "../fleet";
+import { formatMinute } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { bySoonest, byText, byTime, useListPage, useListSearch } from "../list-search";
 import { memberKeys, useOwner, useWhoami } from "../queries";
@@ -184,14 +184,12 @@ const invitationColumnsFor = (owner: boolean, onRevoke: (invitation: Invitation)
   invitationColumn.display({
     id: "invited",
     header: "Invited",
-    cell: ({ row }) => <span className="whitespace-nowrap">{formatTime(row.original.createdAt).slice(0, 16)}</span>,
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(row.original.createdAt)}</span>,
   }),
   invitationColumn.display({
     id: "expires",
     header: "Expires",
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.expiresAt)).slice(0, 16)}</span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(Date.parse(row.original.expiresAt))}</span>,
   }),
   ...(owner
     ? [

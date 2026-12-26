@@ -5,7 +5,7 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ListPage } from "../api/port";
 import { cn } from "../lib";
 import { type ColumnSort, LIST_PAGE_SIZE, type ListSearch, orderAfter, type SortDirection } from "../list-search";
@@ -64,7 +64,11 @@ export const ListTable = <T,>({
     onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
   });
-  if (page === undefined) return <TableSkeleton rows={8} />;
+  const pastEnd = page !== undefined && !refreshing && rows.length === 0 && pages.length > 0;
+  useEffect(() => {
+    if (pastEnd) change({ after: pages.slice(0, -1) }, true);
+  }, [pastEnd, pages, change]);
+  if (page === undefined || pastEnd) return <TableSkeleton rows={8} />;
   const paged = pages.length > 0 || page.nextCursor !== null;
   const searchable = narrowed || refreshing || paged || rows.length >= SEARCH_FROM_ITEMS;
   const first = pages.length * LIST_PAGE_SIZE + 1;

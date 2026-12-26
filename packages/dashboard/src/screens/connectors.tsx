@@ -3,7 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { ConnectorUpdateSchema, StaticConnectorCreateSchema, StaticConnectorTokenWriteSchema } from "@tumpel/schemas";
 import { EllipsisIcon, ExternalLinkIcon } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Connector, ConnectorStatus, PersonaSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -25,7 +25,12 @@ import {
 } from "../components/ui/dropdown-menu";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
-import { authorizationSettled, connectorsKey, connectorsOptions, type PendingAuthorization } from "../connectors";
+import {
+  authorizationSettled,
+  authorizationWaitOptions,
+  connectorsKey,
+  type PendingAuthorization,
+} from "../connectors";
 import { useTenantApi } from "../context";
 import { formatDate } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
@@ -149,13 +154,18 @@ const useAuthorization = (tenantId: string) => {
     onError: (_, { tab }) => tab?.close(),
     onSettled: refresh,
   });
+  const { mutate } = authorize;
+  const start = useCallback(
+    (connector: Connector, tab: Window | null) => {
+      setPending(null);
+      mutate({ connector, tab });
+    },
+    [mutate],
+  );
   return {
     pending,
     authorize,
-    start: (connector: Connector, tab: Window | null) => {
-      setPending(null);
-      authorize.mutate({ connector, tab });
-    },
+    start,
     settle: () => {
       setPending(null);
       refresh();
@@ -685,15 +695,26 @@ export const ConnectorsScreen = () => {
   });
   const owner = whoami.data?.principal.role === "Owner";
   const authorization = useAuthorization(tenantId);
-  const { pending, settle } = authorization;
+  const { pending, settle, start } = authorization;
   const list = useListSearch(SORTS, "NameAscending");
   const connectors = useListPage(connectorsKey(tenantId), list.query, api.listConnectorPage, list);
-  const watched = useQuery({ ...connectorsOptions(api, tenantId, pending), enabled: pending !== null });
+  const watched = useQuery(authorizationWaitOptions(api, tenantId, pending));
   const personas = useQuery({ queryKey: keys.personas(tenantId), queryFn: () => api.listPersonas() });
   const [action, setAction] = useState<Action | null>(null);
   const chosen = connectors.data?.items.find((connector) => connector.connectorId === action?.connectorId);
   const close = () => setAction(null);
-  const authorize = (connector: Connector) => authorization.start(connector, openTab());
+  const columns = useMemo(
+    () =>
+      columnsFor({
+        tenantId,
+        personas: personas.data,
+        owner,
+        pending,
+        onAction: setAction,
+        onAuthorize: (connector) => start(connector, openTab()),
+      }),
+    [tenantId, personas.data, owner, pending, start],
+  );
 
   useEffect(() => {
     if (pending === null) return;
@@ -729,14 +750,7 @@ export const ConnectorsScreen = () => {
           list={list}
           page={connectors.data}
           refreshing={connectors.isPlaceholderData}
-          columns={columnsFor({
-            tenantId,
-            personas: personas.data,
-            owner,
-            pending,
-            onAction: setAction,
-            onAuthorize: authorize,
-          })}
+          columns={columns}
           keyOf={({ connectorId }) => connectorId}
           mobileCell={MOBILE_CELL}
           noun="connector"
@@ -758,7 +772,7 @@ export const ConnectorsScreen = () => {
         actions={connectors.isSuccess && !connectors.isEmpty ? add("Add connector") : undefined}
       />
       {body()}
-      {owner && <AddConnectorDialog tenantId={tenantId} onAuthorize={authorization.start} />}
+      {owner && <AddConnectorDialog tenantId={tenantId} onAuthorize={start} />}
       {chosen !== undefined && action?.kind === "Token" && (
         <TokenDialog tenantId={tenantId} connector={chosen} onClose={close} />
       )}

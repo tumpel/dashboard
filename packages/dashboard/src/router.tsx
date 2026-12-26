@@ -58,13 +58,13 @@ import { TriggersListScreen } from "./screens/triggers-list";
 import { SessionsSearchSchema, SessionViewSearchSchema } from "./sessions-search";
 import { AppShell } from "./shell/app-shell";
 
-export const parseSearch = (search: string): Record<string, string[]> => {
+const parseSearch = (search: string): Record<string, string[]> => {
   const parsed: Record<string, string[]> = {};
   for (const [key, value] of new URLSearchParams(search)) parsed[key] = [...(parsed[key] ?? []), value];
   return parsed;
 };
 
-export const stringifySearch = (search: Record<string, unknown>): string => {
+const stringifySearch = (search: Record<string, unknown>): string => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) {
     for (const item of [value].flat()) if (typeof item === "string") params.append(key, item);
