@@ -1,6 +1,6 @@
 import { MetricBucketSchema } from "@tumpel/schemas";
 import { z } from "zod";
-import { PERSONA_SORTS, RANGES, STATS } from "./metrics";
+import { HOST_SORTS, PERSONA_SORTS, RANGES, STATS } from "./metrics";
 
 export const SPLITS = ["harness", "startKind", "hostId", "model", "harnessVersion", "none"] as const;
 
@@ -18,6 +18,8 @@ export const MetricsSearchSchema = z.object({
   at: z.array(z.string()).catch([]),
   group: z.array(z.string()).catch([]),
   sort: z.array(z.enum(PERSONA_SORTS)).catch([]),
+  hostSort: z.array(z.enum(HOST_SORTS)).catch([]),
+  q: z.array(z.string()).max(1).catch([]),
   persona: z.array(z.string()).max(1).catch([]),
 });
 

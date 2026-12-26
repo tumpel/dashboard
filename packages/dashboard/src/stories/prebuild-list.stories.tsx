@@ -1,11 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ConfigurationList, type ConfigurationRow } from "../screens/prebuild/configuration-list";
+import { useListSearch } from "../list-search";
+import { CONFIGURATION_SORTS, ConfigurationList, type ConfigurationRow } from "../screens/prebuild/configuration-list";
 import { TENANT_ID } from "./harness";
 import { CONFIGURATION_ROWS, MOBILE_390, Page } from "./prebuild-fixtures";
 
-const ListPage = ({ rows, isOwner }: { rows: ConfigurationRow[] | null; isOwner: boolean }) => (
+const Listed = ({ rows, isOwner }: { rows: ConfigurationRow[] | null; isOwner: boolean }) => (
+  <ConfigurationList
+    tenantId={TENANT_ID}
+    list={useListSearch(CONFIGURATION_SORTS, "UpdatedDescending")}
+    page={rows === null ? undefined : { items: rows, nextCursor: null }}
+    isEmpty={rows?.length === 0}
+    refreshing={false}
+    isOwner={isOwner}
+  />
+);
+
+const ListPage = (props: { rows: ConfigurationRow[] | null; isOwner: boolean }) => (
   <Page>
-    <ConfigurationList tenantId={TENANT_ID} rows={rows} isOwner={isOwner} />
+    <Listed {...props} />
   </Page>
 );
 

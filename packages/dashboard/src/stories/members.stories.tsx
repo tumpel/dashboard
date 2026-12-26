@@ -32,7 +32,7 @@ export const MemberView390Px: Story = {
 };
 
 export const Loading: Story = {
-  args: { path: tenantPath("/members"), api: fakeApi({ listMembers: never, listInvitations: never }) },
+  args: { path: tenantPath("/members"), api: fakeApi({ listMembers: never, listInvitationPage: never }) },
   play: async ({ canvasElement }) => {
     const invite = await within(canvasElement).findByRole("button", { name: "Invite" });
     await userEvent.click(invite);
@@ -42,11 +42,17 @@ export const Loading: Story = {
 };
 
 export const NoOpenInvites: Story = {
-  args: { path: tenantPath("/members"), api: fakeApi({ listInvitations: async () => [] }) },
+  args: {
+    path: tenantPath("/members"),
+    api: fakeApi({ listInvitationPage: async () => ({ items: [], nextCursor: null }) }),
+  },
 };
 
 export const NoOpenInvites390Px: Story = {
-  args: { path: tenantPath("/members"), api: fakeApi({ listInvitations: async () => [] }) },
+  args: {
+    path: tenantPath("/members"),
+    api: fakeApi({ listInvitationPage: async () => ({ items: [], nextCursor: null }) }),
+  },
   globals: MOBILE,
 };
 

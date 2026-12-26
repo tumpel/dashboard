@@ -1,36 +1,36 @@
 import { Link, useParams } from "@tanstack/react-router";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type VisibilityState,
-} from "@tanstack/react-table";
-import { useMemo, useState } from "react";
-import type { PersonaSummary } from "../api/port";
+import { createColumnHelper } from "@tanstack/react-table";
+import { useMemo } from "react";
+import type { PersonaSummary, SecretSet } from "../api/port";
 import { HARNESS_LABELS } from "../catalog";
-import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { SecretSetLink } from "../components/references";
+import { SecretSetLinks } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Skeleton } from "../components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { formatKib } from "../fleet";
-import { usePersonas, useSecretSets } from "../queries";
+import { useTenantApi } from "../context";
+import { formatKib, formatMinute } from "../fleet";
+import { byText, byTime, useListPage, useListSearch } from "../list-search";
+import { keys, useSecretSets } from "../queries";
 
 interface PersonaRow {
   persona: PersonaSummary;
-  secretSetName: string;
+  secretSets: Pick<SecretSet, "secretSetId" | "name">[];
 }
 
 const column = createColumnHelper<PersonaRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+const MOBILE_CELL: MobileCell = {
   name: "primary",
   harness: "summary",
+};
+
+const SORTS = {
+  name: byText("Name", "Persona"),
+  harness: byText("Harness", "Harness"),
+  updated: byTime("Updated", "Updated"),
 };
 
 const columnsFor = (tenantId: string) => [
@@ -62,13 +62,12 @@ const columnsFor = (tenantId: string) => [
     ),
   }),
   column.display({
-    id: "secretSet",
-    header: "Secret set",
+    id: "secretSets",
+    header: "Secret sets",
     cell: ({ row }) => (
-      <SecretSetLink
-        tenantId={tenantId}
-        secretSet={{ secretSetId: row.original.persona.secretSetId, name: row.original.secretSetName }}
-      />
+      <span className="whitespace-normal">
+        <SecretSetLinks tenantId={tenantId} secretSets={row.original.secretSets} />
+      </span>
     ),
   }),
   column.display({
@@ -84,76 +83,17 @@ const columnsFor = (tenantId: string) => [
       );
     },
   }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(row.original.persona.updatedAt)}</span>,
+  }),
 ];
-
-const PersonaTable = ({ tenantId, rows }: { tenantId: string; rows: PersonaRow[] }) => {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const columns = useMemo(() => columnsFor(tenantId), [tenantId]);
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { columnVisibility },
-    onColumnVisibilityChange: setColumnVisibility,
-    getCoreRowModel: getCoreRowModel(),
-  });
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
-          {rows.length} {rows.length === 1 ? "persona" : "personas"}
-        </span>
-        <ColumnsMenu table={table} />
-      </div>
-      <div
-        data-mobile-table="true"
-        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
-      >
-        <Table>
-          <TableHeader className="sticky top-0 z-10">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.original.persona.personaId}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    data-label={
-                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
-                    }
-                    data-mobile={MOBILE_CELL[cell.column.id]}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
-  );
-};
-
-const TableSkeleton = () => (
-  <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
-    {[0, 1, 2, 3, 4].map((row) => (
-      <Skeleton key={row} className="h-7 w-full" />
-    ))}
-  </div>
-);
 
 export const PersonasListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/personas" });
-  const personas = usePersonas(tenantId);
+  const list = useListSearch(SORTS, "UpdatedDescending");
+  const personas = useListPage(keys.personas(tenantId), list.query, useTenantApi(tenantId).listPersonaPage, list);
   const secretSets = useSecretSets(tenantId);
   const create = (label: string) => (
     <Button render={<Link to="/t/$tenantId/personas/new" params={{ tenantId }} search={{ harness: [], file: [] }} />}>
@@ -162,11 +102,15 @@ export const PersonasListScreen = () => {
   );
   const secretSetName = (secretSetId: string): string =>
     secretSets.data?.find((set) => set.secretSetId === secretSetId)?.name ?? secretSetId;
-  const rows = (personas.data ?? []).map((persona) => ({ persona, secretSetName: secretSetName(persona.secretSetId) }));
+  const columns = useMemo(() => columnsFor(tenantId), [tenantId]);
+  const rowsOf = (items: PersonaSummary[]): PersonaRow[] =>
+    items.map((persona) => ({
+      persona,
+      secretSets: persona.secretSetIds.map((secretSetId) => ({ secretSetId, name: secretSetName(secretSetId) })),
+    }));
   const body = () => {
-    if (personas.isPending) return <TableSkeleton />;
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;
-    if (personas.data.length === 0) {
+    if (personas.isEmpty) {
       return (
         <EmptyState
           title="No personas yet"
@@ -178,16 +122,22 @@ export const PersonasListScreen = () => {
     return (
       <div className="grid gap-3">
         {secretSets.isError && <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />}
-        <PersonaTable tenantId={tenantId} rows={rows} />
+        <ListTable
+          list={list}
+          page={personas.data && { ...personas.data, items: rowsOf(personas.data.items) }}
+          refreshing={personas.isPlaceholderData}
+          columns={columns}
+          keyOf={({ persona }) => persona.personaId}
+          mobileCell={MOBILE_CELL}
+          noun="persona"
+          hint="Search name or harness"
+        />
       </div>
     );
   };
   return (
     <>
-      <PageHeader
-        title="Personas"
-        actions={personas.isSuccess && personas.data.length === 0 ? undefined : create("Create persona")}
-      />
+      <PageHeader title="Personas" actions={personas.isEmpty ? undefined : create("Create persona")} />
       {body()}
     </>
   );

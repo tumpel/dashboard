@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
+import { createColumnHelper } from "@tanstack/react-table";
 import { ConnectorUpdateSchema, StaticConnectorCreateSchema, StaticConnectorTokenWriteSchema } from "@tumpel/schemas";
 import { EllipsisIcon, ExternalLinkIcon } from "lucide-react";
-import { type FormEvent, Fragment, useEffect, useId, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Connector, ConnectorStatus, PersonaSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLinks } from "../components/references";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
@@ -24,11 +25,16 @@ import {
 } from "../components/ui/dropdown-menu";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { authorizationSettled, connectorsOptions, type PendingAuthorization } from "../connectors";
+import {
+  authorizationSettled,
+  authorizationWaitOptions,
+  connectorsKey,
+  type PendingAuthorization,
+} from "../connectors";
 import { useTenantApi } from "../context";
 import { formatDate } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
+import { byText, useListPage, useListSearch } from "../list-search";
 import { keys } from "../queries";
 import { fieldErrors } from "./connection-dialogs";
 
@@ -39,7 +45,11 @@ type Action = { kind: "Token" | "Rename" | "Clear" | "Delete"; connectorId: stri
 const ADD_HASH = "add";
 const OWNER_ONLY = "Only an Owner adds, connects or removes connectors. Owners are listed under Members.";
 
-const AUTH_LABELS: Record<Auth, string> = { Static: "Static token", OAuth: "OAuth", Unrecognised: UNRECOGNISED_LABEL };
+const AUTH_LABELS: Record<Auth, string> = {
+  Static: "Static token",
+  OAuth: "OAuth",
+  Unrecognised: UNRECOGNISED_LABEL,
+};
 
 const FAILURES: Record<Failed["reason"], { title: string; fix: string }> = {
   Unrecognised: { title: UNRECOGNISED_LABEL, fix: "Authorize again." },
@@ -144,14 +154,22 @@ const useAuthorization = (tenantId: string) => {
     onError: (_, { tab }) => tab?.close(),
     onSettled: refresh,
   });
+  const { mutate } = authorize;
+  const start = useCallback(
+    (connector: Connector, tab: Window | null) => {
+      setPending(null);
+      mutate({ connector, tab });
+    },
+    [mutate],
+  );
   return {
     pending,
     authorize,
-    start: (connector: Connector, tab: Window | null) => {
+    start,
+    settle: () => {
       setPending(null);
-      authorize.mutate({ connector, tab });
+      refresh();
     },
-    settle: () => setPending(null),
   };
 };
 
@@ -561,9 +579,14 @@ const RowActions = ({
   );
 };
 
-const ConnectorRows = ({
+const column = createColumnHelper<Connector>();
+
+const SORTS = { name: byText("Name", "Connector") };
+
+const MOBILE_CELL: MobileCell = { name: "primary", status: "summary", actions: "action" };
+
+const columnsFor = ({
   tenantId,
-  connectors,
   personas,
   owner,
   pending,
@@ -571,105 +594,93 @@ const ConnectorRows = ({
   onAuthorize,
 }: {
   tenantId: string;
-  connectors: Connector[];
   personas: PersonaSummary[] | undefined;
   owner: boolean;
   pending: PendingAuthorization | null;
   onAction: (action: Action) => void;
   onAuthorize: (connector: Connector) => void;
-}) => {
-  const columns = owner ? 7 : 6;
+}) => [
+  column.display({
+    id: "name",
+    header: "Connector",
+    enableHiding: false,
+    cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+  }),
+  column.display({
+    id: "url",
+    header: "Server address",
+    cell: ({ row }) => (
+      <span className="font-mono text-[13px] sm:block sm:max-w-72 sm:truncate" title={row.original.url}>
+        {row.original.url}
+      </span>
+    ),
+  }),
+  column.display({ id: "auth", header: "Sign-in", cell: ({ row }) => AUTH_LABELS[row.original.auth] }),
+  column.display({
+    id: "status",
+    header: "Status",
+    cell: ({ row }) => (
+      <StatusBadge status={row.original.status} waiting={pending?.connectorId === row.original.connectorId} />
+    ),
+  }),
+  column.display({
+    id: "usedBy",
+    header: "Used by",
+    cell: ({ row }) => {
+      const usedBy = personas?.filter((persona) => persona.connectorIds.includes(row.original.connectorId));
+      if (usedBy === undefined) return <span className="text-muted-foreground">unavailable</span>;
+      if (usedBy.length === 0) return <span className="text-muted-foreground">none</span>;
+      return (
+        <span>
+          <PersonaLinks tenantId={tenantId} personaIds={usedBy.map((persona) => persona.personaId)} />
+        </span>
+      );
+    },
+  }),
+  column.display({
+    id: "webhook",
+    header: "Webhook",
+    cell: ({ row }) => <Webhook connector={row.original} owner={owner} />,
+  }),
+  ...(owner
+    ? [
+        column.display({
+          id: "actions",
+          header: () => <span className="sr-only">Actions</span>,
+          enableHiding: false,
+          cell: ({ row: { original: connector } }) => (
+            <RowActions
+              connector={connector}
+              onAction={(kind) => onAction({ kind, connectorId: connector.connectorId })}
+              onAuthorize={() => onAuthorize(connector)}
+            />
+          ),
+        }),
+      ]
+    : []),
+];
+
+const connectorDetail = ({ connectorId, status }: Connector, pending: PendingAuthorization | null, owner: boolean) => {
+  if (pending?.connectorId === connectorId) {
+    return (
+      <span className="text-sm">
+        Approve access on the provider's page in the other tab. This row updates once you do.{" "}
+        <a className="text-primary underline" href={pending.authorizeUrl} target="_blank" rel="noreferrer">
+          Open the provider's page again
+        </a>
+      </span>
+    );
+  }
+  if (status.state !== "AuthorizationFailed") return null;
   return (
-    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Connector</TableHead>
-            <TableHead>Server address</TableHead>
-            <TableHead>Sign-in</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Used by</TableHead>
-            <TableHead>Webhook</TableHead>
-            {owner && <TableHead className="text-right sm:sticky sm:right-0 sm:bg-card">Actions</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {connectors.map((connector) => {
-            const waiting = pending?.connectorId === connector.connectorId;
-            const { status } = connector;
-            const usedBy = personas?.filter((persona) => persona.connectorIds.includes(connector.connectorId));
-            return (
-              <Fragment key={connector.connectorId}>
-                <TableRow>
-                  <TableCell data-mobile="primary" className="font-medium">
-                    {connector.name}
-                  </TableCell>
-                  <TableCell data-label="Server address" className="font-mono text-[13px]" title={connector.url}>
-                    <span className="sm:block sm:max-w-72 sm:truncate">{connector.url}</span>
-                  </TableCell>
-                  <TableCell data-label="Sign-in">{AUTH_LABELS[connector.auth]}</TableCell>
-                  <TableCell data-mobile="summary">
-                    <StatusBadge status={status} waiting={waiting} />
-                  </TableCell>
-                  <TableCell data-label="Used by">
-                    {usedBy === undefined ? (
-                      <span className="text-muted-foreground">unavailable</span>
-                    ) : usedBy.length === 0 ? (
-                      <span className="text-muted-foreground">none</span>
-                    ) : (
-                      <span>
-                        <PersonaLinks tenantId={tenantId} personaIds={usedBy.map((persona) => persona.personaId)} />
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell data-label="Webhook">
-                    <Webhook connector={connector} owner={owner} />
-                  </TableCell>
-                  {owner && (
-                    <TableCell data-mobile="action" className="sm:sticky sm:right-0 sm:bg-card">
-                      <RowActions
-                        connector={connector}
-                        onAction={(kind) => onAction({ kind, connectorId: connector.connectorId })}
-                        onAuthorize={() => onAuthorize(connector)}
-                      />
-                    </TableCell>
-                  )}
-                </TableRow>
-                {waiting && (
-                  <TableRow>
-                    <TableCell data-mobile="full" colSpan={columns} className="text-sm">
-                      Approve access on the provider's page in the other tab. This row updates once you do.{" "}
-                      <a
-                        className="text-primary underline"
-                        href={pending.authorizeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Open the provider's page again
-                      </a>
-                    </TableCell>
-                  </TableRow>
-                )}
-                {!waiting && status.state === "AuthorizationFailed" && (
-                  <TableRow>
-                    <TableCell data-mobile="full" colSpan={columns}>
-                      <div role="alert" className="grid gap-0.5 text-sm">
-                        <span className="font-semibold text-destructive">
-                          {FAILURES[status.reason].title} {day(status.failedAt)}
-                        </span>
-                        <span>{status.detail}</span>
-                        <span className="text-muted-foreground">
-                          {owner ? FAILURES[status.reason].fix : "Ask an Owner to authorize it again."}
-                        </span>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                )}
-              </Fragment>
-            );
-          })}
-        </TableBody>
-      </Table>
+    <div role="alert" className="grid gap-0.5 text-sm whitespace-normal">
+      <span className="font-semibold text-destructive">
+        {FAILURES[status.reason].title} {day(status.failedAt)}
+      </span>
+      <span>{status.detail}</span>
+      <span className="text-muted-foreground">
+        {owner ? FAILURES[status.reason].fix : "Ask an Owner to authorize it again."}
+      </span>
     </div>
   );
 };
@@ -684,17 +695,30 @@ export const ConnectorsScreen = () => {
   });
   const owner = whoami.data?.principal.role === "Owner";
   const authorization = useAuthorization(tenantId);
-  const { pending, settle } = authorization;
-  const connectors = useQuery(connectorsOptions(api, tenantId, pending));
+  const { pending, settle, start } = authorization;
+  const list = useListSearch(SORTS, "NameAscending");
+  const connectors = useListPage(connectorsKey(tenantId), list.query, api.listConnectorPage, list);
+  const watched = useQuery(authorizationWaitOptions(api, tenantId, pending));
   const personas = useQuery({ queryKey: keys.personas(tenantId), queryFn: () => api.listPersonas() });
   const [action, setAction] = useState<Action | null>(null);
-  const chosen = connectors.data?.find((connector) => connector.connectorId === action?.connectorId);
+  const chosen = connectors.data?.items.find((connector) => connector.connectorId === action?.connectorId);
   const close = () => setAction(null);
-  const authorize = (connector: Connector) => authorization.start(connector, openTab());
+  const columns = useMemo(
+    () =>
+      columnsFor({
+        tenantId,
+        personas: personas.data,
+        owner,
+        pending,
+        onAction: setAction,
+        onAuthorize: (connector) => start(connector, openTab()),
+      }),
+    [tenantId, personas.data, owner, pending, start],
+  );
 
   useEffect(() => {
     if (pending === null) return;
-    const connector = connectors.data?.find((item) => item.connectorId === pending.connectorId);
+    const connector = watched.data?.find((item) => item.connectorId === pending.connectorId);
     if (connector === undefined || !authorizationSettled(pending, connector.status)) return;
     settle();
     toast(
@@ -702,15 +726,14 @@ export const ConnectorsScreen = () => {
         ? `${connector.name} connected. Add it to a persona so its sessions can use it.`
         : `${connector.name} was not authorized. Its row says why.`,
     );
-  }, [pending, connectors.data, settle]);
+  }, [pending, watched.data, settle]);
 
   const add = (label: string) =>
     owner ? <Button render={<Link to="." hash={ADD_HASH} search={(search) => search} />}>{label}</Button> : undefined;
 
   const body = () => {
-    if (connectors.isPending) return <TableSkeleton rows={3} />;
     if (connectors.isError) return <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />;
-    if (connectors.data.length === 0) {
+    if (connectors.isEmpty) {
       return (
         <EmptyState
           title="No connectors yet"
@@ -723,14 +746,16 @@ export const ConnectorsScreen = () => {
       <div className="grid gap-3">
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
         {authorization.authorize.isError && <ProblemBlock error={authorization.authorize.error} />}
-        <ConnectorRows
-          tenantId={tenantId}
-          connectors={connectors.data}
-          personas={personas.data}
-          owner={owner}
-          pending={pending}
-          onAction={setAction}
-          onAuthorize={authorize}
+        <ListTable
+          list={list}
+          page={connectors.data}
+          refreshing={connectors.isPlaceholderData}
+          columns={columns}
+          keyOf={({ connectorId }) => connectorId}
+          mobileCell={MOBILE_CELL}
+          noun="connector"
+          hint="Search name or address"
+          rowDetail={(connector) => connectorDetail(connector, pending, owner)}
         />
         <p className="text-sm text-muted-foreground">
           Tokens and grants are never shown. Connectors are shared by everyone in this tenant.
@@ -744,10 +769,10 @@ export const ConnectorsScreen = () => {
     <>
       <PageHeader
         title="Connectors"
-        actions={connectors.isSuccess && connectors.data.length > 0 ? add("Add connector") : undefined}
+        actions={connectors.isSuccess && !connectors.isEmpty ? add("Add connector") : undefined}
       />
       {body()}
-      {owner && <AddConnectorDialog tenantId={tenantId} onAuthorize={authorization.start} />}
+      {owner && <AddConnectorDialog tenantId={tenantId} onAuthorize={start} />}
       {chosen !== undefined && action?.kind === "Token" && (
         <TokenDialog tenantId={tenantId} connector={chosen} onClose={close} />
       )}

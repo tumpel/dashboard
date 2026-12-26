@@ -14,13 +14,13 @@ import { ProblemBlock } from "../components/problem-block";
 import { useRepositoryListing } from "../components/repository-picker";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
+import { useListPage, useListSearch } from "../list-search";
 import {
   prebuildKeys,
   useBuildLog,
   useNewestPrebuild,
   useNewestPrebuilds,
   usePrebuildConfiguration,
-  usePrebuildConfigurations,
   usePrebuildFailure,
   usePrebuildPreview,
   usePrebuildSettings,
@@ -29,7 +29,7 @@ import {
 } from "../prebuild-queries";
 import { useOwner, useSecretSets } from "../queries";
 import { repositoryChoiceOf, typedPathOf } from "../repository-picker";
-import { ConfigurationList } from "./prebuild/configuration-list";
+import { CONFIGURATION_SORTS, ConfigurationList } from "./prebuild/configuration-list";
 import { ConfigurationPage } from "./prebuild/configuration-page";
 import { type ConfigurationEdit, logSessionId } from "./prebuild/model";
 import {
@@ -45,18 +45,35 @@ const choicesOf = (secretSets: SecretSet[] | undefined): SecretSetChoice[] =>
 export const PrebuildsScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/prebuilds" });
   const isOwner = useOwner(tenantId);
-  const configurations = usePrebuildConfigurations(tenantId);
-  const newest = useNewestPrebuilds(tenantId, configurations.data?.map((item) => item.repository) ?? []);
+  const list = useListSearch(CONFIGURATION_SORTS, "UpdatedDescending");
+  const configurations = useListPage(
+    prebuildKeys.configurations(tenantId),
+    list.query,
+    useTenantApi(tenantId).listPrebuildConfigurationPage,
+    list,
+  );
+  const newest = useNewestPrebuilds(tenantId, configurations.data?.items.map((item) => item.repository) ?? []);
   if (configurations.isError) {
     return <ProblemBlock error={configurations.error} onRetry={() => void configurations.refetch()} />;
   }
-  const rows =
-    configurations.data?.map((configuration, index) => ({
+  const page = configurations.data && {
+    ...configurations.data,
+    items: configurations.data.items.map((configuration, index) => ({
       tenantId,
       configuration,
       newestBuildAt: newest[index]?.data?.startedAt ?? null,
-    })) ?? null;
-  return <ConfigurationList tenantId={tenantId} rows={rows} isOwner={isOwner} />;
+    })),
+  };
+  return (
+    <ConfigurationList
+      tenantId={tenantId}
+      list={list}
+      page={page}
+      isEmpty={configurations.isEmpty}
+      refreshing={configurations.isPlaceholderData}
+      isOwner={isOwner}
+    />
+  );
 };
 
 const ConfigurationView = ({ tenantId, configuration }: { tenantId: string; configuration: PrebuildConfiguration }) => {

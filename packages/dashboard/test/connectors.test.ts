@@ -6,7 +6,8 @@ import type { Connector, ConnectorStatus } from "../src/api/port.ts";
 import {
   AUTHORIZATION_READ_MS,
   authorizationSettled,
-  connectorsOptions,
+  authorizationWaitOptions,
+  connectorsKey,
   type PendingAuthorization,
 } from "../src/connectors.ts";
 
@@ -83,7 +84,7 @@ test("a pending authorization reads once on return after the grace period even w
   focusManager.setFocused(true);
   const loaded = Promise.withResolvers<void>();
   const settled = Promise.withResolvers<ConnectorStatus>();
-  const observer = new QueryObserver(client, connectorsOptions(api, "tnt_1", awaiting));
+  const observer = new QueryObserver(client, authorizationWaitOptions(api, "tnt_1", awaiting));
   const unsubscribe = observer.subscribe(({ data }) => {
     if (data === undefined) return;
     loaded.resolve();
@@ -106,7 +107,7 @@ test("a pending authorization reads once on return after the grace period even w
   assert.equal(reads, 1);
 
   focusManager.setFocused(true);
-  observer.setOptions(connectorsOptions(api, "tnt_1", awaiting));
+  observer.setOptions(authorizationWaitOptions(api, "tnt_1", awaiting));
   const updated = await settled.promise;
   assert.equal(reads, 2);
   assert.equal(updated.state, "Connected");
@@ -115,7 +116,7 @@ test("a pending authorization reads once on return after the grace period even w
   await setImmediate();
   assert.equal(reads, 2);
 
-  observer.setOptions(connectorsOptions(api, "tnt_1", null));
+  observer.setOptions(authorizationWaitOptions(api, "tnt_1", null));
   focusManager.setFocused(false);
   focusManager.setFocused(true);
   await setImmediate();
@@ -144,7 +145,7 @@ test("a failed connector read does not retry on return while waiting for approva
   };
   focusManager.setFocused(true);
   const failed = Promise.withResolvers<void>();
-  const observer = new QueryObserver(client, connectorsOptions(api, "tnt_1", awaiting));
+  const observer = new QueryObserver(client, authorizationWaitOptions(api, "tnt_1", awaiting));
   const unsubscribe = observer.subscribe(({ isError }) => {
     if (isError) failed.resolve();
   });
@@ -161,4 +162,39 @@ test("a failed connector read does not retry on return while waiting for approva
   focusManager.setFocused(true);
   await setImmediate();
   assert.equal(reads, 1);
+});
+
+test("a second authorization waits for its own read instead of settling on what the first one saw", async (t) => {
+  const client = new QueryClient();
+  let status: ConnectorStatus = { state: "Connected", connectedAt: "2026-11-15T14:08:00Z" };
+  const connector = (): Connector => ({
+    connectorId: "con_1",
+    tenantId: "tnt_1",
+    name: "Issue tracker",
+    url: "https://mcp.tracker.example.com/mcp",
+    auth: "OAuth",
+    status,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const api = { listConnectors: async (): Promise<Connector[]> => [connector()] };
+  client.setQueryData(connectorsKey("tnt_1"), [connector()]);
+  const observer = new QueryObserver(client, authorizationWaitOptions(api, "tnt_1", null));
+  const unsubscribe = observer.subscribe(() => undefined);
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+  });
+  const first = { ...pending({ state: "NotConnected" }), callbackDueAt: "2126-11-15T14:17:00Z" };
+  observer.setOptions(authorizationWaitOptions(api, "tnt_1", first));
+  await setImmediate();
+  assert.equal(observer.getCurrentResult().data?.[0]?.status.state, "Connected");
+
+  observer.setOptions(authorizationWaitOptions(api, "tnt_1", null));
+  status = { state: "Disconnected", disconnectedAt: "2026-11-15T14:09:00Z" };
+  const second = { ...pending(status), callbackDueAt: "2126-11-15T14:19:00Z" };
+  observer.setOptions(authorizationWaitOptions(api, "tnt_1", second));
+  assert.equal(observer.getCurrentResult().data, undefined);
+  await setImmediate();
+  assert.equal(observer.getCurrentResult().data?.[0]?.status.state, "Disconnected");
 });

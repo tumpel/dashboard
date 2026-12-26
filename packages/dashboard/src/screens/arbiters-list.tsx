@@ -4,15 +4,16 @@ import { useMemo } from "react";
 import type { Arbiter } from "../api/port";
 import { PROVIDER_LABELS } from "../catalog";
 import { EmptyState } from "../components/empty-state";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { SecretSetLink } from "../components/references";
-import { ResourceTable } from "../components/resource-table";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { useTenantApi } from "../context";
 import { formatTime } from "../fleet";
-import { useArbiters, useSecretSets } from "../queries";
+import { byText, byTime, useListPage, useListSearch } from "../list-search";
+import { keys, useSecretSets } from "../queries";
 import { ArbiterPanel } from "./arbiter-form";
 
 interface ArbiterRow {
@@ -22,10 +23,12 @@ interface ArbiterRow {
 
 const column = createColumnHelper<ArbiterRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+const MOBILE_CELL: MobileCell = {
   name: "primary",
   provider: "summary",
 };
+
+const SORTS = { name: byText("Name", "Arbiter"), updated: byTime("Updated", "Updated") };
 
 const columnsFor = (tenantId: string) => [
   column.display({
@@ -36,7 +39,7 @@ const columnsFor = (tenantId: string) => [
       <Link
         to="/t/$tenantId/harnesses/arbiters"
         params={{ tenantId }}
-        search={{ arbiter: [row.original.arbiter.arbiterId] }}
+        search={(shown) => ({ ...shown, arbiter: [row.original.arbiter.arbiterId] })}
         className="font-medium wrap-anywhere hover:underline"
       >
         {row.original.arbiter.name}
@@ -76,25 +79,30 @@ export const ArbitersListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/harnesses/arbiters" });
   const { arbiter: openIds } = useSearch({ from: "/t/$tenantId/harnesses/arbiters" });
   const navigate = useNavigate();
-  const arbiters = useArbiters(tenantId);
+  const list = useListSearch(SORTS, "UpdatedDescending");
+  const arbiters = useListPage(keys.arbiters(tenantId), list.query, useTenantApi(tenantId).listArbiterPage, list);
   const secretSets = useSecretSets(tenantId);
   const openId = openIds[0];
   const closePanel = () =>
-    void navigate({ to: "/t/$tenantId/harnesses/arbiters", params: { tenantId }, search: { arbiter: [] } });
+    void navigate({
+      to: "/t/$tenantId/harnesses/arbiters",
+      params: { tenantId },
+      search: (shown) => ({ ...shown, arbiter: [] }),
+    });
   const create = (label: string) => (
     <Button render={<Link to="/t/$tenantId/harnesses/arbiters/new" params={{ tenantId }} />}>{label}</Button>
   );
   const secretSetName = (secretSetId: string): string =>
     secretSets.data?.find((set) => set.secretSetId === secretSetId)?.name ?? secretSetId;
   const columns = useMemo(() => columnsFor(tenantId), [tenantId]);
-  const rows = (arbiters.data ?? []).map((arbiter) => ({
-    arbiter,
-    secretSetName: secretSetName(arbiter.secretSetId),
-  }));
+  const rowsOf = (items: Arbiter[]): ArbiterRow[] =>
+    items.map((arbiter) => ({
+      arbiter,
+      secretSetName: secretSetName(arbiter.secretSetId),
+    }));
   const body = () => {
-    if (arbiters.isPending) return <TableSkeleton rows={5} />;
     if (arbiters.isError) return <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />;
-    if (arbiters.data.length === 0) {
+    if (arbiters.isEmpty) {
       return (
         <EmptyState
           title="No arbiters yet"
@@ -106,12 +114,15 @@ export const ArbitersListScreen = () => {
     return (
       <div className="grid gap-3">
         {secretSets.isError && <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />}
-        <ResourceTable
-          rows={rows}
+        <ListTable
+          list={list}
+          page={arbiters.data && { ...arbiters.data, items: rowsOf(arbiters.data.items) }}
+          refreshing={arbiters.isPlaceholderData}
           columns={columns}
           keyOf={(row) => row.arbiter.arbiterId}
           mobileCell={MOBILE_CELL}
           noun="arbiter"
+          hint="Search name or model"
         />
       </div>
     );
@@ -125,7 +136,7 @@ export const ArbitersListScreen = () => {
             Harnesses /
           </Link>
         }
-        actions={arbiters.isSuccess && arbiters.data.length === 0 ? undefined : create("Create arbiter")}
+        actions={arbiters.isEmpty ? undefined : create("Create arbiter")}
       />
       {body()}
       {openId !== undefined && <ArbiterPanel tenantId={tenantId} arbiterId={openId} onClose={closePanel} />}

@@ -1,18 +1,19 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { createColumnHelper } from "@tanstack/react-table";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Device, PushSubscription } from "../api/port";
 import { ConfirmDialog } from "../components/confirm-dialog";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { RoleBadge } from "../components/role-badge";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useDashboard, useTenantApi } from "../context";
 import { formatDate, formatTime, mcpUrl } from "../fleet";
+import { byText, byTime, useListPage, useListSearch } from "../list-search";
 import { disablePush, enablePush, pushSupported, thisDevice } from "../push";
 import { keys, memberKeys } from "../queries";
 import { CONNECTORS_URL } from "./setup/claude-step";
@@ -55,36 +56,36 @@ const RevokeDeviceDialog = ({
   );
 };
 
-const DeviceRows = ({ devices, onRevoke }: { devices: Device[]; onRevoke: (device: Device) => void }) => (
-  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Device</TableHead>
-          <TableHead>Signed in</TableHead>
-          <TableHead>Last used</TableHead>
-          <TableHead className="text-right">Actions</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {devices.map((device) => (
-          <TableRow key={device.deviceId}>
-            <TableCell data-mobile="primary" className="font-medium">
-              {device.name}
-            </TableCell>
-            <TableCell data-label="Signed in">{formatDate(device.createdAt)}</TableCell>
-            <TableCell data-label="Last used">{formatTime(device.lastUsedAt)}</TableCell>
-            <TableCell data-mobile="action" className="text-right">
-              <Button size="sm" variant="outline" onClick={() => onRevoke(device)}>
-                Revoke
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  </div>
-);
+const deviceColumn = createColumnHelper<Device>();
+
+const DEVICE_SORTS = {
+  name: byText("Name", "Device"),
+  created: byTime("Created", "Signed in"),
+  used: byTime("LastUsed", "Last used"),
+};
+
+const DEVICE_MOBILE: MobileCell = { name: "primary", actions: "action" };
+
+const deviceColumnsFor = (onRevoke: (device: Device) => void) => [
+  deviceColumn.display({
+    id: "name",
+    header: "Device",
+    enableHiding: false,
+    cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+  }),
+  deviceColumn.display({ id: "created", header: "Signed in", cell: ({ row }) => formatDate(row.original.createdAt) }),
+  deviceColumn.display({ id: "used", header: "Last used", cell: ({ row }) => formatTime(row.original.lastUsedAt) }),
+  deviceColumn.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    enableHiding: false,
+    cell: ({ row }) => (
+      <Button size="sm" variant="outline" onClick={() => onRevoke(row.original)}>
+        Revoke
+      </Button>
+    ),
+  }),
+];
 
 const InstallCli = () => {
   const { ports } = useDashboard();
@@ -189,8 +190,10 @@ export const AccountScreen = () => {
     queryFn: () => api.whoami(),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const devices = useQuery({ queryKey: memberKeys.devices(tenantId), queryFn: () => api.listDevices() });
+  const deviceSearch = useListSearch(DEVICE_SORTS, "LastUsedDescending");
+  const devices = useListPage(memberKeys.devices(tenantId), deviceSearch.query, api.listDevicePage, deviceSearch);
   const [revoking, setRevoking] = useState<Device | null>(null);
+  const deviceColumns = useMemo(() => deviceColumnsFor(setRevoking), []);
 
   const principal = () => {
     if (whoami.isPending) return <Skeleton className="h-24 w-full" />;
@@ -208,12 +211,22 @@ export const AccountScreen = () => {
   };
 
   const deviceList = () => {
-    if (devices.isPending) return <TableSkeleton rows={2} />;
     if (devices.isError) return <ProblemBlock error={devices.error} onRetry={() => void devices.refetch()} />;
-    if (devices.data.length === 0) {
+    if (devices.isEmpty) {
       return <p className="text-sm text-muted-foreground">No device is signed in as you. tumpel login signs one in.</p>;
     }
-    return <DeviceRows devices={devices.data} onRevoke={setRevoking} />;
+    return (
+      <ListTable
+        list={deviceSearch}
+        page={devices.data}
+        refreshing={devices.isPlaceholderData}
+        columns={deviceColumns}
+        keyOf={({ deviceId }) => deviceId}
+        mobileCell={DEVICE_MOBILE}
+        noun="device"
+        hint="Search device"
+      />
+    );
   };
 
   return (

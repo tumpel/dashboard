@@ -175,6 +175,8 @@ export const SECRET_KIND_NAMES: Record<SecretKey["kind"], string> = {
 
 export const formatDate = (epochMs: number): string => formatTime(epochMs).slice(0, 10);
 
+export const formatMinute = (epochMs: number): string => formatTime(epochMs).slice(0, 16);
+
 export const mcpUrl = (apiOrigin: string): string => `${apiOrigin}/mcp`;
 
 export interface AdmissionBudget {

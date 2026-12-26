@@ -113,11 +113,7 @@ export const TriggerScreen = () => {
   const queryClient = useQueryClient();
   const toggle = useMutation({
     mutationFn: (paused: boolean) => (paused ? api.resumeTrigger(triggerId) : api.pauseTrigger(triggerId)),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: triggerKeys.trigger(tenantId, triggerId), exact: true }),
-        queryClient.invalidateQueries({ queryKey: triggerKeys.list(tenantId), exact: true }),
-      ]),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: triggerKeys.list(tenantId) }),
   });
   const crumb = (
     <Link to="/t/$tenantId/triggers" params={{ tenantId }} className="hover:underline">

@@ -24,6 +24,7 @@ import { claudeSetupFakes } from "./claude-setup-fixtures";
 import { connectionFakes } from "./connection-fixtures";
 import { connectorFakes } from "./connector-fixtures";
 import { firstRunFakes } from "./first-run-fixtures";
+import { type FakePages, pageFakes } from "./list-fakes";
 import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
 import { mistralFakes } from "./mistral-fixtures";
@@ -758,9 +759,12 @@ const findHost = (hostId: string): Host => {
   return found;
 };
 
-export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [...HOSTS]): TumpelApi => {
+export const fakeApi = (
+  overrides: Partial<Omit<TumpelApi, FakePages>> = {},
+  listed: Host[] = [...HOSTS],
+): TumpelApi => {
   let hosts = listed;
-  const api: Omit<TumpelApi, "getSessionView"> = {
+  const lists: Omit<TumpelApi, FakePages | "getSessionView"> = {
     whoami: async () => ({
       tenant: { tenantId: TENANT_ID, name: "Tenant name", tier: "Free", createdAt: NOW, updatedAt: NOW },
       principal: {
@@ -938,6 +942,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
     }),
     ...overrides,
   };
+  const api = { ...lists, ...pageFakes(lists) };
   return { ...api, getSessionView: viewOf(api) };
 };
 

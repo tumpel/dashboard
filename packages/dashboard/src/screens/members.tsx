@@ -1,28 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import {
-  type ColumnDef,
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type VisibilityState,
-} from "@tanstack/react-table";
+import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { failureOf, type Invitation, type Member, type Role } from "../api/port";
-import { ColumnsMenu } from "../components/columns-menu";
 import { ConfirmDialog } from "../components/confirm-dialog";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RoleBadge } from "../components/role-badge";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
-import { formatTime } from "../fleet";
+import { formatMinute } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { memberKeys, useInvitations, useMembers, useOwner, useWhoami } from "../queries";
+import { bySoonest, byText, byTime, useListPage, useListSearch } from "../list-search";
+import { memberKeys, useOwner, useWhoami } from "../queries";
 import { InviteMemberDialog } from "./invite-member";
 
 const isLastOwner = (error: Error | null): boolean => {
@@ -120,75 +112,9 @@ const RevokeInvitationDialog = ({
   );
 };
 
-type MobileCell = Record<string, "primary" | "summary" | "action" | undefined>;
-
-const ListTable = <T,>({
-  rows,
-  columns,
-  mobileCell,
-  count,
-  rowKey,
-}: {
-  rows: T[];
-  columns: ColumnDef<T, unknown>[];
-  mobileCell: MobileCell;
-  count: string;
-  rowKey: (row: T) => string;
-}) => {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { columnVisibility },
-    onColumnVisibilityChange: setColumnVisibility,
-    getCoreRowModel: getCoreRowModel(),
-  });
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">{count}</span>
-        <ColumnsMenu table={table} />
-      </div>
-      <div
-        data-mobile-table="true"
-        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
-      >
-        <Table>
-          <TableHeader className="sticky top-0 z-10">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={rowKey(row.original)}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    data-label={
-                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
-                    }
-                    data-mobile={mobileCell[cell.column.id]}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
-  );
-};
-
 const memberColumn = createColumnHelper<Member>();
+
+const MEMBER_SORTS = { email: byText("Email", "Email") };
 
 const MEMBER_MOBILE: MobileCell = {
   email: "primary",
@@ -231,6 +157,12 @@ const memberColumnsFor = (yourId: string, owner: boolean, onRemove: (member: Mem
 
 const invitationColumn = createColumnHelper<Invitation>();
 
+const INVITATION_SORTS = {
+  email: byText("Email", "Email"),
+  invited: byTime("Created", "Invited"),
+  expires: bySoonest("Expires", "Expires"),
+};
+
 const INVITATION_MOBILE: MobileCell = {
   email: "primary",
   role: "summary",
@@ -252,14 +184,12 @@ const invitationColumnsFor = (owner: boolean, onRevoke: (invitation: Invitation)
   invitationColumn.display({
     id: "invited",
     header: "Invited",
-    cell: ({ row }) => <span className="whitespace-nowrap">{formatTime(row.original.createdAt).slice(0, 16)}</span>,
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(row.original.createdAt)}</span>,
   }),
   invitationColumn.display({
     id: "expires",
     header: "Expires",
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">{formatTime(Date.parse(row.original.expiresAt)).slice(0, 16)}</span>
-    ),
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatMinute(Date.parse(row.original.expiresAt))}</span>,
   }),
   ...(owner
     ? [
@@ -282,8 +212,16 @@ export const MembersScreen = () => {
   const navigate = useNavigate();
   const dialog = useHashDialog();
   const whoami = useWhoami(tenantId);
-  const members = useMembers(tenantId);
-  const invitations = useInvitations(tenantId);
+  const api = useTenantApi(tenantId);
+  const memberSearch = useListSearch(MEMBER_SORTS, "EmailAscending");
+  const members = useListPage(memberKeys.members(tenantId), memberSearch.query, api.listMemberPage, memberSearch);
+  const invitationSearch = useListSearch(INVITATION_SORTS, "CreatedDescending", "invite-");
+  const invitations = useListPage(
+    memberKeys.invitations(tenantId),
+    invitationSearch.query,
+    api.listInvitationPage,
+    invitationSearch,
+  );
   const [inviteRole, setInviteRole] = useState<Role>("Member");
   const [removing, setRemoving] = useState<Member | null>(null);
   const [revoking, setRevoking] = useState<Invitation | null>(null);
@@ -298,34 +236,36 @@ export const MembersScreen = () => {
   };
 
   const memberList = () => {
-    if (members.isPending) return <TableSkeleton rows={3} />;
     if (members.isError) return <ProblemBlock error={members.error} onRetry={() => void members.refetch()} />;
-    const count = `${members.data.length} ${members.data.length === 1 ? "member" : "members"}`;
     return (
       <ListTable
-        rows={members.data}
+        list={memberSearch}
+        page={members.data}
+        refreshing={members.isPlaceholderData}
         columns={memberColumns}
+        keyOf={(member) => member.principalId}
         mobileCell={MEMBER_MOBILE}
-        count={count}
-        rowKey={(member) => member.principalId}
+        noun="member"
+        hint="Search email"
       />
     );
   };
 
   const invitationList = () => {
-    if (invitations.isPending) return <TableSkeleton rows={1} />;
     if (invitations.isError) {
       return <ProblemBlock error={invitations.error} onRetry={() => void invitations.refetch()} />;
     }
-    if (invitations.data.length === 0) return <p className="text-sm text-muted-foreground">No open invites.</p>;
-    const count = `${invitations.data.length} ${invitations.data.length === 1 ? "open invite" : "open invites"}`;
+    if (invitations.isEmpty) return <p className="text-sm text-muted-foreground">No open invites.</p>;
     return (
       <ListTable
-        rows={invitations.data}
+        list={invitationSearch}
+        page={invitations.data}
+        refreshing={invitations.isPlaceholderData}
         columns={invitationColumns}
+        keyOf={(invitation) => invitation.invitationId}
         mobileCell={INVITATION_MOBILE}
-        count={count}
-        rowKey={(invitation) => invitation.invitationId}
+        noun="open invite"
+        hint="Search email"
       />
     );
   };

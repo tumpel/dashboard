@@ -1,12 +1,13 @@
 import type { Device, Invitation, Member, Membership, TumpelApi } from "../api/port";
+import { fakePage } from "./list-fakes";
 
 export type MemberOperation =
   | "listTenants"
-  | "listDevices"
+  | "listDevicePage"
   | "revokeDevice"
   | "listMembers"
   | "removeMember"
-  | "listInvitations"
+  | "listInvitationPage"
   | "createInvitation"
   | "revokeInvitation";
 
@@ -80,11 +81,11 @@ export const DEVICES: Device[] = [
 
 export const memberFakes = (): Pick<TumpelApi, MemberOperation> => ({
   listTenants: async () => MEMBERSHIPS,
-  listDevices: async () => DEVICES,
+  listDevicePage: fakePage(async () => DEVICES),
   revokeDevice: async () => undefined,
   listMembers: async () => MEMBERS,
   removeMember: async () => undefined,
-  listInvitations: async () => INVITATIONS,
+  listInvitationPage: fakePage(async () => INVITATIONS),
   createInvitation: async (created) => ({
     invitation: {
       invitationId: "inv_placeholder09",

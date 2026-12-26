@@ -112,22 +112,22 @@ after(async () => {
 
 const apiOrigin = () => `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
 
-test("a schedules-only list shows state, next run and last run without loading the event table's data", async () => {
+test("a schedules-only list shows next run and last run without loading the data of event triggers", async () => {
   root = renderApp(apiOrigin(), "/t/tnt_a/triggers");
 
-  await screen.findByRole("link", { name: "weekday-wake-up" });
+  assert.equal((await screen.findAllByText("Deleted persona")).length, 2);
   const rowText = (name: string): string | null | undefined =>
     screen.getByRole("link", { name }).closest("tr")?.textContent;
   assert.match(
     rowText("weekday-wake-up") ?? "",
-    /0 9 \* \* 1-5UTCArmed2026-12-14 09:00:00 \+00:002026-12-11 09:00:02 \+00:00New session on owner\/repo/,
+    /0 9 \* \* 1-5UTCDeleted personaNew session on owner\/repo2026-12-14 09:002026-12-11 09:00/,
   );
   assert.match(
     rowText("usage-reset-wake-up") ?? "",
-    /0 7 \* \* \*UTCArmed2026-12-13 07:00:00 \+00:002026-12-12 07:00:01 \+00:00Sends a turn to ses_a/,
+    /0 7 \* \* \*UTCDeleted personaSends a turn to ses_a2026-12-13 07:002026-12-12 07:00/,
   );
   assert.deepEqual(
-    requests.filter((request) => /personas|connectors|sessions|events/.test(request)),
+    requests.filter((request) => /connectors|sessions|events/.test(request)),
     [],
   );
   root.unmount();

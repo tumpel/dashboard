@@ -3,12 +3,12 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import type { Root } from "react-dom/client";
-import { renderApp, screen, unregisterDom, within } from "./app.ts";
+import { fireEvent, renderApp, screen, unregisterDom } from "./app.ts";
 import { page } from "./page.ts";
 
 const { act } = await import("react");
 
-test("the hosts table lists hosts alphabetically and marks the name column as sorted ascending", async (t) => {
+test("the hosts table opens in the order of the names and marks the column that sorts it", async (t) => {
   const point = (sum: number, count: number) => ({
     bucketStart: "2026-12-14T12:00:00+00:00",
     count,
@@ -127,6 +127,9 @@ test("the hosts table lists hosts alphabetically and marks the name column as so
 
   const hostHeader = screen.getByRole("columnheader", { name: /Host/ });
   assert.equal(hostHeader.getAttribute("aria-sort"), "ascending");
-  const sortButton = within(hostHeader).getByRole("button", { name: /Host/ });
-  assert.match(sortButton.textContent ?? "", /↑/);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "CPU busy" }));
+  });
+  assert.equal(hostHeader.getAttribute("aria-sort"), "none");
+  assert.equal(screen.getByRole("columnheader", { name: "CPU busy" }).getAttribute("aria-sort"), "descending");
 });
