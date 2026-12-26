@@ -20,6 +20,7 @@ import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
 import type { CredentialProblem } from "../../credentials.ts";
 import {
+  CLAUDE_TOKEN,
   expiryDate,
   GITHUB_TOKEN,
   knownSecretSet,
@@ -29,7 +30,7 @@ import {
 } from "../../fleet";
 import { useClaudeSetup } from "../../queries";
 import { secretSetKeys } from "../../secret-set-queries";
-import { CLAUDE_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
+import { type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
 import { toOffsetIso } from "../secret-set-form";
 import { Rows, Status } from "./parts";

@@ -1,5 +1,4 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { ClaudeSetupMemberSchema } from "@tumpel/schemas";
 import { useEffect, useState } from "react";
 import type {
   GitHubInstallation,
@@ -39,7 +38,6 @@ export const STEP_TITLES: Record<SetupStep, string> = {
 };
 
 export const CLAUDE_ORIGIN = "https://claude.ai";
-export const CLAUDE_TOKEN = ClaudeSetupMemberSchema.enum.CLAUDE_CODE_OAUTH_TOKEN;
 export const STILL_LOADING_MS = 10_000;
 
 export type StepState = { kind: "Loading" } | { kind: "Failed"; error: unknown; retry: () => void } | StepRead;

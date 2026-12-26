@@ -1,4 +1,4 @@
-import { PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
+import { ClaudeSetupMemberSchema, PersonaFileSchema, SecretKeySchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type {
   HarnessCatalogEntry,
@@ -18,6 +18,7 @@ import type {
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
 import { type CredentialProblem, checkCredential, credentialProblem, knownKeys } from "./credentials.ts";
+import { overlaps } from "./secret-wizard.ts";
 
 export const wholeNumberOf = (text: string, schema: z.ZodType<number>): number | null => {
   if (!/^\d+$/.test(text)) return null;
@@ -281,6 +282,7 @@ export const readyPersona = (
   return refused;
 };
 
+export const CLAUDE_TOKEN = ClaudeSetupMemberSchema.enum.CLAUDE_CODE_OAUTH_TOKEN;
 export const GITHUB_TOKEN = "GITHUB_TOKEN";
 const SETUP_PERSONA = "Default";
 
@@ -294,11 +296,11 @@ export const setupTarget = (
   if (persona?.harness !== "ClaudeCode") return null;
   const checked = readyPersona([persona], sets, catalog, now);
   if (checked.kind !== "Refused") return null;
-  const gitHubTokenElsewhere = sets.some(
-    (set) =>
-      set !== checked.secretSet &&
-      persona.secretSetIds.includes(set.secretSetId) &&
-      knownKeys(set).some((key) => key.name === GITHUB_TOKEN),
-  );
-  return { ...checked, gitHubTokenElsewhere };
+  const held = sets.filter((set) => persona.secretSetIds.includes(set.secretSetId));
+  const holding = (secret: Parameters<typeof overlaps>[1]) =>
+    held.filter((set) => knownKeys(set).some((key) => overlaps(key, secret)));
+  const [secretSet = checked.secretSet, ...others] = holding({ name: CLAUDE_TOKEN, provider: "Anthropic" });
+  if (others.length > 0) return null;
+  const gitHubTokenElsewhere = holding({ name: GITHUB_TOKEN }).some((set) => set !== secretSet);
+  return { ...checked, secretSet, gitHubTokenElsewhere };
 };
