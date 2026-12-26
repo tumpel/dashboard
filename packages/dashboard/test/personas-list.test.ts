@@ -105,8 +105,9 @@ test("a link to the personas opens its search, order and page, a row shows every
       withTotal: "true",
     }),
   );
-  assert.ok(screen.getByText("1 to 1 of 51"));
+  const rangeWhileLoading = screen.queryByText("1 to 1 of 51");
   release.resolve();
+  assert.ok(rangeWhileLoading);
   await waitFor(() => {
     assert.ok(screen.getByText("1 to 1 of 51"));
     assert.equal(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled"), "true");
