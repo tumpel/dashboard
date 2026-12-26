@@ -1,4 +1,6 @@
 import type { ListPage, TumpelApi } from "../api/port";
+import { soonestExpiry } from "../fleet.ts";
+import { isSchedule } from "../triggers.ts";
 
 interface FakeListQuery {
   search?: string | undefined;
@@ -16,16 +18,32 @@ const ORDER_FIELDS: Record<string, string> = {
   Updated: "updatedAt",
   LastUsed: "lastUsedAt",
   Expires: "expiresAt",
+  State: "state",
+  LastReport: "heardAt",
+  Role: "role",
+  Provider: "provider",
+  Model: "model",
+  Repository: "repository",
+  Branch: "branch",
+  AutomaticBuilds: "automaticBuilds",
+  Status: "status",
+  NextRun: "nextRun",
+  LastRun: "lastRun",
 };
 
-const SEARCH_FIELDS = ["name", "email", "harness", "url", "model"];
+const SEARCH_FIELDS = ["name", "email", "harness", "url", "model", "repository"];
+
+const compare = (left: unknown, right: unknown, sign: 1 | -1): number => {
+  if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined);
+  return sign * String(left).localeCompare(String(right), "en", { numeric: true });
+};
 
 export const fakePage =
-  <T extends object>(read: () => Promise<T[]>) =>
+  <T extends object>(read: () => Promise<T[]>, derived: Record<string, (row: T) => unknown> = {}) =>
   async ({ search = "", order = "", limit = 100, after, state }: FakeListQuery): Promise<ListPage<T>> => {
     const fieldsOf = (row: T) => new Map<string, unknown>(Object.entries(row));
     const field = ORDER_FIELDS[order.replace(/(A|De)scending$/, "")] ?? "";
-    const sign = order.endsWith("Descending") ? -1 : 1;
+    const sortValue = derived[field] ?? ((row: T) => fieldsOf(row).get(field));
     const rows = (await read())
       .filter((row) => state === undefined || fieldsOf(row).get("state") === state)
       .filter((row) =>
@@ -34,11 +52,7 @@ export const fakePage =
           .toLowerCase()
           .includes(search.toLowerCase()),
       )
-      .sort(
-        (left, right) =>
-          sign *
-          String(fieldsOf(left).get(field)).localeCompare(String(fieldsOf(right).get(field)), "en", { numeric: true }),
-      );
+      .sort((left, right) => compare(sortValue(left), sortValue(right), order.endsWith("Descending") ? -1 : 1));
     const start = Number(after ?? 0);
     return {
       items: rows.slice(start, start + limit),
@@ -63,8 +77,13 @@ export const pageFakes = (api: Omit<TumpelApi, FakePages | "getSessionView">): P
   listPersonaPage: fakePage(api.listPersonas),
   listHarnessPage: fakePage(api.listHarnessCatalog),
   listArbiterPage: fakePage(api.listArbiters),
-  listSecretSetPage: fakePage(api.listSecretSets),
+  listSecretSetPage: fakePage(api.listSecretSets, { expiresAt: ({ keys }) => soonestExpiry(keys) }),
   listMemberPage: fakePage(api.listMembers),
-  listConnectorPage: fakePage(api.listConnectors),
-  listTriggerPage: fakePage(api.listTriggers),
+  listConnectorPage: fakePage(api.listConnectors, { status: ({ status }) => status.state }),
+  listTriggerPage: fakePage(api.listTriggers, {
+    nextRun: (trigger) =>
+      isSchedule(trigger) && trigger.source.state.kind === "Armed" ? trigger.source.state.nextRunAt : undefined,
+    lastRun: (trigger) =>
+      isSchedule(trigger) && trigger.source.lastRun.kind === "Ran" ? trigger.source.lastRun.firedAt : undefined,
+  }),
 });

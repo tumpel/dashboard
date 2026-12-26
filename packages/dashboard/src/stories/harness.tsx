@@ -195,6 +195,7 @@ const session = (
   principalId: "prn_placeholder01",
   hostId,
   boxId: `box_${sessionId}`,
+  boxMemoryMib: 4096,
   personaId,
   repository,
   origin: { kind: "Prompt" },

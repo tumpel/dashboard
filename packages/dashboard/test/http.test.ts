@@ -297,6 +297,7 @@ before(async () => {
           ...lastTurn,
         },
         boxRetention: "Auto",
+        boxMemoryMib: 4096,
         createdAt: 1,
         updatedAt: 2,
       });

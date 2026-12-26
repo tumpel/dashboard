@@ -37,6 +37,7 @@ const session = {
   lastTurnAt: "2026-12-01T12:00:00Z",
   lastTurn: withoutPrompt(turns[0] ?? {}),
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   createdAt: 1,
   updatedAt: 2,
 };

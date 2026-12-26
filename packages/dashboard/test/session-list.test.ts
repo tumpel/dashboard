@@ -41,6 +41,7 @@ const session = (sessionId: string, createdAt: number): Session => ({
     updatedAt: 2,
   },
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   createdAt,
   updatedAt: createdAt,
 });

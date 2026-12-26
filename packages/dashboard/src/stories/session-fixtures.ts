@@ -409,6 +409,7 @@ export const QUEUED: Session = {
   harnessVersion: "2.1.4",
   model: "placeholder-model",
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   state: "Queued",
   lastTurnId: QUEUED_TURN.turnId,
   lastTurnState: "Offered",

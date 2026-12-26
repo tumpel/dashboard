@@ -11,7 +11,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
 import { expiryDate, formatMinute, soonestExpiry } from "../fleet";
-import { byText, byTime, useListPage, useListSearch } from "../list-search";
+import { bySoonest, byText, byTime, useListPage, useListSearch } from "../list-search";
 import { usePersonas } from "../queries";
 import { secretSetKeys } from "../secret-set-queries";
 import { ConfigImport } from "./config-import";
@@ -37,7 +37,11 @@ const MOBILE_CELL: MobileCell = {
   expiry: "summary",
 };
 
-const SORTS = { name: byText("Name", "Secret set"), updated: byTime("Updated", "Updated") };
+const SORTS = {
+  name: byText("Name", "Secret set"),
+  expiry: bySoonest("Expires", "Soonest expiry"),
+  updated: byTime("Updated", "Updated"),
+};
 
 const columnsFor = (tenantId: string, now: number) => [
   column.display({

@@ -22,7 +22,9 @@ import {
 type Sent = { data?: unknown; error?: unknown; response: Response };
 type DashboardPaths = {
   [Path in keyof paths]: Path extends "/v1/secret-sets"
-    ? Omit<paths[Path], "get"> & Pick<V84Paths[Path], "get">
+    ? Omit<paths[Path], "get"> & {
+        get: Omit<V84Paths[Path]["get"], "parameters"> & Pick<paths[Path]["get"], "parameters">;
+      }
     : paths[Path];
 };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
