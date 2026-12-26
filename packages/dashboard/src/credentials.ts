@@ -16,7 +16,7 @@ export interface HeldCredential {
 export type CredentialRefusal =
   | { kind: "NoCredential"; accepted: AcceptedCredential[] }
   | { kind: "Unsupported"; key: KnownKey; supported: string[] }
-  | { kind: "Expired"; key: KnownKey; expiresAt: string };
+  | { kind: "Expired"; key: Extract<KnownKey, { kind: "SubscriptionToken" }> };
 
 export type CredentialCheck = ({ kind: "Usable" } & HeldCredential) | CredentialRefusal;
 
@@ -57,7 +57,7 @@ export const checkCredential = (
   }
   const { key } = held;
   if (key.kind === "SubscriptionToken" && Date.parse(key.expiresAt) <= now) {
-    return { kind: "Expired", key, expiresAt: key.expiresAt };
+    return { kind: "Expired", key };
   }
   return { kind: "Usable", ...held };
 };
@@ -87,7 +87,7 @@ export const credentialProblem = (
   return {
     code: "CredentialExpired",
     title: "Subscription token expired",
-    detail: `subscription token ${refusal.key.name} of ${owner} expired at ${refusal.expiresAt}`,
+    detail: `subscription token ${refusal.key.name} of ${owner} expired at ${refusal.key.expiresAt}`,
     fix: `Write a fresh token and its expiresAt to the secret set that holds it, then ${retry}`,
   };
 };

@@ -30,7 +30,7 @@ export const FILLED_SET: SecretSet = {
   ],
 };
 
-const DEFAULT_PERSONA: Persona = {
+export const DEFAULT_PERSONA: Persona = {
   personaId: "prs_default",
   tenantId: TENANT_ID,
   name: "Default",
