@@ -3,11 +3,11 @@ import { test } from "node:test";
 import type { HarnessCatalogEntry, PersonaSummary, SecretKey, SecretSet } from "../src/api/port.ts";
 import { setupTarget } from "../src/fleet.ts";
 
-const persona = (name: string, harness: PersonaSummary["harness"], secretSetIds: string[]): PersonaSummary => ({
+const persona = (name: string, secretSetIds: string[]): PersonaSummary => ({
   personaId: name,
   tenantId: "tnt_a",
   name,
-  harness,
+  harness: "ClaudeCode",
   secretSetId: secretSetIds[0] ?? "",
   secretSetIds,
   connectorIds: [],
@@ -26,32 +26,27 @@ const set = (secretSetId: string, keys: SecretKey[]): SecretSet => ({
   createdAt: 0,
   updatedAt: 0,
 });
-const entry = (
-  harness: HarnessCatalogEntry["harness"],
-  { provider, kind, variable }: Pick<HarnessCatalogEntry["credentials"][number], "provider" | "kind" | "variable">,
-): HarnessCatalogEntry => ({
-  harness,
-  harnessVersion: "1.0.0",
-  credentialChoice: "CatalogOrder",
-  credentials: [
-    {
-      provider,
-      kind,
-      variable,
-      fixed: [],
-      arguments: [],
-      costBasis: "NotBilled",
-      modelSupport: { kind: "ProviderChecked" },
-    },
-  ],
-  personaFilePaths: [],
-  installRecipe: { kind: "Npm", package: "example", packageVersion: "1.0.0" },
-  compactTranscript: true,
-  goals: false,
-});
-const catalog = [
-  entry("Codex", { provider: "OpenAi", kind: "ApiKey", variable: "OPENAI_API_KEY" }),
-  entry("ClaudeCode", { provider: "Anthropic", kind: "SubscriptionToken", variable: "CLAUDE_CODE_OAUTH_TOKEN" }),
+const catalog: HarnessCatalogEntry[] = [
+  {
+    harness: "ClaudeCode",
+    harnessVersion: "1.0.0",
+    credentialChoice: "CatalogOrder",
+    credentials: [
+      {
+        provider: "Anthropic",
+        kind: "SubscriptionToken",
+        variable: "CLAUDE_CODE_OAUTH_TOKEN",
+        fixed: [],
+        arguments: [],
+        costBasis: "NotBilled",
+        modelSupport: { kind: "ProviderChecked" },
+      },
+    ],
+    personaFilePaths: [],
+    installRecipe: { kind: "Npm", package: "example", packageVersion: "1.0.0" },
+    compactTranscript: true,
+    goals: false,
+  },
 ];
 const expired: SecretKey = {
   kind: "SubscriptionToken",
@@ -64,8 +59,8 @@ const now = Date.parse("2026-12-26T00:00:00Z");
 
 test("setup fills the default persona's set with the expired token, also when another persona is refused first", () => {
   const target = setupTarget(
-    [persona("Newer", "Codex", ["codex"]), persona("Default", "ClaudeCode", ["aws", "claude"])],
-    [set("codex", []), set("aws", [{ kind: "Variable", name: "AWS_REGION", updatedAt: 0 }]), set("claude", [expired])],
+    [persona("Newer", ["empty"]), persona("Default", ["aws", "claude"])],
+    [set("empty", []), set("aws", [{ kind: "Variable", name: "AWS_REGION", updatedAt: 0 }]), set("claude", [expired])],
     catalog,
     now,
   );
@@ -77,7 +72,7 @@ test("setup fills the default persona's set with the expired token, also when an
 test("a GitHub token counts as held elsewhere only in another set of the same persona", () => {
   const gitHub: SecretKey = { kind: "Variable", name: "GITHUB_TOKEN", updatedAt: 0 };
   const elsewhere = (secretSetIds: string[], sets: SecretSet[]) =>
-    setupTarget([persona("Default", "ClaudeCode", secretSetIds)], sets, catalog, now)?.gitHubTokenElsewhere;
+    setupTarget([persona("Default", secretSetIds)], sets, catalog, now)?.gitHubTokenElsewhere;
   assert.equal(elsewhere(["a", "b"], [set("a", [gitHub]), set("b", [expired])]), true);
   assert.equal(elsewhere(["b"], [set("a", [gitHub]), set("b", [expired])]), false);
   assert.equal(elsewhere(["b"], [set("b", [expired, gitHub])]), false);

@@ -289,7 +289,7 @@ export const setupTarget = (
   sets: readonly SecretSet[],
   catalog: readonly HarnessCatalogEntry[],
   now: number,
-) => {
+): (Extract<PersonaReadiness, { kind: "Refused" }> & { gitHubTokenElsewhere: boolean }) | null => {
   const persona = personas.find(({ name }) => name === SETUP_PERSONA) ?? personas[0];
   if (persona?.harness !== "ClaudeCode") return null;
   const checked = readyPersona([persona], sets, catalog, now);
