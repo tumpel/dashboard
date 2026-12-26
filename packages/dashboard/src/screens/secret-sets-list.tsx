@@ -37,12 +37,12 @@ interface SecretSetRow {
 
 const column = createColumnHelper<SecretSetRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
   name: "primary",
   expiry: "summary",
 };
 
-const columnsFor = (tenantId: string, now: number) => [
+export const columnsFor = (tenantId: string, now: number) => [
   column.display({
     id: "name",
     header: "Secret set",

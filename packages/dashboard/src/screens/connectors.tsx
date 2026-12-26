@@ -38,9 +38,13 @@ type Action = { kind: "Token" | "Rename" | "Clear" | "Delete"; connectorId: stri
 const ADD_HASH = "add";
 const OWNER_ONLY = "Only an Owner adds, connects or removes connectors. Owners are listed under Members.";
 
-const AUTH_LABELS: Record<Auth, string> = { Static: "Static token", OAuth: "OAuth", Unrecognised: UNRECOGNISED_LABEL };
+export const AUTH_LABELS: Record<Auth, string> = {
+  Static: "Static token",
+  OAuth: "OAuth",
+  Unrecognised: UNRECOGNISED_LABEL,
+};
 
-const FAILURES: Record<Failed["reason"], { title: string; fix: string }> = {
+export const FAILURES: Record<Failed["reason"], { title: string; fix: string }> = {
   Unrecognised: { title: UNRECOGNISED_LABEL, fix: "Authorize again." },
   AuthorizationDenied: {
     title: "Authorization denied",
@@ -77,7 +81,7 @@ const useRefreshConnectors = (tenantId: string) => {
   return () => void queryClient.invalidateQueries({ queryKey: keys.connectors(tenantId) });
 };
 
-const StatusBadge = ({ status, waiting }: { status: ConnectorStatus; waiting: boolean }) => {
+export const StatusBadge = ({ status, waiting }: { status: ConnectorStatus; waiting: boolean }) => {
   if (waiting)
     return (
       <Badge variant="outline" className="tint [--c:var(--fabric-warn)]">
@@ -96,7 +100,7 @@ const StatusBadge = ({ status, waiting }: { status: ConnectorStatus; waiting: bo
   return <Badge variant="outline">Not connected</Badge>;
 };
 
-const Webhook = ({ connector, owner }: { connector: Connector; owner: boolean }) => {
+export const Webhook = ({ connector, owner }: { connector: Connector; owner: boolean }) => {
   const { webhook } = connector;
   if (webhook === undefined) return <span className="text-muted-foreground">none</span>;
   if (webhook.state === "Unrecognised") return <Badge variant="outline">{UNRECOGNISED_LABEL}</Badge>;
@@ -519,7 +523,7 @@ const DeleteDialog = ({
   );
 };
 
-const RowActions = ({
+export const RowActions = ({
   connector,
   onAction,
   onAuthorize,

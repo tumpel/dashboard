@@ -18,12 +18,12 @@ export interface ConfigurationRow {
 
 const column = createColumnHelper<ConfigurationRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
   repository: "primary",
   status: "summary",
 };
 
-const COLUMNS = [
+export const COLUMNS = [
   column.display({
     id: "repository",
     header: "Repository",

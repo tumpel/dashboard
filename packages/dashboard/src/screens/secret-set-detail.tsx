@@ -20,7 +20,7 @@ import { OpenRouterSection } from "./openrouter-connect";
 const isExpired = (key: SecretKey, now: number): boolean =>
   key.kind === "SubscriptionToken" && Date.parse(key.expiresAt) <= now;
 
-const expiryCell = (key: SecretKey, now: number) => {
+export const expiryCell = (key: SecretKey, now: number) => {
   const expiry = credentialExpiry(key);
   if (expiry === undefined) return null;
   return Date.parse(expiry) <= now ? (

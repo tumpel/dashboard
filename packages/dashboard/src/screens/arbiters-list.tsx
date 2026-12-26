@@ -27,12 +27,12 @@ interface ArbiterRow {
 
 const column = createColumnHelper<ArbiterRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
   name: "primary",
   provider: "summary",
 };
 
-const columnsFor = (tenantId: string) => [
+export const columnsFor = (tenantId: string) => [
   column.display({
     id: "name",
     header: "Arbiter",

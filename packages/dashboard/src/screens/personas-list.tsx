@@ -27,12 +27,12 @@ interface PersonaRow {
 
 const column = createColumnHelper<PersonaRow>();
 
-const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
   name: "primary",
   harness: "summary",
 };
 
-const columnsFor = (tenantId: string) => [
+export const columnsFor = (tenantId: string) => [
   column.display({
     id: "name",
     header: "Persona",
