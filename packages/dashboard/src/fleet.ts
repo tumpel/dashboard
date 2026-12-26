@@ -83,11 +83,6 @@ export const turnListLabel = (turn: TurnSummary): string =>
 export const sessionHostId = (session: SessionSummary): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
 
-export const sessionHostName = (hosts: readonly Host[], session: SessionSummary): string => {
-  const hostId = sessionHostId(session);
-  return hostId === undefined ? "Not placed yet" : hostName(hosts, hostId);
-};
-
 const RELATIVE_TIME = new Intl.RelativeTimeFormat("en", { style: "short", numeric: "auto" });
 
 export const relativeTime = (epochMs: number, now: number): string => {

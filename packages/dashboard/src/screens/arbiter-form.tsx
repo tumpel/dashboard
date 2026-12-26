@@ -8,6 +8,7 @@ import { UNRECOGNISED_EDIT } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { SecretSetLink } from "../components/references";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -365,7 +366,10 @@ const ArbiterData = ({ arbiter, secretSetName }: { arbiter: Arbiter; secretSetNa
       </div>
       <div className="flex justify-between gap-4">
         <span className="text-muted-foreground">Secret set</span>
-        <span className="wrap-anywhere">{secretSetName}</span>
+        <SecretSetLink
+          tenantId={arbiter.tenantId}
+          secretSet={{ secretSetId: arbiter.secretSetId, name: secretSetName }}
+        />
       </div>
     </CardContent>
   </Card>

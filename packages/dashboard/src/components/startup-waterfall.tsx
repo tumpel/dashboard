@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { entityColor, formatValue, PHASES, type PhaseBar, type TurnWaterfall } from "../metrics";
 
 const seconds = (value: number): string => formatValue(value, "s", "p50");
@@ -41,7 +42,7 @@ export const StartupWaterfall = ({
   labelOf,
 }: {
   turns: TurnWaterfall[];
-  labelOf: (turnId: string) => string;
+  labelOf: (turnId: string) => ReactNode;
 }) => {
   const longest = Math.max(...turns.map((turn) => turn.totalSeconds));
   return (

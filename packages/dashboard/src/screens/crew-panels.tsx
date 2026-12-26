@@ -3,11 +3,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { Arbiter, Crew, CrewPicker } from "../api/port";
 import { UNRECOGNISED_EDIT, type Wording } from "../api/wording";
-import { ForemanLink, PausedNote, TEXT_LINK, WorkItemLink } from "../components/crew-work";
+import { ForemanLink, PausedNote, WorkItemLink } from "../components/crew-work";
 import { Facts } from "../components/facts";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
+import { PersonaLink } from "../components/references";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -172,61 +173,49 @@ export const RosterPanel = ({
   tenantId,
   crew,
   arbiters,
-  personaNameOf,
 }: {
   tenantId: string;
   crew: Crew;
   arbiters: readonly Arbiter[];
-  personaNameOf: (personaId: string) => string;
-}) => {
-  const personaLink = (personaId: string) => (
-    <Link
-      to="/t/$tenantId/personas/$personaId"
-      params={{ tenantId, personaId }}
-      search={{ file: [] }}
-      className={TEXT_LINK}
+}) => (
+  <>
+    <ReadSection title="Foreman" description="Leads the crew and hands out the work.">
+      <p className="text-sm">
+        <PersonaLink tenantId={tenantId} personaId={crew.foremanPersonaId} />
+      </p>
+    </ReadSection>
+    <ReadSection
+      title="Members"
+      description="The personas the foreman can give work to."
+      action={
+        <Button
+          variant="secondary"
+          size="sm"
+          nativeButton={false}
+          render={<Link to="/t/$tenantId/crews/$crewId/edit" params={{ tenantId, crewId: crew.crewId }} />}
+        >
+          Edit
+        </Button>
+      }
     >
-      {personaNameOf(personaId)}
-    </Link>
-  );
-  return (
-    <>
-      <ReadSection title="Foreman" description="Leads the crew and hands out the work.">
-        <p className="text-sm">{personaLink(crew.foremanPersonaId)}</p>
-      </ReadSection>
-      <ReadSection
-        title="Members"
-        description="The personas the foreman can give work to."
-        action={
-          <Button
-            variant="secondary"
-            size="sm"
-            nativeButton={false}
-            render={<Link to="/t/$tenantId/crews/$crewId/edit" params={{ tenantId, crewId: crew.crewId }} />}
-          >
-            Edit
-          </Button>
-        }
-      >
-        <ul className="grid gap-3">
-          {crew.members.map((member) => (
-            <li key={`${member.personaId} ${member.model ?? ""}`} className="grid gap-0.5 text-sm">
-              <span className="flex flex-wrap items-center gap-x-2">
-                {personaLink(member.personaId)}
-                <span className="text-xs text-faint">{member.model ?? "The persona's model"}</span>
-              </span>
-              <span className="text-muted-foreground wrap-anywhere">{member.description}</span>
-            </li>
-          ))}
-        </ul>
-      </ReadSection>
-      <ReadSection title="Who picks" description="Chooses the member for each task.">
-        {crew.picker.kind === "Unrecognised" ? (
-          <ProblemCard wording={UNRECOGNISED_EDIT} />
-        ) : (
-          <PickerField tenantId={tenantId} crew={crew} picker={crew.picker} arbiters={arbiters} />
-        )}
-      </ReadSection>
-    </>
-  );
-};
+      <ul className="grid gap-3">
+        {crew.members.map((member) => (
+          <li key={`${member.personaId} ${member.model ?? ""}`} className="grid gap-0.5 text-sm">
+            <span className="flex flex-wrap items-center gap-x-2">
+              <PersonaLink tenantId={tenantId} personaId={member.personaId} />
+              <span className="text-xs text-faint">{member.model ?? "The persona's model"}</span>
+            </span>
+            <span className="text-muted-foreground wrap-anywhere">{member.description}</span>
+          </li>
+        ))}
+      </ul>
+    </ReadSection>
+    <ReadSection title="Who picks" description="Chooses the member for each task.">
+      {crew.picker.kind === "Unrecognised" ? (
+        <ProblemCard wording={UNRECOGNISED_EDIT} />
+      ) : (
+        <PickerField tenantId={tenantId} crew={crew} picker={crew.picker} arbiters={arbiters} />
+      )}
+    </ReadSection>
+  </>
+);

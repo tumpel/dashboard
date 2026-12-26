@@ -5,13 +5,15 @@ import type { ConnectionSummary } from "../api/port";
 import { GitHubInstallations } from "../components/github-installations";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { SecretSetLinks } from "../components/references";
 import { ConnectionStateBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { type GitHubReturn, gitHubReturnOf, gitHubReturnUrl } from "../github-return";
-import { useConnections, useGitHubConnection, useGitHubInstallations, useOwner } from "../queries";
+import { useConnections, useGitHubConnection, useGitHubInstallations, useOwner, useSecretSets } from "../queries";
 import { GitHubDisconnectDialog } from "./connection-dialogs";
+import { holdsOpenRouterKey } from "./openrouter-connect";
 
 const ConnectionCard = ({
   mark,
@@ -123,6 +125,8 @@ const GitHubCard = ({
 };
 
 const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: ConnectionSummary }) => {
+  const secretSets = useSecretSets(tenantId);
+  const holders = secretSets.data?.filter(holdsOpenRouterKey);
   const known = summary.state !== "Unrecognised";
   const body = () => {
     if (!known) {
@@ -136,7 +140,8 @@ const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: Conn
     if (summary.state === "Connected") {
       return (
         <p>
-          OPENROUTER_API_KEY in: <span className="font-medium wrap-anywhere">{summary.account}</span>.
+          OPENROUTER_API_KEY in:{" "}
+          {holders === undefined ? summary.account : <SecretSetLinks tenantId={tenantId} secretSets={holders} />}.
         </p>
       );
     }

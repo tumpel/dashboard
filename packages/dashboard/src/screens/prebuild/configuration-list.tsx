@@ -3,6 +3,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
 import { EmptyState } from "../../components/empty-state";
 import { PageHeader } from "../../components/page-header";
+import { BranchLink } from "../../components/references";
 import { ResourceTable } from "../../components/resource-table";
 import { TableSkeleton } from "../../components/table-skeleton";
 import { Button } from "../../components/ui/button";
@@ -49,7 +50,11 @@ const COLUMNS = [
   column.display({
     id: "branch",
     header: "Branch",
-    cell: ({ row }) => <span className="font-mono text-[13px] wrap-anywhere">{row.original.configuration.branch}</span>,
+    cell: ({ row: { original } }) => (
+      <span className="font-mono text-[13px]">
+        <BranchLink repository={original.configuration.repository} branch={original.configuration.branch} />
+      </span>
+    ),
   }),
   column.display({
     id: "newest",

@@ -256,20 +256,22 @@ test("checking or clearing a secret set sends one call that names only that set"
     "DELETE /v1/prebuild-configurations/pbc_a/secret-sets/sst_npm": store("detach npm", ["sst_cloud"]),
   });
 
+  const shown = (names: string) =>
+    screen.findByText((_, element) => element?.textContent === names, { selector: "dd" });
   await pressWhenEnabled("Edit");
   await waitFor(() => assert.deepEqual(calls, ["read", "read"]));
   calls.length = 0;
   const reread = Promise.withResolvers<Reply>();
   stored = reread.promise;
-  fireEvent.click(await screen.findByText("Cloud"));
+  fireEvent.click(await screen.findByText("Cloud", { selector: "span" }));
   await waitFor(() => assert.deepEqual(calls, ["attach cloud", "read"]));
-  await screen.findByText("Registry, Cloud", { selector: "dd" });
+  await shown("Registry, Cloud");
   calls.length = 0;
-  fireEvent.click(await screen.findByText("Registry"));
+  fireEvent.click(await screen.findByText("Registry", { selector: "span" }));
   await waitFor(() => assert.deepEqual(calls, ["detach npm", "read"]));
-  await screen.findByText("Cloud", { selector: "dd" });
+  await shown("Cloud");
   reread.resolve(ok(FAILING));
-  await screen.findByText("Registry", { selector: "dd" });
+  await shown("Registry");
 });
 
 test("leaving an unedited limit does not write back the value another Owner replaced", async (t) => {

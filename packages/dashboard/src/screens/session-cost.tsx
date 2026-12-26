@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TurnSummary } from "../api/port";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { sessionCost, shownCost } from "../metrics";
@@ -15,10 +16,10 @@ const hasEnded = ({ state }: TurnSummary): boolean => state === "Completed" || s
 
 export const SessionCost = ({
   turns,
-  turnName,
+  turnLink,
 }: {
   turns: readonly TurnSummary[];
-  turnName: (turnId: string) => string;
+  turnLink: (turnId: string) => ReactNode;
 }) => {
   const ended = turns.filter(hasEnded);
   if (ended.length === 0) return <Nothing>No cost yet. A turn reports its cost when it ends.</Nothing>;
@@ -27,7 +28,7 @@ export const SessionCost = ({
       <p className="text-2xl font-title tabular-nums">{costText(ended)}</p>
       <Rows>
         {ended.map((turn) => (
-          <Row key={turn.turnId} title={turnName(turn.turnId)} aside={costText([turn])} />
+          <Row key={turn.turnId} title={turnLink(turn.turnId)} aside={costText([turn])} />
         ))}
       </Rows>
     </>
