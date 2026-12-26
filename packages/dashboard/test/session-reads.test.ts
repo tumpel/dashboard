@@ -37,6 +37,7 @@ const session = {
   lastTurnAt: "2026-12-01T12:00:00Z",
   lastTurn: withoutPrompt(turns[0] ?? {}),
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   createdAt: 1,
   updatedAt: 2,
 };
@@ -153,7 +154,6 @@ const foreman = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
-  boxMemoryMib: 4096,
   sessionLifecycle: {},
   resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
