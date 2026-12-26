@@ -6,8 +6,8 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { useMemo, useState } from "react";
-import type { PersonaSummary } from "../api/port";
+import { Fragment, useMemo, useState } from "react";
+import type { PersonaSummary, SecretSet } from "../api/port";
 import { HARNESS_LABELS } from "../catalog";
 import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
@@ -17,12 +17,12 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { formatKib } from "../fleet";
+import { formatKib, formatTime } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
 
 export interface PersonaRow {
   persona: PersonaSummary;
-  secretSetName: string;
+  secretSets: Pick<SecretSet, "secretSetId" | "name">[];
 }
 
 const column = createColumnHelper<PersonaRow>();
@@ -56,16 +56,19 @@ export const columnsFor = (tenantId: string) => [
     ),
   }),
   column.display({
-    id: "secretSet",
-    header: "Secret set",
+    id: "secretSets",
+    header: "Secret sets",
     cell: ({ row }) => (
-      <Link
-        to="/t/$tenantId/secrets/$secretSetId"
-        params={{ tenantId, secretSetId: row.original.persona.secretSetId }}
-        className="wrap-anywhere hover:underline"
-      >
-        {row.original.secretSetName}
-      </Link>
+      <span className="whitespace-normal wrap-anywhere">
+        {row.original.secretSets.map(({ secretSetId, name }, index) => (
+          <Fragment key={secretSetId}>
+            {index > 0 && ", "}
+            <Link to="/t/$tenantId/secrets/$secretSetId" params={{ tenantId, secretSetId }} className="hover:underline">
+              {name}
+            </Link>
+          </Fragment>
+        ))}
+      </span>
     ),
   }),
   column.display({
@@ -80,6 +83,13 @@ export const columnsFor = (tenantId: string) => [
         </span>
       );
     },
+  }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">{formatTime(row.original.persona.updatedAt).slice(0, 16)}</span>
+    ),
   }),
 ];
 
@@ -159,7 +169,10 @@ export const PersonasListScreen = () => {
   );
   const secretSetName = (secretSetId: string): string =>
     secretSets.data?.find((set) => set.secretSetId === secretSetId)?.name ?? secretSetId;
-  const rows = (personas.data ?? []).map((persona) => ({ persona, secretSetName: secretSetName(persona.secretSetId) }));
+  const rows = (personas.data ?? []).map((persona) => ({
+    persona,
+    secretSets: persona.secretSetIds.map((secretSetId) => ({ secretSetId, name: secretSetName(secretSetId) })),
+  }));
   const body = () => {
     if (personas.isPending) return <TableSkeleton />;
     if (personas.isError) return <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />;

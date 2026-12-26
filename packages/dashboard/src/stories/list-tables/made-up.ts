@@ -1,5 +1,6 @@
 import type { Arbiter, Device, Host, Invitation, Member, PersonaSummary, SecretKey, SecretSet } from "../../api/port";
 import type { HostRow } from "../../screens/hosts-list";
+import type { PersonaRow } from "../../screens/personas-list";
 import { ARBITERS, HOSTS, NOW, PERSONAS, SECRET_SETS, USAGE } from "../harness";
 import { DEVICES, INVITATIONS, MEMBERS } from "../member-fixtures";
 import { ACTIVE, FAILED, FAILING, INACTIVE, PENDING } from "../prebuild-fixtures";
@@ -90,19 +91,21 @@ const PERSONA_NAMES: [string, PersonaSummary["harness"]][] = [
   ["night-foreman", "ClaudeCode"],
 ];
 
-export const PERSONA_ROWS = PERSONA_NAMES.map(([name, harness], index) => {
+export const PERSONA_ROWS: PersonaRow[] = PERSONA_NAMES.map(([name, harness], index) => {
   const base = PERSONAS[index % PERSONAS.length] ?? first(PERSONAS);
-  const secretSet = SETS[hashOf(name) % SETS.length] ?? first(SETS);
+  const start = hashOf(name) % SETS.length;
+  const secretSets = [...SETS, ...SETS].slice(start, start + 1 + (hashOf(name) % 3));
   const persona: PersonaSummary = {
     ...personaSummary(base),
     personaId: `prs_design${index}`,
     name,
     harness,
-    secretSetId: secretSet.secretSetId,
+    secretSetId: first(secretSets).secretSetId,
+    secretSetIds: secretSets.map(({ secretSetId }) => secretSetId),
     createdAt: agoOf(index, name),
     updatedAt: agoOf(index, name),
   };
-  return { persona, secretSetName: secretSet.name };
+  return { persona, secretSets };
 });
 
 export const HOST_ROWS: HostRow[] = (
@@ -150,6 +153,7 @@ export const TRIGGER_ROWS = TRIGGER_NAMES.map(([name, copied], index) => ({
   name,
   personaId: PERSONA_ROWS[(index * 3) % PERSONA_ROWS.length]?.persona.personaId ?? "",
   createdAt: agoOf(index, name),
+  updatedAt: agoOf(index, name),
 }));
 
 export const LAST_RUNS = new Map(
@@ -218,7 +222,11 @@ export const REPOSITORIES = [
   ),
 ].map((configuration, index) => ({
   tenantId: "tnt_placeholder01",
-  configuration: { ...configuration, createdAt: NOW - index * 3 * DAY },
+  configuration: {
+    ...configuration,
+    createdAt: NOW - index * 3 * DAY,
+    updatedAt: agoOf(index, configuration.repository),
+  },
   newestBuildAt:
     configuration === PENDING ? null : new Date(NOW - hashOf(configuration.repository) * 60_000).toISOString(),
 }));

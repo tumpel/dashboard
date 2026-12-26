@@ -109,7 +109,7 @@ const SearchBox = ({ hint, search, onSearch }: { hint: string; search: string; o
   );
 };
 
-const directionOf = (sort: ColumnSort, order: string | undefined): "ascending" | "descending" | "none" => {
+const directionOf = (sort: ColumnSort, order: string): "ascending" | "descending" | "none" => {
   if (order === sort.ascending) return "ascending";
   if (order === sort.descending) return "descending";
   return "none";
@@ -124,7 +124,7 @@ const SortHead = ({
   children,
 }: {
   sort: ColumnSort;
-  order: string | undefined;
+  order: string;
   onOrder: (order: string[]) => void;
   children: ReactNode;
 }) => {
@@ -149,21 +149,18 @@ const SortHead = ({
 const PhoneSort = ({
   sorts,
   order,
-  standard,
   onOrder,
 }: {
   sorts: ColumnSort[];
-  order: string | undefined;
-  standard: string;
+  order: string;
   onOrder: (order: string[]) => void;
 }) => (
   <NativeSelect
     aria-label="Sort by"
     className="h-11 flex-1 bg-card sm:hidden"
-    value={order ?? ""}
-    onChange={({ target }) => onOrder(target.value === "" ? [] : [target.value])}
+    value={order}
+    onChange={({ target }) => onOrder([target.value])}
   >
-    <option value="">{standard}</option>
     {sorts.flatMap((sort) =>
       (["ascending", "descending"] as const).map((direction) => (
         <option key={sort[direction]} value={sort[direction]}>
@@ -180,13 +177,12 @@ export interface ListTableProps<T> {
   pageSize: number;
   columns: ColumnDef<T>[];
   sorts: Record<string, ColumnSort>;
-  standard: string;
-  standardOrder?: string;
+  standardOrder: string;
   keyOf: (row: T) => string;
   mobileCell: Record<string, "primary" | "summary" | "action" | undefined>;
   noun: string;
   plural?: string;
-  hint: string;
+  hint?: string;
   filters?: ReactNode;
   rowDetail?: (row: T) => ReactNode;
 }
@@ -197,7 +193,6 @@ export const ListTable = <T,>({
   pageSize,
   columns,
   sorts,
-  standard,
   standardOrder,
   keyOf,
   mobileCell,
@@ -239,7 +234,7 @@ export const ListTable = <T,>({
   return (
     <div ref={top} className="grid scroll-mt-4 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {searchable && (
+        {hint !== undefined && searchable && (
           <SearchBox
             hint={hint}
             search={query.search}
@@ -247,9 +242,7 @@ export const ListTable = <T,>({
           />
         )}
         {filters}
-        {Object.keys(sorts).length > 0 && (
-          <PhoneSort sorts={Object.values(sorts)} order={query.order} standard={standard} onOrder={setOrder} />
-        )}
+        <PhoneSort sorts={Object.values(sorts)} order={order} onOrder={setOrder} />
         <span className="ml-auto max-sm:[&>button]:h-11">
           <ColumnsMenu table={table} />
         </span>

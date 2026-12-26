@@ -8,15 +8,7 @@ import { PageHeader } from "../../components/page-header";
 import { ScheduleStateBadge, ScheduleTarget } from "../../components/schedule-state";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import {
-  formatDate,
-  formatTime,
-  HOST_STATES,
-  knownSecretSet,
-  repositoryLabel,
-  SECRET_KIND_NAMES,
-  soonestExpiry,
-} from "../../fleet";
+import { formatDate, formatTime, HOST_STATES, knownSecretSet, repositoryLabel, SECRET_KIND_NAMES } from "../../fleet";
 import { MOBILE_CELL as ARBITER_MOBILE, columnsFor as arbiterColumns } from "../../screens/arbiters-list";
 import { AUTH_LABELS, FAILURES, RowActions, StatusBadge, Webhook } from "../../screens/connectors";
 import { MOBILE_CELL as HOST_MOBILE, type HostRow, columnsFor as hostColumns } from "../../screens/hosts-list";
@@ -62,23 +54,21 @@ type TableProps<T> = Omit<ListTableProps<T>, "page" | "refreshing" | "pageSize" 
 
 const MadeUpTable = <T,>({ list, ...props }: TableProps<T> & { list: MadeUpList<T> }) => {
   const read = useMadeUpList(list);
-  return (
-    <ListTable
-      {...props}
-      {...read}
-      {...(list.standardOrder === undefined ? {} : { standardOrder: list.standardOrder })}
-    />
-  );
+  return <ListTable {...props} {...read} standardOrder={list.standardOrder} />;
 };
 
 const nothing = (): void => undefined;
-const NEWEST = "Newest first";
 
 const PERSONA_LIST: MadeUpList<(typeof PERSONA_ROWS)[number]> = {
   name: "personas",
   rows: PERSONA_ROWS,
   text: ({ persona }) => `${persona.name}\n${persona.harness}`,
-  orders: { Name: ({ persona }) => persona.name, Harness: ({ persona }) => persona.harness },
+  orders: {
+    Name: ({ persona }) => persona.name,
+    Harness: ({ persona }) => persona.harness,
+    Updated: ({ persona }) => persona.updatedAt,
+  },
+  standardOrder: "UpdatedDescending",
 };
 
 export const PersonasPage = () => (
@@ -87,8 +77,11 @@ export const PersonasPage = () => (
     <MadeUpTable
       list={PERSONA_LIST}
       columns={personaColumns(TENANT_ID)}
-      sorts={{ name: byText("Name", "Persona"), harness: byText("Harness", "Harness") }}
-      standard={NEWEST}
+      sorts={{
+        name: byText("Name", "Persona"),
+        harness: byText("Harness", "Harness"),
+        updated: byTime("Updated", "Updated"),
+      }}
       keyOf={({ persona }) => persona.personaId}
       mobileCell={PERSONA_MOBILE}
       noun="persona"
@@ -99,7 +92,7 @@ export const PersonasPage = () => (
 
 const setRows: SecretSetRow[] = SETS.map((secretSet) => ({
   secretSet,
-  usedBy: PERSONA_ROWS.filter(({ persona }) => persona.secretSetId === secretSet.secretSetId).length,
+  usedBy: PERSONA_ROWS.filter(({ persona }) => persona.secretSetIds.includes(secretSet.secretSetId)).length,
 }));
 
 const SET_LIST: MadeUpList<SecretSetRow> = {
@@ -108,8 +101,9 @@ const SET_LIST: MadeUpList<SecretSetRow> = {
   text: ({ secretSet }) => [secretSet.name, ...secretSet.keys.map((key) => key.name)].join("\n"),
   orders: {
     Name: ({ secretSet }) => secretSet.name,
-    Expiry: ({ secretSet }) => Date.parse(soonestExpiry(secretSet.keys) ?? "9999-12-31"),
+    Updated: ({ secretSet }) => secretSet.updatedAt,
   },
+  standardOrder: "UpdatedDescending",
 };
 
 export const SecretSetsPage = () => (
@@ -118,8 +112,7 @@ export const SecretSetsPage = () => (
     <MadeUpTable
       list={SET_LIST}
       columns={secretSetColumns(TENANT_ID, NOW)}
-      sorts={{ name: byText("Name", "Secret set") }}
-      standard={NEWEST}
+      sorts={{ name: byText("Name", "Secret set"), updated: byTime("Updated", "Updated") }}
       keyOf={({ secretSet }) => secretSet.secretSetId}
       mobileCell={SET_MOBILE}
       noun="secret set"
@@ -133,6 +126,7 @@ const HOST_LIST: MadeUpList<HostRow> = {
   rows: HOST_ROWS,
   text: ({ host }) => [host.name, ...host.labels].join("\n"),
   orders: { Name: ({ host }) => host.name },
+  standardOrder: "NameAscending",
   state: ({ host }) => host.state,
 };
 
@@ -164,7 +158,6 @@ export const HostsPage = () => (
       list={HOST_LIST}
       columns={hostColumns(TENANT_ID, false, nothing)}
       sorts={{ name: byText("Name", "Host") }}
-      standard={NEWEST}
       keyOf={({ host }) => host.hostId}
       mobileCell={HOST_MOBILE}
       noun="host"
@@ -275,13 +268,19 @@ const TRIGGER_COLUMNS = [
       return <span className="whitespace-nowrap">{formatTime(at).slice(0, 16)}</span>;
     },
   }),
+  triggerColumn.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => <span className="whitespace-nowrap">{formatTime(row.original.updatedAt).slice(0, 16)}</span>,
+  }),
 ];
 
 const TRIGGER_LIST: MadeUpList<(typeof TRIGGER_ROWS)[number]> = {
   name: "triggers",
   rows: TRIGGER_ROWS,
   text: ({ name, prompt }) => `${name}\n${prompt}`,
-  orders: { Name: ({ name }) => name },
+  orders: { Name: ({ name }) => name, Updated: ({ updatedAt }) => updatedAt },
+  standardOrder: "UpdatedDescending",
 };
 
 export const TriggersPage = () => (
@@ -290,8 +289,7 @@ export const TriggersPage = () => (
     <MadeUpTable
       list={TRIGGER_LIST}
       columns={TRIGGER_COLUMNS as ColumnDef<(typeof TRIGGER_ROWS)[number]>[]}
-      sorts={{ name: byText("Name", "Trigger") }}
-      standard={NEWEST}
+      sorts={{ name: byText("Name", "Trigger"), updated: byTime("Updated", "Updated") }}
       keyOf={({ triggerId }) => triggerId}
       mobileCell={{ name: "primary" }}
       noun="trigger"
@@ -359,6 +357,7 @@ const CONNECTOR_LIST: MadeUpList<Connector> = {
   rows: CONNECTORS,
   text: ({ name, url }) => `${name}\n${url}`,
   orders: { Name: ({ name }) => name },
+  standardOrder: "NameAscending",
 };
 
 export const ConnectorsPage = () => (
@@ -368,7 +367,6 @@ export const ConnectorsPage = () => (
       list={CONNECTOR_LIST}
       columns={CONNECTOR_COLUMNS}
       sorts={{ name: byText("Name", "Connector") }}
-      standard={NEWEST}
       keyOf={({ connectorId }) => connectorId}
       mobileCell={{ name: "primary", status: "summary", actions: "action" }}
       noun="connector"
@@ -382,7 +380,8 @@ const REPOSITORY_LIST: MadeUpList<(typeof REPOSITORIES)[number]> = {
   name: "prebuilds",
   rows: REPOSITORIES,
   text: ({ configuration }) => configuration.repository,
-  orders: { Repository: ({ configuration }) => configuration.repository },
+  orders: { Updated: ({ configuration }) => configuration.updatedAt },
+  standardOrder: "UpdatedDescending",
 };
 
 export const PrebuildsPage = () => (
@@ -403,13 +402,11 @@ export const PrebuildsPage = () => (
     <MadeUpTable
       list={REPOSITORY_LIST}
       columns={REPOSITORY_COLUMNS}
-      sorts={{ repository: byText("Repository", "Repository") }}
-      standard={NEWEST}
+      sorts={{ updated: byTime("Updated", "Updated") }}
       keyOf={({ configuration }) => configuration.prebuildConfigurationId}
       mobileCell={REPOSITORY_MOBILE}
       noun="repository"
       plural="repositories"
-      hint="Search repository"
     />
   </>
 );
@@ -419,6 +416,7 @@ const MEMBER_LIST: MadeUpList<(typeof MEMBER_ROWS)[number]> = {
   rows: MEMBER_ROWS,
   text: ({ email }) => email,
   orders: { Email: ({ email }) => email },
+  standardOrder: "EmailAscending",
 };
 
 const INVITATION_LIST: MadeUpList<(typeof INVITATION_ROWS)[number]> = {
@@ -440,7 +438,6 @@ export const MembersPage = () => (
       list={MEMBER_LIST}
       columns={memberColumnsFor("prn_design0", true, nothing)}
       sorts={{ email: byText("Email", "Email") }}
-      standard={NEWEST}
       keyOf={({ principalId }) => principalId}
       mobileCell={MEMBER_MOBILE}
       noun="member"
@@ -461,7 +458,6 @@ export const InvitesPage = () => (
         invited: byTime("Created", "Invited"),
         expires: bySoonest("Expires", "Expires"),
       }}
-      standard={NEWEST}
       keyOf={({ invitationId }) => invitationId}
       mobileCell={INVITATION_MOBILE}
       noun="open invite"
@@ -502,7 +498,7 @@ const DEVICE_LIST: MadeUpList<Device> = {
     Created: ({ createdAt }) => createdAt,
     LastUsed: ({ lastUsedAt }) => lastUsedAt,
   },
-  standardOrder: "CreatedDescending",
+  standardOrder: "LastUsedDescending",
 };
 
 export const DevicesPage = () => (
@@ -517,7 +513,6 @@ export const DevicesPage = () => (
         created: byTime("Created", "Signed in"),
         used: byTime("LastUsed", "Last used"),
       }}
-      standard={NEWEST}
       keyOf={({ deviceId }) => deviceId}
       mobileCell={{ name: "primary", actions: "action" }}
       noun="device"
@@ -531,6 +526,7 @@ const ARBITER_LIST: MadeUpList<(typeof ARBITER_ROWS)[number]> = {
   rows: ARBITER_ROWS,
   text: ({ arbiter }) => `${arbiter.name}\n${arbiter.model}`,
   orders: { Name: ({ arbiter }) => arbiter.name, Updated: ({ arbiter }) => arbiter.updatedAt },
+  standardOrder: "UpdatedDescending",
 };
 
 export const ArbitersPage = () => (
@@ -540,7 +536,6 @@ export const ArbitersPage = () => (
       list={ARBITER_LIST}
       columns={arbiterColumns(TENANT_ID)}
       sorts={{ name: byText("Name", "Arbiter"), updated: byTime("Updated", "Updated") }}
-      standard={NEWEST}
       keyOf={({ arbiter }) => arbiter.arbiterId}
       mobileCell={ARBITER_MOBILE}
       noun="arbiter"
@@ -602,7 +597,6 @@ export const HarnessesPage = () => (
       list={HARNESS_LIST}
       columns={HARNESS_COLUMNS}
       sorts={{ harness: byText("Harness", "Harness") }}
-      standard="Harness, A to Z"
       keyOf={({ harness }) => harness}
       mobileCell={{ harness: "primary", version: "summary" }}
       noun="harness"
@@ -642,6 +636,7 @@ const SECRET_LIST: MadeUpList<KnownSecretKey> = {
     Expires: (key) => ("expiresAt" in key ? Date.parse(String(key.expiresAt)) : Number.MAX_SAFE_INTEGER),
     Updated: ({ updatedAt }) => updatedAt,
   },
+  standardOrder: "UpdatedDescending",
 };
 
 const SECRET_SORTS: Record<string, ColumnSort> = {
@@ -659,7 +654,6 @@ export const SecretSetPage = () => (
       list={SECRET_LIST}
       columns={SECRET_COLUMNS}
       sorts={SECRET_SORTS}
-      standard="As added"
       keyOf={({ name }) => name}
       mobileCell={{ name: "primary", expires: "summary" }}
       noun="secret"

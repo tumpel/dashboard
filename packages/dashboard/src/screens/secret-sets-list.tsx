@@ -17,7 +17,7 @@ import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { expiryDate, soonestExpiry } from "../fleet";
+import { expiryDate, formatTime, soonestExpiry } from "../fleet";
 import { usePersonas, useSecretSets } from "../queries";
 import { ConfigImport } from "./config-import";
 
@@ -93,6 +93,13 @@ export const columnsFor = (tenantId: string, now: number) => [
       return <span className="whitespace-nowrap">{plural(row.original.usedBy, "persona", "personas")}</span>;
     },
   }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">{formatTime(row.original.secretSet.updatedAt).slice(0, 16)}</span>
+    ),
+  }),
 ];
 
 const SecretSetTable = ({ tenantId, rows, now }: { tenantId: string; rows: SecretSetRow[]; now: number }) => {
@@ -162,7 +169,7 @@ export const SecretSetsListScreen = () => {
   );
   const rows = (secretSets.data ?? []).map((secretSet) => ({
     secretSet,
-    usedBy: personas.data?.filter((persona) => persona.secretSetId === secretSet.secretSetId).length,
+    usedBy: personas.data?.filter((persona) => persona.secretSetIds.includes(secretSet.secretSetId)).length,
   }));
   const body = () => {
     if (secretSets.isPending) return <TableSkeleton rows={5} />;

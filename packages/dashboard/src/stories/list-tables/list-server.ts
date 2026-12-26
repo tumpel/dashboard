@@ -9,7 +9,7 @@ export interface MadeUpList<T> {
   rows: readonly T[];
   text: (row: T) => string;
   orders: Record<string, (row: T) => string | number>;
-  standardOrder?: string;
+  standardOrder: string;
   state?: (row: T) => string;
 }
 
@@ -25,8 +25,8 @@ const answer = <T>(list: MadeUpList<T>, query: ListQuery): ListPage<T> => {
       list.text(row).toLowerCase().includes(search) && (query.state === undefined || list.state?.(row) === query.state),
   );
   const order = query.order ?? list.standardOrder;
-  const descending = order?.endsWith("Descending") === true;
-  const read = order === undefined ? undefined : list.orders[order.replace(/(As|Des)cending$/, "")];
+  const descending = order.endsWith("Descending");
+  const read = list.orders[order.replace(/(As|Des)cending$/, "")];
   if (read !== undefined) kept.sort((left, right) => compare(read(left), read(right)) * (descending ? -1 : 1));
   const start = Number(query.after ?? 0);
   const end = start + PAGE_SIZE;

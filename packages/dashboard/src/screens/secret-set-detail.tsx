@@ -97,7 +97,7 @@ export const SecretSetDetailScreen = () => {
   const set = secretSet.data;
   const now = Date.now();
   const shown = set.keys.flatMap((key) => (key.kind === "Unrecognised" ? [] : [key]));
-  const users = (personas.data ?? []).filter((persona) => persona.secretSetId === set.secretSetId);
+  const users = (personas.data ?? []).filter((persona) => persona.secretSetIds.includes(set.secretSetId));
   const expired = set.keys.flatMap((key) => (key.kind === "SubscriptionToken" && isExpired(key, now) ? [key] : []));
   return (
     <>

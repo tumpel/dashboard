@@ -66,6 +66,13 @@ export const COLUMNS = [
     header: "Builds on merge",
     cell: ({ row }) => (row.original.configuration.automaticBuilds ? "On" : "Off"),
   }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">{formatTime(row.original.configuration.updatedAt).slice(0, 16)}</span>
+    ),
+  }),
 ];
 
 const OnboardButton = ({ tenantId, isOwner }: { tenantId: string; isOwner: boolean }) =>
