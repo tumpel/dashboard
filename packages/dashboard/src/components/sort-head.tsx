@@ -22,11 +22,11 @@ export const SortHead = ({
     <TableHead aria-sort={direction} className={className}>
       <button
         type="button"
-        className="-mx-1 inline-flex h-8 items-center gap-1 rounded-md px-1 font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="-mx-1 inline-flex min-h-8 items-center gap-1 rounded-md px-1 font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={onSort}
       >
         {children}
-        <Icon className={cn("size-3.5", direction === "none" && "text-faint")} aria-hidden />
+        <Icon className={cn("size-3.5 shrink-0", direction === "none" && "text-faint")} aria-hidden />
       </button>
     </TableHead>
   );

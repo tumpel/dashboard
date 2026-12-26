@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 
 export const SEARCH_FROM_ITEMS = 10;
 const DIRECTIONS: readonly SortDirection[] = ["ascending", "descending"];
-const STICKY = "sm:sticky sm:right-0 sm:bg-card";
+const STICKY = "sm:sticky sm:right-0 sm:bg-card sm:text-right";
 
 const directionOf = (sort: ColumnSort, order: string): SortDirection | "none" =>
   DIRECTIONS.find((direction) => sort[direction] === order) ?? "none";

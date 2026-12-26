@@ -70,7 +70,7 @@ const SortHeader = ({
           key={key}
           direction={ariaSort(sort, key)}
           onSort={() => onSort(key)}
-          className={cn(key !== "name" && "text-right")}
+          className={cn(key !== "name" && "text-right whitespace-normal [&_button]:text-right")}
         >
           {key === "name" ? nameLabel : COLUMNS[key].label}
         </SortHead>
