@@ -5,7 +5,7 @@ import { PageHeader } from "../components/page-header";
 import { StateLabel } from "../components/state-label";
 import type { SessionPrebuildLayer } from "../screens/prebuild/model";
 import { SessionPrebuildNote } from "../screens/prebuild/session-layer";
-import { fakeApi, never, problem, StoryApp, tenantPath } from "./harness";
+import { fakeApi, never, problem, StoryApp, TENANT_ID, tenantPath } from "./harness";
 import { ACTIVE, FAILED_KEY, FAILING, MOBILE_390, Page } from "./prebuild-fixtures";
 
 const meta: Meta<typeof StoryApp> = { title: "Dashboard/Prebuilds/SessionStart", component: StoryApp };
@@ -106,7 +106,7 @@ const SessionHeader = ({ layer }: { layer: SessionPrebuildLayer }) => (
       <h2 className="text-lg font-semibold wrap-anywhere">Fix the devcontainer config</h2>
       <StateLabel state="Running" />
     </div>
-    <SessionPrebuildNote layer={layer} />
+    <SessionPrebuildNote tenantId={TENANT_ID} repository={ACTIVE.repository} layer={layer} />
   </div>
 );
 

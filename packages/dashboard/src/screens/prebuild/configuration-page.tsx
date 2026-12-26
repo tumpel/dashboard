@@ -6,6 +6,7 @@ import { ConfirmDialog, type ConfirmMutation } from "../../components/confirm-di
 import { Field } from "../../components/field";
 import { PageHeader } from "../../components/page-header";
 import { ProblemBlock } from "../../components/problem-block";
+import { BranchLink, CommitLink, SecretSetLinks } from "../../components/references";
 import { Button } from "../../components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "../../components/ui/card";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -147,7 +148,8 @@ const BuildCard = ({
                 label: "Commit",
                 value: (
                   <span className="font-mono text-[13px]">
-                    {build.branch} @ {build.headSha.slice(0, 7)}
+                    <BranchLink repository={build.repository} branch={build.branch} /> @{" "}
+                    <CommitLink repository={build.repository} sha={build.headSha} />
                   </span>
                 ),
               },
@@ -174,17 +176,19 @@ const BuildCard = ({
 );
 
 const SettingsCard = ({
+  tenantId,
   configuration,
   secretSets,
   isOwner,
   onEdit,
 }: {
+  tenantId: string;
   configuration: PrebuildConfiguration;
   secretSets: SecretSetChoice[];
   isOwner: boolean;
   onEdit: () => void;
 }) => {
-  const names = secretSets.filter((set) => configuration.secretSetIds.includes(set.secretSetId)).map((set) => set.name);
+  const attached = secretSets.filter((set) => configuration.secretSetIds.includes(set.secretSetId));
   return (
     <Card>
       <CardHeader>
@@ -204,8 +208,18 @@ const SettingsCard = ({
       <CardContent className="grid gap-3">
         <DescriptionList
           items={[
-            { label: "Build branch", value: <span className="font-mono text-[13px]">{configuration.branch}</span> },
-            { label: "Secret sets", value: names.length === 0 ? "None" : names.join(", ") },
+            {
+              label: "Build branch",
+              value: (
+                <span className="font-mono text-[13px]">
+                  <BranchLink repository={configuration.repository} branch={configuration.branch} />
+                </span>
+              ),
+            },
+            {
+              label: "Secret sets",
+              value: attached.length === 0 ? "None" : <SecretSetLinks tenantId={tenantId} secretSets={attached} />,
+            },
             { label: "Build on merge", value: configuration.automaticBuilds ? "On" : "Off" },
             { label: "Rebuild on a new base image", value: configuration.rebuildOnBaseImageChange ? "On" : "Off" },
             { label: "Onboarded", value: formatTime(Date.parse(configuration.onboardedAt)) },
@@ -391,6 +405,7 @@ export const ConfigurationPage = ({
         <div className="grid content-start gap-4">
           <StatusCard configuration={configuration} failureLimit={failureLimit} isOwner={isOwner} control={status} />
           <SettingsCard
+            tenantId={tenantId}
             configuration={configuration}
             secretSets={secretSets}
             isOwner={isOwner}

@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
+import { HostLink } from "../../components/references";
 import { Button } from "../../components/ui/button";
 import { useTenantApi } from "../../context";
 import { activeHost, formatTime } from "../../fleet";
@@ -50,7 +51,7 @@ export const HostStep = ({ tenantId, reads }: { tenantId: string; reads: SetupRe
           </Status>
           <Rows
             rows={[
-              ["Host", host.name],
+              ["Host", <HostLink key="host" tenantId={tenantId} hostId={host.hostId} />],
               ["CPUs", String(host.cpuCount)],
               ["Memory", formatGib(host.memoryBytes)],
             ]}

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ProblemBlock } from "../../components/problem-block";
+import { HostLink, PersonaLink } from "../../components/references";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { activeHost, readyPersona } from "../../fleet";
@@ -19,7 +20,7 @@ import { StepCard } from "./wizard";
 
 const START_SEARCH = { source: [], persona: [], repo: [], issue: [], model: [], prompt: [] };
 
-const doneValue = (reads: SetupReads, step: CheckedStep): string => {
+const doneValue = (tenantId: string, reads: SetupReads, step: CheckedStep): ReactNode => {
   if (step === "tenant") return reads.whoami.data?.tenant.name ?? "Done";
   if (step === "github") {
     const github = reads.github.data;
@@ -27,18 +28,28 @@ const doneValue = (reads: SetupReads, step: CheckedStep): string => {
   }
   if (step === "host") {
     const host = activeHost(reads.hosts.data ?? []);
-    return host === undefined ? "Done" : `${host.name}, ${host.state}`;
+    if (host === undefined) return "Done";
+    return (
+      <>
+        <HostLink tenantId={tenantId} hostId={host.hostId} />, {host.state}
+      </>
+    );
   }
   if (step === "claude") return claudeGrant(reads.grants.data ?? []) === undefined ? "Done" : "Connected";
   const ready = readyPersona(reads.personas.data ?? [], reads.sets.data ?? [], reads.catalog.data ?? [], Date.now());
-  return ready.kind === "Ready" ? `${ready.persona.name}, ready` : "Done";
+  if (ready.kind !== "Ready") return "Done";
+  return (
+    <>
+      <PersonaLink tenantId={tenantId} personaId={ready.persona.personaId} />, ready
+    </>
+  );
 };
 
 const rowValue = (tenantId: string, reads: SetupReads, step: CheckedStep): ReactNode => {
   const state = reads.states[step];
   if (state.kind === "Loading") return <Skeleton className="h-4 w-32" />;
   if (state.kind === "Failed") return <ProblemBlock error={state.error} onRetry={state.retry} />;
-  if (state.done) return doneValue(reads, step);
+  if (state.done) return doneValue(tenantId, reads, step);
   return (
     <>
       Not done.{" "}

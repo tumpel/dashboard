@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ProblemBlock } from "../components/problem-block";
+import { DimensionValue } from "../components/references";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { useClock } from "../context";
@@ -69,7 +70,13 @@ const TileBody = ({ tenantId, tile }: { tenantId: string; tile: MetricTile }) =>
           <tbody>
             {latest.map(({ group, point }) => (
               <tr key={groupLabel(group)}>
-                <td className="font-mono text-[13px]">{groupLabel(group)}</td>
+                <td className="font-mono text-[13px]">
+                  {group[tile.groupBy] === undefined ? (
+                    groupLabel(group)
+                  ) : (
+                    <DimensionValue tenantId={tenantId} dimension={tile.groupBy} value={group[tile.groupBy] ?? ""} />
+                  )}
+                </td>
                 {tile.stats.map((stat) => (
                   <td key={stat} className="text-right font-semibold tabular-nums">
                     {formatValue(statOf(point, stat), series.data.unit, stat)}

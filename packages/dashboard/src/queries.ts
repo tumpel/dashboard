@@ -25,6 +25,7 @@ import type {
   PersonaSummary,
   SessionView,
   TenantEvent,
+  TriggerSummary,
   TurnSummary,
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
@@ -394,10 +395,16 @@ export const triggerKeys = {
   refused: (tenantId: string, triggerId: string | null) => [tenantId, "refusedStarts", triggerId ?? "all"] as const,
 };
 
-export const useTriggers = (tenantId: string) => {
+export const useTriggers = (tenantId: string, staleTime: number | SharedReadAge<TriggerSummary> = 0) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: triggerKeys.list(tenantId), queryFn: () => api.listTriggers() });
+  return useQuery({ queryKey: triggerKeys.list(tenantId), queryFn: () => api.listTriggers(), staleTime });
 };
+
+export const useSharedTriggers = (tenantId: string, triggerId: string) =>
+  useTriggers(
+    tenantId,
+    loadedOnceWith((trigger) => trigger.triggerId === triggerId),
+  );
 
 export const useTrigger = (tenantId: string, triggerId: string) => {
   const api = useTenantApi(tenantId);

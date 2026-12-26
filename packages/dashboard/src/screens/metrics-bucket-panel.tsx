@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { ProblemBlock } from "../components/problem-block";
+import { DimensionValue, SessionLink } from "../components/references";
 import { PhaseBars } from "../components/startup-waterfall";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
@@ -124,10 +125,18 @@ const PanelBody = ({
                     <PhaseBars bars={waterfall.bars} totalSeconds={waterfall.totalSeconds} thin />
                   )}
                   <div className="text-xs text-muted-foreground">
-                    {DIMENSION_COLUMNS.flatMap((dimension) => {
-                      const value = item.dimensions[dimension];
-                      return value === undefined ? [] : [dimension === "hostId" ? hostNames(value) : value];
-                    }).join(" · ")}
+                    {DIMENSION_COLUMNS.filter((dimension) => item.dimensions[dimension] !== undefined).map(
+                      (dimension, index) => (
+                        <Fragment key={dimension}>
+                          {index > 0 && " · "}
+                          <DimensionValue
+                            tenantId={tenantId}
+                            dimension={dimension}
+                            value={item.dimensions[dimension] ?? ""}
+                          />
+                        </Fragment>
+                      ),
+                    )}
                   </div>
                   <Link
                     to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
@@ -136,13 +145,7 @@ const PanelBody = ({
                   >
                     {item.turnId}
                   </Link>
-                  <Link
-                    to="/t/$tenantId/sessions/$sessionId"
-                    params={{ tenantId, sessionId: item.sessionId }}
-                    className="font-mono text-xs text-muted-foreground hover:underline"
-                  >
-                    {item.sessionId}
-                  </Link>
+                  <SessionLink tenantId={tenantId} sessionId={item.sessionId} />
                 </li>
               );
             })}

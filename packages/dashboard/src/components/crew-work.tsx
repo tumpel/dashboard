@@ -6,12 +6,11 @@ import { useForeman, useResumeWork } from "../crew-queries";
 import { pauseWording } from "../crew-work";
 import { relativeTime, sessionLabel } from "../fleet";
 import { ProblemBlock } from "./problem-block";
+import { TEXT_LINK } from "./references";
 import { StateLabel } from "./state-label";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
-
-export const TEXT_LINK = "text-primary underline-offset-4 hover:underline";
 
 export const WorkItemLink = ({ work }: { work: SubscriptionSummary }) =>
   work.spineItem === undefined ? (

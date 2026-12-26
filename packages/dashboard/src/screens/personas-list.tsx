@@ -13,6 +13,7 @@ import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { SecretSetLink } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
@@ -52,20 +53,22 @@ const columnsFor = (tenantId: string) => [
     id: "harness",
     header: "Harness",
     cell: ({ row }) => (
-      <Badge className="max-w-full whitespace-normal break-all">{HARNESS_LABELS[row.original.persona.harness]}</Badge>
+      <Badge
+        className="max-w-full whitespace-normal break-all"
+        render={<Link to="/t/$tenantId/harnesses" params={{ tenantId }} />}
+      >
+        {HARNESS_LABELS[row.original.persona.harness]}
+      </Badge>
     ),
   }),
   column.display({
     id: "secretSet",
     header: "Secret set",
     cell: ({ row }) => (
-      <Link
-        to="/t/$tenantId/secrets/$secretSetId"
-        params={{ tenantId, secretSetId: row.original.persona.secretSetId }}
-        className="wrap-anywhere hover:underline"
-      >
-        {row.original.secretSetName}
-      </Link>
+      <SecretSetLink
+        tenantId={tenantId}
+        secretSet={{ secretSetId: row.original.persona.secretSetId, name: row.original.secretSetName }}
+      />
     ),
   }),
   column.display({

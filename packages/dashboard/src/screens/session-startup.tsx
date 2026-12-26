@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { SessionSummary } from "../api/port";
 import { Nothing } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
@@ -14,11 +14,11 @@ const STARTUP_METRIC = "turn.startup";
 export const SessionStartup = ({
   tenantId,
   session,
-  turnName,
+  turnLink,
 }: {
   tenantId: string;
   session: SessionSummary;
-  turnName: (turnId: string) => string;
+  turnLink: (turnId: string) => ReactNode;
 }) => {
   const [openedAt] = useState(useClock());
   const until = Math.max(openedAt, session.updatedAt);
@@ -33,5 +33,5 @@ export const SessionStartup = ({
     return <Skeleton className="h-16 w-full" />;
   const turns = waterfalls(phases.data ?? [], startups.data ?? []);
   if (turns.length === 0) return <Nothing>No startup times yet. A turn reports them once it has started.</Nothing>;
-  return <StartupWaterfall turns={turns} labelOf={turnName} />;
+  return <StartupWaterfall turns={turns} labelOf={turnLink} />;
 };
