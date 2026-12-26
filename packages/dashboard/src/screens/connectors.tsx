@@ -581,7 +581,7 @@ const RowActions = ({
 
 const column = createColumnHelper<Connector>();
 
-const SORTS = { name: byText("Name", "Connector") };
+const SORTS = { name: byText("Name", "Connector"), status: byText("Status", "Status") };
 
 const MOBILE_CELL: MobileCell = { name: "primary", status: "summary", actions: "action" };
 

@@ -148,6 +148,7 @@ const designed = (
       origin: { kind: "Prompt" },
       startedBy: { kind: "Person", principalId: "prn_placeholder01" },
       tags: [],
+      boxMemoryMib: 4096,
       harness: "ClaudeCode",
       harnessVersion: "2.1.4",
       model: "claude-opus-5-6",

@@ -114,7 +114,7 @@ const RevokeInvitationDialog = ({
 
 const memberColumn = createColumnHelper<Member>();
 
-const MEMBER_SORTS = { email: byText("Email", "Email") };
+const MEMBER_SORTS = { email: byText("Email", "Email"), role: byText("Role", "Role") };
 
 const MEMBER_MOBILE: MobileCell = {
   email: "primary",
@@ -159,6 +159,7 @@ const invitationColumn = createColumnHelper<Invitation>();
 
 const INVITATION_SORTS = {
   email: byText("Email", "Email"),
+  role: byText("Role", "Role"),
   invited: byTime("Created", "Invited"),
   expires: bySoonest("Expires", "Expires"),
 };

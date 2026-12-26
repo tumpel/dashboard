@@ -28,7 +28,12 @@ const MOBILE_CELL: MobileCell = {
   provider: "summary",
 };
 
-const SORTS = { name: byText("Name", "Arbiter"), updated: byTime("Updated", "Updated") };
+const SORTS = {
+  name: byText("Name", "Arbiter"),
+  provider: byText("Provider", "Provider"),
+  model: byText("Model", "Model"),
+  updated: byTime("Updated", "Updated"),
+};
 
 const columnsFor = (tenantId: string) => [
   column.display({

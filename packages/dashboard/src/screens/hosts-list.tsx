@@ -14,7 +14,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
 import { formatTime, freeSlots, HOST_STATES, usageByHost } from "../fleet";
-import { byText, type ListSearch, useListPage, useListSearch } from "../list-search";
+import { byText, byTime, type ListSearch, useListPage, useListSearch } from "../list-search";
 import { keys, useHostUsage } from "../queries";
 import { EnrolHostDialog } from "./enrol-host";
 
@@ -68,7 +68,11 @@ const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host:
   );
 };
 
-const SORTS = { name: byText("Name", "Host") };
+const SORTS = {
+  name: byText("Name", "Host"),
+  state: byText("State", "State"),
+  report: byTime("LastReport", "Last report"),
+};
 
 const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Host) => void) => [
   column.display({

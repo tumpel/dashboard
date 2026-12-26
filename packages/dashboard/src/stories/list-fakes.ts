@@ -16,9 +16,17 @@ const ORDER_FIELDS: Record<string, string> = {
   Updated: "updatedAt",
   LastUsed: "lastUsedAt",
   Expires: "expiresAt",
+  State: "state",
+  LastReport: "heardAt",
+  Role: "role",
+  Provider: "provider",
+  Model: "model",
+  Repository: "repository",
+  Branch: "branch",
+  AutomaticBuilds: "automaticBuilds",
 };
 
-const SEARCH_FIELDS = ["name", "email", "harness", "url", "model"];
+const SEARCH_FIELDS = ["name", "email", "harness", "url", "model", "repository"];
 
 export const fakePage =
   <T extends object>(read: () => Promise<T[]>) =>

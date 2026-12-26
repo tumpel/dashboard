@@ -30,6 +30,7 @@ const MOBILE_CELL: MobileCell = {
 const SORTS = {
   name: byText("Name", "Persona"),
   harness: byText("Harness", "Harness"),
+  used: byTime("LastUsed", "Last used"),
   updated: byTime("Updated", "Updated"),
 };
 
@@ -80,6 +81,18 @@ const columnsFor = (tenantId: string) => [
         <span className="whitespace-nowrap">
           {files.length}, {formatKib(total)}
         </span>
+      );
+    },
+  }),
+  column.display({
+    id: "used",
+    header: "Last used",
+    cell: ({ row }) => {
+      const { lastUsedAt } = row.original.persona;
+      return lastUsedAt === undefined ? (
+        <span className="text-muted-foreground">never</span>
+      ) : (
+        <span className="whitespace-nowrap">{formatMinute(lastUsedAt)}</span>
       );
     },
   }),

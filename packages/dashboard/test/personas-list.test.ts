@@ -8,7 +8,7 @@ import { page } from "./page.ts";
 
 const { act } = await import("react");
 
-test("a link to the personas opens its search, order and page, and a row shows every secret set", async (t) => {
+test("a link to the personas opens its search, order and page, a row shows every secret set and the table sorts by last use", async (t) => {
   const planner = {
     personaId: "prs_a",
     tenantId: "tnt_a",
@@ -77,7 +77,7 @@ test("a link to the personas opens its search, order and page, and a row shows e
   root = app.root;
 
   const row = (await screen.findByRole("link", { name: "github" }, { timeout: 20_000 })).closest("tr");
-  assert.match(row?.textContent ?? "", /planner.*anthropic, github/);
+  assert.match(row?.textContent ?? "", /planner.*anthropic, github.*never/);
   assert.deepEqual(reads, [{ search: "plan", order: "NameAscending", after: "cursor-2", limit: "25" }]);
   assert.equal(screen.getByRole("columnheader", { name: "Persona" }).getAttribute("aria-sort"), "ascending");
   assert.ok(screen.getByText("51 to 51"));
@@ -95,4 +95,6 @@ test("a link to the personas opens its search, order and page, and a row shows e
     assert.equal(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled"), "true");
     assert.equal(app.client.isFetching(), 0);
   });
+  fireEvent.click(screen.getByRole("button", { name: "Last used" }));
+  await waitFor(() => assert.deepEqual(reads.at(-1), { search: "plan", order: "LastUsedDescending", limit: "25" }));
 });

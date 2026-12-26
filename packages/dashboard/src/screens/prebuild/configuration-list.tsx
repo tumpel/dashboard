@@ -8,7 +8,7 @@ import { PageHeader } from "../../components/page-header";
 import { BranchLink } from "../../components/references";
 import { Button } from "../../components/ui/button";
 import { formatMinute } from "../../fleet";
-import { byTime, type ListSearch } from "../../list-search";
+import { byAmount, byText, byTime, type ListSearch } from "../../list-search";
 import { type PrebuildConfiguration, repositoryName } from "./model";
 import { PrebuildStatusBadge } from "./status";
 
@@ -20,7 +20,17 @@ export interface ConfigurationRow {
 
 const column = createColumnHelper<ConfigurationRow>();
 
-export const CONFIGURATION_SORTS = { updated: byTime("Updated", "Updated") };
+export const CONFIGURATION_SORTS = {
+  repository: byText("Repository", "Repository"),
+  status: byText("Status", "Status"),
+  branch: byText("Branch", "Branch"),
+  newest: byTime("NewestPrebuild", "Newest prebuild"),
+  builds: {
+    ...byAmount("AutomaticBuilds", "Builds on merge"),
+    labels: { ascending: "Builds on merge, off first", descending: "Builds on merge, on first" },
+  },
+  updated: byTime("Updated", "Updated"),
+};
 
 const MOBILE_CELL: MobileCell = {
   repository: "primary",
@@ -138,6 +148,7 @@ export const ConfigurationList = ({
         mobileCell={MOBILE_CELL}
         noun="repository"
         plural="repositories"
+        hint="Search repository"
       />
     )}
   </>

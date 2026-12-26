@@ -21,7 +21,7 @@ import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
 import { formatMinute } from "../fleet";
-import { byText, byTime, useListPage, useListSearch } from "../list-search";
+import { bySoonest, byText, byTime, useListPage, useListSearch } from "../list-search";
 import { triggerKeys, useConnectors, useOwner, useRefusedStarts, useSessions } from "../queries";
 import { eventLabel, isSchedule, lastRunText, runsOf, scheduleWhenText } from "../triggers";
 
@@ -76,7 +76,12 @@ const EventReads = ({ tenantId }: { tenantId: string }) => {
 
 const column = createColumnHelper<TriggerSummary>();
 
-const SORTS = { name: byText("Name", "Trigger"), updated: byTime("Updated", "Updated") };
+const SORTS = {
+  name: byText("Name", "Trigger"),
+  next: bySoonest("NextRun", "Next run"),
+  last: byTime("LastRun", "Last run"),
+  updated: byTime("Updated", "Updated"),
+};
 
 const columnsFor = (tenantId: string) => [
   column.display({
