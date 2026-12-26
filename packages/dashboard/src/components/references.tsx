@@ -5,6 +5,7 @@ import type { Arbiter, Connector, TriggerSummary } from "../api/port";
 import { DELETED_PERSONA, repositoryLabel } from "../fleet";
 import { cn } from "../lib";
 import { useSharedHosts, useSharedPersonas, useSharedTriggers } from "../queries";
+import { searchTextOf } from "../repository-picker";
 import { filterParts, sourceLabel } from "../triggers";
 import { Skeleton } from "./ui/skeleton";
 
@@ -42,7 +43,7 @@ export const HostLink = ({ tenantId, hostId }: { tenantId: string; hostId: strin
   const hosts = useSharedHosts(tenantId, hostId);
   if (hosts.isPending) return <NameSkeleton />;
   const host = hosts.data?.find((each) => each.hostId === hostId);
-  if (hosts.data !== undefined && host === undefined) return "Removed host";
+  if (hosts.data !== undefined && host === undefined) return hostId;
   return (
     <Link to="/t/$tenantId/hosts/$hostId" params={{ tenantId, hostId }} className={NAME_LINK}>
       {host?.name ?? hostId}
@@ -163,7 +164,7 @@ const GitHubLink = ({ href, children }: { href: string; children: ReactNode }) =
 );
 
 export const RepositoryLink = ({ repository }: { repository: string }) => (
-  <GitHubLink href={repository}>{repositoryLabel(repository)}</GitHubLink>
+  <GitHubLink href={`https://github.com/${searchTextOf(repository)}`}>{repositoryLabel(repository)}</GitHubLink>
 );
 
 export const TriggerFilter = ({ source }: { source: TriggerSummary["source"] }) =>
@@ -175,21 +176,16 @@ export const TriggerFilter = ({ source }: { source: TriggerSummary["source"] }) 
         : part.names.map((name, position) => (
             <Fragment key={name}>
               {position > 0 && " or "}
-              <RepositoryLink repository={`https://github.com/${name}`} />
+              <RepositoryLink repository={name} />
             </Fragment>
           ))}
     </Fragment>
   ));
 
-const repositoryPage = (repository: string, path: string): string =>
-  `${repository.replace(/\/$/, "").replace(/\.git$/, "")}/${path}`;
-
 export const BranchLink = ({ repository, branch }: { repository: string; branch: string }) => (
-  <GitHubLink href={repositoryPage(repository, `tree/${branch.split("/").map(encodeURIComponent).join("/")}`)}>
-    {branch}
-  </GitHubLink>
+  <GitHubLink href={`${repository}/tree/${branch.split("/").map(encodeURIComponent).join("/")}`}>{branch}</GitHubLink>
 );
 
 export const CommitLink = ({ repository, sha }: { repository: string; sha: string }) => (
-  <GitHubLink href={repositoryPage(repository, `commit/${sha}`)}>{sha.slice(0, 7)}</GitHubLink>
+  <GitHubLink href={`${repository}/commit/${sha}`}>{sha.slice(0, 7)}</GitHubLink>
 );

@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
@@ -46,6 +46,7 @@ const SenderLink = ({
   sentBy: TurnSummary["sender"];
   sender: Sender;
 }) => {
+  const filters = useSearch({ from: "/t/$tenantId/sessions" });
   if (sentBy?.kind === "Trigger") return <TriggerLink tenantId={tenantId} triggerId={sentBy.triggerId} />;
   if (sentBy?.kind === "Turn") {
     const { sessionId, turnId } = sentBy;
@@ -53,6 +54,7 @@ const SenderLink = ({
       <Link
         to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
         params={{ tenantId, sessionId, turnId }}
+        search={({ compact }) => ({ ...filters, compact, panel: [] })}
         className={TEXT_LINK}
       >
         {sender}

@@ -13,6 +13,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { type GitHubReturn, gitHubReturnOf, gitHubReturnUrl } from "../github-return";
 import { useConnections, useGitHubConnection, useGitHubInstallations, useOwner, useSecretSets } from "../queries";
 import { GitHubDisconnectDialog } from "./connection-dialogs";
+import { holdsOpenRouterKey } from "./openrouter-connect";
 
 const ConnectionCard = ({
   mark,
@@ -125,9 +126,7 @@ const GitHubCard = ({
 
 const OpenRouterCard = ({ tenantId, summary }: { tenantId: string; summary: ConnectionSummary }) => {
   const secretSets = useSecretSets(tenantId);
-  const holders = secretSets.data?.filter((set) =>
-    set.keys.some((key) => key.kind === "ApiKey" && key.provider === "OpenRouter"),
-  );
+  const holders = secretSets.data?.filter(holdsOpenRouterKey);
   const known = summary.state !== "Unrecognised";
   const body = () => {
     if (!known) {
