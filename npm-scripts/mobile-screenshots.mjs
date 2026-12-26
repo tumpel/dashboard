@@ -94,6 +94,7 @@ const answerWaitingSession = async (page) => {
     harness: "ClaudeCode",
     harnessVersion: "2.1.4",
     boxRetention: "Auto",
+    boxMemoryMib: 4096,
     state: "Idle",
     lastTurnId: "trn_ses_waiting_8",
     lastTurnAt: "2026-11-15T13:00:00Z",
