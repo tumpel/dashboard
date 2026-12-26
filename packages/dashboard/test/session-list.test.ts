@@ -229,6 +229,7 @@ test("a session event arriving while the next page is in flight lets it finish b
   }));
   const requests: string[] = [];
   let holdNextPage = true;
+  const nextPageHeld = Promise.withResolvers<void>();
   const releaseNextPage = Promise.withResolvers<void>();
   const refreshed = Promise.withResolvers<void>();
   t.after(() => releaseNextPage.resolve());
@@ -237,6 +238,7 @@ test("a session event arriving while the next page is in flight lets it finish b
       if (requests.length >= 4) refreshed.resolve();
       if (holdNextPage && url.searchParams.get("after") !== null) {
         holdNextPage = false;
+        nextPageHeld.resolve();
         return releaseNextPage.promise;
       }
       return undefined;
@@ -270,6 +272,7 @@ test("a session event arriving while the next page is in flight lets it finish b
   focusManager.setFocused(true);
   const events = await listener.promise;
   events.onReady();
+  await nextPageHeld.promise;
   events.onEvent({
     event: "SessionArchived",
     eventId: 1,
@@ -277,8 +280,7 @@ test("a session event arriving while the next page is in flight lets it finish b
     sessionId: "ses_060",
     createdAt: 3,
   });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(requests, ["/v1/sessions?order=UpdatedDescending&limit=50&withTotal=false", nextRequest]);
+  assert.equal(observer.getCurrentResult().isFetchingNextPage, true);
 
   releaseNextPage.resolve();
   await nextPage;

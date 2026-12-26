@@ -111,16 +111,29 @@ export const useListSearch = <Order extends string>(
 
 export type ListSearch = Omit<ReturnType<typeof useListSearch<string>>, "query">;
 
+export interface TablePage<T> extends ListPage<T> {
+  before: number;
+}
+
+export const rangeText = ({ before, items, total }: TablePage<unknown>): string => {
+  if (total === undefined) return `${before + 1} to ${before + items.length}`;
+  const skipped = Math.min(before, total - items.length);
+  return `${skipped + 1} to ${skipped + items.length} of ${total}`;
+};
+
 export const useListPage = <T, Query>(
   listKey: QueryKey,
   query: Query,
   read: (query: Query) => Promise<ListPage<T>>,
-  list: Pick<ListSearch, "narrowed">,
+  list: Pick<ListSearch, "narrowed" | "pages">,
 ) => {
   const page = useQuery({
     queryKey: [...listKey, "page", query],
-    queryFn: () => read(query),
-    placeholderData: (shown: ListPage<T> | undefined, previous) =>
+    queryFn: async (): Promise<TablePage<T>> => ({
+      ...(await read(query)),
+      before: list.pages.length * LIST_PAGE_SIZE,
+    }),
+    placeholderData: (shown: TablePage<T> | undefined, previous) =>
       previous?.queryKey[0] === listKey[0] ? shown : undefined,
   });
   return { ...page, isEmpty: page.data?.items.length === 0 && !page.isPlaceholderData && !list.narrowed };
@@ -139,7 +152,7 @@ export const arrange = <T>(
   { search, order }: Pick<ListSearch, "search" | "order">,
   sorts: Record<string, BrowserSort<T>>,
   textOf: (row: T) => string,
-): ListPage<T> => {
+): TablePage<T> => {
   const sort = Object.values(sorts).find(({ ascending, descending }) => order === ascending || order === descending);
   if (sort === undefined) throw new Error(`No column sorts by ${order}.`);
   const sign = order === sort.ascending ? 1 : -1;
@@ -148,5 +161,6 @@ export const arrange = <T>(
       .filter((row) => textOf(row).toLowerCase().includes(search.toLowerCase()))
       .sort((left, right) => compare(sort.value(left), sort.value(right), sign)),
     nextCursor: null,
+    before: 0,
   };
 };

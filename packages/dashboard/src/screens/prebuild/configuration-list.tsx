@@ -1,14 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
-import type { ListPage } from "../../api/port";
 import { EmptyState } from "../../components/empty-state";
 import { ListTable, type MobileCell } from "../../components/list-table";
 import { PageHeader } from "../../components/page-header";
 import { BranchLink } from "../../components/references";
 import { Button } from "../../components/ui/button";
 import { formatMinute } from "../../fleet";
-import { byAmount, byText, byTime, type ListSearch } from "../../list-search";
+import { byAmount, byText, byTime, type ListSearch, type TablePage } from "../../list-search";
 import { type PrebuildConfiguration, repositoryName } from "./model";
 import { PrebuildStatusBadge } from "./status";
 
@@ -112,7 +111,7 @@ export const ConfigurationList = ({
 }: {
   tenantId: string;
   list: ListSearch;
-  page: ListPage<ConfigurationRow> | undefined;
+  page: TablePage<ConfigurationRow> | undefined;
   isEmpty: boolean;
   refreshing: boolean;
   isOwner: boolean;

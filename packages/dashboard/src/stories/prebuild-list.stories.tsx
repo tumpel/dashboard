@@ -8,7 +8,7 @@ const Listed = ({ rows, isOwner }: { rows: ConfigurationRow[] | null; isOwner: b
   <ConfigurationList
     tenantId={TENANT_ID}
     list={useListSearch(CONFIGURATION_SORTS, "UpdatedDescending")}
-    page={rows === null ? undefined : { items: rows, nextCursor: null }}
+    page={rows === null ? undefined : { items: rows, nextCursor: null, before: 0 }}
     isEmpty={rows?.length === 0}
     refreshing={false}
     isOwner={isOwner}
