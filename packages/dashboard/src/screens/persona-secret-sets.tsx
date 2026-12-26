@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import type { HarnessCatalogEntry, KnownPersona, SecretSet } from "../api/port";
 import { HARNESS_LABELS } from "../catalog";
 import { ProblemBlock } from "../components/problem-block";
+import { SecretSetLink } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -12,18 +12,8 @@ import { Checkbox } from "../components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import { useTenantApi } from "../context";
 import { expiryDate } from "../fleet";
-import { accountsOf, contentsOf, knownKeys, replacedBy, withSecretSet } from "../persona-account";
+import { accountsOf, contentsOf, knownKeys, replacedBy } from "../persona-account";
 import { keys } from "../queries";
-
-const SecretSetLink = ({ tenantId, secretSet }: { tenantId: string; secretSet: SecretSet }) => (
-  <Link
-    to="/t/$tenantId/secrets/$secretSetId"
-    params={{ tenantId, secretSetId: secretSet.secretSetId }}
-    className="underline underline-offset-4 wrap-anywhere"
-  >
-    {secretSet.name}
-  </Link>
-);
 
 export const RunsOn = ({
   entry,
@@ -99,9 +89,11 @@ export const SecretSetChoices = ({
               className="mt-0.5"
               checked={checked}
               disabled={last}
-              onCheckedChange={() =>
-                onChange(checked ? chosenIds.filter((each) => each !== set.secretSetId) : withSecretSet(set, chosen))
-              }
+              onCheckedChange={() => {
+                const dropped = [set, ...replaced].map((each) => each.secretSetId);
+                const kept = chosenIds.filter((each) => !dropped.includes(each));
+                onChange(checked ? kept : [...kept, set.secretSetId]);
+              }}
             />
             <span className="grid min-w-0 gap-0.5">
               <span className="font-medium wrap-anywhere">{set.name}</span>

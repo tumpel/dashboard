@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import type { HarnessCatalogEntry, KnownSecretKey, KnownSecretSet, ModelProvider, SecretValue } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
+import { PROVIDER_LABELS } from "../catalog";
 import { ConnectSection } from "../components/connect-section";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
@@ -49,15 +50,6 @@ const CHOICES: { secret: SecretChoice; title: string; detail: string }[] = [
 ];
 
 const KIND_LABELS: Record<CredentialKind, string> = { ApiKey: "API key", SubscriptionToken: "Subscription token" };
-
-const PROVIDER_LABELS: Record<ModelProvider, string> = {
-  Anthropic: "Anthropic",
-  OpenAi: "OpenAI",
-  Mistral: "Mistral",
-  Google: "Google",
-  OpenRouter: "OpenRouter",
-  TypeSafe: "TypeSafe",
-};
 
 const StepCount = ({ step }: { step: number }) => <p className="text-sm text-muted-foreground">Step {step} of 3</p>;
 

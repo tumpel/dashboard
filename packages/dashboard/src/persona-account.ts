@@ -1,5 +1,6 @@
 import type { HarnessCatalogEntry, SecretKey, SecretSet } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
+import { PROVIDER_LABELS } from "./catalog.ts";
 
 type Credential = HarnessCatalogEntry["credentials"][number];
 type KnownKey = Exclude<SecretKey, { kind: "Unrecognised" }>;
@@ -9,16 +10,6 @@ export interface Account {
   secretSet: SecretSet;
   expiresAt: string | null;
 }
-
-const PROVIDER_LABELS: Record<Credential["provider"], string> = {
-  Anthropic: "Anthropic",
-  OpenAi: "OpenAI",
-  Mistral: "Mistral",
-  Google: "Google",
-  OpenRouter: "OpenRouter",
-  TypeSafe: "TypeSafe",
-  Unrecognised: UNRECOGNISED_LABEL,
-};
 
 const KIND_LABELS: Record<Credential["kind"], string> = {
   ApiKey: "API key",
@@ -39,11 +30,15 @@ export const accountsOf = (
 ): Account[] => {
   const held = secretSets.flatMap((secretSet) => knownKeys(secretSet).map((key) => ({ secretSet, key })));
   const matched = entry.credentials.flatMap((credential) => {
+    const named = held.find(({ key }) => key.name === credential.variable);
     const found =
-      held.find(({ key }) => key.name === credential.variable) ??
-      held.find(
-        ({ key }) => key.kind !== "Variable" && key.kind === credential.kind && key.provider === credential.provider,
-      );
+      credential.kind === "CredentialFile"
+        ? named
+        : (named ??
+          held.find(
+            ({ key }) =>
+              key.kind !== "Variable" && key.kind === credential.kind && key.provider === credential.provider,
+          ));
     return found === undefined ? [] : [{ credential, ...found }];
   });
   const used =
@@ -65,7 +60,8 @@ export const contentsOf = (secretSet: SecretSet): string => {
   const accounts = keys.flatMap((key) => (key.kind === "Variable" ? [] : [accountLabel(key)]));
   const variables = keys.length - accounts.length;
   const counted = variables === 0 ? [] : [variables === 1 ? "1 variable" : `${variables} variables`];
-  return [...accounts, ...counted].join(", ") || "Empty";
+  const unknown = keys.length < secretSet.keys.length ? [UNRECOGNISED_LABEL] : [];
+  return [...accounts, ...counted, ...unknown].join(", ") || "Empty";
 };
 
 const clashes = (left: SecretSet, right: SecretSet): boolean =>
@@ -79,8 +75,3 @@ const clashes = (left: SecretSet, right: SecretSet): boolean =>
 
 export const replacedBy = (secretSet: SecretSet, chosen: readonly SecretSet[]): SecretSet[] =>
   chosen.filter((other) => clashes(secretSet, other));
-
-export const withSecretSet = (secretSet: SecretSet, chosen: readonly SecretSet[]): string[] => {
-  const replaced = replacedBy(secretSet, chosen);
-  return [...chosen.filter((other) => !replaced.includes(other)), secretSet].map((set) => set.secretSetId);
-};

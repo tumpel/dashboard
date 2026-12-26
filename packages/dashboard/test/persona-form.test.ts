@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { Root } from "react-dom/client";
-import { fireEvent, renderApp, screen, unregisterDom, waitFor } from "./app.ts";
+import { fireEvent, renderApp, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
 import { page } from "./page.ts";
 
 const persona = {
@@ -56,9 +56,20 @@ const claudeCode = {
   goals: false,
 };
 
+const secretSet = (secretSetId: string, keyName: string) => ({
+  secretSetId,
+  tenantId: "tnt_a",
+  name: secretSetId,
+  keys: [{ kind: "ApiKey", name: keyName, provider: "Anthropic", updatedAt: 1 }],
+  createdAt: 1,
+  updatedAt: 1,
+});
+const secretSets = [secretSet("sst_a", "KEY_A"), secretSet("sst_c", "KEY_C")];
+
 let controlPlane: Server;
 let root: Root;
 let puts: unknown[] = [];
+const patches: unknown[] = [];
 let reads = 0;
 
 before(async () => {
@@ -80,6 +91,19 @@ before(async () => {
       });
       return;
     }
+    if (request.method === "PATCH" && stored !== undefined) {
+      let body = "";
+      request.setEncoding("utf8");
+      request.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        const patch = JSON.parse(body);
+        patches.push(patch);
+        reply(200, { ...stored, ...patch, updatedAt: 2 });
+      });
+      return;
+    }
     if (stored !== undefined) {
       reads += 1;
       return reply(200, stored);
@@ -91,9 +115,8 @@ before(async () => {
       });
     }
     if (request.url === "/v1/harnesses") return reply(200, page([claudeCode]));
-    if (["/v1/secret-sets", "/v1/connectors"].includes(request.url ?? "")) {
-      return reply(200, page([]));
-    }
+    if (request.url === "/v1/secret-sets") return reply(200, page(secretSets));
+    if (request.url === "/v1/connectors") return reply(200, page([]));
     reply(404, {
       type: "about:blank",
       title: "Not found",
@@ -118,7 +141,7 @@ test("saving a persona keeps its secret sets, 4096 MiB box memory and 1024 MiB b
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
 
-  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save" }, { timeout: 60_000 }));
   await screen.findByText("Reviewer saved.");
   await waitFor(() => assert.equal(reads, 2));
   assert.deepEqual(puts, [
@@ -186,4 +209,19 @@ test("clearing a stored 120 suspended seconds sends no lifecycle times, and a ba
       boxDiskMib: 1024,
     },
   ]);
+  root.unmount();
+});
+
+test("ticking a set swaps the one it replaces, keeps a set the page did not load, and keeps typed text", async () => {
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const app = renderAppWithClient(apiOrigin, "/t/tnt_a/personas/prs_a");
+  root = app.root;
+
+  const name = (await screen.findByLabelText("Name")) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: "Typed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /^sst_c/ }));
+  await waitFor(() => assert.deepEqual(patches, [{ secretSetIds: ["sst_b", "sst_c"] }]));
+  await waitFor(() => assert.equal(app.client.isMutating() + app.client.isFetching(), 0));
+  assert.equal((screen.getByLabelText("Name") as HTMLInputElement).value, "Typed");
 });

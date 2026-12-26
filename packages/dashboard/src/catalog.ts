@@ -12,6 +12,16 @@ export const HARNESS_LABELS: Record<HarnessCatalogEntry["harness"], string> = {
   Unrecognised: UNRECOGNISED_LABEL,
 };
 
+export const PROVIDER_LABELS: Record<HarnessCatalogEntry["credentials"][number]["provider"], string> = {
+  Anthropic: "Anthropic",
+  OpenAi: "OpenAI",
+  Mistral: "Mistral",
+  Google: "Google",
+  OpenRouter: "OpenRouter",
+  TypeSafe: "TypeSafe",
+  Unrecognised: UNRECOGNISED_LABEL,
+};
+
 export const catalogEntryOf = (
   catalog: readonly HarnessCatalogEntry[],
   harness: PersonaSummary["harness"],

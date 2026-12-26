@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HarnessCatalogEntry, SecretKey, SecretSet } from "../src/api/port.ts";
-import { accountsOf, withSecretSet } from "../src/persona-account.ts";
+import { accountsOf, replacedBy } from "../src/persona-account.ts";
 
 type Credential = HarnessCatalogEntry["credentials"][number];
 
@@ -60,7 +60,23 @@ test("a plain variable under the harness's own name is the account, and any othe
   assert.deepEqual(found("CatalogOrder", [cloudflare]), []);
 });
 
-test("picking a set drops every set that holds the same variable or provider and keeps the rest", () => {
+test("a login file counts only under the name the harness reads", () => {
+  const file = (name: string): SecretKey => ({
+    kind: "CredentialFile",
+    name,
+    provider: "OpenAi",
+    expiresAt: "2027-12-04T00:00:00Z",
+    updatedAt: 1,
+  });
+  const entry = {
+    credentialChoice: "CatalogOrder" as const,
+    credentials: [accepted("OpenAi", "CredentialFile", "CODEX_AUTH_JSON")],
+  };
+  assert.deepEqual(accountsOf(entry, [set("other", [file("OTHER_JSON")])]), []);
+  assert.equal(accountsOf(entry, [set("codex", [file("CODEX_AUTH_JSON")])])[0]?.label, "OpenAI login");
+});
+
+test("a set replaces every chosen set that holds the same variable or provider, and no other", () => {
   const personal = set("personal", [{ ...claude, name: "OTHER" }, variable("CLOUDFLARE_API_TOKEN")]);
-  assert.deepEqual(withSecretSet(personal, [cloudflare, team, router]), ["router", "personal"]);
+  assert.deepEqual(replacedBy(personal, [cloudflare, team, router]), [cloudflare, team]);
 });

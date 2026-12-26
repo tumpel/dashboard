@@ -23,6 +23,7 @@ import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { TEXT_LINK } from "../components/references";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -492,7 +493,7 @@ const PersonaEditor = ({
                   {secretSets.length === 0 && (
                     <p className="text-muted-foreground">
                       No secret set yet.{" "}
-                      <Link to="/t/$tenantId/secrets" params={{ tenantId }} className="underline underline-offset-4">
+                      <Link to="/t/$tenantId/secrets" params={{ tenantId }} className={TEXT_LINK}>
                         Create one
                       </Link>{" "}
                       first.
