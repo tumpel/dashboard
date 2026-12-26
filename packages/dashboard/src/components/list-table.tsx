@@ -6,9 +6,15 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import type { ListPage } from "../api/port";
 import { cn } from "../lib";
-import { type ColumnSort, LIST_PAGE_SIZE, type ListSearch, orderAfter, type SortDirection } from "../list-search";
+import {
+  type ColumnSort,
+  type ListSearch,
+  orderAfter,
+  rangeText,
+  type SortDirection,
+  type TablePage,
+} from "../list-search";
 import { ColumnsMenu } from "./columns-menu";
 import { LIST_SEARCH_WIDTH, SearchBox } from "./search-box";
 import { SortHead } from "./sort-head";
@@ -41,7 +47,7 @@ export const ListTable = <T,>({
   rowDetail,
 }: {
   list: ListSearch;
-  page: ListPage<T> | undefined;
+  page: TablePage<T> | undefined;
   refreshing?: boolean;
   columns: ColumnDef<T>[];
   keyOf: (row: T) => string;
@@ -69,9 +75,8 @@ export const ListTable = <T,>({
     if (pastEnd) change({ after: pages.slice(0, -1) }, true);
   }, [pastEnd, pages, change]);
   if (page === undefined || pastEnd) return <TableSkeleton rows={8} />;
-  const paged = pages.length > 0 || page.nextCursor !== null;
+  const paged = page.before > 0 || page.nextCursor !== null;
   const searchable = narrowed || refreshing || paged || rows.length >= SEARCH_FROM_ITEMS;
-  const first = pages.length * LIST_PAGE_SIZE + 1;
   const sortBy = (next: string) => {
     scroller.current?.scrollTo({ top: 0 });
     change({ order: next === standardOrder ? [] : [next] });
@@ -194,9 +199,7 @@ export const ListTable = <T,>({
       {rows.length > 0 && (
         <nav aria-label={`Pages of ${plural}`} className="flex items-center gap-2 text-sm text-muted-foreground">
           <span className="flex-1">
-            {paged
-              ? `${first} to ${first + rows.length - 1}${page.total === undefined ? "" : ` of ${page.total}`}`
-              : `${rows.length} ${rows.length === 1 ? noun : plural}`}
+            {paged ? rangeText(page) : `${rows.length} ${rows.length === 1 ? noun : plural}`}
           </span>
           {paged && (
             <>
