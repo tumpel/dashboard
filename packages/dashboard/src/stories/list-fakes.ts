@@ -27,7 +27,6 @@ const ORDER_FIELDS: Record<string, string> = {
   Branch: "branch",
   AutomaticBuilds: "automaticBuilds",
   Status: "status",
-  NewestPrebuild: "newestPrebuild",
   NextRun: "nextRun",
   LastRun: "lastRun",
 };
@@ -45,18 +44,15 @@ export const fakePage =
     const fieldsOf = (row: T) => new Map<string, unknown>(Object.entries(row));
     const field = ORDER_FIELDS[order.replace(/(A|De)scending$/, "")] ?? "";
     const sortValue = derived[field] ?? ((row: T) => fieldsOf(row).get(field));
-    const matching = (await read())
+    const rows = (await read())
       .filter((row) => state === undefined || fieldsOf(row).get("state") === state)
       .filter((row) =>
         SEARCH_FIELDS.map((key) => fieldsOf(row).get(key) ?? "")
           .join("\n")
           .toLowerCase()
           .includes(search.toLowerCase()),
-      );
-    const valued = await Promise.all(matching.map(async (row) => ({ row, value: await sortValue(row) })));
-    const rows = valued
-      .sort((left, right) => compare(left.value, right.value, order.endsWith("Descending") ? -1 : 1))
-      .map(({ row }) => row);
+      )
+      .sort((left, right) => compare(sortValue(left), sortValue(right), order.endsWith("Descending") ? -1 : 1));
     const start = Number(after ?? 0);
     return {
       items: rows.slice(start, start + limit),
@@ -77,10 +73,7 @@ export type FakePages =
 
 export const pageFakes = (api: Omit<TumpelApi, FakePages | "getSessionView">): Pick<TumpelApi, FakePages> => ({
   listHostPage: fakePage(api.listHosts),
-  listPrebuildConfigurationPage: fakePage(() => api.listPrebuildConfigurations(), {
-    status: ({ status }) => status.state,
-    newestPrebuild: async ({ repository }) => (await api.newestPrebuild(repository))?.startedAt,
-  }),
+  listPrebuildConfigurationPage: fakePage(() => api.listPrebuildConfigurations()),
   listPersonaPage: fakePage(api.listPersonas),
   listHarnessPage: fakePage(api.listHarnessCatalog),
   listArbiterPage: fakePage(api.listArbiters),
