@@ -66,6 +66,7 @@ export type Decoded<K extends DecodeKey> = Extract<ReturnType<typeof decode<K>>,
 export interface ListPage<T> {
   items: T[];
   nextCursor: string | null;
+  total?: number | undefined;
 }
 
 export type Host = Decoded<"HostSchema">;

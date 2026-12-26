@@ -30,22 +30,19 @@ const EventSource = ({ tenantId, trigger }: { tenantId: string; trigger: Trigger
   return <TriggerSourceLabel tenantId={tenantId} source={trigger.source} connectors={connectors.data ?? []} />;
 };
 
-const LastEventRun = ({ tenantId, triggerId }: { tenantId: string; triggerId: string }) => {
+const LastEventRun = ({ tenantId, trigger }: { tenantId: string; trigger: TriggerSummary }) => {
   const sessions = useSessions(tenantId);
   const refused = useRefusedStarts(tenantId, null);
-  const refusals = (refused.data ?? []).filter((event) => event.triggerId === triggerId);
-  const last = runsOf(triggerId, sessions.data ?? [], refusals)[0];
-  if (last === undefined)
-    return (
-      <span className="block whitespace-normal text-muted-foreground sm:w-24">
-        {sessions.hasNextPage ? "No run in loaded sessions" : "Never"}
-      </span>
-    );
-  const at = formatMinute(last.at);
+  const { triggerId, lastRunAt } = trigger;
+  const runs = runsOf(triggerId, sessions.data ?? [], refused.data ?? []);
+  const last = lastRunAt === undefined ? runs[0] : runs.find((run) => run.at === lastRunAt);
+  const ranAt = lastRunAt ?? last?.at;
+  if (ranAt === undefined) return <span className="block whitespace-normal text-muted-foreground sm:w-24">Never</span>;
+  const at = formatMinute(ranAt);
   return (
     <div className="grid justify-items-start gap-0.5 whitespace-normal sm:w-24">
-      <RunState run={last} />
-      {last.kind === "Session" ? (
+      {last !== undefined && <RunState run={last} />}
+      {last?.kind === "Session" ? (
         <Link
           to="/t/$tenantId/sessions/$sessionId"
           params={{ tenantId, sessionId: last.session.sessionId }}
@@ -167,7 +164,7 @@ const columnsFor = (tenantId: string) => [
     id: "last",
     header: "Last run",
     cell: ({ row: { original: trigger } }) => {
-      if (!isSchedule(trigger)) return <LastEventRun tenantId={tenantId} triggerId={trigger.triggerId} />;
+      if (!isSchedule(trigger)) return <LastEventRun tenantId={tenantId} trigger={trigger} />;
       const { lastRun } = trigger.source;
       return (
         <span className="block whitespace-normal sm:w-22">

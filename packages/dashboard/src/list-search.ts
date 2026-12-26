@@ -93,6 +93,7 @@ export const useListSearch = <Order extends string>(
     query: {
       order,
       limit: LIST_PAGE_SIZE,
+      withTotal: true,
       ...(search === "" ? {} : { search }),
       ...(after === undefined ? {} : { after }),
     },

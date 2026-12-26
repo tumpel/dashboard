@@ -100,6 +100,8 @@ const trigger = (fields: Record<string, unknown>) => ({
   ...fields,
 });
 
+const REFUSED_AT = Date.parse("2026-12-03T10:00:00Z");
+
 const githubTrigger = trigger({
   triggerId: "trg_github",
   name: "post-merge-review",
@@ -138,7 +140,8 @@ before(async () => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
-    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const path = url.pathname;
     if (request.method === "PATCH" && path === "/v1/triggers/trg_targeted") {
       let body = "";
       request.setEncoding("utf8");
@@ -170,11 +173,28 @@ before(async () => {
     if (path === "/v1/whoami") return reply(200, whoami);
     if (path === "/v1/personas") return reply(200, page([reviewer, persona]));
     if (path === "/v1/connectors") return reply(200, page([connector]));
-    if (path === "/v1/triggers") return reply(200, page([githubTrigger, connectorTrigger].map(withoutPrompt)));
+    if (path === "/v1/triggers")
+      return reply(
+        200,
+        page([
+          { ...withoutPrompt(githubTrigger), lastRunAt: REFUSED_AT },
+          { ...withoutPrompt(connectorTrigger), lastRunAt: Date.parse("2026-12-02T10:00:00Z") },
+          { ...withoutPrompt(targetedTrigger), lastRunAt: undefined },
+        ]),
+      );
     if (path === "/v1/triggers/trg_connector") return reply(200, connectorTrigger);
     if (path === "/v1/triggers/trg_targeted") return reply(200, targetedTrigger);
     if (path === "/v1/sessions") return reply(200, page([]));
-    if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
+    if (path === "/v1/events") {
+      const refusal = { code: "NoHostOnline", detail: "No host is online." };
+      const refused = { event: "TriggerStartRefused", eventId: 1, tenantId: "tnt_a", deliveryId: "delivery", refusal };
+      const kept = [
+        { ...refused, triggerId: "trg_github", createdAt: REFUSED_AT },
+        { ...refused, triggerId: "trg_targeted", createdAt: Date.parse("2026-12-01T10:00:00Z") },
+      ];
+      const events = url.searchParams.get("afterEventId") === "0" ? kept : [];
+      return reply(200, { events, lastEventId: 1 });
+    }
     if (path === "/v1/github-connection/repositories") return reply(200, page([]));
     reply(404, {
       type: "about:blank",
@@ -234,6 +254,9 @@ test("the trigger list shows both sources and the form edits an untargeted conne
     /scrape\.requested.*data\.kind holiday.*New session on owner\/scraper/,
   );
   assert.match(rowText("post-merge-review") ?? "", /GitHub.*pull_request.*Action closed.*New session/);
+  await waitFor(() => assert.match(rowText("post-merge-review") ?? "", /RefusedNo host is online\.2026-12-03/));
+  assert.match(rowText("scrape-on-request") ?? "", /2026-12-02/);
+  assert.match(rowText("wake-on-answer") ?? "", /RefusedNo host is online\.2026-12-01/);
 
   fireEvent.click(connectorLink);
   fireEvent.click(await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 }));
