@@ -106,6 +106,7 @@ const session = (sessionId: string, name: string, state: string, updatedAt: numb
     updatedAt: 2,
   },
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   createdAt: 1,
   updatedAt,
 });

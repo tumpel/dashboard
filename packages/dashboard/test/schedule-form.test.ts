@@ -69,6 +69,7 @@ const session = {
     updatedAt: 2,
   },
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   createdAt: 1,
   updatedAt: 1,
 };

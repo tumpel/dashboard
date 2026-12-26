@@ -153,6 +153,7 @@ const foreman = {
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",
+  boxMemoryMib: 4096,
   sessionLifecycle: {},
   resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
