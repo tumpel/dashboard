@@ -99,7 +99,9 @@ const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: S
             <TableCell data-label="Next run">{nextRunText(trigger.source.state)}</TableCell>
             <TableCell data-label="Last run">{lastRunText(trigger.source.lastRun)}</TableCell>
             <TableCell data-label="Target" className="max-w-64 whitespace-normal break-words">
-              <ScheduleTarget tenantId={tenantId} trigger={trigger} />
+              <span>
+                <ScheduleTarget tenantId={tenantId} trigger={trigger} />
+              </span>
             </TableCell>
           </TableRow>
         ))}

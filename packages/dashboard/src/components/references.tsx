@@ -147,7 +147,8 @@ export const TriggerSourceLabel = ({
 
 const GitHubLink = ({ href, children }: { href: string; children: ReactNode }) => (
   <a href={href} target="_blank" rel="noreferrer" className={NAME_LINK}>
-    {children} <ExternalLinkIcon className="inline size-3.5 align-[-0.125em]" aria-hidden />
+    {children}
+    <ExternalLinkIcon className="ml-1 inline size-3.5 shrink-0 align-[-0.125em]" aria-hidden />
   </a>
 );
 

@@ -17,7 +17,7 @@ export function RightPanel({
   children,
 }: {
   title: string;
-  description?: ReactNode;
+  description?: string;
   width?: "third" | "two-thirds";
   onClose: () => void;
   children: ReactNode;

@@ -71,6 +71,7 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
           "Last activity": relativeTime(session.updatedAt, now),
           Started: relativeTime(session.createdAt, now),
           "Started by": <StartedBy tenantId={tenantId} startedBy={session.startedBy} />,
+          Repository: <RepositoryLink repository={session.repository} />,
           Persona: <PersonaLink tenantId={tenantId} personaId={session.personaId} />,
           Harness: (
             <HarnessLink tenantId={tenantId}>
@@ -217,11 +218,7 @@ export const SessionPanel = ({
     );
   };
   return (
-    <RightPanel
-      title={sessionLabel(session)}
-      description={<RepositoryLink repository={session.repository} />}
-      onClose={onClose}
-    >
+    <RightPanel title={sessionLabel(session)} onClose={onClose}>
       <ReadSection title="Status" description="What the session is doing and where it runs.">
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
