@@ -152,9 +152,9 @@ const columnsFor = (tenantId: string) => [
     header: "Next run",
     cell: ({ row: { original: trigger } }) => {
       if (!isSchedule(trigger))
-        return <span className="block whitespace-normal text-muted-foreground sm:w-20">On the event</span>;
+        return <span className="block whitespace-normal text-muted-foreground sm:w-22">On the event</span>;
       if (trigger.source.state.kind !== "Armed") return <ScheduleStateBadge state={trigger.source.state} />;
-      return <span className="block whitespace-normal sm:w-20">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
+      return <span className="block whitespace-normal sm:w-22">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
     },
   }),
   column.display({
@@ -162,7 +162,7 @@ const columnsFor = (tenantId: string) => [
     header: "Last run",
     cell: ({ row: { original: trigger } }) =>
       isSchedule(trigger) ? (
-        <span className="block whitespace-normal sm:w-20">{lastRunText(trigger.source.lastRun).slice(0, 16)}</span>
+        <span className="block whitespace-normal sm:w-22">{lastRunText(trigger.source.lastRun).slice(0, 16)}</span>
       ) : (
         <LastEventRun tenantId={tenantId} triggerId={trigger.triggerId} />
       ),
@@ -171,7 +171,7 @@ const columnsFor = (tenantId: string) => [
     id: "updated",
     header: "Updated",
     cell: ({ row }) => (
-      <span className="block whitespace-normal sm:w-20">{formatTime(row.original.updatedAt).slice(0, 16)}</span>
+      <span className="block whitespace-normal sm:w-22">{formatTime(row.original.updatedAt).slice(0, 16)}</span>
     ),
   }),
 ];
