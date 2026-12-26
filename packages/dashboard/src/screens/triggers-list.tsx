@@ -34,10 +34,11 @@ const LastEventRun = ({ tenantId, trigger }: { tenantId: string; trigger: Trigge
   const sessions = useSessions(tenantId);
   const refused = useRefusedStarts(tenantId, null);
   const { triggerId, lastRunAt } = trigger;
-  if (lastRunAt === undefined)
-    return <span className="block whitespace-normal text-muted-foreground sm:w-24">Never</span>;
-  const last = runsOf(triggerId, sessions.data ?? [], refused.data ?? []).find((run) => run.at === lastRunAt);
-  const at = formatMinute(lastRunAt);
+  const runs = runsOf(triggerId, sessions.data ?? [], refused.data ?? []);
+  const last = lastRunAt === undefined ? runs[0] : runs.find((run) => run.at === lastRunAt);
+  const ranAt = lastRunAt ?? last?.at;
+  if (ranAt === undefined) return <span className="block whitespace-normal text-muted-foreground sm:w-24">Never</span>;
+  const at = formatMinute(ranAt);
   return (
     <div className="grid justify-items-start gap-0.5 whitespace-normal sm:w-24">
       {last !== undefined && <RunState run={last} />}

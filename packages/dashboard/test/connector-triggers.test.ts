@@ -187,9 +187,12 @@ before(async () => {
     if (path === "/v1/sessions") return reply(200, page([]));
     if (path === "/v1/events") {
       const refusal = { code: "NoHostOnline", detail: "No host is online." };
-      const refused = { event: "TriggerStartRefused", eventId: 1, tenantId: "tnt_a", triggerId: "trg_github" };
-      const event = { ...refused, createdAt: REFUSED_AT, deliveryId: "delivery", refusal };
-      const events = url.searchParams.get("afterEventId") === "0" ? [event] : [];
+      const refused = { event: "TriggerStartRefused", eventId: 1, tenantId: "tnt_a", deliveryId: "delivery", refusal };
+      const kept = [
+        { ...refused, triggerId: "trg_github", createdAt: REFUSED_AT },
+        { ...refused, triggerId: "trg_targeted", createdAt: Date.parse("2026-12-01T10:00:00Z") },
+      ];
+      const events = url.searchParams.get("afterEventId") === "0" ? kept : [];
       return reply(200, { events, lastEventId: 1 });
     }
     if (path === "/v1/github-connection/repositories") return reply(200, page([]));
@@ -253,7 +256,7 @@ test("the trigger list shows both sources and the form edits an untargeted conne
   assert.match(rowText("post-merge-review") ?? "", /GitHub.*pull_request.*Action closed.*New session/);
   await waitFor(() => assert.match(rowText("post-merge-review") ?? "", /RefusedNo host is online\.2026-12-03/));
   assert.match(rowText("scrape-on-request") ?? "", /2026-12-02/);
-  assert.match(rowText("wake-on-answer") ?? "", /Never/);
+  assert.match(rowText("wake-on-answer") ?? "", /RefusedNo host is online\.2026-12-01/);
 
   fireEvent.click(connectorLink);
   fireEvent.click(await screen.findByRole("link", { name: "Edit" }, { timeout: 10_000 }));
