@@ -100,7 +100,10 @@ export const NoKnownAccount: Story = {
 export const ModelPicksAccount: Story = {
   args: {
     path: tenantPath("/personas/prs_placeholder01"),
-    api: holding(["anthropic-api", "openrouter"], { harness: "OpenCode", files: [] }),
+    api: {
+      ...holding(["anthropic-api", "openrouter"]),
+      listHarnessCatalog: async () => CATALOG.map((entry) => ({ ...entry, credentialChoice: "ModelProvider" })),
+    },
   },
 };
 

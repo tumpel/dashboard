@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { HarnessCatalogEntry, KnownPersona, SecretSet } from "../api/port";
 import { HARNESS_LABELS } from "../catalog";
 import { ProblemBlock } from "../components/problem-block";
@@ -12,7 +12,7 @@ import { Checkbox } from "../components/ui/checkbox";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import { useTenantApi } from "../context";
 import { expiryDate } from "../fleet";
-import { accountsOf, clashesOf, contentsOf, knownKeys, withSecretSet } from "../persona-account";
+import { accountsOf, contentsOf, knownKeys, replacedBy, withSecretSet } from "../persona-account";
 import { keys } from "../queries";
 
 const SecretSetLink = ({ tenantId, secretSet }: { tenantId: string; secretSet: SecretSet }) => (
@@ -26,13 +26,13 @@ const SecretSetLink = ({ tenantId, secretSet }: { tenantId: string; secretSet: S
 );
 
 export const RunsOn = ({
-  tenantId,
   entry,
   secretSets,
+  nameOf = (secretSet) => secretSet.name,
 }: {
-  tenantId: string;
   entry: HarnessCatalogEntry;
   secretSets: SecretSet[];
+  nameOf?: (secretSet: SecretSet) => ReactNode;
 }) => {
   const accounts = accountsOf(entry, secretSets);
   const now = Date.now();
@@ -42,7 +42,7 @@ export const RunsOn = ({
       <div className="grid gap-1">
         <p className="font-medium">No account that {HARNESS_LABELS[entry.harness]} knows</p>
         {names.length > 0 && (
-          <p className="text-muted-foreground wrap-anywhere">Sessions get {names.join(", ")} as variables.</p>
+          <p className="text-muted-foreground wrap-anywhere">Sessions still get {names.join(", ")}.</p>
         )}
       </div>
     );
@@ -52,9 +52,7 @@ export const RunsOn = ({
       {accounts.map((account) => (
         <div key={account.label} className="grid justify-items-start gap-1">
           <p className="text-base font-medium">{account.label}</p>
-          <p className="text-muted-foreground">
-            from <SecretSetLink tenantId={tenantId} secretSet={account.secretSet} />
-          </p>
+          <p className="text-muted-foreground">from {nameOf(account.secretSet)}</p>
           {account.expiresAt !== null && Date.parse(account.expiresAt) <= now && (
             <Badge variant="destructive">Expired {expiryDate(account.expiresAt)}</Badge>
           )}
@@ -68,10 +66,12 @@ export const RunsOn = ({
 export const SecretSetChoices = ({
   secretSets,
   chosenIds,
+  keepsOne,
   onChange,
 }: {
   secretSets: SecretSet[];
   chosenIds: string[];
+  keepsOne: boolean;
   onChange: (secretSetIds: string[]) => void;
 }) => {
   const id = useId();
@@ -85,8 +85,8 @@ export const SecretSetChoices = ({
     <div className="grid gap-1">
       {chosenFirst.map((set) => {
         const checked = chosenIds.includes(set.secretSetId);
-        const last = checked && chosenIds.length === 1;
-        const clashes = checked ? [] : clashesOf(set, chosen);
+        const last = keepsOne && checked && chosenIds.length === 1;
+        const replaced = checked ? [] : replacedBy(set, chosen);
         const inputId = `${id}-${set.secretSetId}`;
         return (
           <label
@@ -111,11 +111,11 @@ export const SecretSetChoices = ({
                   A persona needs a secret set. Pick another one first.
                 </span>
               )}
-              {clashes.map((clash) => (
-                <span key={clash.secretSet.secretSetId} className="text-xs wrap-anywhere">
-                  Replaces {clash.secretSet.name}: both hold {clash.both}.
+              {replaced.length > 0 && (
+                <span className="text-xs wrap-anywhere">
+                  Replaces {replaced.map((other) => other.name).join(" and ")}
                 </span>
-              ))}
+              )}
             </span>
           </label>
         );
@@ -149,7 +149,6 @@ export const PersonaSecretSetsCard = ({
   });
   const chosenIds = save.isPending ? save.variables : persona.secretSetIds;
   const chosen = secretSets.filter((set) => chosenIds.includes(set.secretSetId));
-  const runsOn = entry !== undefined && <RunsOn tenantId={tenantId} entry={entry} secretSets={chosen} />;
   return (
     <Card>
       <CardHeader>
@@ -161,7 +160,13 @@ export const PersonaSecretSetsCard = ({
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {runsOn}
+        {entry !== undefined && (
+          <RunsOn
+            entry={entry}
+            secretSets={chosen}
+            nameOf={(set) => <SecretSetLink tenantId={tenantId} secretSet={set} />}
+          />
+        )}
         <div className="grid gap-1">
           <h3 className="text-muted-foreground">Secret sets</h3>
           <ul className="grid gap-1">
@@ -185,10 +190,15 @@ export const PersonaSecretSetsCard = ({
             <SheetTitle className="text-[17px] font-semibold">Runs on</SheetTitle>
             <SheetDescription>Each change saves at once. Sessions use it from their next turn.</SheetDescription>
           </SheetHeader>
-          {runsOn}
+          {entry !== undefined && <RunsOn entry={entry} secretSets={chosen} />}
           <fieldset>
             <legend className="mb-1 font-medium">Secret sets</legend>
-            <SecretSetChoices secretSets={secretSets} chosenIds={chosenIds} onChange={(ids) => save.mutate(ids)} />
+            <SecretSetChoices
+              secretSets={secretSets}
+              chosenIds={chosenIds}
+              keepsOne
+              onChange={(ids) => save.mutate(ids)}
+            />
           </fieldset>
           {save.isError && <ProblemBlock error={save.error} onRetry={() => save.mutate(save.variables)} />}
         </SheetContent>

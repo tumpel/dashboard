@@ -12,7 +12,7 @@ const persona = {
   name: "Reviewer",
   harness: "ClaudeCode",
   secretSetId: "sst_a",
-  secretSetIds: ["sst_a"],
+  secretSetIds: ["sst_a", "sst_b"],
   connectorIds: [],
   toolIds: [],
   boxRetention: "Auto",

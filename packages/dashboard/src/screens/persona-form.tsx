@@ -501,6 +501,7 @@ const PersonaEditor = ({
                   <SecretSetChoices
                     secretSets={secretSets}
                     chosenIds={secretSetIds}
+                    keepsOne={false}
                     onChange={(chosen) => edit(() => setSecretSetIds(chosen))}
                   />
                 </fieldset>
@@ -509,7 +510,6 @@ const PersonaEditor = ({
                 <div className="grid gap-1 text-sm">
                   <h3 className="text-muted-foreground">Runs on</h3>
                   <RunsOn
-                    tenantId={tenantId}
                     entry={entry}
                     secretSets={secretSets.filter((set) => secretSetIds.includes(set.secretSetId))}
                   />

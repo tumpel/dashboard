@@ -68,27 +68,19 @@ export const contentsOf = (secretSet: SecretSet): string => {
   return [...accounts, ...counted].join(", ") || "Empty";
 };
 
-export interface Clash {
-  secretSet: SecretSet;
-  both: string;
-}
+const clashes = (left: SecretSet, right: SecretSet): boolean =>
+  knownKeys(left).some((key) =>
+    knownKeys(right).some(
+      (other) =>
+        key.name === other.name ||
+        (key.kind !== "Variable" && other.kind !== "Variable" && key.provider === other.provider),
+    ),
+  );
 
-const clashWith = (left: SecretSet, right: SecretSet): Clash[] => {
-  for (const key of knownKeys(left)) {
-    for (const other of knownKeys(right)) {
-      if (key.kind !== "Variable" && other.kind !== "Variable" && key.provider === other.provider) {
-        return [{ secretSet: right, both: `an account for ${PROVIDER_LABELS[key.provider]}` }];
-      }
-      if (key.name === other.name) return [{ secretSet: right, both: key.name }];
-    }
-  }
-  return [];
-};
-
-export const clashesOf = (secretSet: SecretSet, chosen: readonly SecretSet[]): Clash[] =>
-  chosen.flatMap((other) => (other.secretSetId === secretSet.secretSetId ? [] : clashWith(secretSet, other)));
+export const replacedBy = (secretSet: SecretSet, chosen: readonly SecretSet[]): SecretSet[] =>
+  chosen.filter((other) => clashes(secretSet, other));
 
 export const withSecretSet = (secretSet: SecretSet, chosen: readonly SecretSet[]): string[] => {
-  const replaced = clashesOf(secretSet, chosen).map((clash) => clash.secretSet.secretSetId);
-  return [...chosen.map((other) => other.secretSetId).filter((id) => !replaced.includes(id)), secretSet.secretSetId];
+  const replaced = replacedBy(secretSet, chosen);
+  return [...chosen.filter((other) => !replaced.includes(other)), secretSet].map((set) => set.secretSetId);
 };
