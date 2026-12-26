@@ -280,3 +280,25 @@ export const readyPersona = (
   }
   return refused;
 };
+
+export const GITHUB_TOKEN = "GITHUB_TOKEN";
+const SETUP_PERSONA = "Default";
+
+export const setupTarget = (
+  personas: readonly PersonaSummary[],
+  sets: readonly SecretSet[],
+  catalog: readonly HarnessCatalogEntry[],
+  now: number,
+) => {
+  const persona = personas.find(({ name }) => name === SETUP_PERSONA) ?? personas[0];
+  if (persona?.harness !== "ClaudeCode") return null;
+  const checked = readyPersona([persona], sets, catalog, now);
+  if (checked.kind !== "Refused") return null;
+  const gitHubTokenElsewhere = sets.some(
+    (set) =>
+      set !== checked.secretSet &&
+      persona.secretSetIds.includes(set.secretSetId) &&
+      knownKeys(set).some((key) => key.name === GITHUB_TOKEN),
+  );
+  return { ...checked, gitHubTokenElsewhere };
+};

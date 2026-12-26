@@ -19,10 +19,17 @@ import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
 import { useTenantApi } from "../../context";
 import type { CredentialProblem } from "../../credentials.ts";
-import { expiryDate, knownSecretSet, type PersonaReadiness, readyPersona } from "../../fleet";
+import {
+  expiryDate,
+  GITHUB_TOKEN,
+  knownSecretSet,
+  type PersonaReadiness,
+  readyPersona,
+  setupTarget,
+} from "../../fleet";
 import { useClaudeSetup } from "../../queries";
 import { secretSetKeys } from "../../secret-set-queries";
-import { CLAUDE_TOKEN, DEFAULT_NAME, GITHUB_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
+import { CLAUDE_TOKEN, type SetupReads, STEP_TITLES } from "../../setup";
 import { ClaudeSetupButton, ClaudeSetupPanel } from "../claude-setup";
 import { toOffsetIso } from "../secret-set-form";
 import { Rows, Status } from "./parts";
@@ -293,10 +300,8 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
         </>
       );
     }
-    const persona = personas.data.find((each) => each.name === DEFAULT_NAME) ?? personas.data[0];
-    const refused = ready.kind === "Refused" && ready.persona === persona ? ready : null;
-    const secretSet = refused?.secretSet ?? sets.data.find((set) => set.secretSetId === persona?.secretSetId);
-    if (persona === undefined || secretSet === undefined || persona.harness !== "ClaudeCode") {
+    const target = setupTarget(personas.data, sets.data, catalog.data, Date.now());
+    if (target === null) {
       return (
         <p className="text-sm">
           Your tenant has no Claude Code persona with a secret set to fill here. Set one up on the{" "}
@@ -307,9 +312,9 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
         </p>
       );
     }
-    const known = knownSecretSet(secretSet);
+    const known = knownSecretSet(target.secretSet);
     if (known === null) return <ProblemCard wording={UNRECOGNISED_EDIT} />;
-    const askGitHub = github.data !== undefined && !github.data.connected;
+    const askGitHub = github.data?.connected === false && !target.gitHubTokenElsewhere;
     const writes = new Set(askGitHub ? [CLAUDE_TOKEN, GITHUB_TOKEN] : [CLAUDE_TOKEN]);
     const others = known.keys.filter((key) => !writes.has(key.name)).map((key) => key.name);
     if (others.length > 0) {
@@ -318,11 +323,11 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
     return (
       <TokenForm
         tenantId={tenantId}
-        persona={persona}
+        persona={target.persona}
         secretSet={known}
         catalog={catalog.data}
         askGitHub={askGitHub}
-        refused={refused === null || refused.problem.code === "NoCredential" ? null : refused.problem}
+        refused={target.problem.code === "NoCredential" ? null : target.problem}
       />
     );
   };
