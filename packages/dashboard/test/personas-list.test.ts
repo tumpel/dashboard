@@ -37,7 +37,12 @@ test("a link to the personas opens its search, order and page, a row shows every
   });
   const reads: Record<string, string>[] = [];
   let lastPageEmptied = false;
-  let laterPage = Promise.resolve();
+  let held = Promise.resolve();
+  const holdPages = () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    held = promise;
+    return resolve;
+  };
   const controlPlane: Server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const reply = (status: number, body: unknown) => {
@@ -46,10 +51,10 @@ test("a link to the personas opens its search, order and page, a row shows every
     };
     if (url.pathname === "/v1/personas") {
       reads.push(Object.fromEntries(url.searchParams));
-      if (!url.searchParams.has("after")) return reply(200, { items: [planner], nextCursor: "cursor-2", total: 51 });
-      return void laterPage.then(() =>
-        reply(200, { items: lastPageEmptied ? [] : [planner], nextCursor: null, total: 51 }),
-      );
+      const answer = url.searchParams.has("after")
+        ? { items: lastPageEmptied ? [] : [planner], nextCursor: null, total: 51 }
+        : { items: [planner], nextCursor: "cursor-2", total: 51 };
+      return void held.then(() => reply(200, answer));
     }
     if (url.pathname === "/v1/secret-sets") {
       return reply(200, page([secretSet("sst_a", "anthropic"), secretSet("sst_b", "github")]));
@@ -87,14 +92,17 @@ test("a link to the personas opens its search, order and page, a row shows every
   assert.equal(screen.getByRole("columnheader", { name: "Persona" }).getAttribute("aria-sort"), "ascending");
   assert.ok(screen.getByText("51 to 51 of 51"));
 
+  const releaseSorted = holdPages();
   fireEvent.click(screen.getByRole("button", { name: "Persona" }));
   await waitFor(() =>
     assert.deepEqual(reads.slice(1), [{ search: "plan", order: "NameDescending", limit: "25", withTotal: "true" }]),
   );
+  const rangeWhileSorting = screen.queryByText("51 to 51 of 51");
+  releaseSorted();
+  assert.ok(rangeWhileSorting);
   await screen.findByText("1 to 1 of 51");
   lastPageEmptied = true;
-  const release = Promise.withResolvers<void>();
-  laterPage = release.promise;
+  const releaseNext = holdPages();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   await waitFor(() =>
     assert.deepEqual(reads[2], {
@@ -106,7 +114,7 @@ test("a link to the personas opens its search, order and page, a row shows every
     }),
   );
   const rangeWhileLoading = screen.queryByText("1 to 1 of 51");
-  release.resolve();
+  releaseNext();
   assert.ok(rangeWhileLoading);
   await waitFor(() => {
     assert.ok(screen.getByText("1 to 1 of 51"));

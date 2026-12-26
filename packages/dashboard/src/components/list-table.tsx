@@ -75,7 +75,7 @@ export const ListTable = <T,>({
     if (pastEnd) change({ after: pages.slice(0, -1) }, true);
   }, [pastEnd, pages, change]);
   if (page === undefined || pastEnd) return <TableSkeleton rows={8} />;
-  const paged = pages.length > 0 || page.nextCursor !== null;
+  const paged = page.before > 0 || page.nextCursor !== null;
   const searchable = narrowed || refreshing || paged || rows.length >= SEARCH_FROM_ITEMS;
   const sortBy = (next: string) => {
     scroller.current?.scrollTo({ top: 0 });
