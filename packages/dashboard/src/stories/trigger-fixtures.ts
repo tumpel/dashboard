@@ -183,6 +183,12 @@ export const SCHEDULES: Trigger[] = [
   },
 ];
 
+const LAST_RUNS: Record<string, number> = {
+  trg_placeholder01: NOW - 82 * 60_000,
+  trg_placeholder02: NOW - 9 * 24 * 3_600_000,
+  trg_placeholder03: NOW - 2 * 3_600_000,
+};
+
 export const REFUSALS: TriggerStartRefused[] = [
   {
     event: "TriggerStartRefused",
@@ -236,7 +242,7 @@ export const triggerFakes = (): Pick<TumpelApi, TriggerOperation> => {
     return saved;
   };
   return {
-    listTriggers: async () => triggers,
+    listTriggers: async () => triggers.map((item) => ({ ...item, lastRunAt: LAST_RUNS[item.triggerId] })),
     getTrigger: async (triggerId) => find(triggerId),
     createTrigger: async ({ source, ...created }) => {
       if (source.kind !== "Schedule") {

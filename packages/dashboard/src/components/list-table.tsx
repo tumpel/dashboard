@@ -194,7 +194,9 @@ export const ListTable = <T,>({
       {rows.length > 0 && (
         <nav aria-label={`Pages of ${plural}`} className="flex items-center gap-2 text-sm text-muted-foreground">
           <span className="flex-1">
-            {paged ? `${first} to ${first + rows.length - 1}` : `${rows.length} ${rows.length === 1 ? noun : plural}`}
+            {paged
+              ? `${first} to ${first + rows.length - 1}${page.total === undefined ? "" : ` of ${page.total}`}`
+              : `${rows.length} ${rows.length === 1 ? noun : plural}`}
           </span>
           {paged && (
             <>

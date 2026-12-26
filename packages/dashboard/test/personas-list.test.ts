@@ -45,8 +45,8 @@ test("a link to the personas opens its search, order and page, a row shows every
     };
     if (url.pathname === "/v1/personas") {
       reads.push(Object.fromEntries(url.searchParams));
-      if (!url.searchParams.has("after")) return reply(200, { items: [planner], nextCursor: "cursor-2" });
-      return reply(200, { items: lastPageEmptied ? [] : [planner], nextCursor: null });
+      if (!url.searchParams.has("after")) return reply(200, { items: [planner], nextCursor: "cursor-2", total: 51 });
+      return reply(200, { items: lastPageEmptied ? [] : [planner], nextCursor: null, total: 51 });
     }
     if (url.pathname === "/v1/secret-sets") {
       return reply(200, page([secretSet("sst_a", "anthropic"), secretSet("sst_b", "github")]));
@@ -78,23 +78,35 @@ test("a link to the personas opens its search, order and page, a row shows every
 
   const row = (await screen.findByRole("link", { name: "github" }, { timeout: 20_000 })).closest("tr");
   assert.match(row?.textContent ?? "", /planner.*anthropic, github.*never/);
-  assert.deepEqual(reads, [{ search: "plan", order: "NameAscending", after: "cursor-2", limit: "25" }]);
+  assert.deepEqual(reads, [
+    { search: "plan", order: "NameAscending", after: "cursor-2", limit: "25", withTotal: "true" },
+  ]);
   assert.equal(screen.getByRole("columnheader", { name: "Persona" }).getAttribute("aria-sort"), "ascending");
-  assert.ok(screen.getByText("51 to 51"));
+  assert.ok(screen.getByText("51 to 51 of 51"));
 
   fireEvent.click(screen.getByRole("button", { name: "Persona" }));
-  await waitFor(() => assert.deepEqual(reads.slice(1), [{ search: "plan", order: "NameDescending", limit: "25" }]));
-  await screen.findByText("1 to 1");
+  await waitFor(() =>
+    assert.deepEqual(reads.slice(1), [{ search: "plan", order: "NameDescending", limit: "25", withTotal: "true" }]),
+  );
+  await screen.findByText("1 to 1 of 51");
   lastPageEmptied = true;
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   await waitFor(() =>
-    assert.deepEqual(reads[2], { search: "plan", order: "NameDescending", after: "cursor-2", limit: "25" }),
+    assert.deepEqual(reads[2], {
+      search: "plan",
+      order: "NameDescending",
+      after: "cursor-2",
+      limit: "25",
+      withTotal: "true",
+    }),
   );
   await waitFor(() => {
-    assert.ok(screen.getByText("1 to 1"));
+    assert.ok(screen.getByText("1 to 1 of 51"));
     assert.equal(screen.getByRole("button", { name: "Previous" }).getAttribute("aria-disabled"), "true");
     assert.equal(app.client.isFetching(), 0);
   });
   fireEvent.click(screen.getByRole("button", { name: "Last used" }));
-  await waitFor(() => assert.deepEqual(reads.at(-1), { search: "plan", order: "LastUsedDescending", limit: "25" }));
+  await waitFor(() =>
+    assert.deepEqual(reads.at(-1), { search: "plan", order: "LastUsedDescending", limit: "25", withTotal: "true" }),
+  );
 });

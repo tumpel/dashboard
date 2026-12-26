@@ -1,8 +1,6 @@
 import type { paths } from "@tumpel/openapi/paths";
 import { decode } from "@tumpel/schemas";
 import { decode as decodeV81 } from "@tumpel/v81-schemas";
-import type { paths as V84Paths } from "@tumpel/v84-openapi/paths";
-import { decode as decodeV84 } from "@tumpel/v84-schemas";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
@@ -20,13 +18,6 @@ import {
 } from "./port.ts";
 
 type Sent = { data?: unknown; error?: unknown; response: Response };
-type DashboardPaths = {
-  [Path in keyof paths]: Path extends "/v1/secret-sets"
-    ? Omit<paths[Path], "get"> & {
-        get: Omit<V84Paths[Path]["get"], "parameters"> & Pick<paths[Path]["get"], "parameters">;
-      }
-    : paths[Path];
-};
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
 const REQUEST_LIMIT_MS = 15_000;
@@ -235,7 +226,7 @@ export const createHttpApi = (
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
   const { settle, settlePage, settlePages, settleEmpty } = settling(notify);
-  const client = createClient<DashboardPaths>({
+  const client = createClient<paths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
   });
@@ -670,7 +661,7 @@ export const createHttpApi = (
     listSecretSetPage: (query) =>
       settlePage(
         "SecretSets_list",
-        (data) => decodeV84("SecretSetPageSchema", data),
+        (data) => decode("SecretSetPageSchema", data),
         client.GET("/v1/secret-sets", { params: { query } }),
       ),
     getSecretSet: (secretSetId) =>

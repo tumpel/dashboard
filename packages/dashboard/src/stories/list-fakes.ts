@@ -7,6 +7,7 @@ interface FakeListQuery {
   order?: string | undefined;
   limit?: number | undefined;
   after?: string | undefined;
+  withTotal?: boolean | undefined;
   state?: string | undefined;
 }
 
@@ -40,7 +41,7 @@ const compare = (left: unknown, right: unknown, sign: 1 | -1): number => {
 
 export const fakePage =
   <T extends object>(read: () => Promise<T[]>, derived: Record<string, (row: T) => unknown> = {}) =>
-  async ({ search = "", order = "", limit = 100, after, state }: FakeListQuery): Promise<ListPage<T>> => {
+  async ({ search = "", order = "", limit = 100, after, state, withTotal }: FakeListQuery): Promise<ListPage<T>> => {
     const fieldsOf = (row: T) => new Map<string, unknown>(Object.entries(row));
     const field = ORDER_FIELDS[order.replace(/(A|De)scending$/, "")] ?? "";
     const sortValue = derived[field] ?? ((row: T) => fieldsOf(row).get(field));
@@ -57,6 +58,7 @@ export const fakePage =
     return {
       items: rows.slice(start, start + limit),
       nextCursor: start + limit < rows.length ? String(start + limit) : null,
+      ...(withTotal ? { total: rows.length } : {}),
     };
   };
 
@@ -84,6 +86,8 @@ export const pageFakes = (api: Omit<TumpelApi, FakePages | "getSessionView">): P
     nextRun: (trigger) =>
       isSchedule(trigger) && trigger.source.state.kind === "Armed" ? trigger.source.state.nextRunAt : undefined,
     lastRun: (trigger) =>
-      isSchedule(trigger) && trigger.source.lastRun.kind === "Ran" ? trigger.source.lastRun.firedAt : undefined,
+      isSchedule(trigger) && trigger.source.lastRun.kind === "Ran"
+        ? Date.parse(trigger.source.lastRun.firedAt)
+        : trigger.lastRunAt,
   }),
 });
