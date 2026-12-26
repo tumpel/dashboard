@@ -11,6 +11,7 @@ import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { PersonaLinks } from "../components/references";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -501,8 +502,9 @@ const DeleteDialog = ({
           <p>The connector and its credential are deleted. Sessions that already have it run later turns without it.</p>
           {usedBy.length > 0 && (
             <p className="font-semibold text-foreground">
-              {usedBy.map((persona) => persona.name).join(", ")} still {usedBy.length === 1 ? "lists" : "list"} it.
-              Remove it from {usedBy.length === 1 ? "that persona" : "those personas"} first.
+              <PersonaLinks tenantId={tenantId} personaIds={usedBy.map((persona) => persona.personaId)} /> still{" "}
+              {usedBy.length === 1 ? "lists" : "list"} it. Remove it from{" "}
+              {usedBy.length === 1 ? "that persona" : "those personas"} first.
             </p>
           )}
         </>
@@ -560,6 +562,7 @@ const RowActions = ({
 };
 
 const ConnectorRows = ({
+  tenantId,
   connectors,
   personas,
   owner,
@@ -567,6 +570,7 @@ const ConnectorRows = ({
   onAction,
   onAuthorize,
 }: {
+  tenantId: string;
   connectors: Connector[];
   personas: PersonaSummary[] | undefined;
   owner: boolean;
@@ -613,7 +617,9 @@ const ConnectorRows = ({
                     ) : usedBy.length === 0 ? (
                       <span className="text-muted-foreground">none</span>
                     ) : (
-                      usedBy.map((persona) => persona.name).join(", ")
+                      <span>
+                        <PersonaLinks tenantId={tenantId} personaIds={usedBy.map((persona) => persona.personaId)} />
+                      </span>
                     )}
                   </TableCell>
                   <TableCell data-label="Webhook">
@@ -718,6 +724,7 @@ export const ConnectorsScreen = () => {
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
         {authorization.authorize.isError && <ProblemBlock error={authorization.authorize.error} />}
         <ConnectorRows
+          tenantId={tenantId}
           connectors={connectors.data}
           personas={personas.data}
           owner={owner}

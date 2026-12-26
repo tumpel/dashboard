@@ -8,13 +8,14 @@ import { Facts } from "../components/facts";
 import { ListPagination } from "../components/list-pagination";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { ArbiterLink, PersonaLink, PersonaLinks } from "../components/references";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useClock } from "../context";
 import { useCrew, useCrewWork, useWorkSessions, type WorkFilter } from "../crew-queries";
 import { cannotListByCrew, END_REASONS, WORK_FILTERS, workTitle } from "../crew-work";
-import { personaName, relativeTime, repositoryLabel, sessionLabel } from "../fleet";
+import { relativeTime, repositoryLabel, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useArbiters, usePersonas } from "../queries";
 import { RightPanel } from "../shell/right-panel";
@@ -39,10 +40,14 @@ const NO_WORK: Record<WorkFilter, { title: string; detail: string }> = {
   Ended: { title: "No ended work", detail: "Work shows here once its goal is met or its time runs out." },
 };
 
-const pickerName = ({ picker }: Crew, arbiters: readonly Arbiter[]): string => {
+const Picker = ({ crew: { tenantId, picker }, arbiters }: { crew: Crew; arbiters: readonly Arbiter[] }) => {
   if (picker.kind === "Foreman") return "The foreman";
   if (picker.kind === "Unrecognised") return UNRECOGNISED_LABEL;
-  return `${arbiters.find((arbiter) => arbiter.arbiterId === picker.arbiterId)?.name ?? picker.arbiterId}, an arbiter`;
+  return (
+    <>
+      <ArbiterLink tenantId={tenantId} arbiterId={picker.arbiterId} arbiters={arbiters} />, an arbiter
+    </>
+  );
 };
 
 const endLabel = (work: SubscriptionSummary, now: number): string =>
@@ -212,7 +217,6 @@ export const CrewScreen = () => {
         )}
       </div>
     );
-  const nameOf = (personaId: string): string => personaName(personas.data ?? [], personaId);
   return (
     <>
       <div className={PAGE}>
@@ -232,9 +236,11 @@ export const CrewScreen = () => {
           {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}
           <Facts
             facts={{
-              Foreman: nameOf(crew.data.foremanPersonaId),
-              Members: crew.data.members.map((member) => nameOf(member.personaId)).join(", "),
-              "Who picks": pickerName(crew.data, arbiters.data ?? []),
+              Foreman: <PersonaLink tenantId={tenantId} personaId={crew.data.foremanPersonaId} />,
+              Members: (
+                <PersonaLinks tenantId={tenantId} personaIds={crew.data.members.map((member) => member.personaId)} />
+              ),
+              "Who picks": <Picker crew={crew.data} arbiters={arbiters.data ?? []} />,
             }}
           />
         </section>
@@ -242,7 +248,7 @@ export const CrewScreen = () => {
       </div>
       {panel.isOpen(ROSTER_HASH) && (
         <RightPanel title="Roster" description={crew.data.name} onClose={panel.close}>
-          <RosterPanel tenantId={tenantId} crew={crew.data} arbiters={arbiters.data ?? []} personaNameOf={nameOf} />
+          <RosterPanel tenantId={tenantId} crew={crew.data} arbiters={arbiters.data ?? []} />
         </RightPanel>
       )}
       {panel.hash.startsWith(WORK_HASH) && (

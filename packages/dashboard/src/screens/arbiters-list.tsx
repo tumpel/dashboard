@@ -6,6 +6,7 @@ import { UNRECOGNISED_LABEL } from "../api/wording";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
+import { SecretSetLink } from "../components/references";
 import { ResourceTable } from "../components/resource-table";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
@@ -64,13 +65,10 @@ const columnsFor = (tenantId: string) => [
     id: "secretSet",
     header: "Secret set",
     cell: ({ row }) => (
-      <Link
-        to="/t/$tenantId/secrets/$secretSetId"
-        params={{ tenantId, secretSetId: row.original.arbiter.secretSetId }}
-        className="wrap-anywhere hover:underline"
-      >
-        {row.original.secretSetName}
-      </Link>
+      <SecretSetLink
+        tenantId={tenantId}
+        secretSet={{ secretSetId: row.original.arbiter.secretSetId, name: row.original.secretSetName }}
+      />
     ),
   }),
   column.display({

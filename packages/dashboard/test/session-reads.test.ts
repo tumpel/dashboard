@@ -143,6 +143,42 @@ test("opening a session whose turn just started reads the page's six answers onc
   assert.deepEqual(requests.slice(opened), ["/v1/sessions/ses_a/view"]);
 });
 
+const foreman = {
+  personaId: "prs_a",
+  tenantId: "tnt_a",
+  name: "foreman",
+  harness: "ClaudeCode",
+  secretSetId: "sst_a",
+  secretSetIds: ["sst_a"],
+  connectorIds: [],
+  toolIds: [],
+  boxRetention: "Auto",
+  sessionLifecycle: {},
+  resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
+  tumpelMcp: false,
+  files: [],
+  createdAt: 1,
+  updatedAt: 1,
+};
+
+test("the session header links its persona and repository, and shows a deleted persona as text", async (t) => {
+  t.after(() => {
+    answers["/v1/personas"] = page([]);
+  });
+  answers["/v1/personas"] = page([foreman]);
+  open("/t/tnt_a/sessions/ses_a");
+
+  const persona = await screen.findByRole("link", { name: "foreman" }, { timeout: 20_000 });
+  assert.equal(persona.getAttribute("href"), "/t/tnt_a/personas/prs_a");
+  assert.equal(persona.parentElement?.textContent, "Persona foreman");
+  const repository = screen.getByRole("link", { name: "owner/repo-name" });
+  assert.equal(repository.getAttribute("href"), "https://github.com/owner/repo-name");
+
+  answers["/v1/personas"] = page([]);
+  open("/t/tnt_a/sessions/ses_a");
+  await screen.findByText("Persona Deleted persona", undefined, { timeout: 20_000 });
+});
+
 const viewOf = (items: object[], nextCursor: string | null, changes: object = {}) => ({
   ...(answers["/v1/sessions/ses_a/view"] as object),
   session: { ...session, ...changes },

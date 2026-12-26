@@ -13,6 +13,7 @@ import { UNRECOGNISED_EDIT } from "../../api/wording";
 import { catalogEntryOf, HARNESS_LABELS } from "../../catalog.ts";
 import { Field } from "../../components/field";
 import { ProblemBlock, ProblemCard } from "../../components/problem-block";
+import { PersonaLink, SecretSetLink } from "../../components/references";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { useUnsavedGuard } from "../../components/unsaved-guard";
@@ -57,10 +58,12 @@ const DoneNext = ({ tenantId }: { tenantId: string }) => {
 };
 
 const Defaults = ({
+  tenantId,
   persona,
   secretSet,
   catalog,
 }: {
+  tenantId: string;
   persona: PersonaSummary;
   secretSet: SecretSet;
   catalog: HarnessCatalogEntry[];
@@ -69,13 +72,13 @@ const Defaults = ({
   return (
     <Rows
       rows={[
-        ["Persona", persona.name],
+        ["Persona", <PersonaLink key="persona" tenantId={tenantId} personaId={persona.personaId} />],
         [
           "Harness",
           version === undefined ? HARNESS_LABELS[persona.harness] : `${HARNESS_LABELS[persona.harness]} ${version}`,
         ],
         ["Model", "Picked by the harness"],
-        ["Secret set", secretSet.name],
+        ["Secret set", <SecretSetLink key="secretSet" tenantId={tenantId} secretSet={secretSet} />],
       ]}
     />
   );
@@ -146,7 +149,7 @@ const TokenForm = ({
   if (flow.active) {
     return (
       <div className="grid gap-4">
-        <Defaults persona={persona} secretSet={secretSet} catalog={catalog} />
+        <Defaults tenantId={tenantId} persona={persona} secretSet={secretSet} catalog={catalog} />
         <ClaudeSetupPanel flow={flow} next={<DoneNext tenantId={tenantId} />} closeLabel="Paste a token instead" />
       </div>
     );
@@ -154,7 +157,7 @@ const TokenForm = ({
   return (
     <form className="grid gap-4" onSubmit={submit} noValidate>
       {save.isError && <ProblemBlock error={save.error} />}
-      <Defaults persona={persona} secretSet={secretSet} catalog={catalog} />
+      <Defaults tenantId={tenantId} persona={persona} secretSet={secretSet} catalog={catalog} />
       {refused !== null && (
         <p className="text-sm font-semibold">
           {refused.detail}. {refused.fix}.
@@ -279,7 +282,7 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
               ? "Its credential is saved."
               : `Claude token saved. It expires ${expiryDate(ready.expiresAt)}.`}
           </Status>
-          <Defaults persona={ready.persona} secretSet={ready.secretSet} catalog={catalog.data} />
+          <Defaults tenantId={tenantId} persona={ready.persona} secretSet={ready.secretSet} catalog={catalog.data} />
           <Link
             to="/t/$tenantId/secrets/$secretSetId"
             params={{ tenantId, secretSetId: ready.secretSet.secretSetId }}

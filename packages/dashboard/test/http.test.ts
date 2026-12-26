@@ -8,7 +8,7 @@ import { updateNotice, wordingOf } from "../src/api/wording.ts";
 import type { TokenLookup } from "../src/auth/oauth.ts";
 import { knownPersona, knownSecretSet } from "../src/fleet.ts";
 import { EMPTY_TRANSCRIPT, mergePage } from "../src/transcript.ts";
-import { eventLabel, filterSummary, knownTrigger } from "../src/triggers.ts";
+import { eventLabel, filterParts, knownTrigger } from "../src/triggers.ts";
 import { unregisterDom } from "./app.ts";
 
 let server: Server;
@@ -457,14 +457,14 @@ test("a paged trigger list holding an unknown event shows the update notice and 
     triggers.map((trigger) => [
       trigger.triggerId,
       eventLabel(trigger.source),
-      filterSummary(trigger.source),
+      filterParts(trigger.source),
       trigger.sessionId,
       knownTrigger(trigger) === null,
     ]),
     [
-      ["trg_suite", "check_suite", "Action completed", "ses_foreman", false],
-      ["trg_newer", "Unknown", "Unknown", "ses_foreman", true],
-      ["trg_review", "pull_request_review", "Action completed", undefined, false],
+      ["trg_suite", "check_suite", [{ kind: "Text", text: "Action completed" }], "ses_foreman", false],
+      ["trg_newer", "Unknown", [{ kind: "Text", text: "Unknown" }], "ses_foreman", true],
+      ["trg_review", "pull_request_review", [{ kind: "Text", text: "Action completed" }], undefined, false],
     ],
   );
   assert.deepEqual(notices, [`${NOTICE} "EventFromANewerControlPlane".`]);

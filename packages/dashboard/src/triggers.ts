@@ -109,10 +109,11 @@ export const presetOf = (source: SourceEvent, field: string): Preset | undefined
 
 export const conditionLabel = (source: SourceEvent, field: string): string => presetOf(source, field)?.label ?? field;
 
-const conditionText = (source: SourceEvent, condition: TriggerCondition): string => {
-  const values = condition.values.join(" or ");
-  if (source.kind === "GitHub" && condition.field === REPOSITORY.field) return values;
-  return `${conditionLabel(source, condition.field)} ${values}`;
+export type FilterPart = { kind: "Text"; text: string } | { kind: "Repositories"; names: string[] };
+
+const filterPart = (source: SourceEvent, { field, values }: TriggerCondition): FilterPart => {
+  if (source.kind === "GitHub" && field === REPOSITORY.field) return { kind: "Repositories", names: values };
+  return { kind: "Text", text: `${conditionLabel(source, field)} ${values.join(" or ")}` };
 };
 
 export type KnownTrigger<T extends TriggerSummary = Trigger> = Omit<T, "source"> & { source: TriggerSource };
@@ -137,12 +138,11 @@ export const sourceLabel = (source: TriggerSummary["source"], connectors: readon
   return connectors.find((connector) => connector.connectorId === known.connectorId)?.name ?? known.connectorId;
 };
 
-export const filterSummary = (source: TriggerSummary["source"]): string => {
+export const filterParts = (source: TriggerSummary["source"]): FilterPart[] => {
   const known = knownSource(source);
-  if (known === null) return UNRECOGNISED_LABEL;
-  return known.conditions.length === 0
-    ? `Every ${known.event} event`
-    : known.conditions.map((condition) => conditionText(known, condition)).join(" · ");
+  if (known === null) return [{ kind: "Text", text: UNRECOGNISED_LABEL }];
+  if (known.conditions.length === 0) return [{ kind: "Text", text: `Every ${known.event} event` }];
+  return known.conditions.map((condition) => filterPart(known, condition));
 };
 
 export const isRefusal = (event: EventPage["events"][number]): event is TriggerStartRefused =>

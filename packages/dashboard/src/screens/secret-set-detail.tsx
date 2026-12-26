@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { toast } from "sonner";
-import type { PersonaSummary, SecretKey, SecretSet } from "../api/port";
+import type { SecretKey, SecretSet } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { PersonaLinks } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
@@ -29,8 +30,6 @@ const expiryCell = (key: SecretKey, now: number) => {
     expiryDate(expiry)
   );
 };
-
-const namesOf = (personas: PersonaSummary[]): string => personas.map((persona) => persona.name).join(" and ");
 
 const DeleteSecretSetDialog = ({ tenantId, secretSet }: { tenantId: string; secretSet: SecretSet }) => {
   const api = useTenantApi(tenantId);
@@ -137,10 +136,7 @@ export const SecretSetDetailScreen = () => {
             key={key.name}
             wording={{
               title: `${key.name} expired ${expiryDate(key.expiresAt)}`,
-              detail:
-                users.length === 0
-                  ? "Sessions on this set fail (CredentialExpired) until you replace the token."
-                  : `Sessions of ${namesOf(users)} fail (CredentialExpired) until you replace the token.`,
+              detail: "Sessions on this set fail (CredentialExpired) until you replace the token.",
               fix: "Make a new subscription token with the harness, then Replace value with it and its expiry.",
             }}
             actions={
@@ -204,7 +200,13 @@ export const SecretSetDetailScreen = () => {
         ) : (
           <p className="text-sm">
             Used by:{" "}
-            {personas.isPending ? "..." : users.length === 0 ? "no persona" : users.map((user) => user.name).join(", ")}
+            {personas.isPending ? (
+              "..."
+            ) : users.length === 0 ? (
+              "no persona"
+            ) : (
+              <PersonaLinks tenantId={tenantId} personaIds={users.map((user) => user.personaId)} />
+            )}
           </p>
         )}
         <p className="text-sm text-muted-foreground">Values are never shown. Edit to replace them.</p>

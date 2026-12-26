@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { toast as notify } from "sonner";
 import type { Session, SessionSummary } from "../api/port";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { TEXT_LINK } from "../components/references";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../components/ui/dialog";
 import { useTenantApi } from "../context";
-import { repositoryLabel } from "../fleet";
+import { sessionLabel } from "../fleet";
 import { sessionListKey } from "../session-list";
 import { showChangedSession } from "../session-view";
 
@@ -218,12 +220,21 @@ export const ArchiveSessionsDialog = ({
               {refused.length} of {outcomes.length} sessions were not archived
             </p>
             <ul className="grid gap-1">
-              {sessions.map(({ sessionId, repository }) => {
+              {sessions.map((session) => {
+                const { sessionId } = session;
                 const problem = refused.find((outcome) => outcome.sessionId === sessionId)?.problem;
                 if (problem === undefined) return null;
                 return (
                   <li key={sessionId}>
-                    <span className="font-medium">{repositoryLabel(repository)}</span>: {problem.detail}. {problem.fix}
+                    <Link
+                      to="/t/$tenantId/sessions/$sessionId"
+                      params={{ tenantId, sessionId }}
+                      className={TEXT_LINK}
+                      onClick={onClose}
+                    >
+                      {sessionLabel(session)}
+                    </Link>
+                    : {problem.detail}. {problem.fix}
                   </li>
                 );
               })}

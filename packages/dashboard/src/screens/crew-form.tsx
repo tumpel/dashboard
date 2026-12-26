@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { CrewCreateSchema } from "@tumpel/schemas";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, type PersonaSummary } from "../api/port";
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { ArbiterLink, PersonaLink } from "../components/references";
 import { ResourceTable } from "../components/resource-table";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -581,65 +582,35 @@ const crewCrumb = (tenantId: string) => (
   </>
 );
 
-interface MemberRow {
-  member: CrewMember;
-  personaName: string;
-}
+const memberColumn = createColumnHelper<CrewMember>();
 
-const memberColumn = createColumnHelper<MemberRow>();
-
-const CrewData = ({
-  tenantId,
-  personas,
-  arbiters,
-  crew,
-}: {
-  tenantId: string;
-  personas: PersonaSummary[];
-  arbiters: Arbiter[];
-  crew: Crew;
-}) => {
-  const pickerLabel = (): string => {
+const CrewData = ({ tenantId, arbiters, crew }: { tenantId: string; arbiters: Arbiter[]; crew: Crew }) => {
+  const pickerLabel = (): ReactNode => {
     const picker = crew.picker;
     if (picker.kind === "Foreman") return "Foreman";
     if (picker.kind !== "Arbiter") return UNRECOGNISED_LABEL;
-    return arbiters.find((arbiter) => arbiter.arbiterId === picker.arbiterId)?.name ?? picker.arbiterId;
+    return <ArbiterLink tenantId={tenantId} arbiterId={picker.arbiterId} arbiters={arbiters} />;
   };
-  const memberRows = crew.members.map((member) => ({
-    member,
-    personaName: personaName(personas, member.personaId),
-  }));
   const memberColumns = [
     memberColumn.display({
       id: "persona",
       header: "Persona",
-      cell: ({ row }) => (
-        <Link
-          to="/t/$tenantId/personas/$personaId"
-          params={{ tenantId, personaId: row.original.member.personaId }}
-          search={{ file: [] }}
-          className="wrap-anywhere hover:underline"
-        >
-          {row.original.personaName}
-        </Link>
-      ),
+      cell: ({ row }) => <PersonaLink tenantId={tenantId} personaId={row.original.personaId} />,
     }),
     memberColumn.display({
       id: "model",
       header: "Model",
       cell: ({ row }) =>
-        row.original.member.model === undefined ? (
+        row.original.model === undefined ? (
           <span className="text-muted-foreground">Follows the persona</span>
         ) : (
-          <span className="font-mono text-[13px] wrap-anywhere">{row.original.member.model}</span>
+          <span className="font-mono text-[13px] wrap-anywhere">{row.original.model}</span>
         ),
     }),
     memberColumn.display({
       id: "description",
       header: "Description",
-      cell: ({ row }) => (
-        <span className="max-w-80 whitespace-normal break-words">{row.original.member.description}</span>
-      ),
+      cell: ({ row }) => <span className="max-w-80 whitespace-normal break-words">{row.original.description}</span>,
     }),
   ];
   return (
@@ -651,14 +622,7 @@ const CrewData = ({
         <CardContent className="grid gap-2 text-sm">
           <div className="flex justify-between gap-4">
             <span className="text-muted-foreground">Foreman</span>
-            <Link
-              to="/t/$tenantId/personas/$personaId"
-              params={{ tenantId, personaId: crew.foremanPersonaId }}
-              search={{ file: [] }}
-              className="wrap-anywhere hover:underline"
-            >
-              {personaName(personas, crew.foremanPersonaId)}
-            </Link>
+            <PersonaLink tenantId={tenantId} personaId={crew.foremanPersonaId} />
           </div>
           <div className="flex justify-between gap-4">
             <span className="text-muted-foreground">Picks between</span>
@@ -672,9 +636,9 @@ const CrewData = ({
         </CardHeader>
         <CardContent>
           <ResourceTable
-            rows={memberRows}
+            rows={crew.members}
             columns={memberColumns}
-            keyOf={(row) => `${row.member.personaId}-${row.member.model}`}
+            keyOf={(member) => `${member.personaId}-${member.model}`}
             mobileCell={{ persona: "primary" }}
             noun="member"
           />
@@ -921,12 +885,7 @@ export const EditCrewScreen = () => {
               })
             }
           />
-          <CrewData
-            tenantId={tenantId}
-            personas={personas.data ?? []}
-            arbiters={arbiters.data ?? []}
-            crew={crew.data}
-          />
+          <CrewData tenantId={tenantId} arbiters={arbiters.data ?? []} crew={crew.data} />
         </div>
       )}
       <DeleteCrewDialog tenantId={tenantId} crew={crew.data} />

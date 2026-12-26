@@ -839,8 +839,8 @@ test("bulk archive sends 120 sessions in three requests and shows the refused on
   assert.deepEqual(
     dialog.getAllByRole("listitem").map(({ textContent }) => textContent),
     [
-      "owner/repo-name: session ses_7 is Running. Wait until it stops",
-      "owner/repo-name: session ses_110 is Running. Wait until it stops",
+      "calm heron: session ses_7 is Running. Wait until it stops",
+      "calm heron: session ses_110 is Running. Wait until it stops",
     ],
   );
   const edit = { kind: "Archive" };
@@ -849,7 +849,9 @@ test("bulk archive sends 120 sessions in three requests and shows the refused on
     { sessionIds: sessionIds.slice(50, 100), edit },
     { sessionIds: sessionIds.slice(100), edit },
   ]);
-  await waitFor(() => assert.equal(screen.getAllByText("calm heron").length, 2), { timeout: 10_000 });
+  await waitFor(() => assert.equal(screen.getAllByText("calm heron", { ignore: "[role=dialog] *" }).length, 2), {
+    timeout: 10_000,
+  });
 });
 
 test("cancelling a bulk archive sends no further batch and keeps the open sessions selected", async () => {

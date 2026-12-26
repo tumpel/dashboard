@@ -31,7 +31,7 @@ const FAILURES: Record<OpenRouterAuthorizationFailureReason, Omit<Wording, "deta
   },
 };
 
-const holdsOpenRouterKey = (secretSet: SecretSet): boolean =>
+export const holdsOpenRouterKey = (secretSet: SecretSet): boolean =>
   secretSet.keys.some((key) => key.kind === "ApiKey" && key.provider === "OpenRouter");
 
 export const OpenRouterSection = ({
