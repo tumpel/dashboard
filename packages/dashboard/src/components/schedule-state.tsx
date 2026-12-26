@@ -1,9 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import type { ScheduleTriggerSource, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { cn } from "../lib";
 import type { ScheduleTrigger } from "../triggers";
-import { RepositoryLink } from "./references";
+import { RepositoryLink, SessionLink } from "./references";
 import { Badge } from "./ui/badge";
 
 export const ScheduleStateBadge = ({ state }: { state: ScheduleTriggerSource["state"] }) => {
@@ -15,12 +14,6 @@ export const ScheduleStateBadge = ({ state }: { state: ScheduleTriggerSource["st
     </Badge>
   );
 };
-
-const SessionLink = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => (
-  <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} className="font-mono hover:underline">
-    {sessionId}
-  </Link>
-);
 
 export const ScheduleTarget = ({
   tenantId,

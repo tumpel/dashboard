@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect } from "react";
 import { ProblemBlock } from "../components/problem-block";
-import { DimensionValue } from "../components/references";
+import { DimensionValue, SessionLink } from "../components/references";
 import { PhaseBars } from "../components/startup-waterfall";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
@@ -145,13 +145,7 @@ const PanelBody = ({
                   >
                     {item.turnId}
                   </Link>
-                  <Link
-                    to="/t/$tenantId/sessions/$sessionId"
-                    params={{ tenantId, sessionId: item.sessionId }}
-                    className="font-mono text-xs text-muted-foreground hover:underline"
-                  >
-                    {item.sessionId}
-                  </Link>
+                  <SessionLink tenantId={tenantId} sessionId={item.sessionId} />
                 </li>
               );
             })}

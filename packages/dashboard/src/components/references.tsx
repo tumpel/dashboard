@@ -62,6 +62,16 @@ export const TriggerLink = ({ tenantId, triggerId }: { tenantId: string; trigger
   );
 };
 
+export const SessionLink = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => (
+  <Link
+    to="/t/$tenantId/sessions/$sessionId"
+    params={{ tenantId, sessionId }}
+    className={cn(TEXT_LINK, "font-mono text-xs break-all")}
+  >
+    {sessionId}
+  </Link>
+);
+
 export const SecretSetLink = ({
   tenantId,
   secretSet: { secretSetId, name },

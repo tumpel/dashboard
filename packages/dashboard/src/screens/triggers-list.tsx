@@ -5,7 +5,14 @@ import { EmptyState } from "../components/empty-state";
 import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { PersonaLink, RepositoryLink, TEXT_LINK, TriggerFilter, TriggerSourceLabel } from "../components/references";
+import {
+  PersonaLink,
+  RepositoryLink,
+  SessionLink,
+  TEXT_LINK,
+  TriggerFilter,
+  TriggerSourceLabel,
+} from "../components/references";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
 import { TableSkeleton } from "../components/table-skeleton";
@@ -171,13 +178,7 @@ const EventTable = ({ tenantId, events }: { tenantId: string; events: TriggerSum
                       "New session"
                     )
                   ) : (
-                    <Link
-                      to="/t/$tenantId/sessions/$sessionId"
-                      params={{ tenantId, sessionId: trigger.sessionId }}
-                      className="font-mono text-xs break-all hover:underline"
-                    >
-                      {trigger.sessionId}
-                    </Link>
+                    <SessionLink tenantId={tenantId} sessionId={trigger.sessionId} />
                   )}
                 </TableCell>
                 <TableCell data-mobile="summary">

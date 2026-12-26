@@ -6,7 +6,7 @@ import type { Trigger } from "../api/port";
 import { ListPagination } from "../components/list-pagination";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { PersonaLink, RepositoryLink, TriggerFilter, TriggerSourceLabel } from "../components/references";
+import { PersonaLink, RepositoryLink, SessionLink, TriggerFilter, TriggerSourceLabel } from "../components/references";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
 import { TableSkeleton } from "../components/table-skeleton";
@@ -273,14 +273,7 @@ export const TriggerScreen = () => {
           {data.sessionId !== undefined && (
             <>
               {" "}
-              · sends one turn to{" "}
-              <Link
-                to="/t/$tenantId/sessions/$sessionId"
-                params={{ tenantId, sessionId: data.sessionId }}
-                className="font-mono break-all hover:underline"
-              >
-                {data.sessionId}
-              </Link>
+              · sends one turn to <SessionLink tenantId={tenantId} sessionId={data.sessionId} />
             </>
           )}
         </p>
