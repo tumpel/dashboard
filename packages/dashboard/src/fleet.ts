@@ -240,7 +240,7 @@ export const lastTurnFailed = (session: SessionSummary): boolean =>
 
 export type PersonaReadiness =
   | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }
-  | { kind: "Refused"; persona: PersonaSummary; problem: CredentialProblem }
+  | { kind: "Refused"; persona: PersonaSummary; secretSet: SecretSet; problem: CredentialProblem }
   | { kind: "Missing" };
 
 export const readyPersona = (
@@ -253,12 +253,12 @@ export const readyPersona = (
   for (const persona of personas) {
     const held = sets.filter((set) => persona.secretSetIds.includes(set.secretSetId));
     const entry = catalog.find((each) => each.harness === persona.harness);
-    if (held.length === 0 || entry === undefined) continue;
+    const first = held.find((set) => set.secretSetId === persona.secretSetId);
+    if (first === undefined || entry === undefined) continue;
     const checked = checkCredential(entry.credentials, held.flatMap(knownKeys), now);
+    const secretSet = held.find((set) => checked.kind !== "NoCredential" && set.keys.includes(checked.key)) ?? first;
     if (checked.kind === "Usable") {
       const { key } = checked;
-      const secretSet = held.find((set) => set.keys.includes(key));
-      if (secretSet === undefined) throw new Error(`no secret set holds ${key.name}`);
       return {
         kind: "Ready",
         persona,
@@ -273,7 +273,7 @@ export const readyPersona = (
         HARNESS_LABELS[persona.harness],
         "start a session",
       );
-      refused = { kind: "Refused", persona, problem };
+      refused = { kind: "Refused", persona, secretSet, problem };
     }
   }
   return refused;

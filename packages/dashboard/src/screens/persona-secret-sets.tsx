@@ -138,6 +138,8 @@ export const useSecretSetsSave = (tenantId: string, personaId: string) => {
   });
 };
 
+export type SecretSetsSave = ReturnType<typeof useSecretSetsSave>;
+
 export const PersonaSecretSetsCard = ({
   tenantId,
   persona,
@@ -149,7 +151,7 @@ export const PersonaSecretSetsCard = ({
   persona: KnownPersona;
   entry: HarnessCatalogEntry | undefined;
   secretSets: SecretSet[];
-  save: ReturnType<typeof useSecretSetsSave>;
+  save: SecretSetsSave;
 }) => {
   const [editing, setEditing] = useState(false);
   const chosenIds = save.isPending ? save.variables : persona.secretSetIds;

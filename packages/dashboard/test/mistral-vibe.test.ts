@@ -101,6 +101,27 @@ test("a persona is ready when any of its secret sets holds the key", () => {
   assert.equal(ready.kind === "Ready" && ready.secretSet.secretSetId, "sst_second");
 });
 
+test("a refused persona gives the secret set that holds the refused credential", () => {
+  const variables = set([{ kind: "Variable", name: "GITHUB_TOKEN", updatedAt: 0 }]);
+  const token = {
+    kind: "SubscriptionToken",
+    name: "MISTRAL_TOKEN",
+    provider: "Mistral",
+    expiresAt: "2027-01-01T00:00:00Z",
+    updatedAt: 0,
+  } as const;
+  const ready = readyPersona(
+    [{ ...persona, secretSetIds: ["sst_first", "sst_second"], secretSetId: "sst_first" }],
+    [
+      { ...variables, secretSetId: "sst_first" },
+      { ...set([token]), secretSetId: "sst_second" },
+    ],
+    [vibe("3.2.0")],
+    0,
+  );
+  assert.equal(ready.kind === "Refused" && ready.secretSet.secretSetId, "sst_second");
+});
+
 test("a Vibe persona whose set holds no Mistral key is refused", () => {
   const ready = readyPersona(
     [persona],

@@ -15,8 +15,8 @@ export interface HeldCredential {
 
 export type CredentialRefusal =
   | { kind: "NoCredential"; accepted: AcceptedCredential[] }
-  | { kind: "Unsupported"; name: string; credentialKind: string; supported: string[] }
-  | { kind: "Expired"; name: string; expiresAt: string };
+  | { kind: "Unsupported"; key: KnownKey; supported: string[] }
+  | { kind: "Expired"; key: KnownKey; expiresAt: string };
 
 export type CredentialCheck = ({ kind: "Usable" } & HeldCredential) | CredentialRefusal;
 
@@ -51,13 +51,13 @@ export const checkCredential = (
     for (const key of keys) {
       if (key.kind === "Variable") continue;
       const supported = accepted.filter((each) => each.provider === key.provider).map((each) => each.kind);
-      if (supported.length > 0) return { kind: "Unsupported", name: key.name, credentialKind: key.kind, supported };
+      if (supported.length > 0) return { kind: "Unsupported", key, supported };
     }
     return { kind: "NoCredential", accepted };
   }
   const { key } = held;
   if (key.kind === "SubscriptionToken" && Date.parse(key.expiresAt) <= now) {
-    return { kind: "Expired", name: key.name, expiresAt: key.expiresAt };
+    return { kind: "Expired", key, expiresAt: key.expiresAt };
   }
   return { kind: "Usable", ...held };
 };
@@ -80,14 +80,14 @@ export const credentialProblem = (
     return {
       code: "CredentialKindUnsupported",
       title: "Credential kind not accepted by the harness",
-      detail: `${owner} holds ${refusal.name}, a ${refusal.credentialKind}, and ${harness} accepts only ${refusal.supported.join(", ")}`,
-      fix: `Replace ${refusal.name} with a ${refusal.supported.join(" or ")} in its secret set, then ${retry}`,
+      detail: `${owner} holds ${refusal.key.name}, a ${refusal.key.kind}, and ${harness} accepts only ${refusal.supported.join(", ")}`,
+      fix: `Replace ${refusal.key.name} with a ${refusal.supported.join(" or ")} in its secret set, then ${retry}`,
     };
   }
   return {
     code: "CredentialExpired",
     title: "Subscription token expired",
-    detail: `subscription token ${refusal.name} of ${owner} expired at ${refusal.expiresAt}`,
+    detail: `subscription token ${refusal.key.name} of ${owner} expired at ${refusal.expiresAt}`,
     fix: `Write a fresh token and its expiresAt to the secret set that holds it, then ${retry}`,
   };
 };

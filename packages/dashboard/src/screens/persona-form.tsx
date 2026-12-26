@@ -45,7 +45,13 @@ import {
   LifecycleTimeoutFields,
   settingOf,
 } from "./lifecycle-timeouts";
-import { PersonaSecretSetsCard, RunsOn, SecretSetChoices, useSecretSetsSave } from "./persona-secret-sets";
+import {
+  PersonaSecretSetsCard,
+  RunsOn,
+  SecretSetChoices,
+  type SecretSetsSave,
+  useSecretSetsSave,
+} from "./persona-secret-sets";
 
 type FileDraft =
   | { kind: "Stored"; file: KnownPersona["files"][number] }
@@ -345,7 +351,7 @@ const PersonaEditor = ({
   lifecycle: SessionLifecycleRead;
   initialHarness: Harness;
   openFile: string | undefined;
-  secretSetsSave: ReturnType<typeof useSecretSetsSave>;
+  secretSetsSave: SecretSetsSave | null;
   onSaved: () => void;
 }) => {
   const api = useTenantApi(tenantId);
@@ -456,7 +462,7 @@ const PersonaEditor = ({
     <>
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
         <div className="grid content-start gap-6">
-          {persona !== null && (
+          {persona !== null && secretSetsSave !== null && (
             <PersonaSecretSetsCard
               tenantId={tenantId}
               persona={persona}
@@ -744,18 +750,19 @@ const PersonaPage = ({
   persona,
   initialHarness,
   openFile,
+  secretSetsSave,
 }: {
   tenantId: string;
   title: string;
   persona: KnownPersona | null;
   initialHarness: Harness | undefined;
   openFile: string | undefined;
+  secretSetsSave: SecretSetsSave | null;
 }) => {
   const catalog = useHarnessCatalog(tenantId);
   const secretSets = useSecretSets(tenantId);
   const connectors = useConnectors(tenantId);
   const lifecycle = useSessionLifecycle(tenantId);
-  const secretSetsSave = useSecretSetsSave(tenantId, persona?.personaId ?? "");
   const [saves, setSaves] = useState(0);
   const body = (): ReactNode => {
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
@@ -815,6 +822,7 @@ export const NewPersonaScreen = () => {
       persona={null}
       initialHarness={harness[0]}
       openFile={file[0]}
+      secretSetsSave={null}
     />
   );
 };
@@ -823,6 +831,7 @@ export const PersonaScreen = () => {
   const { tenantId, personaId } = useParams({ from: "/t/$tenantId/personas/$personaId" });
   const { file } = useSearch({ from: "/t/$tenantId/personas/$personaId" });
   const persona = usePersona(tenantId, personaId);
+  const secretSetsSave = useSecretSetsSave(tenantId, personaId);
   if (persona.isError) {
     return (
       <PersonaFrame tenantId={tenantId} title="Persona">
@@ -846,6 +855,13 @@ export const PersonaScreen = () => {
     );
   }
   return (
-    <PersonaPage tenantId={tenantId} title="Persona" persona={known} initialHarness={undefined} openFile={file[0]} />
+    <PersonaPage
+      tenantId={tenantId}
+      title="Persona"
+      persona={known}
+      initialHarness={undefined}
+      openFile={file[0]}
+      secretSetsSave={secretSetsSave}
+    />
   );
 };
