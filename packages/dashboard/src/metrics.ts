@@ -507,6 +507,9 @@ export const bucketTitle = (epochMs: number, bucket: MetricBucket, offsetMinutes
     ? dayMonth(epochMs, offsetMinutes)
     : `${dayMonth(epochMs, offsetMinutes)} ${bucketSpanLabel(epochMs, bucket, offsetMinutes)}`;
 
+export const HOST_SORTS = ["name", "cpu", "memory", "load", "boxes"] as const;
+export type HostSort = (typeof HOST_SORTS)[number];
+
 export const PERSONA_SORTS = [
   "name",
   "merged",
@@ -696,6 +699,9 @@ export const modelRows = (results: readonly { query: PersonaQuery; set: MetricSe
     aggregate: draft.aggregate,
     ...draft.values,
   }));
+
+export const namesMatching = <T extends { name: string }>(rows: readonly T[], search: string): T[] =>
+  rows.filter(({ name }) => name.toLowerCase().includes(search.toLowerCase()));
 
 export const sortValueRows = <T extends PersonaValues & { name: string }>(rows: readonly T[], sort: PersonaSort): T[] =>
   [...rows].sort((left, right) => {

@@ -9,10 +9,10 @@ import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, t
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
+import { ListTable } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { ArbiterLink, PersonaLink } from "../components/references";
-import { ResourceTable } from "../components/resource-table";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -25,6 +25,7 @@ import { useTenantApi } from "../context";
 import { crewKeys, useCrew } from "../crew-queries";
 import { formatTime, personaName } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
+import { arrange, byText, useListSearch } from "../list-search";
 import { useArbiters, usePersonas } from "../queries";
 import { typedModel } from "../typed-model";
 
@@ -584,7 +585,24 @@ const crewCrumb = (tenantId: string) => (
 
 const memberColumn = createColumnHelper<CrewMember>();
 
-const CrewData = ({ tenantId, arbiters, crew }: { tenantId: string; arbiters: Arbiter[]; crew: Crew }) => {
+const CrewData = ({
+  tenantId,
+  personas,
+  arbiters,
+  crew,
+}: {
+  tenantId: string;
+  personas: PersonaSummary[];
+  arbiters: Arbiter[];
+  crew: Crew;
+}) => {
+  const personaOf = ({ personaId }: CrewMember): string => personaName(personas, personaId);
+  const sorts = {
+    persona: { ...byText("Persona", "Persona"), value: personaOf },
+    model: { ...byText("Model", "Model"), value: (member: CrewMember) => member.model },
+    description: { ...byText("Description", "Description"), value: (member: CrewMember) => member.description },
+  };
+  const list = useListSearch<string>(sorts, "PersonaAscending");
   const pickerLabel = (): ReactNode => {
     const picker = crew.picker;
     if (picker.kind === "Foreman") return "Foreman";
@@ -635,12 +653,16 @@ const CrewData = ({ tenantId, arbiters, crew }: { tenantId: string; arbiters: Ar
           <CardTitle>Members</CardTitle>
         </CardHeader>
         <CardContent>
-          <ResourceTable
-            rows={crew.members}
+          <ListTable
+            list={list}
+            page={arrange(crew.members, list, sorts, (member) =>
+              [personaOf(member), member.model, member.description].join("\n"),
+            )}
             columns={memberColumns}
             keyOf={(member) => `${member.personaId}-${member.model}`}
             mobileCell={{ persona: "primary" }}
             noun="member"
+            hint="Search members"
           />
         </CardContent>
       </Card>
@@ -885,7 +907,12 @@ export const EditCrewScreen = () => {
               })
             }
           />
-          <CrewData tenantId={tenantId} arbiters={arbiters.data ?? []} crew={crew.data} />
+          <CrewData
+            tenantId={tenantId}
+            personas={personas.data ?? []}
+            arbiters={arbiters.data ?? []}
+            crew={crew.data}
+          />
         </div>
       )}
       <DeleteCrewDialog tenantId={tenantId} crew={crew.data} />

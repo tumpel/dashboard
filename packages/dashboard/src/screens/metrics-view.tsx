@@ -2,6 +2,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { MetricBucket, MetricWindow } from "../api/port";
+import { SEARCH_FROM_ITEMS } from "../components/list-table";
+import { LIST_SEARCH_WIDTH, SearchBox } from "../components/search-box";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
@@ -91,6 +93,23 @@ export const useSetSearch = (): ((patch: Partial<MetricsSearch>) => void) => {
   const view = useContext(ViewContext);
   if (view === null) throw new Error("useSetSearch needs a metrics view");
   return (patch) => void navigate({ to: ".", search: { ...view.search, at: [], group: [], ...patch } });
+};
+
+export const NameSearch = ({ noun, total, shown }: { noun: string; total: number; shown: number }) => {
+  const set = useSetSearch();
+  const search = useContext(ViewContext)?.search.q[0] ?? "";
+  if (search === "" && total < SEARCH_FROM_ITEMS) return null;
+  return (
+    <div className="mb-3 grid gap-3">
+      <SearchBox
+        hint={`Search ${noun}`}
+        search={search}
+        onSearch={(text) => set({ q: text === "" ? [] : [text] })}
+        className={LIST_SEARCH_WIDTH}
+      />
+      {shown === 0 && <p className="text-sm text-muted-foreground">No {noun} match. Try another word.</p>}
+    </div>
+  );
 };
 
 export const linkSearch = (search: MetricsSearch, patch: Partial<MetricsSearch>): MetricsSearch => ({

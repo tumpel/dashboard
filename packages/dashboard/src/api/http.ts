@@ -12,6 +12,7 @@ import {
   type BulkSessionEditOutcome,
   type Decoded,
   type DecodeKey,
+  type ListPage,
   type PersonaFileUpload,
   type PersonaSummary,
   SESSION_PAGE_SIZE,
@@ -78,7 +79,6 @@ const answered = async (
 
 const PAGE_ITEM_LIMIT = 100;
 const BULK_EDIT_SESSION_LIMIT = 50;
-type Page<T> = { items: T[]; nextCursor: string | null };
 type OlderPersona = Extract<ReturnType<typeof decodeV81<"PersonaSchema">>, { success: true }>["data"];
 
 const chunksOf = <T>(rows: readonly T[], size: number): T[][] =>
@@ -113,7 +113,7 @@ const olderPersonaSummary = ({ files, ...persona }: OlderPersona): PersonaSummar
   ),
 });
 
-const decodePersonaPage = (data: unknown): DecodeResult<Page<PersonaSummary>> => {
+const decodePersonaPage = (data: unknown): DecodeResult<ListPage<PersonaSummary>> => {
   const older = rowsOf(data).some(
     (row) => isRecord(row) && Array.isArray(row.files) && row.files.some(lacks("mediaType")),
   );
@@ -139,6 +139,18 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
     if (result.unrecognised.length > 0) notify(result.unrecognised);
     return result.data;
   };
+  const settlePage = async <T>(
+    operation: string,
+    decodePage: (data: unknown) => DecodeResult<ListPage<T>>,
+    sent: Promise<Sent>,
+  ): Promise<ListPage<T>> => {
+    const data = await answered(operation, sent, notify);
+    if (!Array.isArray(data)) return decoded(operation, decodePage(data));
+    const items = chunksOf(data, PAGE_ITEM_LIMIT).flatMap(
+      (rows) => decoded(operation, decodePage({ items: rows, nextCursor: null })).items,
+    );
+    return { items, nextCursor: null };
+  };
   return {
     settle: async <K extends DecodeKey>(
       operation: string,
@@ -148,22 +160,19 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
       limitMs?: number,
     ): Promise<Decoded<K>> =>
       decoded(operation, decode(key, await answered(operation, sent, notify, problemKey, limitMs))),
+    settlePage,
     settlePages: async <T>(
       operation: string,
-      decodePage: (data: unknown) => DecodeResult<{ items: T[]; nextCursor: string | null }>,
+      decodePage: (data: unknown) => DecodeResult<ListPage<T>>,
       request: (after?: string) => Promise<Sent>,
     ): Promise<T[]> => {
-      let data = await answered(operation, request(), notify);
-      if (Array.isArray(data))
-        return chunksOf(data, PAGE_ITEM_LIMIT).flatMap(
-          (rows) => decoded(operation, decodePage({ items: rows, nextCursor: null })).items,
-        );
       const items: T[] = [];
+      let after: string | undefined;
       for (;;) {
-        const page = decoded(operation, decodePage(data));
+        const page = await settlePage(operation, decodePage, request(after));
         items.push(...page.items);
         if (page.nextCursor === null) return items;
-        data = await answered(operation, request(page.nextCursor), notify);
+        after = page.nextCursor;
       }
     },
     settleEmpty: (operation: string, sent: Promise<Sent>): Promise<void> =>
@@ -221,7 +230,7 @@ export const createHttpApi = (
   accessToken: (tenantId: string) => Promise<TokenLookup>,
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
-  const { settle, settlePages, settleEmpty } = settling(notify);
+  const { settle, settlePage, settlePages, settleEmpty } = settling(notify);
   const client = createClient<DashboardPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
@@ -242,6 +251,12 @@ export const createHttpApi = (
         "Hosts_list",
         (data) => decode("HostPageSchema", data),
         (after) => client.GET("/v1/hosts", { params: { query: { after } } }),
+      ),
+    listHostPage: (query) =>
+      settlePage(
+        "Hosts_list",
+        (data) => decode("HostPageSchema", data),
+        client.GET("/v1/hosts", { params: { query } }),
       ),
     listHostUsage: () =>
       settlePages(
@@ -416,6 +431,12 @@ export const createHttpApi = (
         (data) => decode("PrebuildConfigurationPageSchema", data),
         (after) => client.GET("/v1/prebuild-configurations", { params: { query: { repository, after } } }),
       ),
+    listPrebuildConfigurationPage: (query) =>
+      settlePage(
+        "PrebuildConfigurations_list",
+        (data) => decode("PrebuildConfigurationPageSchema", data),
+        client.GET("/v1/prebuild-configurations", { params: { query } }),
+      ),
     getPrebuildConfiguration: (prebuildConfigurationId) =>
       settle(
         "PrebuildConfigurations_get",
@@ -532,6 +553,8 @@ export const createHttpApi = (
       settlePages("Personas_list", decodePersonaPage, (after) =>
         client.GET("/v1/personas", { params: { query: { after } } }),
       ),
+    listPersonaPage: (query) =>
+      settlePage("Personas_list", decodePersonaPage, client.GET("/v1/personas", { params: { query } })),
     getGitHubConnection: () =>
       settle("GitHubConnections_get", "GitHubConnectionSchema", client.GET("/v1/github-connection")),
     listGitHubInstallations: () =>
@@ -560,6 +583,12 @@ export const createHttpApi = (
         "HarnessCatalog_list",
         (data) => decode("HarnessCatalogPageSchema", data),
         (after) => client.GET("/v1/harnesses", { params: { query: { after } } }),
+      ),
+    listHarnessPage: (query) =>
+      settlePage(
+        "HarnessCatalog_list",
+        (data) => decode("HarnessCatalogPageSchema", data),
+        client.GET("/v1/harnesses", { params: { query } }),
       ),
     currentRelease: () => settle("Releases_current", "ReleaseManifestSchema", client.GET("/v1/releases/current")),
     getPersona: (personaId) =>
@@ -627,6 +656,12 @@ export const createHttpApi = (
         (data) => decode("ArbiterPageSchema", data),
         (after) => client.GET("/v1/arbiters", { params: { query: { after } } }),
       ),
+    listArbiterPage: (query) =>
+      settlePage(
+        "Arbiters_list",
+        (data) => decode("ArbiterPageSchema", data),
+        client.GET("/v1/arbiters", { params: { query } }),
+      ),
     getArbiter: (arbiterId) =>
       settle(
         "Arbiters_get",
@@ -648,6 +683,12 @@ export const createHttpApi = (
         "SecretSets_list",
         (data) => decodeV84("SecretSetPageSchema", data),
         (after) => client.GET("/v1/secret-sets", { params: { query: { after } } }),
+      ),
+    listSecretSetPage: (query) =>
+      settlePage(
+        "SecretSets_list",
+        (data) => decodeV84("SecretSetPageSchema", data),
+        client.GET("/v1/secret-sets", { params: { query } }),
       ),
     getSecretSet: (secretSetId) =>
       settle(
@@ -698,11 +739,11 @@ export const createHttpApi = (
         (data) => decode("MembershipPageSchema", data),
         (after) => client.GET("/v1/whoami/tenants", { params: { query: { after } } }),
       ),
-    listDevices: () =>
-      settlePages(
+    listDevicePage: (query) =>
+      settlePage(
         "Devices_list",
         (data) => decode("DevicePageSchema", data),
-        (after) => client.GET("/v1/devices", { params: { query: { after } } }),
+        client.GET("/v1/devices", { params: { query } }),
       ),
     revokeDevice: (deviceId) =>
       settleEmpty("Devices_revoke", client.DELETE("/v1/devices/{deviceId}", { params: { path: { deviceId } } })),
@@ -712,13 +753,19 @@ export const createHttpApi = (
         (data) => decode("PrincipalPageSchema", data),
         (after) => client.GET("/v1/members", { params: { query: { after } } }),
       ),
+    listMemberPage: (query) =>
+      settlePage(
+        "Members_list",
+        (data) => decode("PrincipalPageSchema", data),
+        client.GET("/v1/members", { params: { query } }),
+      ),
     removeMember: (principalId) =>
       settleEmpty("Members_remove", client.DELETE("/v1/members/{principalId}", { params: { path: { principalId } } })),
-    listInvitations: () =>
-      settlePages(
+    listInvitationPage: (query) =>
+      settlePage(
         "Invitations_list",
         (data) => decode("InvitationPageSchema", data),
-        (after) => client.GET("/v1/invitations", { params: { query: { after } } }),
+        client.GET("/v1/invitations", { params: { query } }),
       ),
     createInvitation: (body) =>
       settle("Invitations_create", "InvitationCreatedSchema", client.POST("/v1/invitations", { body })),
@@ -828,6 +875,12 @@ export const createHttpApi = (
         (data) => decode("ConnectorPageSchema", data),
         (after) => client.GET("/v1/connectors", { params: { query: { after } } }),
       ),
+    listConnectorPage: (query) =>
+      settlePage(
+        "Connectors_list",
+        (data) => decode("ConnectorPageSchema", data),
+        client.GET("/v1/connectors", { params: { query } }),
+      ),
     createConnector: (auth, body) =>
       auth === "Static"
         ? settle("StaticConnectors_create", "ConnectorSchema", client.POST("/v1/static-connectors", { body }))
@@ -876,6 +929,12 @@ export const createHttpApi = (
         "Triggers_list",
         (data) => decode("TriggerPageSchema", data),
         (after) => client.GET("/v1/triggers", { params: { query: { after } } }),
+      ),
+    listTriggerPage: (query) =>
+      settlePage(
+        "Triggers_list",
+        (data) => decode("TriggerPageSchema", data),
+        client.GET("/v1/triggers", { params: { query } }),
       ),
     getTrigger: (triggerId) =>
       settle(

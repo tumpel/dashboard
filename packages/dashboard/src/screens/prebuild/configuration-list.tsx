@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
+import type { ListPage } from "../../api/port";
 import { EmptyState } from "../../components/empty-state";
+import { ListTable, type MobileCell } from "../../components/list-table";
 import { PageHeader } from "../../components/page-header";
 import { BranchLink } from "../../components/references";
-import { ResourceTable } from "../../components/resource-table";
-import { TableSkeleton } from "../../components/table-skeleton";
 import { Button } from "../../components/ui/button";
 import { formatTime } from "../../fleet";
+import { byTime, type ListSearch } from "../../list-search";
 import { type PrebuildConfiguration, repositoryName } from "./model";
 import { PrebuildStatusBadge } from "./status";
 
@@ -19,12 +20,14 @@ export interface ConfigurationRow {
 
 const column = createColumnHelper<ConfigurationRow>();
 
-export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+export const CONFIGURATION_SORTS = { updated: byTime("Updated", "Updated") };
+
+const MOBILE_CELL: MobileCell = {
   repository: "primary",
   status: "summary",
 };
 
-export const COLUMNS = [
+const COLUMNS = [
   column.display({
     id: "repository",
     header: "Repository",
@@ -93,11 +96,17 @@ const OnboardButton = ({ tenantId, isOwner }: { tenantId: string; isOwner: boole
 
 export const ConfigurationList = ({
   tenantId,
-  rows,
+  list,
+  page,
+  isEmpty,
+  refreshing,
   isOwner,
 }: {
   tenantId: string;
-  rows: ConfigurationRow[] | null;
+  list: ListSearch;
+  page: ListPage<ConfigurationRow> | undefined;
+  isEmpty: boolean;
+  refreshing: boolean;
   isOwner: boolean;
 }) => (
   <>
@@ -115,21 +124,22 @@ export const ConfigurationList = ({
         Only an Owner onboards a repository.
       </p>
     )}
-    {rows === null && <TableSkeleton rows={4} />}
-    {rows !== null && rows.length === 0 && (
+    {isEmpty ? (
       <EmptyState
         title="No prebuilds yet"
         detail="Onboard a repository and its sessions start with their dependencies already installed."
         action={<OnboardButton tenantId={tenantId} isOwner={isOwner} />}
       />
-    )}
-    {rows !== null && rows.length > 0 && (
-      <ResourceTable
-        rows={rows}
+    ) : (
+      <ListTable
+        list={list}
+        page={page}
+        refreshing={refreshing}
         columns={COLUMNS}
         keyOf={(row) => row.configuration.prebuildConfigurationId}
         mobileCell={MOBILE_CELL}
-        noun="configuration"
+        noun="repository"
+        plural="repositories"
       />
     )}
   </>

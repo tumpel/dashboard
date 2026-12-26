@@ -1,16 +1,22 @@
 import type {
   ArbiterCreateSchema,
+  ArbiterListQuerySchema,
   ArbiterUpdateSchema,
   ClaudeSetupHarnessSchema,
+  ConnectorListQuerySchema,
   ConnectorUpdateSchema,
   CrewCreateSchema,
   CrewListQuerySchema,
   CrewUpdateSchema,
+  DeviceListQuerySchema,
   decode,
   EventQuerySchema,
   GitHubRepositoryPathSchema,
+  HarnessListQuerySchema,
+  HostListQuerySchema,
   HostPatchSchema,
   InvitationCreateSchema,
+  InvitationListQuerySchema,
   MetricBucketSchema,
   MetricKindSchema,
   MetricSeriesQuerySchema,
@@ -21,15 +27,19 @@ import type {
   OpenRouterAuthorizationStartSchema,
   PersonaCreateSchema,
   PersonaFileSchema,
+  PersonaListQuerySchema,
   PersonaUpdateSchema,
   PrebuildConfigurationCreateSchema,
+  PrebuildConfigurationListQuerySchema,
   PrebuildConfigurationPatchSchema,
   PrebuildConfigurationStatusChoiceSchema,
   PrebuildSettingsPatchSchema,
   PrebuildTemplatePullRequestOpenSchema,
+  PrincipalListQuerySchema,
   PushSubscriptionCreateSchema,
   SecretKeySchema,
   SecretSetCreateSchema,
+  SecretSetListQuerySchema,
   SecretSetUpdateSchema,
   SessionLifecycleTimeoutsSchema,
   SessionListQuerySchema,
@@ -43,6 +53,7 @@ import type {
   TranscriptFollowPairSchema,
   TranscriptQuerySchema,
   TriggerCreateSchema,
+  TriggerListQuerySchema,
   TriggerPatchSchema,
   TriggerTestSchema,
 } from "@tumpel/schemas";
@@ -50,6 +61,11 @@ import type { z } from "zod";
 
 export type DecodeKey = Parameters<typeof decode>[0];
 export type Decoded<K extends DecodeKey> = Extract<ReturnType<typeof decode<K>>, { success: true }>["data"];
+
+export interface ListPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
 
 export type Host = Decoded<"HostSchema">;
 export type HostPatch = z.infer<typeof HostPatchSchema>;
@@ -264,6 +280,7 @@ export const isSignedOut = (error: unknown): boolean =>
 export interface TumpelApi {
   whoami(): Promise<Whoami>;
   listHosts(): Promise<Host[]>;
+  listHostPage(query: z.infer<typeof HostListQuerySchema>): Promise<ListPage<Host>>;
   listHostUsage(): Promise<ReportedHostUsage[]>;
   getHost(hostId: string): Promise<Host>;
   patchHost(hostId: string, patch: HostPatch): Promise<Host>;
@@ -293,6 +310,9 @@ export interface TumpelApi {
   getSessionLifecycle(): Promise<SessionLifecycleRead>;
   setSessionLifecycle(timeouts: SessionLifecycleTimeouts): Promise<SessionLifecycleRead>;
   listPrebuildConfigurations(repository?: string): Promise<PrebuildConfiguration[]>;
+  listPrebuildConfigurationPage(
+    query: z.infer<typeof PrebuildConfigurationListQuerySchema>,
+  ): Promise<ListPage<PrebuildConfiguration>>;
   getPrebuildConfiguration(prebuildConfigurationId: string): Promise<PrebuildConfiguration>;
   createPrebuildConfiguration(body: PrebuildConfigurationCreate): Promise<PrebuildConfiguration>;
   updatePrebuildConfiguration(
@@ -315,11 +335,13 @@ export interface TumpelApi {
   openPrebuildTemplatePullRequest(body: PrebuildTemplatePullRequestOpen): Promise<PrebuildTemplatePullRequest>;
   getPrebuildTemplatePullRequest(repository: string, branch: string): Promise<PrebuildTemplatePullRequest | null>;
   listPersonas(): Promise<PersonaSummary[]>;
+  listPersonaPage(query: z.infer<typeof PersonaListQuerySchema>): Promise<ListPage<PersonaSummary>>;
   getGitHubConnection(): Promise<GitHubConnection>;
   listGitHubInstallations(): Promise<GitHubInstallation[]>;
   listRepositories(): Promise<GitHubRepository[]>;
   listIssues(repository: GitHubRepositoryPath): Promise<GitHubIssue[]>;
   listHarnessCatalog(): Promise<HarnessCatalogEntry[]>;
+  listHarnessPage(query: z.infer<typeof HarnessListQuerySchema>): Promise<ListPage<HarnessCatalogEntry>>;
   currentRelease(): Promise<ReleaseManifest>;
   getPersona(personaId: string): Promise<Persona>;
   createPersona(persona: PersonaCreate): Promise<Persona>;
@@ -338,11 +360,13 @@ export interface TumpelApi {
   pauseSubscription(subscriptionId: string, message: string): Promise<Subscription>;
   resumeSubscription(subscriptionId: string): Promise<Subscription>;
   listArbiters(): Promise<Arbiter[]>;
+  listArbiterPage(query: z.infer<typeof ArbiterListQuerySchema>): Promise<ListPage<Arbiter>>;
   getArbiter(arbiterId: string): Promise<Arbiter>;
   createArbiter(arbiter: ArbiterCreate): Promise<Arbiter>;
   updateArbiter(arbiterId: string, arbiter: ArbiterUpdate): Promise<Arbiter>;
   deleteArbiter(arbiterId: string): Promise<void>;
   listSecretSets(): Promise<SecretSet[]>;
+  listSecretSetPage(query: z.infer<typeof SecretSetListQuerySchema>): Promise<ListPage<SecretSet>>;
   getSecretSet(secretSetId: string): Promise<SecretSet>;
   createSecretSet(secretSet: SecretSetCreate): Promise<SecretSet>;
   updateSecretSet(secretSetId: string, secretSet: SecretSetUpdate): Promise<SecretSet>;
@@ -351,11 +375,12 @@ export interface TumpelApi {
   deleteGitHubConnection(installationId: number): Promise<void>;
   listConnections(): Promise<ConnectionSummary[]>;
   listTenants(): Promise<Membership[]>;
-  listDevices(): Promise<Device[]>;
+  listDevicePage(query: z.infer<typeof DeviceListQuerySchema>): Promise<ListPage<Device>>;
   revokeDevice(deviceId: string): Promise<void>;
   listMembers(): Promise<Member[]>;
+  listMemberPage(query: z.infer<typeof PrincipalListQuerySchema>): Promise<ListPage<Member>>;
   removeMember(principalId: string): Promise<void>;
-  listInvitations(): Promise<Invitation[]>;
+  listInvitationPage(query: z.infer<typeof InvitationListQuerySchema>): Promise<ListPage<Invitation>>;
   createInvitation(invitation: InvitationCreate): Promise<InvitationCreated>;
   revokeInvitation(invitationId: string): Promise<void>;
   listOAuthGrants(): Promise<OAuthGrant[]>;
@@ -377,6 +402,7 @@ export interface TumpelApi {
   createPushSubscription(body: PushSubscriptionCreate): Promise<PushSubscription>;
   deletePushSubscription(pushSubscriptionId: string): Promise<void>;
   listConnectors(): Promise<Connector[]>;
+  listConnectorPage(query: z.infer<typeof ConnectorListQuerySchema>): Promise<ListPage<Connector>>;
   createConnector(auth: Connector["auth"], body: ConnectorCreate): Promise<Connector>;
   updateConnector(connector: Connector, body: ConnectorUpdate): Promise<Connector>;
   deleteConnector(connector: Connector): Promise<void>;
@@ -386,6 +412,7 @@ export interface TumpelApi {
   listEvents(query: EventQuery): Promise<EventPage>;
   followEvents(listener: EventListener): EventSubscription;
   listTriggers(): Promise<TriggerSummary[]>;
+  listTriggerPage(query: z.infer<typeof TriggerListQuerySchema>): Promise<ListPage<TriggerSummary>>;
   getTrigger(triggerId: string): Promise<Trigger>;
   createTrigger(trigger: TriggerCreate): Promise<Trigger>;
   updateTrigger(triggerId: string, patch: TriggerPatch): Promise<Trigger>;

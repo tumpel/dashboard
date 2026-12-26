@@ -1,19 +1,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { createColumnHelper } from "@tanstack/react-table";
 import { toast } from "sonner";
 import type { SecretKey, SecretSet } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { PersonaLinks } from "../components/references";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
 import { credentialExpiry, expiryDate, formatTime, SECRET_KIND_NAMES } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
+import { arrange, type BrowserSort, bySoonest, byText, byTime, useListSearch } from "../list-search";
 import { usePersonas, useSecretSet } from "../queries";
 import { secretSetKeys } from "../secret-set-queries";
 import { OpenRouterSection } from "./openrouter-connect";
@@ -21,7 +23,7 @@ import { OpenRouterSection } from "./openrouter-connect";
 const isExpired = (key: SecretKey, now: number): boolean =>
   key.kind === "SubscriptionToken" && Date.parse(key.expiresAt) <= now;
 
-export const expiryCell = (key: SecretKey, now: number) => {
+const expiryCell = (key: SecretKey, now: number) => {
   const expiry = credentialExpiry(key);
   if (expiry === undefined) return null;
   return Date.parse(expiry) <= now ? (
@@ -29,6 +31,43 @@ export const expiryCell = (key: SecretKey, now: number) => {
   ) : (
     expiryDate(expiry)
   );
+};
+
+type ShownSecret = Exclude<SecretKey, { kind: "Unrecognised" }>;
+
+const secretColumn = createColumnHelper<ShownSecret>();
+
+const SECRET_MOBILE: MobileCell = { name: "primary", expires: "summary" };
+
+const SECRET_COLUMNS = [
+  secretColumn.display({
+    id: "name",
+    header: "Name",
+    enableHiding: false,
+    cell: ({ row }) => <span className="font-mono text-[13px]">{row.original.name}</span>,
+  }),
+  secretColumn.display({ id: "kind", header: "Kind", cell: ({ row }) => SECRET_KIND_NAMES[row.original.kind] }),
+  secretColumn.display({
+    id: "provider",
+    header: "Provider",
+    cell: ({ row }) => (row.original.kind === "Variable" ? "" : row.original.provider),
+  }),
+  secretColumn.display({ id: "expires", header: "Expires", cell: ({ row }) => expiryCell(row.original, Date.now()) }),
+  secretColumn.display({ id: "updated", header: "Updated", cell: ({ row }) => formatTime(row.original.updatedAt) }),
+];
+
+const SECRET_SORTS: Record<string, BrowserSort<ShownSecret>> = {
+  name: { ...byText("Name", "Name"), value: (key) => key.name },
+  kind: { ...byText("Kind", "Kind"), value: (key) => SECRET_KIND_NAMES[key.kind] },
+  provider: { ...byText("Provider", "Provider"), value: (key) => (key.kind === "Variable" ? undefined : key.provider) },
+  expires: {
+    ...bySoonest("Expires", "Expires"),
+    value: (key) => {
+      const expiry = credentialExpiry(key);
+      return expiry === undefined ? undefined : Date.parse(expiry);
+    },
+  },
+  updated: { ...byTime("Updated", "Updated"), value: (key) => key.updatedAt },
 };
 
 const DeleteSecretSetDialog = ({ tenantId, secretSet }: { tenantId: string; secretSet: SecretSet }) => {
@@ -71,6 +110,7 @@ export const SecretSetDetailScreen = () => {
   const { tenantId, secretSetId } = useParams({ from: "/t/$tenantId/secrets/$secretSetId" });
   const secretSet = useSecretSet(tenantId, secretSetId);
   const { openRouterAuthorizationId } = useSearch({ from: "/t/$tenantId/secrets/$secretSetId" });
+  const list = useListSearch(SECRET_SORTS, "UpdatedDescending");
   const personas = usePersonas(tenantId);
   const crumb = (
     <Link to="/t/$tenantId/secrets" params={{ tenantId }} className="hover:underline">
@@ -124,7 +164,7 @@ export const SecretSetDetailScreen = () => {
             >
               Edit
             </Button>
-            <Button variant="destructive" render={<Link to="." hash="delete" />}>
+            <Button variant="destructive" render={<Link to="." hash="delete" search={(search) => search} />}>
               Delete
             </Button>
           </>
@@ -163,32 +203,17 @@ export const SecretSetDetailScreen = () => {
             openRouterAuthorizationId={openRouterAuthorizationId}
           />
         )}
-        <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Kind</TableHead>
-                <TableHead>Provider</TableHead>
-                <TableHead>Expires</TableHead>
-                <TableHead>Updated</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((key) => (
-                <TableRow key={key.name}>
-                  <TableCell data-mobile="primary" className="font-mono text-[13px]">
-                    {key.name}
-                  </TableCell>
-                  <TableCell data-label="Kind">{SECRET_KIND_NAMES[key.kind]}</TableCell>
-                  <TableCell data-label="Provider">{key.kind === "Variable" ? "" : key.provider}</TableCell>
-                  <TableCell data-mobile="summary">{expiryCell(key, now)}</TableCell>
-                  <TableCell data-label="Updated">{formatTime(key.updatedAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        {shown.length > 0 && (
+          <ListTable
+            list={list}
+            page={arrange(shown, list, SECRET_SORTS, (key) => key.name)}
+            columns={SECRET_COLUMNS}
+            keyOf={({ name }) => name}
+            mobileCell={SECRET_MOBILE}
+            noun="secret"
+            hint="Search name"
+          />
+        )}
         {set.keys.length === 0 && <p className="text-sm text-muted-foreground">This set holds no secrets yet.</p>}
         {shown.length < set.keys.length && (
           <p className="text-sm">

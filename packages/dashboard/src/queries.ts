@@ -444,11 +444,6 @@ export const useMembers = (tenantId: string) => {
   return useQuery({ queryKey: memberKeys.members(tenantId), queryFn: () => api.listMembers() });
 };
 
-export const useInvitations = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: memberKeys.invitations(tenantId), queryFn: () => api.listInvitations() });
-};
-
 export const metricKeys = {
   catalog: (tenantId: string, window: MetricWindow) => [tenantId, "metrics", "catalog", window] as const,
   series: (tenantId: string, metric: string, query: MetricSeriesQuery) =>

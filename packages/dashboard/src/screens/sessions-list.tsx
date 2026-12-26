@@ -1,10 +1,11 @@
 import { Link, Outlet, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { BotIcon, ListChecksIcon, ListFilterIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { BotIcon, ListChecksIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import type { SessionSummary } from "../api/port";
 import { Field } from "../components/field";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
+import { SearchBox } from "../components/search-box";
 import { StartSessionLink } from "../components/start-session-link";
 import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
@@ -29,8 +30,6 @@ import { appliedTags, type SessionListState, tagFilterCorrection } from "../sess
 import { ARCHIVABLE, ArchiveSessionsDialog } from "./session-actions";
 
 const ROUTE = "/t/$tenantId/sessions";
-const SEARCH_DELAY_MS = 250;
-const SEARCH_LIMIT = 200;
 const QUICK_STATES: readonly SessionListState[] = ["Running", "Idle", "Queued", "Failed"];
 
 interface Filters {
@@ -44,38 +43,6 @@ interface Filters {
 type FilterChange = (patch: Partial<Filters>) => void;
 
 const NO_FILTERS: Filters = { state: [], hostId: [], trigger: [], personaId: [], tag: [], q: [] };
-
-const SearchBox = ({ search, onSearch }: { search: string; onSearch: (search: string) => void }) => {
-  const [draft, setDraft] = useState(search);
-  const [applied, setApplied] = useState(search);
-  if (applied !== search) {
-    setApplied(search);
-    if (search === "") setDraft("");
-  }
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return (
-    <search className="relative min-w-0 flex-1">
-      <SearchIcon
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-        aria-hidden
-      />
-      <Input
-        type="search"
-        aria-label="Search sessions"
-        placeholder="Search sessions"
-        className="bg-card pr-1 pl-9"
-        maxLength={SEARCH_LIMIT}
-        value={draft}
-        onChange={({ target: { value } }) => {
-          setDraft(value);
-          clearTimeout(timer.current);
-          timer.current = setTimeout(() => onSearch(value.trim()), SEARCH_DELAY_MS);
-        }}
-      />
-    </search>
-  );
-};
 
 const Choice = ({
   id,
@@ -428,7 +395,12 @@ const SessionList = ({
   return (
     <>
       <div className="flex items-center gap-1">
-        <SearchBox search={search} onSearch={(q) => onChange({ q: q === "" ? [] : [q] }, true)} />
+        <SearchBox
+          hint="Search sessions"
+          className="min-w-0 flex-1"
+          search={search}
+          onSearch={(q) => onChange({ q: q === "" ? [] : [q] }, true)}
+        />
         <MoreFilters tenantId={tenantId} filters={filters} tags={tags} onChange={onChange} />
         <Button
           variant="ghost"

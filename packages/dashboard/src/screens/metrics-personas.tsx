@@ -5,9 +5,10 @@ import { Fragment } from "react";
 import type { MetricSeriesSet } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { ProblemBlock } from "../components/problem-block";
+import { SortHead } from "../components/sort-head";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "../components/ui/table";
 import { recordedPersonaName } from "../fleet";
 import { cn } from "../lib";
 import {
@@ -16,6 +17,7 @@ import {
   type ModelRow,
   metricMissing,
   modelRows,
+  namesMatching,
   PERSONA_QUERIES,
   PERSONA_SORTS,
   type PersonaSort,
@@ -28,7 +30,7 @@ import type { MetricsSearch } from "../metrics-search";
 import { useMetricSeriesList, usePersonas } from "../queries";
 import { type CardScope, ChartCard } from "./metrics-cards";
 import { MetricsPage } from "./metrics-page";
-import { useSetSearch } from "./metrics-view";
+import { NameSearch, useSetSearch } from "./metrics-view";
 
 const COLUMNS: Record<PersonaSort, { label: string; unit: string }> = {
   name: { label: "Persona", unit: "" },
@@ -64,12 +66,14 @@ const SortHeader = ({
   <TableHeader>
     <TableRow>
       {PERSONA_SORTS.map((key) => (
-        <TableHead key={key} aria-sort={ariaSort(sort, key)} className={cn(key !== "name" && "text-right")}>
-          <button type="button" className="font-medium hover:underline" onClick={() => onSort(key)}>
-            {key === "name" ? nameLabel : COLUMNS[key].label}
-            {sort === key ? (key === "name" ? " ↑" : " ↓") : ""}
-          </button>
-        </TableHead>
+        <SortHead
+          key={key}
+          direction={ariaSort(sort, key)}
+          onSort={() => onSort(key)}
+          className={cn(key !== "name" && "text-right")}
+        >
+          {key === "name" ? nameLabel : COLUMNS[key].label}
+        </SortHead>
       ))}
     </TableRow>
   </TableHeader>
@@ -211,57 +215,62 @@ const PersonasModelViews = ({ scope }: { scope: CardScope }) => {
               ? row
               : { ...row, name: recordedPersonaName(personas.data, row.personaId) },
           );
-          const rows = sortValueRows(named, sort);
+          const rows = sortValueRows(namesMatching(named, view.search.q[0] ?? ""), sort);
           return (
-            <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-              <Table aria-label="Personas">
-                <SortHeader nameLabel="Persona" sort={sort} onSort={onSort} />
-                <TableBody>
-                  {rows.map((row) => (
-                    <Fragment key={row.personaId}>
-                      <TableRow>
-                        <TableCell
-                          data-mobile="primary"
-                          className="whitespace-normal wrap-anywhere sm:whitespace-nowrap"
-                        >
-                          {row.aggregate ? (
-                            <span className="font-medium">{row.name}</span>
-                          ) : (
-                            <span className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                aria-expanded={expanded === row.personaId}
-                                aria-label={`${expanded === row.personaId ? "Hide" : "Show"} models for ${row.name}`}
-                                onClick={() => toggle(row.personaId)}
-                                className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
-                              >
-                                {expanded === row.personaId ? (
-                                  <ChevronDownIcon className="size-4" aria-hidden />
-                                ) : (
-                                  <ChevronRightIcon className="size-4" aria-hidden />
-                                )}
-                              </button>
-                              <Link
-                                to="/t/$tenantId/sessions"
-                                params={{ tenantId: view.tenantId }}
-                                search={{ state: [], hostId: [], trigger: [], personaId: [row.personaId], q: [] }}
-                                className="font-medium underline underline-offset-2 hover:no-underline"
-                              >
-                                {row.name}
-                              </Link>
-                            </span>
+            <>
+              <NameSearch noun="personas" total={named.length} shown={rows.length} />
+              {rows.length > 0 && (
+                <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+                  <Table aria-label="Personas">
+                    <SortHeader nameLabel="Persona" sort={sort} onSort={onSort} />
+                    <TableBody>
+                      {rows.map((row) => (
+                        <Fragment key={row.personaId}>
+                          <TableRow>
+                            <TableCell
+                              data-mobile="primary"
+                              className="whitespace-normal wrap-anywhere sm:whitespace-nowrap"
+                            >
+                              {row.aggregate ? (
+                                <span className="font-medium">{row.name}</span>
+                              ) : (
+                                <span className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    aria-expanded={expanded === row.personaId}
+                                    aria-label={`${expanded === row.personaId ? "Hide" : "Show"} models for ${row.name}`}
+                                    onClick={() => toggle(row.personaId)}
+                                    className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                                  >
+                                    {expanded === row.personaId ? (
+                                      <ChevronDownIcon className="size-4" aria-hidden />
+                                    ) : (
+                                      <ChevronRightIcon className="size-4" aria-hidden />
+                                    )}
+                                  </button>
+                                  <Link
+                                    to="/t/$tenantId/sessions"
+                                    params={{ tenantId: view.tenantId }}
+                                    search={{ state: [], hostId: [], trigger: [], personaId: [row.personaId], q: [] }}
+                                    className="font-medium underline underline-offset-2 hover:no-underline"
+                                  >
+                                    {row.name}
+                                  </Link>
+                                </span>
+                              )}
+                            </TableCell>
+                            <ValueCells row={row} />
+                          </TableRow>
+                          {!row.aggregate && expanded === row.personaId && (
+                            <BreakdownRows queries={breakdownQueries} rows={breakdownRows} />
                           )}
-                        </TableCell>
-                        <ValueCells row={row} />
-                      </TableRow>
-                      {!row.aggregate && expanded === row.personaId && (
-                        <BreakdownRows queries={breakdownQueries} rows={breakdownRows} />
-                      )}
-                    </Fragment>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                        </Fragment>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </>
           );
         }}
       </ChartCard>

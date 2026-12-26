@@ -1,40 +1,31 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type VisibilityState,
-} from "@tanstack/react-table";
-import { XIcon } from "lucide-react";
+import { Link, useParams } from "@tanstack/react-router";
+import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Host, ReportedHostUsage } from "../api/port";
-import { ColumnsMenu } from "../components/columns-menu";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { EmptyState } from "../components/empty-state";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { HostStateBadge } from "../components/status-badge";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Skeleton } from "../components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { useTenantApi } from "../context";
 import { formatTime, freeSlots, HOST_STATES, usageByHost } from "../fleet";
-import { cn } from "../lib";
-import { keys, useHosts, useHostUsage } from "../queries";
+import { byText, type ListSearch, useListPage, useListSearch } from "../list-search";
+import { keys, useHostUsage } from "../queries";
 import { EnrolHostDialog } from "./enrol-host";
 
-export interface HostRow {
+interface HostRow {
   host: Host;
   usage: ReportedHostUsage | undefined;
 }
 
 const column = createColumnHelper<HostRow>();
 
-export const MOBILE_CELL: Record<string, "primary" | "summary" | "action" | undefined> = {
+const MOBILE_CELL: MobileCell = {
   name: "primary",
   state: "summary",
   actions: "action",
@@ -77,7 +68,9 @@ const RemoveHostDialog = ({ tenantId, host, onClose }: { tenantId: string; host:
   );
 };
 
-export const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Host) => void) => [
+const SORTS = { name: byText("Name", "Host") };
+
+const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (host: Host) => void) => [
   column.display({
     id: "name",
     header: "Host",
@@ -147,101 +140,39 @@ export const columnsFor = (tenantId: string, usageFailed: boolean, onRemove: (ho
   }),
 ];
 
-const HostTable = ({
-  tenantId,
-  rows,
-  usageFailed,
-  onRemove,
-}: {
-  tenantId: string;
-  rows: HostRow[];
-  usageFailed: boolean;
-  onRemove: (host: Host) => void;
-}) => {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const columns = useMemo(() => columnsFor(tenantId, usageFailed, onRemove), [tenantId, usageFailed, onRemove]);
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { columnVisibility },
-    onColumnVisibilityChange: setColumnVisibility,
-    getCoreRowModel: getCoreRowModel(),
-  });
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
-          {rows.length} {rows.length === 1 ? "host" : "hosts"}
-        </span>
-        <ColumnsMenu table={table} />
-      </div>
-      <div
-        data-mobile-table="true"
-        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
+const HostStates = ({ list: { state: chosen, change } }: { list: ListSearch }) => (
+  <fieldset className="flex gap-1 overflow-x-auto max-sm:order-1 max-sm:w-full">
+    <legend className="sr-only">Filter by state</legend>
+    {[undefined, ...HOST_STATES].map((state) => (
+      <Button
+        key={state ?? "All"}
+        size="sm"
+        variant={chosen === state ? "secondary" : "ghost"}
+        className="max-sm:h-11"
+        aria-pressed={chosen === state}
+        onClick={() => change({ state: state === undefined ? [] : [state] })}
       >
-        <Table>
-          <TableHeader className="sticky top-0 z-10">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.original.host.hostId}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    data-label={
-                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
-                    }
-                    data-mobile={MOBILE_CELL[cell.column.id]}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
-  );
-};
-
-const TableSkeleton = () => (
-  <div aria-busy className="grid gap-2 rounded-lg border bg-card p-3">
-    {[0, 1, 2, 3, 4].map((row) => (
-      <Skeleton key={row} className="h-7 w-full" />
+        {state ?? "All"}
+      </Button>
     ))}
-  </div>
+  </fieldset>
 );
 
 export const HostsListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/hosts" });
-  const { state: chosen } = useSearch({ from: "/t/$tenantId/hosts" });
-  const navigate = useNavigate({ from: "/t/$tenantId/hosts" });
-  const hosts = useHosts(tenantId);
+  const list = useListSearch(SORTS, "NameAscending");
+  const state = HOST_STATES.find((known) => known === list.state);
+  const query = { ...list.query, ...(state === undefined ? {} : { state }) };
+  const hosts = useListPage(keys.hosts(tenantId), query, useTenantApi(tenantId).listHostPage, list);
   const usage = useHostUsage(tenantId);
   const [removing, setRemoving] = useState<Host | null>(null);
-  const toggle = (state: (typeof chosen)[number]) =>
-    void navigate({
-      search: { state: chosen.includes(state) ? chosen.filter((item) => item !== state) : [...chosen, state] },
-    });
-  const enrol = <Button render={<Link to="." hash="enrol" />}>Enrol a host</Button>;
+  const enrol = <Button render={<Link to="." hash="enrol" search={(search) => search} />}>Enrol a host</Button>;
   const byHost = usageByHost(usage.data ?? []);
-  const rows = (hosts.data ?? [])
-    .filter((host) => chosen.length === 0 || chosen.some((state) => state === host.state))
-    .map((host) => ({ host, usage: byHost.get(host.hostId) }));
+  const columns = useMemo(() => columnsFor(tenantId, usage.isError, setRemoving), [tenantId, usage.isError]);
+  const rowsOf = (items: Host[]): HostRow[] => items.map((host) => ({ host, usage: byHost.get(host.hostId) }));
   const body = () => {
-    if (hosts.isPending) return <TableSkeleton />;
     if (hosts.isError) return <ProblemBlock error={hosts.error} onRetry={() => void hosts.refetch()} />;
-    if (hosts.data.length === 0) {
+    if (hosts.isEmpty) {
       return (
         <EmptyState
           title="No hosts yet"
@@ -250,54 +181,26 @@ export const HostsListScreen = () => {
         />
       );
     }
-    if (rows.length === 0) {
-      return (
-        <div className="grid justify-items-start gap-2 rounded-lg border bg-card p-6">
-          <p className="font-medium">No {chosen.join(" or ")} hosts</p>
-        </div>
-      );
-    }
     return (
       <div className="grid gap-3">
         {usage.isError && <ProblemBlock error={usage.error} onRetry={() => void usage.refetch()} />}
-        <HostTable tenantId={tenantId} rows={rows} usageFailed={usage.isError} onRemove={setRemoving} />
+        <ListTable
+          list={list}
+          page={hosts.data && { ...hosts.data, items: rowsOf(hosts.data.items) }}
+          refreshing={hosts.isPlaceholderData}
+          columns={columns}
+          keyOf={({ host }) => host.hostId}
+          mobileCell={MOBILE_CELL}
+          noun="host"
+          hint="Search name or label"
+          filters={<HostStates list={list} />}
+        />
       </div>
     );
   };
   return (
     <>
       <PageHeader title="Hosts" actions={enrol} />
-      <fieldset className="mb-3 flex flex-wrap items-center gap-2">
-        <legend className="sr-only">Filter by state</legend>
-        {HOST_STATES.map((state) => {
-          const on = chosen.includes(state);
-          return (
-            <button
-              key={state}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggle(state)}
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md border px-3 py-1 text-sm",
-                on ? "tint border-transparent [--c:var(--fabric-accent)]" : "border-border bg-card hover:bg-muted",
-              )}
-            >
-              {state}
-              {on && <XIcon className="size-3" aria-hidden />}
-            </button>
-          );
-        })}
-        {chosen.length > 0 && (
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto px-1"
-            onClick={() => void navigate({ search: { state: [] } })}
-          >
-            Clear filters
-          </Button>
-        )}
-      </fieldset>
       {body()}
       <EnrolHostDialog tenantId={tenantId} />
       {removing !== null && <RemoveHostDialog tenantId={tenantId} host={removing} onClose={() => setRemoving(null)} />}

@@ -30,14 +30,6 @@ const buildPoll = (readStatus: QueryStatus, build: Prebuild | null | undefined):
   return FINISHED_BUILD_STATES.has(build.status.state) ? false : BUILD_POLL_MS;
 };
 
-export const usePrebuildConfigurations = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: prebuildKeys.configurations(tenantId),
-    queryFn: () => api.listPrebuildConfigurations(),
-  });
-};
-
 export const usePrebuildConfiguration = (tenantId: string, prebuildConfigurationId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({

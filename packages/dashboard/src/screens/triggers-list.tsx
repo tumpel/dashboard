@@ -1,8 +1,11 @@
 import { Link, useParams } from "@tanstack/react-router";
+import { createColumnHelper } from "@tanstack/react-table";
 import { CalendarClockIcon } from "lucide-react";
-import type { SessionSummary, TriggerStartRefused, TriggerSummary } from "../api/port";
+import { useMemo } from "react";
+import type { TriggerSummary } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { ListPagination } from "../components/list-pagination";
+import { ListTable } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import {
@@ -15,39 +18,32 @@ import {
 } from "../components/references";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { useTenantApi } from "../context";
 import { formatTime } from "../fleet";
-import { useConnectors, useOwner, usePersonas, useRefusedStarts, useSessions, useTriggers } from "../queries";
-import {
-  eventLabel,
-  isSchedule,
-  lastRunText,
-  nextRunText,
-  runsOf,
-  type ScheduleTrigger,
-  scheduleWhenText,
-} from "../triggers";
+import { byText, byTime, useListPage, useListSearch } from "../list-search";
+import { triggerKeys, useConnectors, useOwner, useRefusedStarts, useSessions } from "../queries";
+import { eventLabel, isSchedule, lastRunText, nextRunText, runsOf, scheduleWhenText } from "../triggers";
 
-const LastRun = ({
-  tenantId,
-  triggerId,
-  sessions,
-  refusals,
-  hasMore,
-}: {
-  tenantId: string;
-  triggerId: string;
-  sessions: SessionSummary[];
-  refusals: TriggerStartRefused[];
-  hasMore: boolean;
-}) => {
-  const last = runsOf(triggerId, sessions, refusals)[0];
+const EventSource = ({ tenantId, trigger }: { tenantId: string; trigger: TriggerSummary }) => {
+  const connectors = useConnectors(tenantId);
+  return <TriggerSourceLabel tenantId={tenantId} source={trigger.source} connectors={connectors.data ?? []} />;
+};
+
+const LastEventRun = ({ tenantId, triggerId }: { tenantId: string; triggerId: string }) => {
+  const sessions = useSessions(tenantId);
+  const refused = useRefusedStarts(tenantId, null);
+  const refusals = (refused.data ?? []).filter((event) => event.triggerId === triggerId);
+  const last = runsOf(triggerId, sessions.data ?? [], refusals)[0];
   if (last === undefined)
-    return <span className="text-muted-foreground">{hasMore ? "No run in loaded sessions" : "Never"}</span>;
+    return (
+      <span className="block whitespace-normal text-muted-foreground sm:w-24">
+        {sessions.hasNextPage ? "No run in loaded sessions" : "Never"}
+      </span>
+    );
+  const at = formatTime(last.at).slice(0, 16);
   return (
-    <div className="grid justify-items-start gap-0.5">
+    <div className="grid justify-items-start gap-0.5 whitespace-normal sm:w-24">
       <RunState run={last} />
       {last.kind === "Session" ? (
         <Link
@@ -55,162 +51,143 @@ const LastRun = ({
           params={{ tenantId, sessionId: last.session.sessionId }}
           className={`text-xs ${TEXT_LINK}`}
         >
-          {formatTime(last.at)}
+          {at}
         </Link>
       ) : (
-        <span className="text-xs text-muted-foreground">{formatTime(last.at)}</span>
+        <span className="text-xs text-muted-foreground">{at}</span>
       )}
     </div>
   );
 };
 
-const ScheduleTable = ({ tenantId, schedules }: { tenantId: string; schedules: ScheduleTrigger<TriggerSummary>[] }) => (
-  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Schedule</TableHead>
-          <TableHead>State</TableHead>
-          <TableHead>Next run</TableHead>
-          <TableHead>Last run</TableHead>
-          <TableHead>Target</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {schedules.map((trigger) => (
-          <TableRow key={trigger.triggerId}>
-            <TableCell data-mobile="primary">
-              <Link
-                to="/t/$tenantId/triggers/$triggerId"
-                params={{ tenantId, triggerId: trigger.triggerId }}
-                className="font-medium wrap-anywhere hover:underline"
-              >
-                {trigger.name}
-              </Link>
-            </TableCell>
-            <TableCell data-label="Schedule">
-              <div className="grid justify-items-start gap-0.5">
-                <span className="inline-flex items-center gap-1.5">
-                  <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="font-mono text-xs break-all">{scheduleWhenText(trigger.source.when)}</span>
-                </span>
-                {trigger.source.when.kind === "Cron" && (
-                  <span className="text-xs text-muted-foreground wrap-anywhere">{trigger.source.when.timeZone}</span>
-                )}
-              </div>
-            </TableCell>
-            <TableCell data-label="State" data-mobile="summary">
-              <ScheduleStateBadge state={trigger.source.state} />
-            </TableCell>
-            <TableCell data-label="Next run">{nextRunText(trigger.source.state)}</TableCell>
-            <TableCell data-label="Last run">{lastRunText(trigger.source.lastRun)}</TableCell>
-            <TableCell data-label="Target" className="max-w-64 whitespace-normal break-words">
-              <span>
-                <ScheduleTarget tenantId={tenantId} trigger={trigger} />
-              </span>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  </div>
-);
-
-const EventTable = ({ tenantId, events }: { tenantId: string; events: TriggerSummary[] }) => {
-  const personas = usePersonas(tenantId);
+const EventReads = ({ tenantId }: { tenantId: string }) => {
   const connectors = useConnectors(tenantId);
   const sessions = useSessions(tenantId);
   const refused = useRefusedStarts(tenantId, null);
-  const refusalsOf = Map.groupBy(refused.data ?? [], (event) => event.triggerId);
   return (
     <>
-      {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
       {connectors.isError && <ProblemBlock error={connectors.error} onRetry={() => void connectors.refetch()} />}
       {sessions.isLoadingError && <ProblemBlock error={sessions.error} onRetry={() => void sessions.refetch()} />}
       {refused.isError && <ProblemBlock error={refused.error} onRetry={() => void refused.refetch()} />}
-      <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Source</TableHead>
-              <TableHead>Event</TableHead>
-              <TableHead>Filter</TableHead>
-              <TableHead>Persona</TableHead>
-              <TableHead>Target</TableHead>
-              <TableHead>Last run</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map((trigger) => (
-              <TableRow key={trigger.triggerId}>
-                <TableCell data-mobile="primary">
-                  <Link
-                    to="/t/$tenantId/triggers/$triggerId"
-                    params={{ tenantId, triggerId: trigger.triggerId }}
-                    className="font-medium wrap-anywhere hover:underline"
-                  >
-                    {trigger.name}
-                  </Link>
-                </TableCell>
-                <TableCell data-label="Source">
-                  <TriggerSourceLabel tenantId={tenantId} source={trigger.source} connectors={connectors.data ?? []} />
-                </TableCell>
-                <TableCell data-label="Event" className="font-mono text-xs break-all">
-                  {eventLabel(trigger.source)}
-                </TableCell>
-                <TableCell data-label="Filter" className="max-w-80 whitespace-normal break-words">
-                  <span>
-                    <TriggerFilter source={trigger.source} />
-                  </span>
-                </TableCell>
-                <TableCell data-label="Persona">
-                  <PersonaLink tenantId={tenantId} personaId={trigger.personaId} />
-                </TableCell>
-                <TableCell data-label="Target">
-                  {trigger.sessionId === undefined ? (
-                    trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
-                      <span>
-                        New session on <RepositoryLink repository={trigger.source.repository} />
-                      </span>
-                    ) : (
-                      "New session"
-                    )
-                  ) : (
-                    <SessionLink tenantId={tenantId} sessionId={trigger.sessionId} />
-                  )}
-                </TableCell>
-                <TableCell data-mobile="summary">
-                  <LastRun
-                    tenantId={tenantId}
-                    triggerId={trigger.triggerId}
-                    sessions={sessions.data ?? []}
-                    hasMore={sessions.hasNextPage}
-                    refusals={refusalsOf.get(trigger.triggerId) ?? []}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <ListPagination list={sessions} />
+      <ListPagination list={sessions} label="Load older runs" />
     </>
   );
 };
 
+const column = createColumnHelper<TriggerSummary>();
+
+const SORTS = { name: byText("Name", "Trigger"), updated: byTime("Updated", "Updated") };
+
+const columnsFor = (tenantId: string) => [
+  column.display({
+    id: "name",
+    header: "Trigger",
+    enableHiding: false,
+    cell: ({ row }) => (
+      <Link
+        to="/t/$tenantId/triggers/$triggerId"
+        params={{ tenantId, triggerId: row.original.triggerId }}
+        className="block font-medium whitespace-normal wrap-anywhere hover:underline sm:w-36"
+      >
+        {row.original.name}
+      </Link>
+    ),
+  }),
+  column.display({
+    id: "starts",
+    header: "Starts on",
+    cell: ({ row: { original: trigger } }) =>
+      isSchedule(trigger) ? (
+        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-44">
+          <span className="inline-flex items-center gap-1.5">
+            <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="font-mono text-xs break-all">{scheduleWhenText(trigger.source.when)}</span>
+          </span>
+          {trigger.source.when.kind === "Cron" && (
+            <span className="text-xs text-muted-foreground wrap-anywhere">{trigger.source.when.timeZone}</span>
+          )}
+        </span>
+      ) : (
+        <span className="grid justify-items-start gap-0.5 whitespace-normal sm:w-44">
+          <span>
+            <EventSource tenantId={tenantId} trigger={trigger} />{" "}
+            <span className="font-mono text-xs break-all">{eventLabel(trigger.source)}</span>
+          </span>
+          <span className="text-xs text-muted-foreground wrap-anywhere">
+            <TriggerFilter source={trigger.source} />
+          </span>
+        </span>
+      ),
+  }),
+  column.display({
+    id: "persona",
+    header: "Persona",
+    cell: ({ row }) => (
+      <span className="block whitespace-normal sm:w-28">
+        <PersonaLink tenantId={tenantId} personaId={row.original.personaId} />
+      </span>
+    ),
+  }),
+  column.display({
+    id: "target",
+    header: "Target",
+    cell: ({ row: { original: trigger } }) => (
+      <span className="block whitespace-normal wrap-anywhere sm:w-32">
+        {isSchedule(trigger) ? (
+          <ScheduleTarget tenantId={tenantId} trigger={trigger} />
+        ) : trigger.sessionId !== undefined ? (
+          <SessionLink tenantId={tenantId} sessionId={trigger.sessionId} />
+        ) : trigger.source.kind === "Connector" && trigger.source.repository !== undefined ? (
+          <>
+            New session on <RepositoryLink repository={trigger.source.repository} />
+          </>
+        ) : (
+          "New session"
+        )}
+      </span>
+    ),
+  }),
+  column.display({
+    id: "next",
+    header: "Next run",
+    cell: ({ row: { original: trigger } }) => {
+      if (!isSchedule(trigger))
+        return <span className="block whitespace-normal text-muted-foreground sm:w-20">On the event</span>;
+      if (trigger.source.state.kind !== "Armed") return <ScheduleStateBadge state={trigger.source.state} />;
+      return <span className="block whitespace-normal sm:w-20">{nextRunText(trigger.source.state).slice(0, 16)}</span>;
+    },
+  }),
+  column.display({
+    id: "last",
+    header: "Last run",
+    cell: ({ row: { original: trigger } }) =>
+      isSchedule(trigger) ? (
+        <span className="block whitespace-normal sm:w-20">{lastRunText(trigger.source.lastRun).slice(0, 16)}</span>
+      ) : (
+        <LastEventRun tenantId={tenantId} triggerId={trigger.triggerId} />
+      ),
+  }),
+  column.display({
+    id: "updated",
+    header: "Updated",
+    cell: ({ row }) => (
+      <span className="block whitespace-normal sm:w-20">{formatTime(row.original.updatedAt).slice(0, 16)}</span>
+    ),
+  }),
+];
+
 export const TriggersListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/triggers" });
   const owner = useOwner(tenantId);
-  const triggers = useTriggers(tenantId);
+  const list = useListSearch(SORTS, "UpdatedDescending");
+  const triggers = useListPage(triggerKeys.list(tenantId), list.query, useTenantApi(tenantId).listTriggerPage, list);
+  const columns = useMemo(() => columnsFor(tenantId), [tenantId]);
   const create = owner ? (
     <Button render={<Link to="/t/$tenantId/triggers/new" params={{ tenantId }} />}>New trigger</Button>
   ) : null;
   const body = () => {
-    if (triggers.isPending) return <TableSkeleton rows={3} />;
     if (triggers.isError) return <ProblemBlock error={triggers.error} onRetry={() => void triggers.refetch()} />;
-    if (triggers.data.length === 0) {
+    if (triggers.isEmpty) {
       return (
         <EmptyState
           title="No triggers yet"
@@ -223,21 +200,25 @@ export const TriggersListScreen = () => {
         />
       );
     }
-    const schedules = triggers.data.filter(isSchedule);
-    const events = triggers.data.filter((trigger) => !isSchedule(trigger));
     return (
       <div className="grid gap-3">
-        {schedules.length > 0 && <ScheduleTable tenantId={tenantId} schedules={schedules} />}
-        {events.length > 0 && <EventTable tenantId={tenantId} events={events} />}
+        <ListTable
+          list={list}
+          page={triggers.data}
+          refreshing={triggers.isPlaceholderData}
+          columns={columns}
+          keyOf={({ triggerId }) => triggerId}
+          mobileCell={{ name: "primary" }}
+          noun="trigger"
+          hint="Search name or prompt"
+        />
+        {triggers.data?.items.some((trigger) => !isSchedule(trigger)) && <EventReads tenantId={tenantId} />}
       </div>
     );
   };
   return (
     <>
-      <PageHeader
-        title="Triggers"
-        actions={triggers.isSuccess && triggers.data.length === 0 ? undefined : (create ?? undefined)}
-      />
+      <PageHeader title="Triggers" actions={triggers.isEmpty ? undefined : (create ?? undefined)} />
       {body()}
     </>
   );

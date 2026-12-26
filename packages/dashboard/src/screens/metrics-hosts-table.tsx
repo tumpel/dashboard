@@ -1,24 +1,26 @@
 import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
 import type { MetricPoint } from "../api/port";
+import { SortHead } from "../components/sort-head";
 import { Sparkline } from "../components/sparkline";
 import { Card } from "../components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "../components/ui/table";
 import {
   bucketGrid,
   formatValue,
   type GridValues,
+  type HostSort,
   latestValue,
   memoryUsedShare,
   metricMissing,
+  namesMatching,
   percentLabel,
   placeOnGrid,
   resultFor,
   valuesOn,
 } from "../metrics";
 import { type CardScope, ChartCard, facetValues, MISSING_TEXT, useSeries, useSeriesList } from "./metrics-cards";
-import { linkSearch } from "./metrics-view";
+import { linkSearch, NameSearch, useSetSearch } from "./metrics-view";
 
 interface HostRow {
   hostId: string;
@@ -30,10 +32,7 @@ interface HostRow {
   warm: GridValues;
 }
 
-const SORTS = ["name", "cpu", "memory", "load", "boxes"] as const;
-type Sort = (typeof SORTS)[number];
-
-const sortValue = (row: HostRow, sort: Sort): number | string => {
+const sortValue = (row: HostRow, sort: HostSort): number | string => {
   if (sort === "name") return row.name;
   if (sort === "boxes") return latestValue(row.running) ?? -1;
   return latestValue(row[sort]) ?? -1;
@@ -60,7 +59,9 @@ const roundedLatest = (values: GridValues): string => {
 
 export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title?: string }) => {
   const { view, catalog, hostNames } = scope;
-  const [sort, setSort] = useState<Sort>("name");
+  const set = useSetSearch();
+  const sort: HostSort = view.search.hostSort[0] ?? "name";
+  const search = view.search.q[0] ?? "";
   const all = useSeriesList(scope, HOST_METRICS, [], ["hostId"]);
   const shown = HOST_METRICS.map((metric) => !metricMissing(catalog.metrics, metric));
   const present = HOST_METRICS.filter((_, index) => shown[index]);
@@ -95,19 +96,19 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
           running: valuesOn(grid, pointsOf(runningSet, hostId), (point) => point.sum / point.count),
           warm: valuesOn(grid, pointsOf(warmSet, hostId), (point) => point.sum / point.count),
         }));
-        const sorted = [...rows].sort((left, right) => {
+        const sorted = namesMatching(rows, search).sort((left, right) => {
           const a = sortValue(left, sort);
           const b = sortValue(right, sort);
           if (typeof a === "string" && typeof b === "string") return a.localeCompare(b);
           return Number(b) - Number(a);
         });
-        const header = (key: Sort, label: string) => (
-          <TableHead aria-sort={sort === key ? (key === "name" ? "ascending" : "descending") : "none"}>
-            <button type="button" className="font-medium hover:underline" onClick={() => setSort(key)}>
-              {label}
-              {sort === key ? (key === "name" ? " ↑" : " ↓") : ""}
-            </button>
-          </TableHead>
+        const header = (key: HostSort, label: string) => (
+          <SortHead
+            direction={sort !== key ? "none" : key === "name" ? "ascending" : "descending"}
+            onSort={() => set({ hostSort: [key] })}
+          >
+            {label}
+          </SortHead>
         );
         const cell = (label: string, values: GridValues, text: string, color?: string) => (
           <TableCell data-label={label}>
@@ -120,46 +121,59 @@ export const HostsTable = ({ scope, title = "Hosts" }: { scope: CardScope; title
           </TableCell>
         );
         return (
-          <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {header("name", "Host")}
-                  {header("cpu", "CPU busy")}
-                  {header("memory", "Memory used")}
-                  {header("load", "Load 1m")}
-                  {header("boxes", "Boxes")}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sorted.map((row) => {
-                  const latestCpu = latestValue(row.cpu);
-                  const latestMemory = latestValue(row.memory);
-                  const latestLoad = latestValue(row.load);
-                  return (
-                    <TableRow key={row.hostId}>
-                      <TableCell data-mobile="primary" className="whitespace-nowrap">
-                        <Link
-                          to="/t/$tenantId/metrics/hosts/$hostId"
-                          params={{ tenantId: view.tenantId, hostId: row.hostId }}
-                          search={linkSearch(view.search, {})}
-                          className="font-medium underline underline-offset-2 hover:no-underline"
-                        >
-                          {row.name}
-                        </Link>
-                      </TableCell>
-                      {cell("CPU busy", row.cpu, latestCpu === undefined ? "-" : percentLabel(latestCpu))}
-                      {cell("Memory used", row.memory, latestMemory === undefined ? "-" : percentLabel(latestMemory))}
-                      {cell("Load 1m", row.load, latestLoad === undefined ? "-" : formatValue(latestLoad, "1", "Mean"))}
-                      <TableCell data-mobile="summary" className="whitespace-nowrap">
-                        {roundedLatest(row.running)} running, {roundedLatest(row.warm)} warm
-                      </TableCell>
+          <>
+            <NameSearch noun="hosts" total={rows.length} shown={sorted.length} />
+            {sorted.length > 0 && (
+              <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {header("name", "Host")}
+                      {header("cpu", "CPU busy")}
+                      {header("memory", "Memory used")}
+                      {header("load", "Load 1m")}
+                      {header("boxes", "Boxes")}
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                  </TableHeader>
+                  <TableBody>
+                    {sorted.map((row) => {
+                      const latestCpu = latestValue(row.cpu);
+                      const latestMemory = latestValue(row.memory);
+                      const latestLoad = latestValue(row.load);
+                      return (
+                        <TableRow key={row.hostId}>
+                          <TableCell data-mobile="primary" className="whitespace-nowrap">
+                            <Link
+                              to="/t/$tenantId/metrics/hosts/$hostId"
+                              params={{ tenantId: view.tenantId, hostId: row.hostId }}
+                              search={linkSearch(view.search, {})}
+                              className="font-medium underline underline-offset-2 hover:no-underline"
+                            >
+                              {row.name}
+                            </Link>
+                          </TableCell>
+                          {cell("CPU busy", row.cpu, latestCpu === undefined ? "-" : percentLabel(latestCpu))}
+                          {cell(
+                            "Memory used",
+                            row.memory,
+                            latestMemory === undefined ? "-" : percentLabel(latestMemory),
+                          )}
+                          {cell(
+                            "Load 1m",
+                            row.load,
+                            latestLoad === undefined ? "-" : formatValue(latestLoad, "1", "Mean"),
+                          )}
+                          <TableCell data-mobile="summary" className="whitespace-nowrap">
+                            {roundedLatest(row.running)} running, {roundedLatest(row.warm)} warm
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </>
         );
       }}
     </ChartCard>

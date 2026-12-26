@@ -13,22 +13,28 @@ export const Default: Story = { args: { path: tenantPath("/account") } };
 export const Default390Px: Story = { args: { path: tenantPath("/account") }, globals: MOBILE };
 
 export const Loading: Story = {
-  args: { path: tenantPath("/account"), api: fakeApi({ whoami: never, listDevices: never }) },
+  args: { path: tenantPath("/account"), api: fakeApi({ whoami: never, listDevicePage: never }) },
 };
 
 export const NoDevices: Story = {
-  args: { path: tenantPath("/account"), api: fakeApi({ listDevices: async () => [] }) },
+  args: {
+    path: tenantPath("/account"),
+    api: fakeApi({ listDevicePage: async () => ({ items: [], nextCursor: null }) }),
+  },
 };
 
 export const NoDevices390Px: Story = {
-  args: { path: tenantPath("/account"), api: fakeApi({ listDevices: async () => [] }) },
+  args: {
+    path: tenantPath("/account"),
+    api: fakeApi({ listDevicePage: async () => ({ items: [], nextCursor: null }) }),
+  },
   globals: MOBILE,
 };
 
 const DevicesError: Story = {
   args: {
     path: tenantPath("/account"),
-    api: fakeApi({ listDevices: () => Promise.reject(unreachable("Devices_list")) }),
+    api: fakeApi({ listDevicePage: () => Promise.reject(unreachable("Devices_list")) }),
   },
 };
 

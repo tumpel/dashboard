@@ -1,24 +1,19 @@
 import { Link, useParams } from "@tanstack/react-router";
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type VisibilityState,
-} from "@tanstack/react-table";
-import { useMemo, useState } from "react";
+import { createColumnHelper } from "@tanstack/react-table";
+import { useMemo } from "react";
 import type { SecretKey, SecretSet } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { ColumnsMenu } from "../components/columns-menu";
 import { EmptyState } from "../components/empty-state";
+import { ListTable, type MobileCell } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import { TableSkeleton } from "../components/table-skeleton";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
+import { useTenantApi } from "../context";
 import { expiryDate, formatTime, soonestExpiry } from "../fleet";
-import { usePersonas, useSecretSets } from "../queries";
+import { byText, byTime, useListPage, useListSearch } from "../list-search";
+import { usePersonas } from "../queries";
+import { secretSetKeys } from "../secret-set-queries";
 import { ConfigImport } from "./config-import";
 
 const credentialLabel = (key: SecretKey): string => {
@@ -30,19 +25,21 @@ const credentialLabel = (key: SecretKey): string => {
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
-export interface SecretSetRow {
+interface SecretSetRow {
   secretSet: SecretSet;
   usedBy: number | undefined;
 }
 
 const column = createColumnHelper<SecretSetRow>();
 
-export const MOBILE_CELL: Record<string, "primary" | "summary" | undefined> = {
+const MOBILE_CELL: MobileCell = {
   name: "primary",
   expiry: "summary",
 };
 
-export const columnsFor = (tenantId: string, now: number) => [
+const SORTS = { name: byText("Name", "Secret set"), updated: byTime("Updated", "Updated") };
+
+const columnsFor = (tenantId: string, now: number) => [
   column.display({
     id: "name",
     header: "Secret set",
@@ -102,81 +99,30 @@ export const columnsFor = (tenantId: string, now: number) => [
   }),
 ];
 
-const SecretSetTable = ({ tenantId, rows, now }: { tenantId: string; rows: SecretSetRow[]; now: number }) => {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const columns = useMemo(() => columnsFor(tenantId, now), [tenantId, now]);
-  const table = useReactTable({
-    data: rows,
-    columns,
-    state: { columnVisibility },
-    onColumnVisibilityChange: setColumnVisibility,
-    getCoreRowModel: getCoreRowModel(),
-  });
-  return (
-    <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">
-          {rows.length} {rows.length === 1 ? "secret set" : "secret sets"}
-        </span>
-        <ColumnsMenu table={table} />
-      </div>
-      <div
-        data-mobile-table="true"
-        className="w-full overflow-x-auto rounded-lg border bg-card sm:max-h-[70dvh] sm:overflow-y-auto"
-      >
-        <Table>
-          <TableHeader className="sticky top-0 z-10">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.original.secretSet.secretSetId}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell
-                    key={cell.id}
-                    data-label={
-                      typeof cell.column.columnDef.header === "string" ? cell.column.columnDef.header : undefined
-                    }
-                    data-mobile={MOBILE_CELL[cell.column.id]}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
-  );
-};
-
 export const SecretSetsListScreen = () => {
   const { tenantId } = useParams({ from: "/t/$tenantId/secrets" });
-  const secretSets = useSecretSets(tenantId);
+  const list = useListSearch(SORTS, "UpdatedDescending");
+  const secretSets = useListPage(
+    secretSetKeys.all(tenantId),
+    list.query,
+    useTenantApi(tenantId).listSecretSetPage,
+    list,
+  );
   const personas = usePersonas(tenantId);
-  const now = Date.now();
+  const columns = useMemo(() => columnsFor(tenantId, Date.now()), [tenantId]);
   const create = (label: string) => (
     <Button render={<Link to="/t/$tenantId/secrets/new" params={{ tenantId }} />}>{label}</Button>
   );
-  const rows = (secretSets.data ?? []).map((secretSet) => ({
-    secretSet,
-    usedBy: personas.data?.filter((persona) => persona.secretSetIds.includes(secretSet.secretSetId)).length,
-  }));
+  const rowsOf = (items: SecretSet[]): SecretSetRow[] =>
+    items.map((secretSet) => ({
+      secretSet,
+      usedBy: personas.data?.filter((persona) => persona.secretSetIds.includes(secretSet.secretSetId)).length,
+    }));
   const body = () => {
-    if (secretSets.isPending) return <TableSkeleton rows={5} />;
     if (secretSets.isError) {
       return <ProblemBlock error={secretSets.error} onRetry={() => void secretSets.refetch()} />;
     }
-    if (secretSets.data.length === 0) {
+    if (secretSets.isEmpty) {
       return (
         <EmptyState
           title="No secret sets yet"
@@ -188,7 +134,16 @@ export const SecretSetsListScreen = () => {
     return (
       <div className="grid gap-3">
         {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
-        <SecretSetTable tenantId={tenantId} rows={rows} now={now} />
+        <ListTable
+          list={list}
+          page={secretSets.data && { ...secretSets.data, items: rowsOf(secretSets.data.items) }}
+          refreshing={secretSets.isPlaceholderData}
+          columns={columns}
+          keyOf={({ secretSet }) => secretSet.secretSetId}
+          mobileCell={MOBILE_CELL}
+          noun="secret set"
+          hint="Search set or secret"
+        />
         <p className="text-sm text-muted-foreground">
           Values are never shown. The API returns names, kinds, providers and expiries only.
         </p>
@@ -197,10 +152,7 @@ export const SecretSetsListScreen = () => {
   };
   return (
     <>
-      <PageHeader
-        title="Secret sets"
-        actions={secretSets.isSuccess && secretSets.data.length === 0 ? undefined : create("Create secret set")}
-      />
+      <PageHeader title="Secret sets" actions={secretSets.isEmpty ? undefined : create("Create secret set")} />
       {body()}
       <ConfigImport tenantId={tenantId} />
     </>
