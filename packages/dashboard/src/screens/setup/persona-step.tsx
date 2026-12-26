@@ -294,8 +294,8 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
       );
     }
     const persona = personas.data.find((each) => each.name === DEFAULT_NAME) ?? personas.data[0];
-    const secretSet =
-      persona === undefined ? undefined : sets.data.find((set) => set.secretSetId === persona.secretSetId);
+    const refused = ready.kind === "Refused" && ready.persona === persona ? ready : null;
+    const secretSet = refused?.secretSet ?? sets.data.find((set) => set.secretSetId === persona?.secretSetId);
     if (persona === undefined || secretSet === undefined || persona.harness !== "ClaudeCode") {
       return (
         <p className="text-sm">
@@ -322,13 +322,7 @@ export const PersonaStep = ({ tenantId, reads }: { tenantId: string; reads: Setu
         secretSet={known}
         catalog={catalog.data}
         askGitHub={askGitHub}
-        refused={
-          ready.kind === "Refused" &&
-          ready.persona.personaId === persona.personaId &&
-          ready.problem.code !== "NoCredential"
-            ? ready.problem
-            : null
-        }
+        refused={refused === null || refused.problem.code === "NoCredential" ? null : refused.problem}
       />
     );
   };

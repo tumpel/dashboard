@@ -86,12 +86,17 @@ const keptOf = (key: KnownSecretKey): SecretMemberUpdate => {
   return { kind: key.kind, name: key.name, provider: key.provider, expiresAt: key.expiresAt };
 };
 
+interface NamedSecret {
+  name: string;
+  provider?: string;
+}
+
+export const overlaps = (left: NamedSecret, right: NamedSecret): boolean =>
+  left.name === right.name ||
+  (left.provider !== undefined && left.provider !== "Unrecognised" && left.provider === right.provider);
+
 export const replacedBy = (keys: readonly KnownSecretKey[], added: SecretValue): KnownSecretKey[] =>
-  keys.filter(
-    (key) =>
-      key.name === added.name ||
-      (added.kind !== "Variable" && key.kind !== "Variable" && key.provider === added.provider),
-  );
+  keys.filter((key) => overlaps(key, added));
 
 export const withSecret = (keys: readonly KnownSecretKey[], added: SecretValue): SecretMemberUpdate[] => {
   const replaced = new Set(replacedBy(keys, added).map((key) => key.name));

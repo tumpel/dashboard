@@ -86,6 +86,42 @@ test("a Vibe persona is ready with MISTRAL_API_KEY and has no expiry", () => {
   assert.equal(ready.kind === "Ready" && ready.expiresAt, null);
 });
 
+test("a persona is ready when any of its secret sets holds the key", () => {
+  const variables = set([{ kind: "Variable", name: "GITHUB_TOKEN", updatedAt: 0 }]);
+  const key = { kind: "ApiKey", name: "MISTRAL_API_KEY", provider: "Mistral", updatedAt: 0 } as const;
+  const ready = readyPersona(
+    [{ ...persona, secretSetIds: ["sst_first", "sst_second"], secretSetId: "sst_first" }],
+    [
+      { ...variables, secretSetId: "sst_first" },
+      { ...set([key]), secretSetId: "sst_second" },
+    ],
+    [vibe("3.2.0")],
+    0,
+  );
+  assert.equal(ready.kind === "Ready" && ready.secretSet.secretSetId, "sst_second");
+});
+
+test("a refused persona gives the secret set that holds the refused credential", () => {
+  const variables = set([{ kind: "Variable", name: "GITHUB_TOKEN", updatedAt: 0 }]);
+  const token = {
+    kind: "SubscriptionToken",
+    name: "MISTRAL_TOKEN",
+    provider: "Mistral",
+    expiresAt: "2027-01-01T00:00:00Z",
+    updatedAt: 0,
+  } as const;
+  const ready = readyPersona(
+    [{ ...persona, secretSetIds: ["sst_first", "sst_second"], secretSetId: "sst_first" }],
+    [
+      { ...variables, secretSetId: "sst_first" },
+      { ...set([token]), secretSetId: "sst_second" },
+    ],
+    [vibe("3.2.0")],
+    0,
+  );
+  assert.equal(ready.kind === "Refused" && ready.secretSet.secretSetId, "sst_second");
+});
+
 test("a Vibe persona whose set holds no Mistral key is refused", () => {
   const ready = readyPersona(
     [persona],
@@ -94,8 +130,5 @@ test("a Vibe persona whose set holds no Mistral key is refused", () => {
     0,
   );
   assert.equal(ready.kind, "Refused");
-  assert.match(
-    ready.kind === "Refused" ? ready.problem.detail : "",
-    /^secret set Mistral holds no credential Mistral Vibe reads/,
-  );
+  assert.match(ready.kind === "Refused" ? ready.problem.detail : "", /holds no credential Mistral Vibe reads/);
 });
