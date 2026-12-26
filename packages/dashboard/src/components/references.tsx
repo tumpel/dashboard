@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLinkIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import type { Arbiter, Connector, TriggerSummary } from "../api/port";
-import { DELETED_PERSONA, repositoryLabel } from "../fleet";
+import { DELETED_PERSONA } from "../fleet";
 import { cn } from "../lib";
 import { useSharedHosts, useSharedPersonas, useSharedTriggers } from "../queries";
 import { searchTextOf } from "../repository-picker";
@@ -163,9 +163,10 @@ const GitHubLink = ({ href, children }: { href: string; children: ReactNode }) =
   </a>
 );
 
-export const RepositoryLink = ({ repository }: { repository: string }) => (
-  <GitHubLink href={`https://github.com/${searchTextOf(repository)}`}>{repositoryLabel(repository)}</GitHubLink>
-);
+export const RepositoryLink = ({ repository }: { repository: string }) => {
+  const name = searchTextOf(repository);
+  return <GitHubLink href={`https://github.com/${name}`}>{name}</GitHubLink>;
+};
 
 export const TriggerFilter = ({ source }: { source: TriggerSummary["source"] }) =>
   filterParts(source).map((part, index) => (
