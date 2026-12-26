@@ -21,6 +21,7 @@ import type {
   OpenRouterAuthorizationStartSchema,
   PersonaCreateSchema,
   PersonaFileSchema,
+  PersonaPatchSchema,
   PersonaUpdateSchema,
   PrebuildConfigurationCreateSchema,
   PrebuildConfigurationPatchSchema,
@@ -158,6 +159,7 @@ export type PrebuildTemplatePullRequestOpen = z.infer<typeof PrebuildTemplatePul
 export type PrebuildTemplatePullRequest = Decoded<"PrebuildTemplatePullRequestSchema">;
 export type SessionPrebuildLayer = Decoded<"SessionPrebuildLayerSchema">;
 export type PersonaCreate = z.infer<typeof PersonaCreateSchema>;
+export type PersonaPatch = z.infer<typeof PersonaPatchSchema>;
 export type PersonaUpdate = z.infer<typeof PersonaUpdateSchema>;
 export type Crew = Decoded<"CrewSchema">;
 export type CrewPage = Decoded<"CrewPageSchema">;
@@ -324,6 +326,7 @@ export interface TumpelApi {
   getPersona(personaId: string): Promise<Persona>;
   createPersona(persona: PersonaCreate): Promise<Persona>;
   updatePersona(personaId: string, persona: PersonaUpdate): Promise<Persona>;
+  patchPersona(personaId: string, patch: PersonaPatch): Promise<Persona>;
   deletePersona(personaId: string): Promise<void>;
   uploadPersonaFile(digest: string, sizeBytes: number): Promise<PersonaFileUpload>;
   getPersonaFile(url: string, path: string): Promise<Blob>;

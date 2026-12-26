@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { createColumnHelper } from "@tanstack/react-table";
 import { useMemo } from "react";
 import type { Arbiter } from "../api/port";
-import { UNRECOGNISED_LABEL } from "../api/wording";
+import { PROVIDER_LABELS } from "../catalog";
 import { EmptyState } from "../components/empty-state";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -14,12 +14,6 @@ import { Button } from "../components/ui/button";
 import { formatTime } from "../fleet";
 import { useArbiters, useSecretSets } from "../queries";
 import { ArbiterPanel } from "./arbiter-form";
-
-const PROVIDER_LABELS: Record<Arbiter["provider"], string> = {
-  OpenRouter: "OpenRouter",
-  TypeSafe: "TypeSafe",
-  Unrecognised: UNRECOGNISED_LABEL,
-};
 
 interface ArbiterRow {
   arbiter: Arbiter;

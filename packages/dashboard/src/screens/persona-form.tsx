@@ -23,6 +23,7 @@ import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
+import { TEXT_LINK } from "../components/references";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -44,6 +45,13 @@ import {
   LifecycleTimeoutFields,
   settingOf,
 } from "./lifecycle-timeouts";
+import {
+  PersonaSecretSetsCard,
+  RunsOn,
+  SecretSetChoices,
+  type SecretSetsSave,
+  useSecretSetsSave,
+} from "./persona-secret-sets";
 
 type FileDraft =
   | { kind: "Stored"; file: KnownPersona["files"][number] }
@@ -332,6 +340,8 @@ const PersonaEditor = ({
   lifecycle,
   initialHarness,
   openFile,
+  secretSetsSave,
+  onSaved,
 }: {
   tenantId: string;
   persona: KnownPersona | null;
@@ -341,15 +351,17 @@ const PersonaEditor = ({
   lifecycle: SessionLifecycleRead;
   initialHarness: Harness;
   openFile: string | undefined;
+  secretSetsSave: SecretSetsSave | null;
+  onSaved: () => void;
 }) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const ids = { name: useId(), harness: useId(), secretSet: useId() };
+  const ids = { name: useId(), harness: useId() };
   const [name, setName] = useState(persona?.name ?? "");
   const [chosenHarness, setHarness] = useState<Harness>(initialHarness);
   const harness = persona?.harness ?? chosenHarness;
-  const [secretSetId, setSecretSetId] = useState(persona?.secretSetId ?? secretSets[0]?.secretSetId ?? "");
+  const [secretSetIds, setSecretSetIds] = useState<string[]>([]);
   const [connectorIds, setConnectorIds] = useState<string[]>(persona?.connectorIds ?? []);
   const [lifecycleDrafts, setLifecycleDrafts] = useState<LifecycleDrafts>(draftsOf(persona?.sessionLifecycle ?? {}));
   const [lifecycleTouched, setLifecycleTouched] = useState(false);
@@ -370,7 +382,7 @@ const PersonaEditor = ({
   const outsideCatalog = Object.keys(drafts).filter((path) => !catalogPaths.includes(path));
   const missing = [
     name.trim() === "" ? "a name" : null,
-    secretSetId === "" ? "a secret set" : null,
+    persona === null && secretSetIds.length === 0 ? "a secret set" : null,
     LIFECYCLE_KEYS.some((key) => draftError(key, lifecycleDrafts[key]) !== null)
       ? "valid session lifecycle times"
       : null,
@@ -412,22 +424,26 @@ const PersonaEditor = ({
       setUpload(null);
       const fields = {
         name: name.trim(),
-        secretSetId,
         connectorIds,
         files,
       };
       const sessionLifecycle = settingOf(lifecycleDrafts);
-      if (persona === null) return api.createPersona({ ...fields, sessionLifecycle, harness: chosenHarness });
+      if (persona === null) {
+        const [secretSetId = ""] = secretSetIds;
+        return api.createPersona({ ...fields, secretSetId, secretSetIds, sessionLifecycle, harness: chosenHarness });
+      }
       return api.updatePersona(persona.personaId, {
         ...fields,
         ...(lifecycleTouched ? { sessionLifecycle } : {}),
         tumpelMcp: persona.tumpelMcp,
+        boxMemoryMib: persona.boxMemoryMib,
         boxDiskMib: persona.boxDiskMib,
       });
     },
     onSettled: () => setUpload(null),
     onSuccess: (saved) => {
       guard.release();
+      onSaved();
       queryClient.setQueryData(keys.persona(tenantId, saved.personaId), saved);
       void queryClient.invalidateQueries({ queryKey: keys.personas(tenantId) });
       toast(persona === null ? `${saved.name} created.` : `${saved.name} saved.`);
@@ -446,6 +462,15 @@ const PersonaEditor = ({
     <>
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
         <div className="grid content-start gap-6">
+          {persona !== null && secretSetsSave !== null && (
+            <PersonaSecretSetsCard
+              tenantId={tenantId}
+              persona={persona}
+              entry={entry}
+              secretSets={secretSets}
+              save={secretSetsSave}
+            />
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Settings</CardTitle>
@@ -476,24 +501,35 @@ const PersonaEditor = ({
                   ))}
                 </NativeSelect>
               </Field>
-              <Field
-                id={ids.secretSet}
-                label="Secret set"
-                error={null}
-                hint={secretSets.length === 0 ? "No secret set yet. Create one under Secret sets first." : null}
-              >
-                <NativeSelect
-                  id={ids.secretSet}
-                  value={secretSetId}
-                  onChange={(event) => edit(() => setSecretSetId(event.target.value))}
-                >
-                  {secretSets.map((set) => (
-                    <option key={set.secretSetId} value={set.secretSetId}>
-                      {set.name}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
+              {persona === null && (
+                <fieldset className="grid gap-1 text-sm">
+                  <legend className="mb-1 font-medium">Secret sets</legend>
+                  {secretSets.length === 0 && (
+                    <p className="text-muted-foreground">
+                      No secret set yet.{" "}
+                      <Link to="/t/$tenantId/secrets" params={{ tenantId }} className={TEXT_LINK}>
+                        Create one
+                      </Link>{" "}
+                      first.
+                    </p>
+                  )}
+                  <SecretSetChoices
+                    secretSets={secretSets}
+                    chosenIds={secretSetIds}
+                    keepsOne={false}
+                    onChange={(chosen) => edit(() => setSecretSetIds(chosen))}
+                  />
+                </fieldset>
+              )}
+              {persona === null && entry !== undefined && secretSetIds.length > 0 && (
+                <div className="grid gap-1 text-sm">
+                  <h3 className="text-muted-foreground">Runs on</h3>
+                  <RunsOn
+                    entry={entry}
+                    secretSets={secretSets.filter((set) => secretSetIds.includes(set.secretSetId))}
+                  />
+                </div>
+              )}
               <fieldset className="grid gap-1 text-sm">
                 <legend className="mb-1 font-medium">Connectors</legend>
                 {connectors.map((connector) => (
@@ -699,23 +735,35 @@ const PersonaFrame = ({ tenantId, title, children }: { tenantId: string; title: 
   </>
 );
 
+const editedFields = ({ personaId, name, connectorIds, sessionLifecycle, files }: KnownPersona): string =>
+  JSON.stringify([
+    personaId,
+    name,
+    connectorIds,
+    sessionLifecycle,
+    files.map((file) => [file.path, file.mediaType, file.digest]),
+  ]);
+
 const PersonaPage = ({
   tenantId,
   title,
   persona,
   initialHarness,
   openFile,
+  secretSetsSave,
 }: {
   tenantId: string;
   title: string;
   persona: KnownPersona | null;
   initialHarness: Harness | undefined;
   openFile: string | undefined;
+  secretSetsSave: SecretSetsSave | null;
 }) => {
   const catalog = useHarnessCatalog(tenantId);
   const secretSets = useSecretSets(tenantId);
   const connectors = useConnectors(tenantId);
   const lifecycle = useSessionLifecycle(tenantId);
+  const [saves, setSaves] = useState(0);
   const body = (): ReactNode => {
     if (catalog.isError) return <ProblemBlock error={catalog.error} onRetry={() => void catalog.refetch()} />;
     if (secretSets.isError) {
@@ -743,7 +791,7 @@ const PersonaPage = ({
     }
     return (
       <PersonaEditor
-        key={`${persona?.personaId ?? "new"}-${persona?.updatedAt ?? 0}`}
+        key={`${saves}-${persona === null ? "new" : editedFields(persona)}`}
         tenantId={tenantId}
         persona={persona}
         catalog={catalog.data}
@@ -752,6 +800,8 @@ const PersonaPage = ({
         lifecycle={lifecycle.data}
         initialHarness={firstHarness}
         openFile={openFile}
+        secretSetsSave={secretSetsSave}
+        onSaved={() => setSaves((count) => count + 1)}
       />
     );
   };
@@ -772,6 +822,7 @@ export const NewPersonaScreen = () => {
       persona={null}
       initialHarness={harness[0]}
       openFile={file[0]}
+      secretSetsSave={null}
     />
   );
 };
@@ -780,6 +831,7 @@ export const PersonaScreen = () => {
   const { tenantId, personaId } = useParams({ from: "/t/$tenantId/personas/$personaId" });
   const { file } = useSearch({ from: "/t/$tenantId/personas/$personaId" });
   const persona = usePersona(tenantId, personaId);
+  const secretSetsSave = useSecretSetsSave(tenantId, personaId);
   if (persona.isError) {
     return (
       <PersonaFrame tenantId={tenantId} title="Persona">
@@ -803,6 +855,13 @@ export const PersonaScreen = () => {
     );
   }
   return (
-    <PersonaPage tenantId={tenantId} title="Persona" persona={known} initialHarness={undefined} openFile={file[0]} />
+    <PersonaPage
+      tenantId={tenantId}
+      title="Persona"
+      persona={known}
+      initialHarness={undefined}
+      openFile={file[0]}
+      secretSetsSave={secretSetsSave}
+    />
   );
 };
