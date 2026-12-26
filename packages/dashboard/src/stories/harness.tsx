@@ -858,6 +858,7 @@ export const fakeApi = (overrides: Partial<TumpelApi> = {}, listed: Host[] = [..
       files: filesOf(updated.files),
       updatedAt: Date.now(),
     }),
+    patchPersona: async (personaId, patch) => ({ ...findPersona(personaId), ...patch, updatedAt: Date.now() }),
     deletePersona: async () => undefined,
     uploadPersonaFile: async (fileDigest, sizeBytes) => ({
       digest: fileDigest,

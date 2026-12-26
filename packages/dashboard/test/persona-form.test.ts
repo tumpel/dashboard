@@ -19,6 +19,7 @@ const persona = {
   sessionLifecycle: {},
   resolvedSessionLifecycle: { idleSeconds: 300, suspendedSeconds: 300, stoppedSeconds: 300 },
   tumpelMcp: false,
+  boxMemoryMib: 4096,
   boxDiskMib: 1024,
   files: [],
   createdAt: 1,
@@ -113,7 +114,7 @@ after(async () => {
   await unregisterDom();
 });
 
-test("saving a persona keeps its 1024 MiB box disk and omits the lifecycle times it did not touch", async () => {
+test("saving a persona keeps its secret sets, 4096 MiB box memory and 1024 MiB box disk, and omits the lifecycle times it did not touch", async () => {
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
   root = renderApp(apiOrigin, "/t/tnt_a/personas/prs_a");
 
@@ -123,10 +124,10 @@ test("saving a persona keeps its 1024 MiB box disk and omits the lifecycle times
   assert.deepEqual(puts, [
     {
       name: "Reviewer",
-      secretSetId: "sst_a",
       connectorIds: [],
       files: [],
       tumpelMcp: false,
+      boxMemoryMib: 4096,
       boxDiskMib: 1024,
     },
   ]);
@@ -149,11 +150,11 @@ test("the persona form shows the tenant's idle time as placeholder and sends 30 
   assert.deepEqual(puts, [
     {
       name: "Reviewer",
-      secretSetId: "sst_a",
       connectorIds: [],
       files: [],
       sessionLifecycle: { idleSeconds: 30 },
       tumpelMcp: false,
+      boxMemoryMib: 4096,
       boxDiskMib: 1024,
     },
   ]);
@@ -177,11 +178,11 @@ test("clearing a stored 120 suspended seconds sends no lifecycle times, and a ba
   assert.deepEqual(puts, [
     {
       name: "Foreman",
-      secretSetId: "sst_a",
       connectorIds: [],
       files: [],
       sessionLifecycle: {},
       tumpelMcp: false,
+      boxMemoryMib: 4096,
       boxDiskMib: 1024,
     },
   ]);

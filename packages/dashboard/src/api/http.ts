@@ -576,6 +576,12 @@ export const createHttpApi = (
         "PersonaSchema",
         client.PUT("/v1/personas/{personaId}", { params: { path: { personaId } }, body: persona }),
       ),
+    patchPersona: (personaId, patch) =>
+      settle(
+        "Personas_patch",
+        "PersonaSchema",
+        client.PATCH("/v1/personas/{personaId}", { params: { path: { personaId } }, body: patch }),
+      ),
     deletePersona: (personaId) =>
       settleEmpty("Personas_delete", client.DELETE("/v1/personas/{personaId}", { params: { path: { personaId } } })),
     uploadPersonaFile: (digest, sizeBytes) =>
