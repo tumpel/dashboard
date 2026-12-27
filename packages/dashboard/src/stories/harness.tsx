@@ -25,6 +25,7 @@ import { claudeSetupFakes } from "./claude-setup-fixtures";
 import { connectionFakes } from "./connection-fixtures";
 import { connectorFakes } from "./connector-fixtures";
 import { firstRunFakes } from "./first-run-fixtures";
+import { limitFakes } from "./limits-fixtures";
 import { type FakePages, pageFakes } from "./list-fakes";
 import { memberFakes } from "./member-fixtures";
 import { metricFakes } from "./metric-fixtures";
@@ -788,6 +789,8 @@ export const fakeApi = (
         createdAt: NOW,
         updatedAt: NOW,
       },
+      endpoint: "https://api.example.com",
+      caller: { kind: "Person", principalId: "prn_placeholder01" },
     }),
     listHosts: async () => hosts,
     listHostUsage: async () => USAGE,
@@ -835,6 +838,7 @@ export const fakeApi = (
     }),
     getSubscriptionSettings: async () => ({ events: WAKE_DEFAULTS }),
     setSubscriptionSettings: async (settings) => settings,
+    ...limitFakes("Free", {}, []),
     listPrebuildConfigurations: async () => [],
     getPrebuildConfiguration: notOnboarded,
     createPrebuildConfiguration: async (created) => ({

@@ -23,6 +23,8 @@ const whoami = () => ({
     createdAt: 1,
     updatedAt: 1,
   },
+  endpoint: "https://api.example.com",
+  caller: { kind: "Person", principalId: "prn_a" },
 });
 
 before(async () => {

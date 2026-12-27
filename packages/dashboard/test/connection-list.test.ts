@@ -20,6 +20,8 @@ test("a connection in a state this dashboard does not recognise shows Unknown, k
       createdAt: 1,
       updatedAt: 1,
     },
+    endpoint: "https://api.example.com",
+    caller: { kind: "Person", principalId: "prn_a" },
   };
   const connections = [
     { kind: "GitHub", state: "Connected", account: "owner-login" },

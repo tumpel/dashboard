@@ -12,8 +12,10 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Skeleton } from "../components/ui/skeleton";
 import { countBy, formatMib, formatTime, freeSlots, HOST_STATES, slotTotals, usageByHost } from "../fleet";
+import { knownSignals } from "../limits";
 import { arrange, type BrowserSort, byAmount, byText, byTime, useListSearch } from "../list-search";
-import { useHosts, useHostUsage, useSessionStatuses } from "../queries";
+import { useHosts, useHostUsage, useLimits, useSessionStatuses } from "../queries";
+import { LimitNotice } from "./limit-warnings";
 import { MetricTiles } from "./metric-tiles";
 import { ResumeSetup } from "./resume-setup";
 
@@ -239,10 +241,17 @@ export const OverviewScreen = () => {
   const hosts = useHosts(tenantId);
   const usage = useHostUsage(tenantId);
   const statuses = useSessionStatuses(tenantId);
+  const limits = useLimits(tenantId);
   const running = statuses.data?.filter(({ state }) => state === "Running");
   const header = (
     <>
-      <PageHeader title="Overview" />
+      <PageHeader
+        title="Overview"
+        actions={
+          <LimitNotice tenantId={tenantId} signals={limits.data === undefined ? [] : knownSignals(limits.data)} />
+        }
+      />
+      {limits.isError && <ProblemBlock error={limits.error} onRetry={() => void limits.refetch()} />}
       <ResumeSetup tenantId={tenantId} />
     </>
   );

@@ -8,6 +8,7 @@ import type {
   CrewCreateSchema,
   CrewListQuerySchema,
   CrewUpdateSchema,
+  DeploymentLimitsPatchSchema,
   DeviceListQuerySchema,
   decode,
   EventQuerySchema,
@@ -17,6 +18,7 @@ import type {
   HostPatchSchema,
   InvitationCreateSchema,
   InvitationListQuerySchema,
+  LimitsPatchSchema,
   MetricBucketSchema,
   MetricKindSchema,
   MetricSeriesQuerySchema,
@@ -53,6 +55,7 @@ import type {
   TenantConfigApplySchema,
   TenantConfigPlanRequestSchema,
   TenantConfigSchema,
+  TenantLimitsResetSchema,
   TranscriptFollowPairSchema,
   TranscriptQuerySchema,
   TriggerCreateSchema,
@@ -120,7 +123,7 @@ export const SESSION_PAGE_SIZE = 50;
 
 export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
 export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
-export type Whoami = Decoded<"WhoamiSchema">;
+export type Whoami = Decoded<"WhoamiWithEndpointSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
 export type Persona = Decoded<"PersonaSchema">;
@@ -153,6 +156,12 @@ export type SubscriptionPauseReason = Decoded<"SubscriptionPauseReasonSchema">;
 export type SubscriptionEndReason = Decoded<"SubscriptionEndReasonSchema">;
 export type SubscriptionSettings = Decoded<"SubscriptionSettingsSchema">;
 export type SubscriptionSettingsSet = z.infer<typeof SubscriptionSettingsSchema>;
+export type TenantLimits = Decoded<"TenantLimitsSchema">;
+export type LimitSignal = NonNullable<TenantLimits["signals"]>[number];
+export type LimitsPatch = z.infer<typeof LimitsPatchSchema>;
+export type LimitsChange = LimitsPatch | z.infer<typeof TenantLimitsResetSchema>;
+export type DeploymentLimits = Decoded<"DeploymentLimitsSchema">;
+export type DeploymentLimitsPatch = z.infer<typeof DeploymentLimitsPatchSchema>;
 export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
@@ -320,6 +329,10 @@ export interface TumpelApi {
   setSessionLifecycle(timeouts: SessionLifecycleTimeouts): Promise<SessionLifecycleRead>;
   getSubscriptionSettings(): Promise<SubscriptionSettings>;
   setSubscriptionSettings(settings: SubscriptionSettingsSet): Promise<SubscriptionSettings>;
+  getLimits(): Promise<TenantLimits>;
+  setLimits(change: LimitsChange): Promise<TenantLimits>;
+  getDeploymentLimits(): Promise<DeploymentLimits>;
+  patchDeploymentLimits(patch: DeploymentLimitsPatch): Promise<DeploymentLimits>;
   listPrebuildConfigurations(repository?: string): Promise<PrebuildConfiguration[]>;
   listPrebuildConfigurationPage(
     query: z.infer<typeof PrebuildConfigurationListQuerySchema>,

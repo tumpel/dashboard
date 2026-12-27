@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Root } from "react-dom/client";
 import { createServer as createViteServer } from "vite";
-import type { DashboardPorts } from "../src/api/port";
+import type { DashboardPorts, TumpelApi } from "../src/api/port";
 
 const nodeNetwork = {
   fetch,
@@ -76,8 +76,10 @@ export const renderAppWithClient = (
   apiOrigin: string,
   path: string,
   onUnrecognised: (unrecognised: unknown[]) => void = (unrecognised) => assert.deepEqual(unrecognised, []),
+  live: Partial<Pick<TumpelApi, "followEvents">> = {},
 ): RenderedApp => {
-  const api = createHttpApi(apiOrigin, "tnt_a", async () => ({ kind: "Token", token: "token" }), onUnrecognised);
+  const token = async () => ({ kind: "Token" as const, token: "token" });
+  const api = { ...createHttpApi(apiOrigin, "tnt_a", token, onUnrecognised), ...live };
   const signedOut = createSignedOutStore();
   const client = createQueryClient(signedOut);
   const container = document.createElement("div");
