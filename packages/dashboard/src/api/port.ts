@@ -44,6 +44,7 @@ import type {
   SecretSetUpdateSchema,
   SessionLifecycleTimeoutsSchema,
   SessionListQuerySchema,
+  SessionPatchSchema,
   SessionStartFromIssueSchema,
   SessionStartSchema,
   StaticConnectorCreateSchema,
@@ -132,6 +133,7 @@ export type PersonaSummary = Omit<
 };
 export type KnownPersona = Omit<Persona, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
 export type SessionStart = z.infer<typeof SessionStartSchema>;
+export type SessionPatch = z.infer<typeof SessionPatchSchema>;
 export type StartedSession = Decoded<"StartedSessionSchema">;
 export type SessionStartFromIssue = z.infer<typeof SessionStartFromIssueSchema>;
 export type StartedSessionFromIssue = Decoded<"StartedSessionFromIssueSchema">;
@@ -299,6 +301,7 @@ export interface TumpelApi {
   getSessionView(sessionId: string): Promise<SessionView>;
   startSession(body: SessionStart): Promise<StartedSession>;
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
+  patchSession(sessionId: string, patch: SessionPatch): Promise<Session>;
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;
   archiveSessions(sessionIds: readonly string[], cancelled: AbortSignal): Promise<BulkSessionEditOutcome[]>;

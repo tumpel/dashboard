@@ -200,7 +200,7 @@ const CustomRange = ({ view, onApply }: { view: MetricsView; onApply: () => void
   );
 };
 
-const RangeControl = ({ view }: { view: MetricsView }) => {
+export const RangeControl = ({ view }: { view: MetricsView }) => {
   const set = useSetSearch();
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(false);
@@ -287,11 +287,12 @@ export const FilterRow = ({ view, children }: { view: MetricsView; children?: Re
   );
 };
 
-export type MetricsPath = "" | "/startup" | "/hosts" | "/personas" | "/explore";
+export type MetricsPath = "" | "/startup" | "/hosts" | "/personas" | "/memory" | "/explore";
 
 const METRICS_VIEWS = [
   { path: "", to: "/t/$tenantId/metrics", label: "Overview" },
   { path: "/personas", to: "/t/$tenantId/metrics/personas", label: "Personas" },
+  { path: "/memory", to: "/t/$tenantId/metrics/memory", label: "Memory" },
   { path: "/startup", to: "/t/$tenantId/metrics/startup", label: "Startup" },
   { path: "/hosts", to: "/t/$tenantId/metrics/hosts", label: "Hosts" },
   { path: "/explore", to: "/t/$tenantId/metrics/explore", label: "Explore" },

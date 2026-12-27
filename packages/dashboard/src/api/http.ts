@@ -303,6 +303,12 @@ export const createHttpApi = (
         "StartedSessionFromIssueSchema",
         client.POST("/v1/sessions/from-issue", { body }),
       ),
+    patchSession: (sessionId, body) =>
+      settle(
+        "Sessions_patch",
+        "SessionSchema",
+        client.PATCH("/v1/sessions/{sessionId}", { params: { path: { sessionId } }, body }),
+      ),
     stopSession: (sessionId, cancelTurn) =>
       settle(
         "Sessions_stop",

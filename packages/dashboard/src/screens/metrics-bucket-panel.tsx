@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ProblemBlock } from "../components/problem-block";
 import { DimensionValue, SessionLink } from "../components/references";
 import { PhaseBars } from "../components/startup-waterfall";
@@ -13,10 +13,12 @@ import {
   formatValue,
   groupLabel,
   groupOf,
+  type MetricTurnOrder,
   narrowTo,
   phaseWindow,
   seriesQuery,
   waterfalls,
+  windowWithin,
 } from "../metrics";
 import { useMetricSeries, useMetricTurns } from "../queries";
 import type { CardScope } from "./metrics-cards";
@@ -34,7 +36,14 @@ const restoreClickedMark = (): void => {
 
 const DIMENSION_COLUMNS = ["harness", "hostId", "startKind", "model", "outcome"] as const;
 
-export const BucketPanel = ({ scope }: { scope: CardScope }) => {
+export interface TurnList {
+  title: string;
+  note: string;
+  order: MetricTurnOrder;
+  nameOf: (dimension: string, value: string) => string;
+}
+
+export const BucketPanel = ({ scope, turnList }: { scope: CardScope; turnList?: TurnList }) => {
   const { view, catalog, filter } = scope;
   const set = useSetSearch();
   const at = view.search.at[0];
@@ -49,7 +58,14 @@ export const BucketPanel = ({ scope }: { scope: CardScope }) => {
         }}
       >
         {at !== undefined && entry !== undefined && (
-          <PanelBody scope={scope} metric={entry.metric} unit={entry.unit} bucketStart={at} filter={filter} />
+          <PanelBody
+            scope={scope}
+            turnList={turnList}
+            metric={entry.metric}
+            unit={entry.unit}
+            bucketStart={at}
+            filter={filter}
+          />
         )}
       </SheetContent>
     </Sheet>
@@ -58,12 +74,14 @@ export const BucketPanel = ({ scope }: { scope: CardScope }) => {
 
 const PanelBody = ({
   scope,
+  turnList,
   metric,
   unit,
   bucketStart,
   filter,
 }: {
   scope: CardScope;
+  turnList: TurnList | undefined;
   metric: string;
   unit: string;
   bucketStart: string;
@@ -73,13 +91,14 @@ const PanelBody = ({
   const { tenantId, bucket } = view;
   const group = groupOf(view.search.group);
   const narrowed = narrowTo(filter, group) ?? filter;
-  const window = bucketWindow(bucketStart, bucket);
+  const [shown] = useState(view.window);
+  const window = windowWithin(bucketWindow(bucketStart, bucket), shown);
   const point = useMetricSeries(
     tenantId,
     metric,
     seriesQuery(view.window, bucket, narrowed, []),
   ).data?.series[0]?.points.find((candidate) => Date.parse(candidate.bucketStart) === Date.parse(bucketStart));
-  const turns = useMetricTurns(tenantId, metric, window, narrowed, true);
+  const turns = useMetricTurns(tenantId, metric, window, narrowed, true, turnList?.order);
   const startup = metric === "turn.startup";
   const phases = useMetricTurns(
     tenantId,
@@ -98,7 +117,10 @@ const PanelBody = ({
   }, [phases, lastRowAt, lastPhaseAt]);
   const bars = new Map(waterfalls(phasePoints, []).map((turn) => [turn.turnId, turn]));
   const names = Object.fromEntries(
-    Object.entries(group).map(([dimension, value]) => [dimension, dimension === "hostId" ? hostNames(value) : value]),
+    Object.entries(group).map(([dimension, value]) => [
+      dimension,
+      dimension === "hostId" ? hostNames(value) : (turnList?.nameOf(dimension, value) ?? value),
+    ]),
   );
   const body = () => {
     if (turns.isPending) return <TableSkeleton rows={5} />;
@@ -108,6 +130,7 @@ const PanelBody = ({
     }
     return (
       <div className="grid gap-3">
+        {turnList !== undefined && <p className="text-xs text-muted-foreground">{turnList.note}</p>}
         {phases.isError && <ProblemBlock error={phases.error} onRetry={() => void phases.refetch()} />}
         <Card className="overflow-hidden">
           <ul className="grid divide-y">
@@ -141,6 +164,7 @@ const PanelBody = ({
                   <Link
                     to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
                     params={{ tenantId, sessionId: item.sessionId, turnId: item.turnId }}
+                    search={{ panel: turnList === undefined ? [] : ["details"] }}
                     className="font-mono text-[13px] underline underline-offset-2 hover:no-underline"
                   >
                     {item.turnId}
@@ -173,7 +197,7 @@ const PanelBody = ({
   return (
     <>
       <div className="grid gap-1 pr-8">
-        <SheetTitle className="text-[17px] font-semibold">{metric}</SheetTitle>
+        <SheetTitle className="text-[17px] font-semibold">{turnList?.title ?? metric}</SheetTitle>
         <SheetDescription className="text-sm text-muted-foreground">
           {bucketSpanLabel(Date.parse(bucketStart), bucket, view.offsetMinutes)}
           {Object.keys(group).length > 0 && `, ${groupLabel(names)}`}

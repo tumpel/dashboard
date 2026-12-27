@@ -1,33 +1,24 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  BotIcon,
-  CircleDotIcon,
-  CodeXmlIcon,
-  PanelRightOpenIcon,
-  RotateCwIcon,
-  SquareKanbanIcon,
-  XIcon,
-} from "lucide-react";
+import { BotIcon, CircleDotIcon, CodeXmlIcon, PanelRightOpenIcon, SquareKanbanIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
+import { ranOutAt } from "../box-memory";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLink, RepositoryLink } from "../components/references";
 import { StateLabel } from "../components/state-label";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
-import { MessageScrollerProvider, useMessageScroller } from "../components/ui/message-scroller";
+import { MessageScrollerProvider } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
-import { useTenantApi } from "../context";
 import { queuedStartFailed, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useHarnessCatalog, useSessions, useSessionView } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
-import { turnOptions } from "../transcript-queries";
 import { SessionActionDialogs } from "./session-actions";
-import { Composer, useSendTurn } from "./session-composer";
+import { Composer, TryAgain, useRetryTurn } from "./session-composer";
+import { RanOutOfMemory } from "./session-memory";
 import { SessionPanel } from "./session-panel";
 import { Transcript } from "./session-transcript";
 
@@ -87,22 +78,15 @@ const OTHER_FAILURE = { title: "The last turn failed", advice: "Fix what it name
 type FailedTurn = Extract<SessionSummary["lastTurn"], { state: "Failed" }>;
 
 const LastTurnFailed = ({
-  tenantId,
   session,
   lastTurn,
   onDismiss,
 }: {
-  tenantId: string;
   session: SessionSummary;
   lastTurn: FailedTurn;
   onDismiss: () => void;
 }) => {
-  const { scrollToEnd } = useMessageScroller();
-  const retry = useSendTurn(tenantId, session.sessionId, scrollToEnd);
-  const api = useTenantApi(tenantId);
-  const queryClient = useQueryClient();
-  const readPrompt = async () =>
-    (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurn.turnId))).prompt;
+  const retry = useRetryTurn(session);
   const { title, advice } = queuedStartFailed(session)
     ? { title: "This session did not start", advice: "" }
     : (FAILURES[lastTurn.reason] ?? OTHER_FAILURE);
@@ -114,15 +98,9 @@ const LastTurnFailed = ({
         <AlertDescription className="text-pretty wrap-anywhere">{lastTurn.detail}</AlertDescription>
         <p className="text-foreground">{open ? advice : "Fix what it names, then start a new session."}</p>
         {open && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className="mt-2 justify-self-start"
-            disabled={retry.isPending}
-            onClick={() => retry.mutate(readPrompt)}
-          >
-            <RotateCwIcon aria-hidden /> Try again
-          </Button>
+          <div className="mt-2">
+            <TryAgain retry={retry} />
+          </div>
         )}
         <AlertAction>
           <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
@@ -135,19 +113,15 @@ const LastTurnFailed = ({
   );
 };
 
-const FailureAlert = ({ tenantId, session }: { tenantId: string; session: SessionSummary }) => {
+const FailureAlert = ({ session }: { session: SessionSummary }) => {
   const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
   const { lastTurn, state } = session;
   if (lastTurn.state !== "Failed" || state === "Archived" || dismissedTurnId === lastTurn.turnId) return null;
-  return (
-    <LastTurnFailed
-      key={lastTurn.turnId}
-      tenantId={tenantId}
-      session={session}
-      lastTurn={lastTurn}
-      onDismiss={() => setDismissedTurnId(lastTurn.turnId)}
-    />
-  );
+  const dismiss = () => setDismissedTurnId(lastTurn.turnId);
+  const ranOutMib = ranOutAt(lastTurn);
+  if (ranOutMib !== undefined && takesPrompts(session))
+    return <RanOutOfMemory key={lastTurn.turnId} session={session} reservedMib={ranOutMib} onDismiss={dismiss} />;
+  return <LastTurnFailed key={lastTurn.turnId} session={session} lastTurn={lastTurn} onDismiss={dismiss} />;
 };
 
 const QueuedAlert = ({ tenantId }: { tenantId: string }) => (
@@ -231,7 +205,7 @@ const OpenSession = ({
           </div>
           <OriginLinks session={session} />
           {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
-          <FailureAlert tenantId={tenantId} session={session} />
+          <FailureAlert session={session} />
           {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
         </header>
         <Transcript

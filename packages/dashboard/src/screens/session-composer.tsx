@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeftIcon, PlusIcon, SendIcon } from "lucide-react";
+import { ArrowRightLeftIcon, PlusIcon, RotateCwIcon, SendIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { problemCode, type SessionSummary, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
@@ -10,7 +10,7 @@ import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { BUSY, takesPrompts } from "../fleet";
 import { showTurn } from "../session-view";
-import { steersKey } from "../transcript-queries";
+import { steersKey, turnOptions } from "../transcript-queries";
 
 const FRAME = "grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-3 pb-24 md:px-8 md:pb-4";
 
@@ -47,6 +47,21 @@ export const useSendTurn = (tenantId: string, sessionId: string, onSent: () => v
     },
   });
 };
+
+export const useRetryTurn = ({ tenantId, sessionId, lastTurnId }: SessionSummary) => {
+  const api = useTenantApi(tenantId);
+  const queryClient = useQueryClient();
+  const { scrollToEnd } = useMessageScroller();
+  const { mutate, isPending, isError, error } = useSendTurn(tenantId, sessionId, scrollToEnd);
+  const readPrompt = async () => (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurnId))).prompt;
+  return { send: () => mutate(readPrompt), isPending, isError, error };
+};
+
+export const TryAgain = ({ retry: { send, isPending } }: { retry: ReturnType<typeof useRetryTurn> }) => (
+  <Button size="sm" variant="secondary" className="justify-self-start" disabled={isPending} onClick={send}>
+    <RotateCwIcon aria-hidden /> Try again
+  </Button>
+);
 
 export const Composer = ({
   tenantId,

@@ -28,13 +28,14 @@ import type {
   TriggerSummary,
   TurnSummary,
 } from "./api/port.ts";
+import { awaitsMemory } from "./box-memory.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
-import { useTenantApi } from "./context.tsx";
+import { useClock, useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
 import { BUSY } from "./fleet.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
-import { turnsQuery } from "./metrics.ts";
+import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListKey, sessionListOptions } from "./session-list.ts";
@@ -195,10 +196,12 @@ export const useSessionStatuses = (tenantId: string) => {
 
 export const useSessionView = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
+  const clock = useClock();
+  const isWaiting = (turn: TurnSummary): boolean => isUnfinished(turn) || awaitsMemory(turn, clock());
   return useQuery({
     ...sessionViewOptions(api, tenantId, sessionId),
     refetchInterval: ({ state: { data } }) =>
-      data !== undefined && (BUSY.has(data.session.state) || data.turns.items.some(isUnfinished))
+      data !== undefined && (BUSY.has(data.session.state) || data.turns.items.some(isWaiting))
         ? WAITING_TURN_MS
         : false,
   });
@@ -466,8 +469,13 @@ export const metricKeys = {
   catalog: (tenantId: string, window: MetricWindow) => [tenantId, "metrics", "catalog", window] as const,
   series: (tenantId: string, metric: string, query: MetricSeriesQuery) =>
     [tenantId, "metrics", metric, "series", query] as const,
-  turns: (tenantId: string, metric: string, window: MetricWindow, filter: readonly string[]) =>
-    [tenantId, "metrics", metric, "turns", window, filter] as const,
+  turns: (
+    tenantId: string,
+    metric: string,
+    window: MetricWindow,
+    filter: readonly string[],
+    order: MetricTurnOrder | undefined,
+  ) => [tenantId, "metrics", metric, "turns", window, filter, order] as const,
   sessionPoints: (tenantId: string, sessionId: string, metric: string, window: MetricWindow) =>
     [tenantId, "metrics", metric, "session", sessionId, window] as const,
 };
@@ -507,11 +515,12 @@ export const useMetricTurns = (
   window: MetricWindow,
   filter: readonly string[],
   enabled: boolean,
+  order?: MetricTurnOrder,
 ) => {
   const api = useTenantApi(tenantId);
   return useInfiniteQuery({
-    queryKey: metricKeys.turns(tenantId, metric, window, filter),
-    queryFn: ({ pageParam }) => api.metricTurns(metric, turnsQuery(window, filter, pageParam)),
+    queryKey: metricKeys.turns(tenantId, metric, window, filter, order),
+    queryFn: ({ pageParam }) => api.metricTurns(metric, turnsQuery(window, filter, pageParam, order)),
     initialPageParam: "",
     getNextPageParam: (page) => (page.finished ? undefined : page.cursor),
     enabled,

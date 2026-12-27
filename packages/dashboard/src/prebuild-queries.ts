@@ -10,6 +10,7 @@ const FINISHED_BUILD_STATES: ReadonlySet<Prebuild["status"]["state"]> = new Set(
 export const prebuildKeys = {
   all: (tenantId: string) => [tenantId, "prebuilds"] as const,
   configurations: (tenantId: string) => [tenantId, "prebuilds", "configurations"] as const,
+  everyConfiguration: (tenantId: string) => [tenantId, "prebuilds", "everyConfiguration"] as const,
   configuration: (tenantId: string, prebuildConfigurationId: string) =>
     [tenantId, "prebuilds", "configurations", prebuildConfigurationId] as const,
   configurationOf: (tenantId: string, repository: string) =>
@@ -35,6 +36,14 @@ export const usePrebuildConfiguration = (tenantId: string, prebuildConfiguration
   return useQuery({
     queryKey: prebuildKeys.configuration(tenantId, prebuildConfigurationId),
     queryFn: () => api.getPrebuildConfiguration(prebuildConfigurationId),
+  });
+};
+
+export const usePrebuildConfigurations = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: prebuildKeys.everyConfiguration(tenantId),
+    queryFn: () => api.listPrebuildConfigurations(),
   });
 };
 
