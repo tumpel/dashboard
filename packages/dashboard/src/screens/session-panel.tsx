@@ -197,8 +197,10 @@ const SubscriptionFacts = ({
       facts={{
         State: <StateLabel state={state} />,
         Goal: goal,
-        "Wakes up when": <Lines lines={wakeLines(events)} />,
-        "And always when": <Lines lines={ALWAYS_WAKES.map(({ label }) => label)} />,
+        ...(state !== "Ended" && {
+          "Wakes up when": <Lines lines={wakeLines(events)} />,
+          "And always when": <Lines lines={ALWAYS_WAKES.map(({ label }) => label)} />,
+        }),
         [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{relativeTime(ends, now)}</Capitalised>,
         ...(crewId === undefined ? {} : { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
       }}
