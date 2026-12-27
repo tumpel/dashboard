@@ -158,10 +158,13 @@ const Lines = ({ lines }: { lines: string[] }) => (
   </ul>
 );
 
-const wakeLines = (events: Subscription["events"]): string[] => [
-  ...chosenOf(events).map((event) => WAKE_TEXTS[event].label),
-  ...(events.includes("Unrecognised") ? [UNRECOGNISED_LABEL] : []),
-];
+const wakeLines = (events: Subscription["events"]): string[] => {
+  const lines = [
+    ...chosenOf(events).map((event) => WAKE_TEXTS[event].label),
+    ...(events.includes("Unrecognised") ? [UNRECOGNISED_LABEL] : []),
+  ];
+  return lines.length === 0 ? ["Nothing"] : lines;
+};
 
 const isPaused = ({ source }: TriggerSummary): boolean => source.kind === "Schedule" && source.state.kind === "Paused";
 
@@ -261,12 +264,7 @@ export const SessionPanel = ({
           }
         </ReadRows>
       </ReadSection>
-      <NewsSection
-        tenantId={tenantId}
-        events={events}
-        showsError={smartSubscription === undefined}
-        turnLink={turnLink}
-      />
+      <NewsSection session={session} events={events} showsError={smartSubscription === undefined} turnLink={turnLink} />
       <ReadSection title="Startup" description="How long each turn took to its first output.">
         <SessionStartup tenantId={tenantId} session={session} turnLink={turnLink} />
       </ReadSection>

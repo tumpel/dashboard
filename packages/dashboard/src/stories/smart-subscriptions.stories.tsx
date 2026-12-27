@@ -134,3 +134,5 @@ export const TriggerCouldNotWakeIt: Story = session("ses_no_next", "Events");
 export const AskedAQuestion: Story = session("ses_asking", "Events");
 
 export const ForemanSubscription: Story = session("ses_foreman", "Subscription");
+
+export const ForemanSubscriptionNothingChosen: Story = session("ses_quiet", "Subscription");

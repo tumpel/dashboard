@@ -131,7 +131,7 @@ type SessionFields = {
   repo: string;
   ago: number;
   startedAgo: number;
-} & Partial<Pick<Session, "name" | "origin" | "personaId" | "tags" | "spineItem">>;
+} & Partial<Pick<Session, "name" | "origin" | "personaId" | "tags" | "spineItem" | "startedBy">>;
 
 export const designed = (
   { repo, ago, startedAgo, ...fields }: SessionFields,

@@ -133,10 +133,19 @@ const job = (
     ),
   );
   if (first === undefined) throw new Error(`The job ${sessionId} needs a turn`);
-  return designed({ sessionId, name, state, repo, ago, startedAgo: turns[0]?.ago ?? ago, tags: ["crew:webhooks"] }, [
-    first,
-    ...rest,
-  ]);
+  return designed(
+    {
+      sessionId,
+      name,
+      state,
+      repo,
+      ago,
+      startedAgo: turns[0]?.ago ?? ago,
+      tags: ["crew:webhooks"],
+      startedBy: FROM_FOREMAN,
+    },
+    [first, ...rest],
+  );
 };
 
 const PAYMENTS = "acme/payments-api";
@@ -276,6 +285,7 @@ export const SMART_SESSIONS: DesignSession[] = [
   NEWER,
   foremanWith(FOREMAN, "steady heron", {}),
   ASKING,
+  foremanWith("ses_quiet", "still egret", { subscriptionId: "sub_3", events: ["TurnFailed", "SessionFailed"] }),
 ];
 
 export const SMART: Record<string, SmartSession> = {
@@ -305,9 +315,9 @@ export const SMART: Record<string, SmartSession> = {
     subscription: set("ses_unsure", [MET, CHURNING, asks("The pull request says what changed.", "arb_gone")], 58),
     events: [
       judged("ses_unsure", 1, 7, [
-        unsure(MET, "the arbiter picked Yes with a confidence of 0.42, below 0.7"),
-        unsure(CHURNING, "the judge did not answer in time, for example because Tumpel restarted while it judged"),
-        unsure(asks("The pull request says what changed.", "arb_gone"), "your tenant owns no arbiter arb_gone"),
+        unsure(MET, "The arbiter leaned to yes, but it was only 71 percent sure."),
+        unsure(CHURNING, "The arbiter gave no answer within 30 seconds."),
+        unsure(asks("The pull request says what changed.", "arb_gone"), "The arbiter of this condition was deleted."),
       ]),
     ],
   },

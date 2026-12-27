@@ -1,4 +1,4 @@
-import type { SessionView, TenantEvent } from "./api/port.ts";
+import type { SessionSummary, SessionView, TenantEvent } from "./api/port.ts";
 import type { EventOf } from "./triggers.ts";
 
 export type SmartSubscription = NonNullable<SessionView["smartSubscription"]>;
@@ -32,5 +32,9 @@ export const latestVerdict = (
   return undefined;
 };
 
-export const newsOf = (events: readonly SessionEvent[]): SessionNews[] =>
-  newestFirst(events.filter((event) => event.event !== "TurnJudged"));
+export const newsOf = (events: readonly SessionEvent[], startedBy: SessionSummary["startedBy"]): SessionNews[] =>
+  newestFirst(
+    events
+      .filter((event) => event.event !== "TurnJudged")
+      .filter(({ event }) => event !== "SessionAtRest" || startedBy.kind === "Turn"),
+  );

@@ -1,5 +1,6 @@
 import { CircleCheckIcon, CircleDashedIcon, CircleMinusIcon, CircleQuestionMarkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import type { SessionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ForemanLink } from "../components/crew-work";
 import { Row, Rows } from "../components/panel-rows";
@@ -166,7 +167,7 @@ const NewsRow = ({
     );
   return (
     <Row title="A trigger could not wake it" aside={aside}>
-      <span className="text-xs wrap-anywhere text-muted-foreground">{news.refusal.detail}</span>
+      <span className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{news.refusal.detail}</span>
       <span className="text-xs">
         <TriggerLink tenantId={tenantId} triggerId={news.triggerId} />
       </span>
@@ -175,19 +176,19 @@ const NewsRow = ({
 };
 
 export const NewsSection = ({
-  tenantId,
+  session: { tenantId, startedBy },
   events,
   showsError,
   turnLink,
 }: {
-  tenantId: string;
+  session: SessionSummary;
   events: EventsRead;
   showsError: boolean;
   turnLink: TurnLink;
 }) => {
   const now = useNow();
   const [whole, setWhole] = useState(false);
-  const news = newsOf(events.data ?? []);
+  const news = newsOf(events.data ?? [], startedBy);
   const failed = showsError && events.data === undefined && events.error !== null;
   if (news.length === 0 && !failed) return null;
   const shown = whole ? news : news.slice(0, NEWS_SHOWN);
