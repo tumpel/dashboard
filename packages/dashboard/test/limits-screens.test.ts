@@ -145,14 +145,16 @@ test("an operator changes the ceiling of the deployment", async () => {
 
 test("an open Overview page shows a passed soft limit when its event arrives", async () => {
   const listening = Promise.withResolvers<EventListener>();
-  ({ root } = renderAppWithClient(apiOrigin, "/t/tnt_a/overview", undefined, {
+  const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/overview", undefined, {
     followEvents: (listener) => {
       listening.resolve(listener);
       return { setTranscriptFollows: () => undefined, stop: () => undefined };
     },
-  }));
+  });
+  root = rendered.root;
   const { onEvent } = await listening.promise;
-  await waitFor(() => screen.getByRole("heading", { name: "Overview" }));
+  await screen.findByRole("heading", { name: "Overview" });
+  await waitFor(() => assert.equal(rendered.client.isFetching(), 0));
 
   signals = [passed];
   onEvent(passed);
