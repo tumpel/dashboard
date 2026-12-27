@@ -213,6 +213,8 @@ before(async () => {
             createdAt: 1,
             updatedAt: 1,
           },
+          endpoint: "https://api.example.com",
+          caller: { kind: "Person", principalId: "prn_a" },
         }),
       );
       return;

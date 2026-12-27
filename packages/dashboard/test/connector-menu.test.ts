@@ -19,6 +19,8 @@ test("choosing Rename from a connector's more-actions menu opens the rename dial
       createdAt: 1,
       updatedAt: 1,
     },
+    endpoint: "https://api.example.com",
+    caller: { kind: "Person", principalId: "prn_a" },
   };
   const connections = [{ kind: "GitHub", state: "Connected", account: "owner-login" }];
   const connector = {

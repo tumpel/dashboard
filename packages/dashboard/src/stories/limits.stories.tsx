@@ -1,68 +1,96 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { DeploymentLimitsCard, TenantLimitsCard } from "./limits-cards";
-import { LimitsDesign } from "./limits-design";
+import type { TumpelApi } from "../api/port";
+import type { KnownSignal } from "../limits";
+import { fakeApi, NOW, StoryApp, tenantPath } from "./harness";
 import {
-  DEPLOYMENT_LIMITS,
-  FREE_TENANT_LIMITS,
-  type LimitSignal,
-  NO_CLIENT_SIGNALS,
-  SIGNALS,
-  TENANT_LIMITS,
-  TENANT_WIDE_SIGNALS,
+  CONFIGURED_OWN,
+  FREE_OWN,
+  limitFakes,
+  noClientSignals,
+  recentSignals,
+  tenantWideSignals,
+  wakeTriggerSignals,
 } from "./limits-fixtures";
-import { LimitNotice, WARNINGS_HASH } from "./limits-notice";
 
-const meta: Meta<typeof LimitsDesign> = { title: "Dashboard/Limits/Design", component: LimitsDesign };
-export default meta;
+type Viewer = "Owner" | "Member" | "Operator";
 
-type Story = StoryObj<typeof LimitsDesign>;
+const limitsApi = (
+  tier: "Free" | "Configured",
+  viewer: Viewer,
+  own: Parameters<typeof limitFakes>[1],
+  signals: KnownSignal[],
+): TumpelApi => {
+  const base = fakeApi();
+  return fakeApi({
+    whoami: async () => {
+      const me = await base.whoami();
+      const role = viewer === "Member" ? "Member" : "Owner";
+      return {
+        ...me,
+        tenant: { ...me.tenant, tier },
+        principal: { ...me.principal, role },
+        operator: viewer === "Operator",
+      };
+    },
+    ...limitFakes(tier, own, signals),
+  });
+};
 
-const ownerCards = (
-  <>
-    <TenantLimitsCard tier="Configured" initial={TENANT_LIMITS} signals={SIGNALS} isOwner />
-    <DeploymentLimitsCard initial={DEPLOYMENT_LIMITS} isOperator={false} />
-  </>
+const LimitsStory = ({ path, api }: { path: string; api: () => TumpelApi }) => (
+  <StoryApp path={tenantPath(path)} api={api()} />
 );
 
-const overview = (signals: LimitSignal[], hash = ""): Story => ({
-  args: { path: `/overview${hash}`, notice: <LimitNotice signals={signals} />, cards: ownerCards },
+const meta: Meta<typeof LimitsStory> = { title: "Dashboard/Limits", component: LimitsStory };
+export default meta;
+
+type Story = StoryObj<typeof LimitsStory>;
+
+const overview = (signals: KnownSignal[], hash = ""): Story => ({
+  args: { path: `/overview${hash}`, api: () => limitsApi("Configured", "Owner", CONFIGURED_OWN, signals) },
 });
 
-const settings = (cards: Story["args"]): Story => ({
-  args: { path: "/settings", notice: <LimitNotice signals={SIGNALS} />, ...cards },
-});
-
-export const Notice: Story = overview(SIGNALS);
-
-export const NoticeWithCalls: Story = overview(SIGNALS, `#${WARNINGS_HASH}`);
-
-export const NoticeWholeTenant: Story = overview(TENANT_WIDE_SIGNALS, `#${WARNINGS_HASH}`);
-
-export const NoticeNoClient: Story = overview(NO_CLIENT_SIGNALS, `#${WARNINGS_HASH}`);
-
-export const TenantCard: Story = settings({
-  cards: <TenantLimitsCard tier="Configured" initial={TENANT_LIMITS} signals={SIGNALS} isOwner />,
-});
-
-export const TenantCardFree: Story = settings({
-  cards: <TenantLimitsCard tier="Free" initial={FREE_TENANT_LIMITS} signals={[]} isOwner />,
-});
-
-export const TenantCardMember: Story = settings({
-  cards: <TenantLimitsCard tier="Configured" initial={DEPLOYMENT_LIMITS.configured} signals={[]} isOwner={false} />,
-});
-
-export const TenantEdit: Story = settings({
-  cards: <TenantLimitsCard tier="Configured" initial={TENANT_LIMITS} signals={SIGNALS} isOwner editing="hostFrames" />,
-});
-
-export const TenantEditWrongNumber: Story = {
-  ...settings({
-    cards: <TenantLimitsCard tier="Configured" initial={TENANT_LIMITS} signals={SIGNALS} isOwner editing="writes" />,
-  }),
+const settings = (card: string, api: () => TumpelApi, ...pressed: string[]): Story => ({
+  args: { path: "/settings", api },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
+    (await page.findByText(card)).scrollIntoView();
+    for (const name of pressed) await userEvent.click(page.getAllByRole("button", { name }).at(-1) ?? canvasElement);
+  },
+});
+
+const TENANT = "Limits";
+const DEPLOYMENT = "Limits of this deployment";
+
+const configured = (viewer: Viewer) => () => limitsApi("Configured", viewer, CONFIGURED_OWN, recentSignals(NOW));
+
+const WARNINGS = "#soft-limit-warnings";
+
+export const Notice: Story = overview(recentSignals(NOW));
+
+export const NoticeWithCalls: Story = overview(recentSignals(NOW), WARNINGS);
+
+export const NoticeWholeTenant: Story = overview(tenantWideSignals(NOW), WARNINGS);
+
+export const NoticeNoClient: Story = overview(noClientSignals(NOW), WARNINGS);
+
+export const NoticeWakeTriggers: Story = overview(wakeTriggerSignals(NOW), WARNINGS);
+
+export const TenantCard: Story = settings(TENANT, configured("Owner"));
+
+export const TenantCardFree: Story = settings(TENANT, () => limitsApi("Free", "Owner", FREE_OWN, []));
+
+export const TenantCardMember: Story = settings(TENANT, () => limitsApi("Configured", "Member", {}, []));
+
+export const TenantEdit: Story = settings(TENANT, configured("Owner"), "Edit Host messages");
+
+const wrongNumber = settings(TENANT, configured("Owner"), "Edit Writes");
+
+export const TenantEditWrongNumber: Story = {
+  ...wrongNumber,
+  play: async (context) => {
+    await wrongNumber.play?.(context);
+    const page = within(context.canvasElement.ownerDocument.body);
     const [softRate] = await page.findAllByLabelText("Per minute");
     if (softRate === undefined) throw new Error("The writes form has no rate field; add one to the soft value.");
     await userEvent.clear(softRate);
@@ -74,22 +102,19 @@ export const TenantEditWrongNumber: Story = {
   },
 };
 
-export const DeploymentCardOperator: Story = settings({
-  cards: <DeploymentLimitsCard initial={DEPLOYMENT_LIMITS} isOperator />,
-});
+export const TenantReset: Story = settings(TENANT, configured("Owner"), "Reset to the Configured defaults");
 
-export const DeploymentCardReadOnly: Story = settings({
-  cards: <DeploymentLimitsCard initial={DEPLOYMENT_LIMITS} isOperator={false} profile="ceiling" />,
-});
+export const DeploymentCardOperator: Story = settings(DEPLOYMENT, configured("Operator"));
 
-export const DeploymentEdit: Story = settings({
-  cards: <DeploymentLimitsCard initial={DEPLOYMENT_LIMITS} isOperator editing="writes" />,
-});
+export const DeploymentCardReadOnly: Story = settings(DEPLOYMENT, configured("Owner"), "Configured ceiling");
 
-export const DeploymentEditFree: Story = settings({
-  cards: <DeploymentLimitsCard initial={DEPLOYMENT_LIMITS} isOperator profile="free" editing="writes" />,
-});
+export const DeploymentEdit: Story = settings(DEPLOYMENT, configured("Operator"), "Edit Writes");
 
-export const DeploymentEditCeiling: Story = settings({
-  cards: <DeploymentLimitsCard initial={DEPLOYMENT_LIMITS} isOperator profile="ceiling" editing="writes" />,
-});
+export const DeploymentEditFree: Story = settings(DEPLOYMENT, configured("Operator"), "Free preset", "Edit Writes");
+
+export const DeploymentEditCeiling: Story = settings(
+  DEPLOYMENT,
+  configured("Operator"),
+  "Configured ceiling",
+  "Edit Writes",
+);
