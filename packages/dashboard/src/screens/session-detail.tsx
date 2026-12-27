@@ -1,13 +1,14 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { BotIcon, CircleDotIcon, CodeXmlIcon, PanelRightOpenIcon, SquareKanbanIcon, XIcon } from "lucide-react";
+import { BotIcon, CircleDotIcon, CodeXmlIcon, PanelRightOpenIcon, SquareKanbanIcon } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
 import { ranOutAt } from "../box-memory";
+import { DismissibleAlert } from "../components/dismissible-alert";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLink, RepositoryLink } from "../components/references";
 import { StateLabel } from "../components/state-label";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
 import { MessageScrollerProvider } from "../components/ui/message-scroller";
@@ -93,8 +94,7 @@ const LastTurnFailed = ({
   const open = takesPrompts(session);
   return (
     <>
-      <Alert variant="destructive" className="has-data-[slot=alert-action]:pr-12">
-        <AlertTitle>{title}</AlertTitle>
+      <DismissibleAlert title={title} onDismiss={onDismiss}>
         <AlertDescription className="text-pretty wrap-anywhere">{lastTurn.detail}</AlertDescription>
         <p className="text-foreground">{open ? advice : "Fix what it names, then start a new session."}</p>
         {open && (
@@ -102,12 +102,7 @@ const LastTurnFailed = ({
             <TryAgain retry={retry} />
           </div>
         )}
-        <AlertAction>
-          <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
-            <XIcon />
-          </Button>
-        </AlertAction>
-      </Alert>
+      </DismissibleAlert>
       {retry.isError && <ProblemBlock error={retry.error} />}
     </>
   );

@@ -122,7 +122,7 @@ test("the turns behind a Day bucket span one day in the bucket's own offset", ()
   });
 });
 
-test("a day at the edge of the range holds only the turns the range holds", () => {
+test("a day at the edge of the range holds only its turns, and a day before the range all of them", () => {
   const range = { from: "2026-11-08T13:02:11Z", to: "2026-11-15T13:02:11Z" };
   assert.deepEqual(windowWithin(bucketWindow("2026-11-08T00:00:00+02:00", "Day"), range), {
     from: "2026-11-08T13:02:11Z",
@@ -132,6 +132,8 @@ test("a day at the edge of the range holds only the turns the range holds", () =
     from: "2026-11-15T00:00:00+02:00",
     to: "2026-11-15T13:02:11Z",
   });
+  const before = bucketWindow("2026-11-05T00:00:00Z", "Day");
+  assert.deepEqual(windowWithin(before, range), before);
 });
 
 test("a peak row keeps the day of its heaviest turn and lists the heaviest group first", () => {

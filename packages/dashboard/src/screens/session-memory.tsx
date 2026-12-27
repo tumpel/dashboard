@@ -1,15 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { XIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import type { SessionSummary, SessionView, TurnSummary } from "../api/port";
 import { BOX_MEMORY_RULE, boxIsUp, boxNowMib, memoryHint, turnLevel, typedBoxMib } from "../box-memory";
 import { MemoryBar, MemoryInput, MemoryLevelLabel } from "../components/box-memory";
+import { DismissibleAlert } from "../components/dismissible-alert";
 import { Field } from "../components/field";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "../components/ui/alert";
+import { AlertDescription } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
 import { formatMib, takesPrompts } from "../fleet";
@@ -273,16 +273,10 @@ export const RanOutOfMemory = ({
   const { text, button } = step();
   return (
     <>
-      <Alert variant="destructive" className="has-data-[slot=alert-action]:pr-12">
-        <AlertTitle>The last turn ran out of memory</AlertTitle>
+      <DismissibleAlert title="The last turn ran out of memory" onDismiss={onDismiss}>
         <AlertDescription className="text-pretty text-foreground!">{text}</AlertDescription>
         {button !== null && <div className="mt-2">{button}</div>}
-        <AlertAction>
-          <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
-            <XIcon />
-          </Button>
-        </AlertAction>
-      </Alert>
+      </DismissibleAlert>
       {retry.isError && <ProblemBlock error={retry.error} />}
     </>
   );

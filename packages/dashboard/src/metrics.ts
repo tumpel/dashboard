@@ -165,10 +165,13 @@ export const bucketWindow = (bucketStart: string, bucket: MetricBucket): MetricW
   to: bucketEnd(bucketStart, bucket),
 });
 
-export const windowWithin = (window: MetricWindow, bounds: MetricWindow): MetricWindow => ({
-  from: Date.parse(window.from) < Date.parse(bounds.from) ? bounds.from : window.from,
-  to: Date.parse(window.to) > Date.parse(bounds.to) ? bounds.to : window.to,
-});
+export const windowWithin = (window: MetricWindow, bounds: MetricWindow): MetricWindow => {
+  if (Date.parse(window.to) <= Date.parse(bounds.from)) return window;
+  return {
+    from: Date.parse(window.from) < Date.parse(bounds.from) ? bounds.from : window.from,
+    to: Date.parse(window.to) > Date.parse(bounds.to) ? bounds.to : window.to,
+  };
+};
 
 export const bucketLabel = (bucketStart: string, bucket: MetricSeriesSet["bucket"]): string => {
   const day = bucketStart.slice(0, 10);
