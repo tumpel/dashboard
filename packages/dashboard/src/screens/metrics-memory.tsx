@@ -139,7 +139,7 @@ const Breakdown = ({
     );
   return peakRows(query.data, inner).map((row) => (
     <TableRow key={row.key} className="bg-muted/50">
-      <TableCell data-mobile="primary" className="wrap-anywhere text-muted-foreground sm:pl-10">
+      <TableCell data-mobile="primary" className="whitespace-normal wrap-anywhere text-muted-foreground sm:pl-10">
         <RowName scope={scope} dimension={inner} value={row.key} />
       </TableCell>
       <PeakCells scope={scope} row={row} group={{ [dimension]: value, [inner]: row.key }} reservedMib={undefined} />
@@ -182,7 +182,7 @@ const PeakCard = ({ scope, title, dimension }: { scope: MemoryScope; title: stri
                   return (
                     <Fragment key={row.key}>
                       <TableRow>
-                        <TableCell data-mobile="primary" className="font-medium wrap-anywhere">
+                        <TableCell data-mobile="primary" className="font-medium whitespace-normal wrap-anywhere">
                           <span className="flex items-center gap-1">
                             <button
                               type="button"
