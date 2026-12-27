@@ -2,11 +2,13 @@ import type {
   MetricCatalog,
   MetricSeriesSet,
   PersonaSummary,
-  SessionSummary,
+  Session,
+  SessionStart,
   StartedSession,
   TumpelApi,
   TurnSummary,
 } from "../api/port";
+import { DEFAULT_BOX_MIB } from "../box-memory";
 import { filterEntry, zoned } from "../metrics";
 import { NOW, PERSONAS, problem } from "./harness";
 import { METRIC_CATALOG, metricFakes } from "./metric-fixtures";
@@ -15,19 +17,7 @@ import { designApi } from "./session-page-fakes";
 import { calls, costs, type DesignSession, designed, says, type TurnTranscript, turn } from "./session-page-fixtures";
 import { personaSummary } from "./summaries";
 
-export interface TurnBoxMemory {
-  reservedMib: number;
-  usedMib?: number;
-}
-
-export type MemoryTurn = TurnSummary & { boxMemory?: TurnBoxMemory };
-export type MemorySession = SessionSummary & { boxMemoryMib?: number };
-
-export const memoryOf = (turn: MemoryTurn): TurnBoxMemory | undefined => turn.boxMemory;
-
-export const MIN_BOX_MIB = 512;
-export const MAX_BOX_MIB = 65_536;
-export const DEFAULT_BOX_MIB = 2048;
+type TurnBoxMemory = NonNullable<TurnSummary["boxMemory"]>;
 
 const withMemory = (written: TurnTranscript, boxMemory: TurnBoxMemory): TurnTranscript => ({
   ...written,
@@ -422,7 +412,7 @@ const nameOf = (personaId: string): string =>
 
 const MEASURED: MeasuredTurn[] = DESIGNS.flatMap(({ session, transcript }) =>
   transcript.flatMap(({ turn }) => {
-    const usedMib = memoryOf(turn)?.usedMib;
+    const usedMib = turn.boxMemory?.usedMib;
     if (usedMib === undefined) return [];
     const { personaId, repository } = session;
     return [{ turn, usedMib, dimensions: { personaId, personaName: nameOf(personaId), repository, harness: HARNESS } }];
@@ -454,7 +444,7 @@ const MEMORY_CATALOG: MetricCatalog = {
 };
 
 const DAY_MS = 24 * HOUR * 60_000;
-const OFFSET_MINUTES = 60;
+const OFFSET_MINUTES = -new Date(NOW).getTimezoneOffset();
 
 const memorySeries = (query: Parameters<TumpelApi["queryMetric"]>[1]): MetricSeriesSet => {
   const [dimension] = query.groupBy ?? [];
@@ -462,7 +452,7 @@ const memorySeries = (query: Parameters<TumpelApi["queryMetric"]>[1]): MetricSer
     dimension === undefined ? "" : (dimensions[dimension] ?? ""),
   );
   const days = Math.max(1, Math.round((Date.parse(query.to) - Date.parse(query.from)) / DAY_MS));
-  const today = Date.parse(`${zoned(NOW, OFFSET_MINUTES).slice(0, 10)}T00:00:00+01:00`);
+  const today = Date.parse(`${zoned(NOW, OFFSET_MINUTES).slice(0, 10)}T00:00:00${zoned(0, OFFSET_MINUTES).slice(-6)}`);
   return {
     metric: METRIC,
     unit: "MiB",
@@ -492,7 +482,9 @@ const memorySeries = (query: Parameters<TumpelApi["queryMetric"]>[1]): MetricSer
 
 const memoryTurns: TumpelApi["metricTurns"] = async (_, query) => ({
   points: measuredFor(query.filter ?? [])
-    .toSorted((left, right) => right.usedMib - left.usedMib)
+    .toSorted((left, right) =>
+      query.order === "ValueDescending" ? right.usedMib - left.usedMib : left.turn.createdAt - right.turn.createdAt,
+    )
     .map(({ turn: { turnId, sessionId, state, updatedAt }, usedMib, dimensions }) => ({
       turnId,
       sessionId,
@@ -504,48 +496,43 @@ const memoryTurns: TumpelApi["metricTurns"] = async (_, query) => ({
   finished: true,
 });
 
-export interface MemoryApi extends TumpelApi {
-  startWith: (boxMemoryMib: number) => void;
-  patchSession: (sessionId: string, patch: { boxMemoryMib: number }) => Promise<MemorySession>;
-}
-
 const SAVING_FILES_MS = 4_000;
 const BOOTING_MS = 4_000;
 const ROOM_NOW_MIB = 4096;
 const LARGEST_HOST_MIB = 54_272;
 
-export const memoryApi = (): MemoryApi => {
+export const memoryApi = (): TumpelApi => {
   const metrics = metricFakes();
   const base = designApi(DESIGNS);
-  const stored = async (sessionId: string): Promise<MemorySession> => base.getSession(sessionId);
   let boxes = 0;
-  let startMib = DEFAULT_BOX_MIB;
-  const started = async ({ personaId, prompt }: { personaId: string; prompt: string }): Promise<StartedSession> => {
+  const started = async (
+    { personaId, boxMemoryMib }: Pick<SessionStart, "personaId" | "boxMemoryMib">,
+    prompt: string,
+  ): Promise<StartedSession> => {
+    const persona = personas().find((listed) => listed.personaId === personaId);
+    const startMib = boxMemoryMib ?? persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
     const session = await base.getSession("ses_running");
     const [turn] = await base.listTurns("ses_running");
     if (turn === undefined) throw new Error("ses_running has no turn; add one to box-memory-fixtures.ts");
     const whole = Object.assign(await base.getTurn(turn.turnId), { prompt, boxMemory: { reservedMib: startMib } });
     return { session: Object.assign(session, { personaId, boxMemoryMib: startMib }), turn: whole };
   };
-  const claimed = async (session: MemorySession): Promise<void> => {
+  const claimed = async (session: Session): Promise<void> => {
     const first = (await base.listTurns(session.sessionId)).at(-1);
     if (first === undefined) throw new Error(`${session.sessionId} has no turn; add one to box-memory-fixtures.ts`);
     const boxId = `box_${session.sessionId}`;
     Object.assign(first, { state: "Running", boxId, boxMemory: { reservedMib: session.boxMemoryMib } });
     Object.assign(session, { state: "Running", boxId });
   };
-  const api: MemoryApi = {
+  const api: TumpelApi = {
     ...base,
-    startWith: (boxMemoryMib) => {
-      startMib = boxMemoryMib;
-    },
     getSession: async (sessionId) => structuredClone(await base.getSession(sessionId)),
     listTurns: async (sessionId, after) => structuredClone(await base.listTurns(sessionId, after)),
-    startSession: started,
-    startSessionFromIssue: async ({ personaId, owner, name, issueNumber }) => {
+    startSession: (body) => started(body, body.prompt),
+    startSessionFromIssue: async ({ owner, name, issueNumber, ...body }) => {
       const issue = (await base.listIssues({ owner, name })).find((listed) => listed.issueNumber === issueNumber);
       if (issue === undefined) throw new Error(`No story issue ${issueNumber}; add it to session-fixtures.ts`);
-      const begun = await started({ personaId, prompt: `Work on issue ${issueNumber}: ${issue.title}` });
+      const begun = await started(body, `Work on issue ${issueNumber}: ${issue.title}`);
       const { title, htmlUrl } = issue;
       return { ...begun, issue: { sessionId: begun.session.sessionId, issueNumber, title, htmlUrl, branch: "main" } };
     },
@@ -560,18 +547,17 @@ export const memoryApi = (): MemoryApi => {
       return { ...session };
     },
     sendTurn: async (sessionId, prompt) => {
-      const session = await stored(sessionId);
-      const kept = session.state === "Stopped" ? undefined : (await base.listTurns(sessionId)).find(memoryOf);
-      const boxMemory: TurnBoxMemory = {
-        reservedMib: (kept === undefined ? session.boxMemoryMib : memoryOf(kept)?.reservedMib) ?? DEFAULT_BOX_MIB,
-      };
+      const session = await base.getSession(sessionId);
+      const turns = session.state === "Stopped" ? [] : await base.listTurns(sessionId);
+      const kept = turns.find(({ boxMemory }) => boxMemory !== undefined);
+      const boxMemory: TurnBoxMemory = { reservedMib: kept?.boxMemory?.reservedMib ?? session.boxMemoryMib };
       if (kept === undefined) boxes += 1;
       const boxId = kept?.boxId ?? `box_${sessionId}_${boxes}`;
       Object.assign(session, { boxId });
       return Object.assign(await base.sendTurn(sessionId, prompt), { boxMemory, boxId });
     },
     patchSession: async (sessionId, { boxMemoryMib }) => {
-      const session = await stored(sessionId);
+      const session = await base.getSession(sessionId);
       if (session.state === "Queued" && boxMemoryMib > LARGEST_HOST_MIB)
         throw problem(
           409,

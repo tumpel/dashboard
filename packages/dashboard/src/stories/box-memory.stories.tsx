@@ -1,11 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
-import { BoxMemoryDesign } from "./box-memory-design";
+import { memoryApi } from "./box-memory-fixtures";
+import { StoryApp, tenantPath } from "./harness";
 
-const meta: Meta<typeof BoxMemoryDesign> = { title: "Dashboard/Memory/Design", component: BoxMemoryDesign };
+const MemoryStory = ({ path }: { path: string }) => <StoryApp path={tenantPath(path)} api={memoryApi()} />;
+
+const meta: Meta<typeof MemoryStory> = { title: "Dashboard/Memory", component: MemoryStory };
 export default meta;
 
-type Story = StoryObj<typeof BoxMemoryDesign>;
+type Story = StoryObj<typeof MemoryStory>;
 
 const START = "/sessions/new?persona=prs_builder&repo=owner/repo-name";
 const PROMPT = "prompt=Fix+the+typo+on+the+pricing+page.";

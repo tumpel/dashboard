@@ -18,6 +18,7 @@ export type PlacedSession = Session & { hostId: string; boxId: string };
 type SessionApi = Pick<
   TumpelApi,
   | "getSession"
+  | "patchSession"
   | "startSession"
   | "startSessionFromIssue"
   | "stopSession"
@@ -221,6 +222,7 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
   };
   return {
     getSession: async (sessionId) => find(sessionId),
+    patchSession: async (sessionId, { boxMemoryMib }) => ({ ...find(sessionId), boxMemoryMib }),
     startSession: async (body) => {
       const base = sessions[0];
       if (base === undefined) throw notFound("session", "ses_new");
