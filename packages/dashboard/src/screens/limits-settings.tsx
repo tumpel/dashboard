@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, PencilIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type { DeploymentLimits, DeploymentLimitsPatch, LimitsChange, TenantLimits, Whoami } from "../api/port";
+import type { DeploymentLimits, DeploymentLimitsPatch, LimitsPatch, TenantLimits, Whoami } from "../api/port";
 import { UNRECOGNISED_EDIT } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { Field } from "../components/field";
@@ -55,54 +55,64 @@ const LimitsTable = ({
   rows: ShownLimit[];
   onEdit: ((key: string) => void) | null;
 }) => (
-  <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
-    <Table aria-label={label}>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Limit</TableHead>
-          <TableHead>Soft</TableHead>
-          <TableHead>Hard</TableHead>
-          {onEdit !== null && <TableHead className="text-right">Actions</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map(({ row, notes, most }) => (
-          <TableRow key={row.key}>
-            <TableCell data-mobile="primary" className="whitespace-normal">
-              <span className="grid gap-0.5">
-                <span className="font-medium">{row.title}</span>
-                <span className="text-xs font-normal text-muted-foreground">{row.counts}</span>
-                {notes.map((note) => (
-                  <span key={note} className="text-xs font-normal">
-                    {note}
-                  </span>
-                ))}
-              </span>
-            </TableCell>
-            {SIDES.map((side) => (
-              <TableCell key={side} data-label={SIDE_TEXTS[side].title} className="tabular-nums">
-                <span className="grid gap-0.5 max-sm:text-right">
-                  {valueText(row[side], row.units)}
-                  {most !== undefined && (
-                    <span className="text-xs text-muted-foreground">
-                      {sameSide(row, most, side) ? "The maximum" : `At most ${valueText(most[side], most.units)}`}
+  <>
+    {onEdit !== null && rows.some(({ row }) => !row.editable) && <ProblemCard wording={UNRECOGNISED_EDIT} />}
+    <div data-mobile-table="true" className="w-full overflow-x-auto rounded-lg border bg-card">
+      <Table aria-label={label}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Limit</TableHead>
+            <TableHead>Soft</TableHead>
+            <TableHead>Hard</TableHead>
+            {onEdit !== null && <TableHead className="text-right">Actions</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map(({ row, notes, most }) => (
+            <TableRow key={row.key}>
+              <TableCell data-mobile="primary" className="whitespace-normal">
+                <span className="grid gap-0.5">
+                  <span className="font-medium">{row.title}</span>
+                  <span className="text-xs font-normal text-muted-foreground">{row.counts}</span>
+                  {notes.map((note) => (
+                    <span key={note} className="text-xs font-normal">
+                      {note}
                     </span>
-                  )}
+                  ))}
                 </span>
               </TableCell>
-            ))}
-            {onEdit !== null && (
-              <TableCell data-mobile="action" className="text-right">
-                <Button variant="secondary" size="sm" aria-label={`Edit ${row.title}`} onClick={() => onEdit(row.key)}>
-                  <PencilIcon aria-hidden /> Edit
-                </Button>
-              </TableCell>
-            )}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  </div>
+              {SIDES.map((side) => (
+                <TableCell key={side} data-label={SIDE_TEXTS[side].title} className="tabular-nums">
+                  <span className="grid gap-0.5 max-sm:text-right">
+                    {valueText(row[side], row.units)}
+                    {most !== undefined && (
+                      <span className="text-xs text-muted-foreground">
+                        {sameSide(row, most, side) ? "The maximum" : `At most ${valueText(most[side], most.units)}`}
+                      </span>
+                    )}
+                  </span>
+                </TableCell>
+              ))}
+              {onEdit !== null && (
+                <TableCell data-mobile="action" className="text-right">
+                  {row.editable && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Edit ${row.title}`}
+                      onClick={() => onEdit(row.key)}
+                    >
+                      <PencilIcon aria-hidden /> Edit
+                    </Button>
+                  )}
+                </TableCell>
+              )}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  </>
 );
 
 interface LimitFormProps {
@@ -232,13 +242,12 @@ const TenantLimitsCard = ({
   const [editing, setEditing] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const limitsKey = keys.limits(tenantId);
-  const change = useMutation({
-    mutationFn: (next: LimitsChange) => api.setLimits(next),
-    onSuccess: async (saved) => {
-      await queryClient.cancelQueries({ queryKey: limitsKey, exact: true });
-      queryClient.setQueryData(limitsKey, saved);
-    },
-  });
+  const showSaved = async (saved: TenantLimits) => {
+    await queryClient.cancelQueries({ queryKey: limitsKey, exact: true });
+    queryClient.setQueryData(limitsKey, saved);
+  };
+  const change = useMutation({ mutationFn: (patch: LimitsPatch) => api.setLimits(patch), onSuccess: showSaved });
+  const reset = useMutation({ mutationFn: () => api.setLimits({ reset: true }), onSuccess: showSaved });
   const names = TIERS[tier];
   const rows = tenantRows(limits, read.own ?? {}, deployment, names);
   const changed = read.source === "Custom";
@@ -264,15 +273,7 @@ const TenantLimitsCard = ({
           onEdit={isOwner ? setEditing : null}
         />
         {isOwner && changed && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="justify-self-start"
-            onClick={() => {
-              change.reset();
-              setResetting(true);
-            }}
-          >
+          <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setResetting(true)}>
             Reset to the {names.presetName}
           </Button>
         )}
@@ -303,9 +304,9 @@ const TenantLimitsCard = ({
         pendingLabel="Resetting..."
         destructive={false}
         confirmDisabled={false}
-        mutation={change}
+        mutation={reset}
         refusalActions={null}
-        onConfirm={() => change.mutate({ reset: true }, { onSuccess: () => setResetting(false) })}
+        onConfirm={() => reset.mutate(undefined, { onSuccess: () => setResetting(false) })}
       />
     </Card>
   );

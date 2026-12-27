@@ -54,6 +54,18 @@ test("a limit that the ceiling lowers shows what the Owner set and what counts",
   assert.deepEqual(reads?.notes, []);
 });
 
+test("usage budgets are read-only while one of them is unknown, because a save would drop it", () => {
+  const usage: LimitsProfile["usage"] = [
+    ...profile(40).usage,
+    { measure: "Unrecognised", window: "Hour", soft: 1, hard: 2 },
+  ];
+  const editable = rowsOf({ ...profile(40), usage }).filter((row) => row.editable);
+  assert.deepEqual(
+    editable.map(({ key }) => key),
+    ["writes", "reads", "webhookDeliveries", "hostFrames", "wakeTriggersPerSession", "wakeTriggersPerTenant"],
+  );
+});
+
 test("a number is refused when it is not whole, above the maximum, or a soft one above the hard one", () => {
   assert.equal(wrongNumber("40", "soft", 70, 40), null);
   assert.equal(wrongNumber("1.5", "hard", 70, 1), "Enter a whole number of 1 or more.");

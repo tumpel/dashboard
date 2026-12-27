@@ -18,6 +18,7 @@ export interface LimitRow {
   soft: number[];
   hard: number[];
   storable: number | null;
+  editable: boolean;
 }
 
 const HIGHEST_RATE = RateLimitSchema.shape.hard.shape.perMinute.maxValue;
@@ -61,6 +62,9 @@ const USAGE_TITLES: Record<UsageBudget["measure"], string> = {
 
 const budgetKey = ({ measure, window }: UsageBudget): string => `${measure}-${window}`;
 
+const isKnown = (budget: UsageBudget): budget is KnownBudget =>
+  budget.measure !== "Unrecognised" && budget.window !== "Unrecognised";
+
 export const rowsOf = (limits: OwnLimits): LimitRow[] => [
   ...RATES.flatMap(({ key, ...texts }) => {
     const limit = limits[key];
@@ -73,10 +77,11 @@ export const rowsOf = (limits: OwnLimits): LimitRow[] => [
         soft: [limit.soft.perMinute, limit.soft.burst],
         hard: [limit.hard.perMinute, limit.hard.burst],
         storable: HIGHEST_RATE,
+        editable: true,
       },
     ];
   }),
-  ...(limits.usage ?? []).map((budget) => ({
+  ...(limits.usage ?? []).map((budget, _, budgets) => ({
     key: budgetKey(budget),
     title: USAGE_TITLES[budget.measure],
     counts: budget.measure.startsWith("Rows")
@@ -86,16 +91,24 @@ export const rowsOf = (limits: OwnLimits): LimitRow[] => [
     soft: [budget.soft],
     hard: [budget.hard],
     storable: null,
+    editable: budgets.every(isKnown),
   })),
   ...WAKE_TRIGGERS.flatMap(({ key, ...texts }) => {
     const limit = limits[key];
     if (limit === undefined) return [];
-    return [{ key, ...texts, units: ["triggers"], soft: [limit.soft], hard: [limit.hard], storable: MOST_TRIGGERS }];
+    return [
+      {
+        key,
+        ...texts,
+        units: ["triggers"],
+        soft: [limit.soft],
+        hard: [limit.hard],
+        storable: MOST_TRIGGERS,
+        editable: true,
+      },
+    ];
   }),
 ];
-
-const isKnown = (budget: UsageBudget): budget is KnownBudget =>
-  budget.measure !== "Unrecognised" && budget.window !== "Unrecognised";
 
 export const patchOf = ({ usage }: LimitsProfile, { key, soft, hard }: LimitRow): LimitsPatch => {
   const [softFirst = 0, softBurst = 0] = soft;
@@ -165,7 +178,7 @@ export const tenantRows = (
     const wanted = chosen.find(sameLimit);
     const standard = defaults.find(sameLimit);
     const lowered = wanted === undefined ? "" : differing(wanted, row);
-    const original = standard === undefined ? "" : differing(standard, row);
+    const original = wanted === undefined || standard === undefined ? "" : differing(standard, row);
     return {
       row,
       notes: [
