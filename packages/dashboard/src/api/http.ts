@@ -240,7 +240,7 @@ export const createHttpApi = (
     },
   });
   const api: TumpelApi = {
-    whoami: () => settle("Identity_whoami", "WhoamiSchema", client.GET("/v1/whoami")),
+    whoami: () => settle("Identity_whoami", "WhoamiWithEndpointSchema", client.GET("/v1/whoami")),
     listHosts: () => everyPage((after) => api.listHostPage({ after })),
     listHostPage: (query) =>
       settlePage(
@@ -428,6 +428,16 @@ export const createHttpApi = (
         "SubscriptionSettings_set",
         "SubscriptionSettingsSchema",
         client.PUT("/v1/subscription-settings", { body: settings }),
+      ),
+    getLimits: () => settle("Limits_get", "TenantLimitsSchema", client.GET("/v1/limits")),
+    setLimits: (body) => settle("Limits_set", "TenantLimitsSchema", client.PUT("/v1/limits", { body })),
+    getDeploymentLimits: () =>
+      settle("DeploymentLimitsOperations_get", "DeploymentLimitsSchema", client.GET("/v1/deployment-limits")),
+    patchDeploymentLimits: (body) =>
+      settle(
+        "DeploymentLimitsOperations_update",
+        "DeploymentLimitsSchema",
+        client.PATCH("/v1/deployment-limits", { body }),
       ),
     listPrebuildConfigurations: (repository) =>
       everyPage((after) => api.listPrebuildConfigurationPage({ repository, after })),
