@@ -39,6 +39,7 @@ import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListKey, sessionListOptions } from "./session-list.ts";
 import { addOlderTurns, isUnfinished, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
+import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
 import {
   isTranscriptKey,
@@ -48,7 +49,7 @@ import {
   turnOptions,
   turnTranscriptsKey,
 } from "./transcript-queries.ts";
-import { isRefusal, readRefusedStarts } from "./triggers.ts";
+import { isRefusal, readKeptEvents } from "./triggers.ts";
 
 const WAITING_TURN_MS = 5_000;
 
@@ -60,6 +61,7 @@ export const keys = {
   harnessCatalog: (tenantId: string) => [tenantId, "harnessCatalog"] as const,
   release: (tenantId: string) => [tenantId, "release"] as const,
   sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
+  subscriptionSettings: (tenantId: string) => [tenantId, "subscriptionSettings"] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
@@ -288,6 +290,14 @@ export const useSessionSubscription = (tenantId: string, sessionId: string) => {
   });
 };
 
+export const useSessionEvents = (tenantId: string, sessionId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: [...sessionKey(tenantId, sessionId), "events"],
+    queryFn: () => readKeptEvents(api.listEvents, SESSION_EVENTS, { sessionId }),
+  });
+};
+
 export const useSnapshots = (tenantId: string, { session, snapshots }: SessionView) =>
   useWholeList(tenantId, session.sessionId, "snapshots", snapshots, useTenantApi(tenantId).listSnapshots);
 
@@ -311,6 +321,14 @@ export const useHarnessCatalog = (tenantId: string, staleTime = 0) => {
 export const useSessionLifecycle = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ queryKey: keys.sessionLifecycle(tenantId), queryFn: () => api.getSessionLifecycle() });
+};
+
+export const useSubscriptionSettings = (tenantId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: keys.subscriptionSettings(tenantId),
+    queryFn: () => api.getSubscriptionSettings(),
+  });
 };
 
 export const usePersonas = (tenantId: string, staleTime: number | SharedReadAge<PersonaSummary> = 0) => {
@@ -418,7 +436,7 @@ export const useRefusedStarts = (tenantId: string, triggerId: string | null) => 
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: triggerKeys.refused(tenantId, triggerId),
-    queryFn: () => readRefusedStarts(api.listEvents, triggerId),
+    queryFn: () => readKeptEvents(api.listEvents, ["TriggerStartRefused"], triggerId === null ? {} : { triggerId }),
   });
 };
 
@@ -525,8 +543,18 @@ export const useSessionPoints = (
   });
 };
 
+const staleSession = (tenantId: string, sessionId: string): InvalidateQueryFilters => ({
+  queryKey: keys.session(tenantId, sessionId),
+  predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
+});
+
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
-  if (isRefusal(event)) return [{ queryKey: [tenantId, "refusedStarts"] }];
+  if (isRefusal(event)) {
+    return [
+      { queryKey: [tenantId, "refusedStarts"] },
+      ...(event.sessionId === undefined ? [] : [staleSession(tenantId, event.sessionId)]),
+    ];
+  }
   if (event.event === "PrebuildDone" || event.event === "PrebuildFailed" || event.event === "PrebuildStartRefused") {
     return [{ queryKey: prebuildKeys.all(tenantId) }];
   }
@@ -537,10 +565,7 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if ("sessionId" in event) {
     return [
       { queryKey: crewKeys.workSessions(tenantId) },
-      {
-        queryKey: keys.session(tenantId, event.sessionId),
-        predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
-      },
+      staleSession(tenantId, event.sessionId),
       ...("turnId" in event
         ? [
             { queryKey: steersKey(tenantId, event.turnId) },

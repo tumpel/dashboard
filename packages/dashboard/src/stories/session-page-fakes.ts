@@ -164,9 +164,12 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
       const { subscription } = find(sessionId).details;
       return { items: subscription === null ? [] : [subscription], nextCursor: null };
     },
-    getSubscription: async () => {
-      const found = [...sessions.values()].find(({ details }) => details.subscription !== null)?.details.subscription;
-      if (found == null) throw new Error("No design session has a subscription; add one to session-page-fixtures.ts");
+    getSubscription: async (subscriptionId) => {
+      const found = [...sessions.values()]
+        .map(({ details }) => details.subscription)
+        .find((subscription) => subscription?.subscriptionId === subscriptionId);
+      if (found == null)
+        throw new Error(`No design subscription ${subscriptionId}; add it to session-page-fixtures.ts`);
       return found;
     },
     getCrew: async (crewId) => ({ ...(await base.getCrew(crewId)), name: "Webhooks crew" }),

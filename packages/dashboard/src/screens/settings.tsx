@@ -6,7 +6,9 @@ import { ProblemBlock } from "../components/problem-block";
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { prebuildKeys, usePrebuildSettings } from "../prebuild-queries";
-import { keys, useOwner, useSessionLifecycle } from "../queries";
+import { keys, useOwner, useSessionLifecycle, useSubscriptionSettings } from "../queries";
+import type { WakeEvent } from "../wake-events";
+import { ForemanWakeSettings } from "./foreman-wake-settings";
 import type { LifecycleKey } from "./lifecycle-timeouts";
 import { PrebuildSettingsCard } from "./prebuild/prebuild-settings";
 import { SessionLifecycleSettings } from "./session-lifecycle-settings";
@@ -36,6 +38,17 @@ export const SettingsScreen = () => {
     },
   });
 
+  const wakes = useSubscriptionSettings(tenantId);
+  const wakesKey = keys.subscriptionSettings(tenantId);
+  const saveWakes = useMutation({
+    scope: { id: wakesKey.join("/") },
+    mutationFn: (events: WakeEvent[]) => api.setSubscriptionSettings({ events }),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({ queryKey: wakesKey, exact: true });
+      queryClient.setQueryData(wakesKey, saved);
+    },
+  });
+
   const prebuildSettings = usePrebuildSettings(tenantId);
   const savePrebuildSettings = useMutation({
     scope: { id: prebuildKeys.settings(tenantId).join("/") },
@@ -60,6 +73,18 @@ export const SettingsScreen = () => {
     );
   };
 
+  const wakesSection = () => {
+    if (wakes.isPending) return <Skeleton aria-busy className="h-96 w-full max-w-2xl" />;
+    if (wakes.isError) return <ProblemBlock error={wakes.error} onRetry={() => void wakes.refetch()} />;
+    return (
+      <ForemanWakeSettings
+        events={wakes.data.events}
+        isOwner={owner}
+        onSave={(events) => saveWakes.mutateAsync(events)}
+      />
+    );
+  };
+
   const section = () => {
     if (lifecycle.isPending) return <Skeleton aria-busy className="h-64 w-full max-w-2xl" />;
     if (lifecycle.isError) return <ProblemBlock error={lifecycle.error} onRetry={() => void lifecycle.refetch()} />;
@@ -77,6 +102,7 @@ export const SettingsScreen = () => {
       <PageHeader title="Settings" />
       <div className="grid gap-6">
         {section()}
+        {wakesSection()}
         {prebuildSection()}
       </div>
     </>

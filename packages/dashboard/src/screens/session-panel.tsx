@@ -1,13 +1,13 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { SessionSummary, SessionView, Subscription } from "../api/port";
+import type { SessionSummary, SessionView, Subscription, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog";
 import { Facts } from "../components/facts";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
-import { HarnessLink, HostLink, PersonaLink, RepositoryLink, TEXT_LINK } from "../components/references";
+import { HarnessLink, HostLink, PersonaLink, RepositoryLink, TEXT_LINK, TriggerLink } from "../components/references";
 import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
@@ -17,30 +17,22 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
 import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
-import { useCredentialHandovers, useSessionSubscription, useSnapshots, useStopFailures, useTurns } from "../queries";
+import {
+  useCredentialHandovers,
+  useSessionEvents,
+  useSessionSubscription,
+  useSnapshots,
+  useStopFailures,
+  useTurns,
+} from "../queries";
 import { RightPanel } from "../shell/right-panel";
+import { ALWAYS_WAKES, chosenOf, WAKE_TEXTS } from "../wake-events";
 import { shortDigest } from "./prebuild/model";
 import { SessionPrebuildNote } from "./prebuild/session-layer";
 import { ARCHIVABLE, type SessionAction, STOPPABLE } from "./session-actions";
+import { ConditionsSection, NewsSection } from "./session-conditions";
 import { SessionCost } from "./session-cost";
 import { SessionStartup } from "./session-startup";
-
-const EVENT_NAMES: Partial<Record<Subscription["events"][number], string>> = {
-  TurnStarted: "a started turn",
-  TurnCompleted: "a finished turn",
-  TurnFailed: "a failed turn",
-  SessionIdle: "an idle session",
-  SessionStopped: "a stopped session",
-  SessionFailed: "a failed session",
-  SessionArchived: "an archived session",
-  SubscriptionPaused: "paused work",
-  SubscriptionEnded: "ended work",
-  StartRefused: "a refused start",
-  CapacityAvailable: "room on a host",
-  SoftLimitPassed: "requests nearing a limit",
-};
-
-const EVENT_LIST = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
 interface Read<T> {
   data: T | undefined;
@@ -158,6 +150,37 @@ const Capitalised = ({ children }: { children: string }) => (
   <span className="inline-block first-letter:uppercase">{children}</span>
 );
 
+const Lines = ({ lines }: { lines: string[] }) => (
+  <ul className="grid gap-1.5">
+    {lines.map((line) => (
+      <li key={line}>{line}</li>
+    ))}
+  </ul>
+);
+
+const wakeLines = (events: Subscription["events"]): string[] => {
+  const lines = [
+    ...chosenOf(events).map((event) => WAKE_TEXTS[event].label),
+    ...(events.includes("Unrecognised") ? [UNRECOGNISED_LABEL] : []),
+  ];
+  return lines.length === 0 ? ["Nothing"] : lines;
+};
+
+const isPaused = ({ source }: TriggerSummary): boolean => source.kind === "Schedule" && source.state.kind === "Paused";
+
+const NoSubscription = ({ tenantId, triggers }: { tenantId: string; triggers: TriggerSummary[] }) => {
+  const waking = triggers.filter((trigger) => !isPaused(trigger));
+  if (waking.length === 0) return <Nothing>None. This session runs only when someone sends it a prompt.</Nothing>;
+  return (
+    <div className="grid justify-items-start gap-1 text-sm">
+      <Nothing>None, but this session goes on by itself. This starts its next turn:</Nothing>
+      {waking.map(({ triggerId }) => (
+        <TriggerLink key={triggerId} tenantId={tenantId} triggerId={triggerId} />
+      ))}
+    </div>
+  );
+};
+
 const SubscriptionFacts = ({
   tenantId,
   subscription,
@@ -174,11 +197,10 @@ const SubscriptionFacts = ({
       facts={{
         State: <StateLabel state={state} />,
         Goal: goal,
-        "Wakes up on": (
-          <Capitalised>
-            {EVENT_LIST.format(events.map((event) => EVENT_NAMES[event] ?? UNRECOGNISED_LABEL))}
-          </Capitalised>
-        ),
+        ...(state !== "Ended" && {
+          "Wakes up when": <Lines lines={wakeLines(events)} />,
+          "And always when": <Lines lines={ALWAYS_WAKES.map(({ label }) => label)} />,
+        }),
         [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{relativeTime(ends, now)}</Capitalised>,
         ...(crewId === undefined ? {} : { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
       }}
@@ -195,11 +217,12 @@ export const SessionPanel = ({
   view: SessionView;
   onClose: () => void;
 }) => {
-  const { session } = view;
+  const { session, smartSubscription } = view;
   const now = useNow();
   const navigate = useNavigate();
   const turns = useTurns(tenantId, view);
   const subscription = useSessionSubscription(tenantId, session.sessionId);
+  const events = useSessionEvents(tenantId, session.sessionId);
   const snapshots = useSnapshots(tenantId, view);
   const handovers = useCredentialHandovers(tenantId, view);
   const stopFailures = useStopFailures(tenantId, view);
@@ -222,6 +245,9 @@ export const SessionPanel = ({
       <ReadSection title="Status" description="What the session is doing and where it runs.">
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
+      {smartSubscription !== undefined && (
+        <ConditionsSection tenantId={tenantId} subscription={smartSubscription} events={events} turnLink={turnLink} />
+      )}
       <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
         <Actions
           session={session}
@@ -233,13 +259,14 @@ export const SessionPanel = ({
         <ReadRows read={subscription}>
           {(found) =>
             found === null ? (
-              <Nothing>None. This session runs only when someone sends it a prompt.</Nothing>
+              <NoSubscription tenantId={tenantId} triggers={view.triggers.items} />
             ) : (
               <SubscriptionFacts tenantId={tenantId} subscription={found} now={now} />
             )
           }
         </ReadRows>
       </ReadSection>
+      <NewsSection session={session} events={events} showsError={smartSubscription === undefined} turnLink={turnLink} />
       <ReadSection title="Startup" description="How long each turn took to its first output.">
         <SessionStartup tenantId={tenantId} session={session} turnLink={turnLink} />
       </ReadSection>
