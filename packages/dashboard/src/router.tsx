@@ -34,6 +34,7 @@ import { LandingScreen } from "./screens/landing";
 import { MembersScreen } from "./screens/members";
 import { MetricsExploreScreen } from "./screens/metrics-explore";
 import { MetricsHostScreen, MetricsHostsScreen } from "./screens/metrics-hosts";
+import { MetricsMemoryScreen } from "./screens/metrics-memory";
 import { MetricsOverviewScreen } from "./screens/metrics-overview";
 import { MetricsPersonasScreen } from "./screens/metrics-personas";
 import { MetricsStartupScreen } from "./screens/metrics-startup";
@@ -188,6 +189,15 @@ const metricsPersonasRoute = createRoute({
   ),
 });
 
+const metricsMemoryRoute = createRoute({
+  getParentRoute: () => tenantRoute,
+  path: "/metrics/memory",
+  validateSearch: MetricsSearchSchema,
+  component: () => (
+    <MetricsMemoryScreen tenantId={tenantRoute.useParams().tenantId} search={metricsMemoryRoute.useSearch()} />
+  ),
+});
+
 const metricsExploreRoute = createRoute({
   getParentRoute: () => tenantRoute,
   path: "/metrics/explore",
@@ -252,6 +262,7 @@ const StartSearchSchema = z.object({
   issue: z.array(z.string()).catch([]),
   model: z.array(z.string()).catch([]),
   prompt: z.array(z.string()).catch([]),
+  memory: z.array(z.string()).catch([]).default([]),
 });
 
 const startSessionRoute = createRoute({
@@ -482,6 +493,7 @@ const routeTree = rootRoute.addChildren([
     metricsHostsRoute,
     metricsHostRoute,
     metricsPersonasRoute,
+    metricsMemoryRoute,
     metricsExploreRoute,
     hostsRoute,
     hostRoute,

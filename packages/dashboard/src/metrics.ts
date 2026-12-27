@@ -146,8 +146,16 @@ export const bucketEnd = (bucketStart: string, bucket: MetricBucket): string =>
 
 export const bucketMs = (bucket: MetricBucket): number => BUCKET_MS[bucket];
 
-export const turnsQuery = (window: MetricWindow, filter: readonly string[], cursor: string): MetricTurnQuery => ({
+export type MetricTurnOrder = NonNullable<MetricTurnQuery["order"]>;
+
+export const turnsQuery = (
+  window: MetricWindow,
+  filter: readonly string[],
+  cursor: string,
+  order?: MetricTurnOrder,
+): MetricTurnQuery => ({
   ...window,
+  ...(order !== undefined && { order }),
   ...(filter.length > 0 && { filter: [...filter] }),
   ...(cursor !== "" && { cursor }),
 });
@@ -156,6 +164,14 @@ export const bucketWindow = (bucketStart: string, bucket: MetricBucket): MetricW
   from: bucketStart,
   to: bucketEnd(bucketStart, bucket),
 });
+
+export const windowWithin = (window: MetricWindow, bounds: MetricWindow): MetricWindow => {
+  if (Date.parse(window.to) <= Date.parse(bounds.from)) return window;
+  return {
+    from: Date.parse(window.from) < Date.parse(bounds.from) ? bounds.from : window.from,
+    to: Date.parse(window.to) > Date.parse(bounds.to) ? bounds.to : window.to,
+  };
+};
 
 export const bucketLabel = (bucketStart: string, bucket: MetricSeriesSet["bucket"]): string => {
   const day = bucketStart.slice(0, 10);
@@ -228,6 +244,31 @@ export const bucketRows = (set: MetricSeriesSet): BucketRow[] => {
     .sort(([left], [right]) => Date.parse(right) - Date.parse(left))
     .map(([bucketStart, cells]) => ({ bucketStart, cells }));
 };
+
+export interface PeakRow {
+  key: string;
+  turns: number;
+  nineInTen: number;
+  heaviest: number;
+  heaviestAt: string;
+}
+
+export const peakRows = (set: MetricSeriesSet, dimension: string): PeakRow[] =>
+  set.series
+    .flatMap(({ group, points }) => {
+      const heaviest = points.toSorted((left, right) => right.max - left.max)[0];
+      if (heaviest === undefined) return [];
+      return [
+        {
+          key: group[dimension] ?? "",
+          turns: points.reduce((total, point) => total + point.count, 0),
+          nineInTen: Math.max(...points.map((point) => point.p90)),
+          heaviest: heaviest.max,
+          heaviestAt: heaviest.bucketStart,
+        },
+      ];
+    })
+    .sort((left, right) => right.heaviest - left.heaviest);
 
 export const groupEntries = (group: Record<string, string>): string[] =>
   Object.keys(group)

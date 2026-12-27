@@ -32,6 +32,7 @@ import { SessionPrebuildNote } from "./prebuild/session-layer";
 import { ARCHIVABLE, type SessionAction, STOPPABLE } from "./session-actions";
 import { ConditionsSection, NewsSection } from "./session-conditions";
 import { SessionCost } from "./session-cost";
+import { MemorySection, TurnsMemory } from "./session-memory";
 import { SessionStartup } from "./session-startup";
 
 interface Read<T> {
@@ -255,6 +256,9 @@ export const SessionPanel = ({
           onAsk={(action) => void navigate({ to: ".", search: (current) => current, hash: action })}
         />
       </ReadSection>
+      <MemorySection view={view}>
+        <ReadRows read={turns}>{(found) => <TurnsMemory turns={found} />}</ReadRows>
+      </MemorySection>
       <ReadSection title="Subscription" description="What wakes this session up on its own.">
         <ReadRows read={subscription}>
           {(found) =>

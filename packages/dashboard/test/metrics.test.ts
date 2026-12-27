@@ -18,6 +18,7 @@ import {
   narrowTo,
   PERSONA_QUERIES,
   type PersonaQuery,
+  peakRows,
   personaRows,
   phaseWindow,
   placeOnGrid,
@@ -31,6 +32,7 @@ import {
   turnsQuery,
   waterfalls,
   windowFor,
+  windowWithin,
 } from "../src/metrics.ts";
 
 const point = (bucketStart: string, sum: number): MetricPoint => ({
@@ -118,6 +120,45 @@ test("the turns behind a Day bucket span one day in the bucket's own offset", ()
     to: "2026-11-16T00:00:00-03:00",
     cursor: "next",
   });
+});
+
+test("a day at the edge of the range holds only its turns, and a day before the range all of them", () => {
+  const range = { from: "2026-11-08T13:02:11Z", to: "2026-11-15T13:02:11Z" };
+  assert.deepEqual(windowWithin(bucketWindow("2026-11-08T00:00:00+02:00", "Day"), range), {
+    from: "2026-11-08T13:02:11Z",
+    to: "2026-11-09T00:00:00+02:00",
+  });
+  assert.deepEqual(windowWithin(bucketWindow("2026-11-15T00:00:00+02:00", "Day"), range), {
+    from: "2026-11-15T00:00:00+02:00",
+    to: "2026-11-15T13:02:11Z",
+  });
+  const before = bucketWindow("2026-11-05T00:00:00Z", "Day");
+  assert.deepEqual(windowWithin(before, range), before);
+});
+
+test("a peak row keeps the day of its heaviest turn and lists the heaviest group first", () => {
+  const rows = peakRows(
+    {
+      metric: "turn.memory.used",
+      unit: "MiB",
+      bucket: "Day",
+      series: [
+        { group: { personaId: "prs_light" }, points: [point("2026-11-14T00:00:00Z", 500)] },
+        {
+          group: { personaId: "prs_heavy" },
+          points: [
+            { ...point("2026-11-14T00:00:00Z", 900), count: 3, p90: 800 },
+            { ...point("2026-11-15T00:00:00Z", 700), count: 2, p90: 850 },
+          ],
+        },
+      ],
+    },
+    "personaId",
+  );
+  assert.deepEqual(rows, [
+    { key: "prs_heavy", turns: 5, nineInTen: 850, heaviest: 900, heaviestAt: "2026-11-14T00:00:00Z" },
+    { key: "prs_light", turns: 1, nineInTen: 500, heaviest: 500, heaviestAt: "2026-11-14T00:00:00Z" },
+  ]);
 });
 
 test("bucket labels read the wall clock of the answered offset", () => {

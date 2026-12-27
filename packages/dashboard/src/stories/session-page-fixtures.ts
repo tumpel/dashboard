@@ -78,7 +78,7 @@ const linesFrom = (
 
 type TurnEnd =
   | { state: "Completed" | "Running" | "Offered" }
-  | { state: "Failed"; reason: "TurnTimedOut"; detail: string };
+  | { state: "Failed"; reason: "TurnTimedOut" | "HarnessOutOfMemory"; detail: string };
 
 export const turn = (
   sessionId: string,

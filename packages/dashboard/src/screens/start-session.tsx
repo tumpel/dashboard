@@ -16,7 +16,9 @@ import {
   type StartedSession,
 } from "../api/port";
 import { wordingOf } from "../api/wording";
+import { BOX_MEMORY_RULE, DEFAULT_BOX_MIB, typedBoxMib } from "../box-memory";
 import { HARNESS_LABELS } from "../catalog.ts";
+import { MemoryInput } from "../components/box-memory";
 import { Combobox, type ComboboxView } from "../components/combobox";
 import { EmptyState } from "../components/empty-state";
 import { Field } from "../components/field";
@@ -31,6 +33,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
+import { formatMib } from "../fleet";
 import { cn } from "../lib";
 import { usePrebuildConfigurationOf } from "../prebuild-queries";
 import { keys, useIssues, usePersonas } from "../queries";
@@ -132,6 +135,30 @@ const ModelField = ({ id, model, onChange }: { id: string; model: string; onChan
     <Input id={id} value={model} onChange={(event) => onChange(event.target.value)} />
   </Field>
 );
+
+const MemoryField = ({
+  text,
+  persona,
+  onChange,
+}: {
+  text: string;
+  persona: PersonaSummary | undefined;
+  onChange: (text: string) => void;
+}) => {
+  const id = useId();
+  const inherited = persona?.boxMemoryMib ?? DEFAULT_BOX_MIB;
+  const invalid = text !== "" && typedBoxMib(text) === null;
+  return (
+    <Field
+      id={id}
+      label="Memory in MiB (optional)"
+      error={invalid ? BOX_MEMORY_RULE : null}
+      hint={`The box reserves this on its host. Leave empty for the ${formatMib(inherited)} of ${persona?.name ?? "the persona"}.`}
+    >
+      <MemoryInput id={id} text={text} invalid={invalid} placeholder={String(inherited)} onChange={onChange} />
+    </Field>
+  );
+};
 
 const useStart = <B,>(tenantId: string, send: (body: B) => Promise<StartedSession>) => {
   const queryClient = useQueryClient();
@@ -354,6 +381,8 @@ const IssueForm = ({
   const modelId = useId();
   const personaId = search.persona[0] ?? personas[0]?.personaId ?? "";
   const model = search.model[0] ?? "";
+  const memory = search.memory[0] ?? "";
+  const boxMemoryMib = typedBoxMib(memory) ?? undefined;
   const issueNumber = issueNumberOf(search.issue[0]);
   const start = useStart(tenantId, (body: SessionStartFromIssue) => api.startSessionFromIssue(body));
   const { target, listing, pick } = useRepositorySearch(tenantId, false, () => start.reset());
@@ -366,7 +395,7 @@ const IssueForm = ({
   const issue = issues.data?.find((item) => item.issueNumber === issueNumber) ?? null;
   const notConnected = listing.state === "NotConfigured" || listing.state === "NotConnected";
   const fieldError = start.isError ? issueError(start.error) : null;
-  const set = (field: "persona" | "model", value: string) => {
+  const set = (field: "persona" | "model" | "memory", value: string) => {
     start.reset();
     void navigate({ search: (current) => ({ ...current, [field]: value === "" ? [] : [value] }), replace: true });
   };
@@ -382,7 +411,7 @@ const IssueForm = ({
     event.preventDefault();
     if (target === null || issueNumber === null) return;
     prebuild.send(
-      { personaId, owner: target.owner, name: target.name, issueNumber, model: typedModel(model) },
+      { personaId, owner: target.owner, name: target.name, issueNumber, model: typedModel(model), boxMemoryMib },
       (error) => {
         const code = problemCode(error);
         if (code !== null && ISSUE_CODES.has(code) && target !== null) {
@@ -480,6 +509,11 @@ const IssueForm = ({
             />
           </Field>
           <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          <MemoryField
+            text={memory}
+            persona={personas.find((persona) => persona.personaId === personaId)}
+            onChange={(value) => set("memory", value)}
+          />
           {prebuild.choice}
           {issueNumber !== null && fieldError === null && (
             <div className="grid gap-1 rounded-lg border bg-muted/50 p-3 text-sm">
@@ -507,17 +541,25 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   const [prompt, setPrompt] = useState(search.prompt[0] ?? "");
   const personaId = search.persona[0] ?? personas[0]?.personaId ?? "";
   const model = search.model[0] ?? "";
+  const memory = search.memory[0] ?? "";
+  const boxMemoryMib = typedBoxMib(memory) ?? undefined;
   const start = useStart(tenantId, (body: SessionStart) => api.startSession(body));
   const { target, choice, pick } = useRepositorySearch(tenantId, true, () => start.reset());
   const prebuild = usePrebuildStart(tenantId, choice === null ? null : htmlUrlOf(choice), start);
-  const set = (field: "persona" | "model", value: string) => {
+  const set = (field: "persona" | "model" | "memory", value: string) => {
     start.reset();
     void navigate({ search: (current) => ({ ...current, [field]: value === "" ? [] : [value] }), replace: true });
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (choice === null) return;
-    prebuild.send({ personaId, repository: htmlUrlOf(choice), model: typedModel(model), prompt: prompt.trim() });
+    prebuild.send({
+      personaId,
+      repository: htmlUrlOf(choice),
+      model: typedModel(model),
+      boxMemoryMib,
+      prompt: prompt.trim(),
+    });
   };
   const ready = personaId !== "" && choice !== null && prompt.trim() !== "";
   return (
@@ -534,6 +576,11 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
             onPick={pick}
           />
           <ModelField id={modelId} model={model} onChange={(value) => set("model", value)} />
+          <MemoryField
+            text={memory}
+            persona={personas.find((persona) => persona.personaId === personaId)}
+            onChange={(value) => set("memory", value)}
+          />
           {prebuild.choice}
           <Field id={promptId} label="Prompt" error={null} hint={null}>
             <Textarea
