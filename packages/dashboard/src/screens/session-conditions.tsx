@@ -5,13 +5,12 @@ import { ForemanLink } from "../components/crew-work";
 import { Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
-import { ArbiterLink, TriggerLink } from "../components/references";
+import { TriggerLink } from "../components/references";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { relativeTime } from "../fleet";
 import { cn } from "../lib";
-import { useArbiters } from "../queries";
 import {
   type ConditionVerdict,
   type LatestVerdict,
@@ -65,47 +64,24 @@ const ConditionText = ({ condition }: { condition: SmartCondition }) => {
   );
 };
 
-const ArbiterName = ({ tenantId, arbiterId }: { tenantId: string; arbiterId: string }) => {
-  const arbiters = useArbiters(tenantId).data;
-  if (arbiters === undefined) return "an arbiter";
-  if (!arbiters.some((arbiter) => arbiter.arbiterId === arbiterId)) return "a deleted arbiter";
-  return (
-    <>
-      the arbiter <ArbiterLink tenantId={tenantId} arbiterId={arbiterId} arbiters={arbiters} />
-    </>
-  );
-};
-
 const CheckedNote = ({
-  tenantId,
-  condition,
   latest,
   setAt,
   turnLink,
   now,
 }: {
-  tenantId: string;
-  condition: SmartCondition;
   latest: LatestVerdict | undefined;
   setAt: number;
   turnLink: TurnLink;
   now: number;
 }) => {
-  const by = condition.judge === "Arbiter" && (
-    <>
-      {" by "}
-      <ArbiterName tenantId={tenantId} arbiterId={condition.arbiterId} />
-    </>
-  );
   if (latest !== undefined)
     return (
       <>
-        After {turnLink(latest.turnId)}, {relativeTime(latest.at, now)}
-        {by && <>,{by}</>}
+        {relativeTime(latest.at, now)}, after {turnLink(latest.turnId)}
       </>
     );
-  if (now - setAt > KEPT_MS) return "No check in the last 7 days";
-  return <>First check when a turn finishes{by && <>,{by}</>}</>;
+  return now - setAt > KEPT_MS ? "No check in the last 7 days" : "The first check comes when a turn finishes";
 };
 
 export const ConditionsSection = ({
@@ -150,14 +126,7 @@ export const ConditionsSection = ({
                   )}
                   {events.data !== undefined && (
                     <p className="text-xs text-muted-foreground">
-                      <CheckedNote
-                        tenantId={tenantId}
-                        condition={condition}
-                        latest={latest}
-                        setAt={updatedAt}
-                        turnLink={turnLink}
-                        now={now}
-                      />
+                      <CheckedNote latest={latest} setAt={updatedAt} turnLink={turnLink} now={now} />
                     </p>
                   )}
                 </li>
@@ -188,9 +157,7 @@ const NewsRow = ({
   if (news.event === "SessionAtRest")
     return (
       <Row title="No next turn" aside={aside}>
-        <span className="text-xs text-muted-foreground">
-          {turnLink(news.turnId)} ended, and nothing was set to start another one.
-        </span>
+        <span className="text-xs text-muted-foreground">Nothing was planned after {turnLink(news.turnId)}</span>
       </Row>
     );
   if (news.event === "QuestionAsked")
@@ -202,8 +169,9 @@ const NewsRow = ({
     );
   return (
     <Row title="A trigger could not wake it" aside={aside}>
-      <span className="text-xs wrap-anywhere text-muted-foreground">
-        <TriggerLink tenantId={tenantId} triggerId={news.triggerId} />. {news.refusal.detail}
+      <span className="text-xs wrap-anywhere text-muted-foreground">{news.refusal.detail}</span>
+      <span className="text-xs">
+        <TriggerLink tenantId={tenantId} triggerId={news.triggerId} />
       </span>
     </Row>
   );

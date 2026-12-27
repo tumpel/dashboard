@@ -1,13 +1,13 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { SessionSummary, SessionView, Subscription } from "../api/port";
+import type { SessionSummary, SessionView, Subscription, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog";
 import { Facts } from "../components/facts";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
-import { HarnessLink, HostLink, PersonaLink, RepositoryLink, TEXT_LINK } from "../components/references";
+import { HarnessLink, HostLink, PersonaLink, RepositoryLink, TEXT_LINK, TriggerLink } from "../components/references";
 import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
@@ -149,17 +149,33 @@ const Capitalised = ({ children }: { children: string }) => (
   <span className="inline-block first-letter:uppercase">{children}</span>
 );
 
-const WakesWhen = ({ events }: { events: Subscription["events"] }) => (
-  <ul className="grid gap-1">
-    {chosenOf(events).map((event) => (
-      <li key={event}>{WAKE_TEXTS[event].label}</li>
-    ))}
-    {events.includes("Unrecognised") && <li>{UNRECOGNISED_LABEL}</li>}
-    {ALWAYS_WAKES.map(({ label }) => (
-      <li key={label}>{label}</li>
+const Lines = ({ lines }: { lines: string[] }) => (
+  <ul className="grid gap-1.5">
+    {lines.map((line) => (
+      <li key={line}>{line}</li>
     ))}
   </ul>
 );
+
+const wakeLines = (events: Subscription["events"]): string[] => [
+  ...chosenOf(events).map((event) => WAKE_TEXTS[event].label),
+  ...(events.includes("Unrecognised") ? [UNRECOGNISED_LABEL] : []),
+];
+
+const isPaused = ({ source }: TriggerSummary): boolean => source.kind === "Schedule" && source.state.kind === "Paused";
+
+const NoSubscription = ({ tenantId, triggers }: { tenantId: string; triggers: TriggerSummary[] }) => {
+  const waking = triggers.filter((trigger) => !isPaused(trigger));
+  if (waking.length === 0) return <Nothing>None. This session runs only when someone sends it a prompt.</Nothing>;
+  return (
+    <div className="grid justify-items-start gap-1 text-sm">
+      <Nothing>None, but this session goes on by itself. This starts its next turn:</Nothing>
+      {waking.map(({ triggerId }) => (
+        <TriggerLink key={triggerId} tenantId={tenantId} triggerId={triggerId} />
+      ))}
+    </div>
+  );
+};
 
 const SubscriptionFacts = ({
   tenantId,
@@ -177,7 +193,8 @@ const SubscriptionFacts = ({
       facts={{
         State: <StateLabel state={state} />,
         Goal: goal,
-        "Wakes up when": <WakesWhen events={events} />,
+        "Wakes up when": <Lines lines={wakeLines(events)} />,
+        "And always when": <Lines lines={ALWAYS_WAKES.map(({ label }) => label)} />,
         [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{relativeTime(ends, now)}</Capitalised>,
         ...(crewId === undefined ? {} : { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
       }}
@@ -235,7 +252,7 @@ export const SessionPanel = ({
         <ReadRows read={subscription}>
           {(found) =>
             found === null ? (
-              <Nothing>None. This session runs only when someone sends it a prompt.</Nothing>
+              <NoSubscription tenantId={tenantId} triggers={view.triggers.items} />
             ) : (
               <SubscriptionFacts tenantId={tenantId} subscription={found} now={now} />
             )

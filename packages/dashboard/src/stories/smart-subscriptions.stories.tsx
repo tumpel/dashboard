@@ -15,7 +15,8 @@ type Play = NonNullable<Story["play"]>;
 const inBody = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body);
 
 const showCard: Play = async ({ canvasElement }) => {
-  (await inBody(canvasElement).findByText("What wakes a foreman")).scrollIntoView();
+  const title = await inBody(canvasElement).findByText("What wakes a foreman");
+  title.closest("[data-slot=card]")?.scrollIntoView({ block: "center" });
 };
 
 const openSheet: Play = async (context) => {
@@ -76,7 +77,7 @@ export const Unsure: Story = session("ses_unsure");
 
 export const NotCheckedYet: Story = session("ses_fresh");
 
-export const TwoForemen: Story = session("ses_shared");
+export const LongConditions: Story = session("ses_shared");
 
 export const CheckedLongAgo: Story = session("ses_old");
 

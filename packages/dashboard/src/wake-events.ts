@@ -3,7 +3,7 @@ import type { Subscription } from "./api/port.ts";
 export type WakeEvent = Exclude<Subscription["events"][number], "Unrecognised"> | "QuestionAsked";
 export type ListedEvent = WakeEvent | "Unrecognised";
 
-interface WakeText {
+export interface WakeText {
   label: string;
   hint: string;
 }
@@ -13,10 +13,8 @@ type Failure = (typeof FAILURES)[number];
 export type ChoosableEvent = Exclude<WakeEvent, Failure>;
 
 export const ALWAYS_WAKES: WakeText[] = [
-  {
-    label: "A turn or a session fails",
-    hint: "Also when Tumpel tries the same turn again.",
-  },
+  { label: "A turn fails", hint: "Also when Tumpel tries the same turn again." },
+  { label: "A session fails", hint: "It can't go on." },
   {
     label: "A session has no next turn",
     hint: "Its last turn ended and nothing starts another one. It is done, or it waits for someone.",
@@ -26,8 +24,8 @@ export const ALWAYS_WAKES: WakeText[] = [
     hint: "Tumpel refused the turn, so the session still waits.",
   },
   {
-    label: "A condition holds, or it may",
-    hint: "A foreman can set conditions on a session. Tumpel checks them after each finished turn.",
+    label: "A condition it set is met, or may be",
+    hint: "A foreman can set conditions on a session it started. Tumpel checks them after each finished turn.",
   },
 ];
 
@@ -50,7 +48,7 @@ export const WAKE_TEXTS: Record<ChoosableEvent, WakeText> = {
   },
   TurnCompleted: {
     label: "A turn finishes",
-    hint: "This wakes a foreman most often, also when the session goes on by itself.",
+    hint: "This wakes a foreman most often, even when the session goes on by itself.",
   },
   SessionIdle: {
     label: "A session goes idle",
@@ -73,12 +71,12 @@ export const WAKE_TEXTS: Record<ChoosableEvent, WakeText> = {
     hint: "After a prompt was refused because there was no room.",
   },
   SoftLimitPassed: {
-    label: "A session sends many requests",
-    hint: "It came close to a limit. Nothing is refused yet.",
+    label: "Requests come close to a limit",
+    hint: "One of its sessions sends the most. Nothing is refused yet.",
   },
   WakeTriggersNearLimit: {
-    label: "A session has many triggers",
-    hint: "The triggers that wake sessions came close to their limit. Nothing is refused yet.",
+    label: "Triggers come close to a limit",
+    hint: "Many triggers wait to wake its sessions. Nothing is refused yet.",
   },
 };
 

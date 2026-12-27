@@ -8,7 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { useState } from "react";
-import type { SessionView } from "../api/port";
+import type { SessionView, TumpelApi } from "../api/port";
 import { EmptyState } from "../components/empty-state";
 import { ProblemBlock } from "../components/problem-block";
 import { Skeleton } from "../components/ui/skeleton";
@@ -25,7 +25,7 @@ import { AppShell } from "../shell/app-shell";
 import type { ListedEvent } from "../wake-events";
 import { fakeAuth, memberWhoami, NOW, TENANT_ID, tenantPath, unreachable } from "./harness";
 import { designApi } from "./session-page-fakes";
-import { ARBITERS, BUILT_IN, SMART, SMART_SESSIONS } from "./smart-subscriptions-fixtures";
+import { ARBITERS, BUILT_IN, SMART, SMART_SESSIONS, WAKING_TRIGGER } from "./smart-subscriptions-fixtures";
 
 export interface SmartSubscriptionsDesignProps {
   path: string;
@@ -134,10 +134,19 @@ export const SmartSubscriptionsDesign = ({
   const [state] = useState(() => {
     const signedOut = createSignedOutStore();
     const offset = NOW - Date.now();
-    const api = designApi(SMART_SESSIONS, {
+    const fakes = designApi(SMART_SESSIONS, {
       listArbiters: async () => ARBITERS,
+      listTriggers: async () => [WAKING_TRIGGER],
       ...(member && { whoami: memberWhoami }),
     });
+    const api: TumpelApi = {
+      ...fakes,
+      getSessionView: async (sessionId) => {
+        const view = await fakes.getSessionView(sessionId);
+        const items = sessionId === WAKING_TRIGGER.sessionId ? [WAKING_TRIGGER] : [];
+        return { ...view, triggers: { items, nextCursor: null } };
+      },
+    };
     return {
       router: designRouter({ path, member, listed, read, saveFails }),
       queryClient: createQueryClient(signedOut),

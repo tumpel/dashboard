@@ -15,28 +15,34 @@ import {
   WAKE_GROUPS,
   WAKE_TEXTS,
   type WakeEvent,
+  type WakeText,
   withChoice,
 } from "../wake-events";
 
 const TITLE = "What wakes a foreman";
 
 const EventChoice = ({
-  event,
+  text: { label, hint },
   checked,
   onChange,
   children,
 }: {
-  event: ChoosableEvent;
+  text: WakeText;
   checked: boolean;
-  onChange: (checked: boolean) => void;
-  children: ReactNode;
+  onChange?: (checked: boolean) => void;
+  children?: ReactNode;
 }) => {
   const id = useId();
-  const { label, hint } = WAKE_TEXTS[event];
   return (
     <>
       <label htmlFor={id} className="-mx-2 flex min-h-11 items-start gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted">
-        <Checkbox id={id} className="mt-0.5" checked={checked} onCheckedChange={onChange} />
+        <Checkbox
+          id={id}
+          className="mt-0.5"
+          checked={checked}
+          disabled={onChange === undefined}
+          onCheckedChange={onChange}
+        />
         <span className="grid min-w-0 gap-0.5">
           <span className="font-medium">{label}</span>
           <span className="text-xs text-muted-foreground">{hint}</span>
@@ -73,7 +79,7 @@ export const ForemanWakeSettings = ({
       <CardHeader>
         <CardTitle>{TITLE}</CardTitle>
         <CardDescription>
-          A foreman gives work to other sessions and sleeps until one of them needs it. It wakes up when:
+          A foreman gives work to other sessions and sleeps in between. Its subscription says what wakes it up.
         </CardDescription>
         <CardAction>
           <Button
@@ -95,7 +101,10 @@ export const ForemanWakeSettings = ({
         )}
         <dl className="grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[12rem_minmax(0,1fr)]">
           <div className="contents">
-            <dt className="text-muted-foreground">Chosen for new work</dt>
+            <dt className="grid content-start gap-0.5 text-muted-foreground">
+              By default
+              <span className="text-xs">A change counts for new subscriptions only.</span>
+            </dt>
             <dd>
               <ul className="grid gap-1.5">
                 {chosen.map((event) => (
@@ -104,12 +113,17 @@ export const ForemanWakeSettings = ({
                   </li>
                 ))}
                 {!complete && <li className="font-medium">{UNRECOGNISED_LABEL}</li>}
-                {complete && chosen.length === 0 && <li>Nothing. Only the events under Always wake a foreman.</li>}
+                {complete && chosen.length === 0 && (
+                  <li>Nothing. Only the events that are always on wake a foreman.</li>
+                )}
               </ul>
             </dd>
           </div>
           <div className="contents">
-            <dt className="text-muted-foreground">Always</dt>
+            <dt className="grid content-start gap-0.5 text-muted-foreground">
+              Always on
+              <span className="text-xs">You can't switch these off.</span>
+            </dt>
             <dd>
               <ul className="grid gap-1.5">
                 {ALWAYS_WAKES.map(({ label, hint }) => (
@@ -134,7 +148,8 @@ export const ForemanWakeSettings = ({
           <SheetHeader>
             <SheetTitle className="text-[17px] font-semibold">{TITLE}</SheetTitle>
             <SheetDescription>
-              Each change saves at once and counts for new work. A foreman that already has work keeps its own list.
+              Each change saves at once. It counts for new subscriptions only. A subscription that exists keeps its own
+              list.
             </SheetDescription>
           </SheetHeader>
           {!complete && <ProblemCard wording={UNRECOGNISED_EDIT} />}
@@ -146,7 +161,7 @@ export const ForemanWakeSettings = ({
                   {group.map((event) => (
                     <EventChoice
                       key={event}
-                      event={event}
+                      text={WAKE_TEXTS[event]}
                       checked={chosen.includes(event)}
                       onChange={(checked) => save.mutate({ event, next: withChoice(known, event, checked) })}
                     >
@@ -158,6 +173,16 @@ export const ForemanWakeSettings = ({
                 </div>
               </fieldset>
             ))}
+          {complete && (
+            <fieldset>
+              <legend className="mb-1 text-muted-foreground">Always on. You can't switch these off.</legend>
+              <div className="grid gap-1">
+                {ALWAYS_WAKES.map((text) => (
+                  <EventChoice key={text.label} text={text} checked />
+                ))}
+              </div>
+            </fieldset>
+          )}
         </SheetContent>
       </Sheet>
     </Card>

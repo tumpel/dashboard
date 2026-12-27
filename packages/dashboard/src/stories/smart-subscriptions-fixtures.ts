@@ -1,8 +1,9 @@
-import type { Arbiter, Subscription } from "../api/port";
+import type { Arbiter, Subscription, Trigger } from "../api/port";
 import type { ConditionVerdict, SessionEvent, SmartCondition, SmartSubscription } from "../smart-subscriptions";
 import type { ListedEvent } from "../wake-events";
 import { NOW, TENANT_ID } from "./harness";
 import { at, calls, costs, DESIGN_SESSIONS, type DesignSession, designed, says, turn } from "./session-page-fixtures";
+import { TRIGGERS } from "./trigger-fixtures";
 
 export const BUILT_IN: ListedEvent[] = [
   "SubscriptionEnded",
@@ -15,10 +16,12 @@ export const BUILT_IN: ListedEvent[] = [
   "WakeTriggersNearLimit",
 ];
 
+const [wakingTrigger] = TRIGGERS;
+if (wakingTrigger === undefined) throw new Error("The design needs a trigger fixture");
+
 const HOUR = 60;
 const DAY = 24 * HOUR;
 const FOREMAN = "ses_foreman";
-const RELEASE_FOREMAN = "ses_release_foreman";
 
 export const ARBITERS: Arbiter[] = [
   {
@@ -43,8 +46,9 @@ const matches = (pattern: string): SmartCondition => ({ judge: "Regex", pattern 
 const GREEN = asks("The pull request is open and its checks are green.");
 const CHURNING = asks("The agent repeats the same steps and nothing new comes out.");
 const BLOCKED = matches("(?i)blocked (on|by) .+");
-const REVIEWED = asks("The review is posted and every comment has an answer.");
-const NOTES = asks("The release notes name every change that a user can see.");
+const MET = asks("The goal is met.");
+const WAITS = asks("The session waits for an answer to a question.");
+const LONG_PATTERN = "(?i)(waiting|blocked) (on|for|by) (a|the) (person|review|decision|release|credential)";
 const LONG = asks(
   "Every page of the billing section shows the new prices in euros, dollars and pounds, the old prices are gone from the emails and the invoices, and the pull request says which of these pages the agent opened itself and which it only read in the code.",
 );
@@ -62,8 +66,8 @@ export interface SmartSession {
   events: SessionEvent[];
 }
 
-const set = (sessionId: string, conditions: SmartCondition[], ago: number, foreman = FOREMAN): SmartSubscription => ({
-  foremanSessionId: foreman,
+const set = (sessionId: string, conditions: SmartCondition[], ago: number): SmartSubscription => ({
+  foremanSessionId: FOREMAN,
   sessionId,
   conditions,
   createdAt: at(ago),
@@ -81,12 +85,12 @@ const judged = (
   turnIndex: number,
   ago: number,
   verdicts: ConditionVerdict[],
-  { atRest = false, foreman = FOREMAN }: { atRest?: boolean; foreman?: string } = {},
+  { atRest = false }: { atRest?: boolean } = {},
 ): SessionEvent => ({
   ...envelope(sessionId, ago),
   event: "TurnJudged",
   turnId: `trn_${sessionId}_${turnIndex}`,
-  foremanSessionId: foreman,
+  foremanSessionId: FOREMAN,
   atRest,
   verdicts,
 });
@@ -279,38 +283,37 @@ export const SMART_SESSIONS: DesignSession[] = [
   BUSY,
   NEWER,
   foremanWith(FOREMAN, "steady heron", {}),
-  foremanWith(RELEASE_FOREMAN, "brisk plover", {}),
   ASKING,
 ];
 
 export const SMART: Record<string, SmartSession> = {
   ses_done: {
-    subscriptions: [set("ses_done", [GREEN, CHURNING, BLOCKED], 96)],
+    subscriptions: [set("ses_done", [MET, CHURNING, BLOCKED], 96)],
     events: [
-      judged("ses_done", 1, 55, [no(GREEN), no(CHURNING), no(BLOCKED)]),
-      judged("ses_done", 2, 12, [yes(GREEN), no(CHURNING), no(BLOCKED)], { atRest: true }),
+      judged("ses_done", 1, 55, [no(MET), no(CHURNING), no(BLOCKED)]),
+      judged("ses_done", 2, 12, [yes(MET), no(CHURNING), no(BLOCKED)], { atRest: true }),
       noNextTurn("ses_done", 1, 55),
       noNextTurn("ses_done", 2, 12),
     ],
   },
   ses_goes_on: {
-    subscriptions: [set("ses_goes_on", [GREEN, CHURNING], 47)],
-    events: [judged("ses_goes_on", 1, 9, [no(GREEN), no(CHURNING)])],
+    subscriptions: [set("ses_goes_on", [MET, CHURNING], 47)],
+    events: [judged("ses_goes_on", 1, 9, [no(MET), no(CHURNING)])],
   },
   ses_no_next: {
-    subscriptions: [set("ses_no_next", [GREEN, BLOCKED], 5 * HOUR)],
+    subscriptions: [set("ses_no_next", [MET, BLOCKED], 5 * HOUR)],
     events: [
-      judged("ses_no_next", 1, 4 * HOUR, [no(GREEN), no(BLOCKED)]),
-      notWoken("ses_no_next", "trg_placeholder03", 3 * HOUR),
-      judged("ses_no_next", 2, 26, [no(GREEN), no(BLOCKED)], { atRest: true }),
+      judged("ses_no_next", 1, 4 * HOUR, [no(MET), no(BLOCKED)]),
+      notWoken("ses_no_next", "trg_checks", 3 * HOUR),
+      judged("ses_no_next", 2, 26, [no(MET), no(BLOCKED)], { atRest: true }),
       noNextTurn("ses_no_next", 2, 26),
     ],
   },
   ses_unsure: {
-    subscriptions: [set("ses_unsure", [GREEN, CHURNING, asks("The pull request says what changed.", "arb_gone")], 58)],
+    subscriptions: [set("ses_unsure", [MET, CHURNING, asks("The pull request says what changed.", "arb_gone")], 58)],
     events: [
       judged("ses_unsure", 1, 7, [
-        unsure(GREEN, "The arbiter leaned to yes, but it was only 71 percent sure."),
+        unsure(MET, "The arbiter leaned to yes, but it was only 71 percent sure."),
         unsure(CHURNING, "The arbiter gave no answer within 30 seconds."),
         unsure(asks("The pull request says what changed.", "arb_gone"), "The arbiter of this condition was deleted."),
       ]),
@@ -318,11 +321,8 @@ export const SMART: Record<string, SmartSession> = {
   },
   ses_fresh: { subscriptions: [set("ses_fresh", [GREEN, BLOCKED], 4)], events: [] },
   ses_shared: {
-    subscriptions: [set("ses_shared", [REVIEWED], 71), set("ses_shared", [NOTES, LONG], 50, RELEASE_FOREMAN)],
-    events: [
-      judged("ses_shared", 1, 33, [no(REVIEWED)]),
-      judged("ses_shared", 1, 33, [no(NOTES), yes(LONG)], { foreman: RELEASE_FOREMAN }),
-    ],
+    subscriptions: [set("ses_shared", [WAITS, CHURNING, LONG, matches(LONG_PATTERN)], 71)],
+    events: [judged("ses_shared", 1, 33, [no(WAITS), no(CHURNING), yes(LONG), no(matches(LONG_PATTERN))])],
   },
   ses_old: { subscriptions: [set("ses_old", [GREEN], 9 * DAY)], events: [] },
   ses_busy: {
@@ -330,7 +330,7 @@ export const SMART: Record<string, SmartSession> = {
     events: [
       judged("ses_busy", 6, 18, [no(CHURNING)], { atRest: true }),
       ...[5, 4, 3, 2, 1, 0].map((days, index) => noNextTurn("ses_busy", index + 1, days * DAY + 18)),
-      notWoken("ses_busy", "trg_placeholder03", 2 * DAY + 5 * HOUR),
+      notWoken("ses_busy", "trg_checks", 2 * DAY + 5 * HOUR),
     ],
   },
   ses_newer: {
@@ -347,4 +347,11 @@ export const SMART: Record<string, SmartSession> = {
       ),
     ],
   },
+};
+
+export const WAKING_TRIGGER: Trigger = {
+  ...wakingTrigger,
+  triggerId: "trg_checks",
+  name: "checks-of-the-pull-request",
+  sessionId: "ses_goes_on",
 };
