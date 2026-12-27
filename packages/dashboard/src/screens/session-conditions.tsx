@@ -59,7 +59,8 @@ const ConditionText = ({ condition }: { condition: SmartCondition }) => {
   if (condition.judge === "Arbiter") return condition.condition;
   return (
     <>
-      The last answer matches the pattern <code className="font-mono text-xs">{condition.pattern}</code>
+      The last answer matches the pattern{" "}
+      <code className="inline-block max-w-full font-mono text-xs">{condition.pattern}</code>
     </>
   );
 };
