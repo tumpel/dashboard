@@ -28,7 +28,7 @@ import type { SessionViewSearchSchema } from "../sessions-search";
 import { turnOptions } from "../transcript-queries";
 import { SessionActionDialogs } from "./session-actions";
 import { Composer, useSendTurn } from "./session-composer";
-import { SessionPanel } from "./session-panel";
+import { type PanelSlots, SessionPanel } from "./session-panel";
 import { Transcript } from "./session-transcript";
 
 const LIST_ROUTE = "/t/$tenantId/sessions";
@@ -171,6 +171,7 @@ const QueuedAlert = ({ tenantId }: { tenantId: string }) => (
 const OpenSession = ({
   tenantId,
   view,
+  slots,
   refresh,
   turnId,
   compactable,
@@ -178,6 +179,7 @@ const OpenSession = ({
 }: {
   tenantId: string;
   view: SessionView;
+  slots: PanelSlots | undefined;
   refresh: { error: Error | null; refetch: () => unknown };
   turnId: string | undefined;
   compactable: boolean;
@@ -250,7 +252,9 @@ const OpenSession = ({
           onSent={() => turnId !== undefined && openWhole()}
         />
       </div>
-      {search.panel.length > 0 && <SessionPanel tenantId={tenantId} view={view} onClose={() => showPanel(false)} />}
+      {search.panel.length > 0 && (
+        <SessionPanel tenantId={tenantId} view={view} slots={slots} onClose={() => showPanel(false)} />
+      )}
       <SessionActionDialogs
         tenantId={tenantId}
         sessionId={session.sessionId}
@@ -269,10 +273,12 @@ export const SessionDetailScreen = ({
   sessionId,
   turnId,
   search,
+  slots,
 }: {
   tenantId: string;
   sessionId: string;
   turnId?: string;
+  slots?: PanelSlots;
   search: z.infer<typeof SessionViewSearchSchema>;
 }) => {
   const view = useSessionView(tenantId, sessionId);
@@ -317,6 +323,7 @@ export const SessionDetailScreen = ({
       key={sessionId}
       tenantId={tenantId}
       view={view.data}
+      slots={slots}
       refresh={view}
       turnId={turnId}
       compactable={compactable}

@@ -19,28 +19,19 @@ import { useCrew } from "../crew-queries";
 import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
 import { useCredentialHandovers, useSessionSubscription, useSnapshots, useStopFailures, useTurns } from "../queries";
 import { RightPanel } from "../shell/right-panel";
+import { ALWAYS_WAKES, chosenOf, WAKE_TEXTS } from "../wake-events";
 import { shortDigest } from "./prebuild/model";
 import { SessionPrebuildNote } from "./prebuild/session-layer";
 import { ARCHIVABLE, type SessionAction, STOPPABLE } from "./session-actions";
 import { SessionCost } from "./session-cost";
 import { SessionStartup } from "./session-startup";
 
-const EVENT_NAMES: Partial<Record<Subscription["events"][number], string>> = {
-  TurnStarted: "a started turn",
-  TurnCompleted: "a finished turn",
-  TurnFailed: "a failed turn",
-  SessionIdle: "an idle session",
-  SessionStopped: "a stopped session",
-  SessionFailed: "a failed session",
-  SessionArchived: "an archived session",
-  SubscriptionPaused: "paused work",
-  SubscriptionEnded: "ended work",
-  StartRefused: "a refused start",
-  CapacityAvailable: "room on a host",
-  SoftLimitPassed: "requests nearing a limit",
-};
+type Slot = (view: SessionView, turnLink: (turnId: string) => ReactNode) => ReactNode;
 
-const EVENT_LIST = new Intl.ListFormat("en-GB", { type: "disjunction" });
+export interface PanelSlots {
+  conditions: Slot;
+  news: Slot;
+}
 
 interface Read<T> {
   data: T | undefined;
@@ -158,6 +149,18 @@ const Capitalised = ({ children }: { children: string }) => (
   <span className="inline-block first-letter:uppercase">{children}</span>
 );
 
+const WakesWhen = ({ events }: { events: Subscription["events"] }) => (
+  <ul className="grid gap-1">
+    {chosenOf(events).map((event) => (
+      <li key={event}>{WAKE_TEXTS[event].label}</li>
+    ))}
+    {events.includes("Unrecognised") && <li>{UNRECOGNISED_LABEL}</li>}
+    {ALWAYS_WAKES.map(({ label }) => (
+      <li key={label}>{label}</li>
+    ))}
+  </ul>
+);
+
 const SubscriptionFacts = ({
   tenantId,
   subscription,
@@ -174,11 +177,7 @@ const SubscriptionFacts = ({
       facts={{
         State: <StateLabel state={state} />,
         Goal: goal,
-        "Wakes up on": (
-          <Capitalised>
-            {EVENT_LIST.format(events.map((event) => EVENT_NAMES[event] ?? UNRECOGNISED_LABEL))}
-          </Capitalised>
-        ),
+        "Wakes up when": <WakesWhen events={events} />,
         [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{relativeTime(ends, now)}</Capitalised>,
         ...(crewId === undefined ? {} : { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
       }}
@@ -189,10 +188,12 @@ const SubscriptionFacts = ({
 export const SessionPanel = ({
   tenantId,
   view,
+  slots,
   onClose,
 }: {
   tenantId: string;
   view: SessionView;
+  slots?: PanelSlots;
   onClose: () => void;
 }) => {
   const { session } = view;
@@ -222,6 +223,7 @@ export const SessionPanel = ({
       <ReadSection title="Status" description="What the session is doing and where it runs.">
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
+      {slots?.conditions(view, turnLink)}
       <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
         <Actions
           session={session}
@@ -240,6 +242,7 @@ export const SessionPanel = ({
           }
         </ReadRows>
       </ReadSection>
+      {slots?.news(view, turnLink)}
       <ReadSection title="Startup" description="How long each turn took to its first output.">
         <SessionStartup tenantId={tenantId} session={session} turnLink={turnLink} />
       </ReadSection>

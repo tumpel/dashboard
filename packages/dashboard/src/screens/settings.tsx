@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import type { PrebuildSettingsPatch, SessionLifecycleRead } from "../api/port";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
@@ -16,7 +17,7 @@ interface LifecycleChange {
   seconds: number | undefined;
 }
 
-export const SettingsScreen = () => {
+export const SettingsScreen = ({ wakes }: { wakes?: ReactNode }) => {
   const { tenantId } = useParams({ from: "/t/$tenantId/settings" });
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
@@ -77,6 +78,7 @@ export const SettingsScreen = () => {
       <PageHeader title="Settings" />
       <div className="grid gap-6">
         {section()}
+        {wakes}
         {prebuildSection()}
       </div>
     </>
