@@ -264,7 +264,15 @@ const TenantLimitsCard = ({
           onEdit={isOwner ? setEditing : null}
         />
         {isOwner && changed && (
-          <Button variant="outline" size="sm" className="justify-self-start" onClick={() => setResetting(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            onClick={() => {
+              change.reset();
+              setResetting(true);
+            }}
+          >
             Reset to the {names.presetName}
           </Button>
         )}
