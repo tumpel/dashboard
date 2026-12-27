@@ -48,6 +48,7 @@ import type {
   SessionStartSchema,
   StaticConnectorCreateSchema,
   SubscriptionListQuerySchema,
+  SubscriptionSettingsSchema,
   TenantConfigApplySchema,
   TenantConfigPlanRequestSchema,
   TenantConfigSchema,
@@ -148,6 +149,8 @@ export type SubscriptionSummary = SubscriptionPage["items"][number];
 export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
 export type SubscriptionPauseReason = Decoded<"SubscriptionPauseReasonSchema">;
 export type SubscriptionEndReason = Decoded<"SubscriptionEndReasonSchema">;
+export type SubscriptionSettings = Decoded<"SubscriptionSettingsSchema">;
+export type SubscriptionSettingsSet = z.infer<typeof SubscriptionSettingsSchema>;
 export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
@@ -312,6 +315,8 @@ export interface TumpelApi {
   listStopFailures(sessionId: string, after?: string): Promise<StopFailure[]>;
   getSessionLifecycle(): Promise<SessionLifecycleRead>;
   setSessionLifecycle(timeouts: SessionLifecycleTimeouts): Promise<SessionLifecycleRead>;
+  getSubscriptionSettings(): Promise<SubscriptionSettings>;
+  setSubscriptionSettings(settings: SubscriptionSettingsSet): Promise<SubscriptionSettings>;
   listPrebuildConfigurations(repository?: string): Promise<PrebuildConfiguration[]>;
   listPrebuildConfigurationPage(
     query: z.infer<typeof PrebuildConfigurationListQuerySchema>,

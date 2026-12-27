@@ -42,16 +42,16 @@ export const PERSONA_NAMES = [
 const MINUTE = 60_000;
 const HOUR = 60;
 const DAY = 24 * HOUR;
-const at = (minutesAgo: number): number => NOW - minutesAgo * MINUTE;
-const isoAt = (minutesAgo: number): string => new Date(at(minutesAgo)).toISOString();
+export const at = (minutesAgo: number): number => NOW - minutesAgo * MINUTE;
+export const isoAt = (minutesAgo: number): string => new Date(at(minutesAgo)).toISOString();
 
-type Part =
+export type Part =
   | { kind: "Text"; text: string }
   | { kind: "Report"; text: string; usage: { costMicroUsd: number } }
   | { kind: "ToolCall"; tool: string; argument: string };
-const says = (text: string): Part => ({ kind: "Text", text });
-const calls = (tool: string, argument: string): Part => ({ kind: "ToolCall", tool, argument });
-const costs = (costMicroUsd: number): Part => ({ kind: "Report", text: "[result]", usage: { costMicroUsd } });
+export const says = (text: string): Part => ({ kind: "Text", text });
+export const calls = (tool: string, argument: string): Part => ({ kind: "ToolCall", tool, argument });
+export const costs = (costMicroUsd: number): Part => ({ kind: "Report", text: "[result]", usage: { costMicroUsd } });
 
 const rawOf = (part: Part): string => {
   if (part.kind === "Report") return JSON.stringify({ type: "result", subtype: "success", result: part.text });
@@ -80,7 +80,7 @@ type TurnEnd =
   | { state: "Completed" | "Running" | "Offered" }
   | { state: "Failed"; reason: "TurnTimedOut"; detail: string };
 
-const turn = (
+export const turn = (
   sessionId: string,
   index: number,
   prompt: string,
@@ -133,7 +133,7 @@ type SessionFields = {
   startedAgo: number;
 } & Partial<Pick<Session, "name" | "origin" | "personaId" | "tags" | "spineItem">>;
 
-const designed = (
+export const designed = (
   { repo, ago, startedAgo, ...fields }: SessionFields,
   transcript: [TurnTranscript, ...TurnTranscript[]],
   { upcoming = [], details = {} }: { upcoming?: Part[]; details?: Partial<SessionDetails> } = {},

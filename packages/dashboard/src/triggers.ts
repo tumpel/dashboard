@@ -7,6 +7,7 @@ import {
   type EventPage,
   type ScheduleTriggerSource,
   type SessionSummary,
+  type TenantEvent,
   type Trigger,
   type TriggerCondition,
   type TriggerEvent,
@@ -157,24 +158,27 @@ const cursorKeptAfter = (error: unknown, afterEventId: number): number => {
   return kept;
 };
 
-export const readRefusedStarts = async (
+export type EventOf<K extends TenantEvent["event"]> = Extract<TenantEvent, { event: K }>;
+
+export const readKeptEvents = async <K extends TenantEvent["event"]>(
   listEvents: TumpelApi["listEvents"],
-  triggerId: string | null,
-): Promise<TriggerStartRefused[]> => {
-  const refused: TriggerStartRefused[] = [];
+  kinds: readonly K[],
+  about: { triggerId?: string; sessionId?: string },
+): Promise<EventOf<K>[]> => {
+  const isWanted = (event: EventPage["events"][number]): event is EventOf<K> =>
+    kinds.some((kind) => kind === event.event);
+  const kept: EventOf<K>[] = [];
   let afterEventId = 0;
   for (;;) {
-    const page = await listEvents({
-      afterEventId,
-      event: ["TriggerStartRefused"],
-      ...(triggerId === null ? {} : { triggerId }),
-    }).catch((error: unknown) => cursorKeptAfter(error, afterEventId));
+    const page = await listEvents({ afterEventId, event: [...kinds], ...about }).catch((error: unknown) =>
+      cursorKeptAfter(error, afterEventId),
+    );
     if (typeof page === "number") {
       afterEventId = page;
       continue;
     }
-    if (page.events.length === 0) return refused;
-    refused.push(...page.events.filter(isRefusal));
+    if (page.events.length === 0) return kept;
+    kept.push(...page.events.filter(isWanted));
     afterEventId = page.lastEventId;
   }
 };

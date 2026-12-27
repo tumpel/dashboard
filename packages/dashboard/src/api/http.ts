@@ -415,6 +415,14 @@ export const createHttpApi = (
         "SessionLifecycleReadSchema",
         client.PUT("/v1/session-lifecycle", { body: timeouts }),
       ),
+    getSubscriptionSettings: () =>
+      settle("SubscriptionSettings_get", "SubscriptionSettingsSchema", client.GET("/v1/subscription-settings")),
+    setSubscriptionSettings: (settings) =>
+      settle(
+        "SubscriptionSettings_set",
+        "SubscriptionSettingsSchema",
+        client.PUT("/v1/subscription-settings", { body: settings }),
+      ),
     listPrebuildConfigurations: (repository) =>
       everyPage((after) => api.listPrebuildConfigurationPage({ repository, after })),
     listPrebuildConfigurationPage: (query) =>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiFailure, type EventQuery, type TriggerStartRefused } from "../src/api/port.ts";
-import { parsePayload, readRefusedStarts, runsOf } from "../src/triggers.ts";
+import { parsePayload, readKeptEvents, runsOf } from "../src/triggers.ts";
 
 test("runs merge the trigger's sessions and refusals, newest first, and skip every other start", () => {
   const sessions = [
@@ -67,7 +67,7 @@ test("on an aged log the refused-start read starts from the oldest event kept", 
     if (query.afterEventId === 49) return { events: [refused], lastEventId: 57 };
     return { events: [], lastEventId: 57 };
   };
-  assert.deepEqual(await readRefusedStarts(listEvents, "trg_1"), [refused]);
+  assert.deepEqual(await readKeptEvents(listEvents, ["TriggerStartRefused"], { triggerId: "trg_1" }), [refused]);
 });
 
 test("a pasted payload must be a JSON object", () => {

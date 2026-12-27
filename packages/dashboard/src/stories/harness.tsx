@@ -17,6 +17,7 @@ import {
   type SecretMemberUpdate,
   type SecretSet,
   type Session,
+  type SubscriptionSettingsSet,
   type TumpelApi,
 } from "../api/port";
 import { App } from "../app";
@@ -284,6 +285,17 @@ export const SESSIONS: PlacedSession[] = [
     ),
     startedBy: { kind: "Turn", sessionId: "ses_1", turnId: "trn_ses_1" },
   },
+];
+
+export const WAKE_DEFAULTS: SubscriptionSettingsSet["events"] = [
+  "SubscriptionEnded",
+  "QuestionAsked",
+  "TurnFailed",
+  "SessionFailed",
+  "StartRefused",
+  "CapacityAvailable",
+  "SoftLimitPassed",
+  "WakeTriggersNearLimit",
 ];
 
 export const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
@@ -821,6 +833,8 @@ export const fakeApi = (
         stoppedSeconds: timeouts.stoppedSeconds ?? RESOLVED_LIFECYCLE.stoppedSeconds,
       },
     }),
+    getSubscriptionSettings: async () => ({ events: WAKE_DEFAULTS }),
+    setSubscriptionSettings: async (settings) => settings,
     listPrebuildConfigurations: async () => [],
     getPrebuildConfiguration: notOnboarded,
     createPrebuildConfiguration: async (created) => ({
