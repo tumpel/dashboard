@@ -45,3 +45,30 @@ test("a refresh started before re-login cannot return a token or overwrite the n
   assert.deepEqual(await pending, { kind: "None" });
   assert.deepEqual(readSignIns()["tenant-a"], replacement);
 });
+
+test("a token refresh the control plane never answers ends after 15 seconds and keeps the sign-in", async (t) => {
+  const signIn = {
+    tenantId: "tenant-a",
+    tenantName: "Tenant A",
+    email: "person@example.com",
+    refreshToken: "kept",
+    signedInAt: 3,
+  };
+  writeSignIn(signIn);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const started = Promise.withResolvers<AbortSignal>();
+  t.mock.method(globalThis, "fetch", (_url: string, { signal }: { signal: AbortSignal }) => {
+    started.resolve(signal);
+    return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  });
+  const pending = createAuth("https://api.example.com", "http://localhost").accessToken("tenant-a");
+  const signal = await started.promise;
+  t.mock.timers.tick(14_999);
+  assert.equal(signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await pending, {
+    kind: "Failed",
+    failure: { kind: "Unreachable", detail: "The token refresh got no response from the control plane." },
+  });
+  assert.deepEqual(readSignIns()["tenant-a"], signIn);
+});

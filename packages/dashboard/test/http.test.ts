@@ -570,3 +570,36 @@ test("cancelling a bulk archive while its token lookup is pending sends no reque
   assert.deepEqual(await archived, []);
   assert.deepEqual(requests, []);
 });
+
+test("a file transfer the file store never answers ends after 300 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const signals: AbortSignal[] = [];
+  t.mock.method(globalThis, "fetch", (_url: string, { signal }: { signal: AbortSignal }) => {
+    signals.push(signal);
+    return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  });
+  const api = apiWithNotices();
+  const upload = {
+    digest: "a",
+    sizeBytes: 1,
+    uploadUrl: "https://files.example.com/a",
+    uploadExpiresAt: "2026-12-28T12:00:00Z",
+  };
+  const transfers = Promise.allSettled([
+    api.getPersonaFile("https://files.example.com/a", "CLAUDE.md"),
+    api.putPersonaFile(upload, "CLAUDE.md", new Uint8Array([1])),
+  ]);
+  t.mock.timers.tick(299_999);
+  assert.deepEqual(
+    signals.map(({ aborted }) => aborted),
+    [false, false],
+  );
+  t.mock.timers.tick(1);
+  assert.deepEqual(
+    (await transfers).map((transfer) => transfer.status === "rejected" && failureOf(transfer.reason)),
+    [
+      { kind: "Unreachable", detail: "The download of CLAUDE.md got no response from the file store." },
+      { kind: "Unreachable", detail: "The upload of CLAUDE.md got no response from the file store." },
+    ],
+  );
+});
