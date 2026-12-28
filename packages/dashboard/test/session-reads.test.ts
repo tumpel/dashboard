@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, type TestContext, test } from "node:test";
 import type { Root } from "react-dom/client";
+import type { EventListener } from "../src/api/port.ts";
 import { sessionKey } from "../src/session-list.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
 import { page, withoutPrompt } from "./page.ts";
@@ -88,6 +89,7 @@ const transcriptOf = (turnId: string | null, after: number) => ({
 
 let controlPlane: Server;
 let root: Root | undefined;
+let listener: EventListener | undefined;
 const requests: string[] = [];
 const shellAndList = ["/v1/whoami", "/v1/whoami/tenants", "/v1/sessions UpdatedDescending"];
 const pageRequests = () => requests.filter((path) => !shellAndList.includes(path)).sort();
@@ -121,12 +123,18 @@ const open = (path: string) => {
   root?.unmount();
   document.body.innerHTML = "";
   requests.length = 0;
-  const rendered = renderAppWithClient(`http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`, path);
+  const origin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const rendered = renderAppWithClient(origin, path, undefined, {
+    followEvents: (events) => {
+      listener = events;
+      return { setTranscriptFollows: () => undefined, stop: () => undefined };
+    },
+  });
   root = rendered.root;
   return rendered.client;
 };
 
-test("opening a session whose turn just started reads the page's six answers once, and then only its view", async () => {
+test("opening a session whose turn just started reads the page's six answers once", async () => {
   open("/t/tnt_a/sessions/ses_a");
 
   await screen.findByText("Prompt 20", undefined, { timeout: 20_000 });
@@ -138,10 +146,6 @@ test("opening a session whose turn just started reads the page's six answers onc
     "/v1/turns/trn_20",
     "/v1/turns/trn_20/steers CreatedAscending",
   ]);
-
-  const opened = requests.length;
-  await waitFor(() => assert.ok(requests.length > opened), { timeout: 8_000 });
-  assert.deepEqual(requests.slice(opened), ["/v1/sessions/ses_a/view"]);
 });
 
 const foreman = {
@@ -190,6 +194,7 @@ const turnReads = (turnId: string) => [
   `/v1/turns/${turnId}`,
   `/v1/turns/${turnId}/steers CreatedAscending`,
 ];
+const eventOf = { eventId: 1, tenantId: "tnt_a", sessionId: "ses_a", createdAt: 1 };
 const answerTurn = (turn: { turnId: string; [field: string]: unknown }) => {
   answers[`/v1/turns/${turn.turnId}`] = turn;
   answers[`/v1/turns/${turn.turnId}/steers CreatedAscending`] = page([]);
@@ -272,29 +277,33 @@ test("a session whose last turn was cancelled without output opens at the turn b
   );
 });
 
-test("a linked waiting turn past the first page shows its output once it starts, also after its host went silent", async () => {
+test("a linked waiting turn past the first page shows its output once it starts and its end once it ends", async () => {
   hasOutput = true;
   const linked = { ...turns[0], turnId: "trn_linked", prompt: "Linked prompt" };
   answerTurn({ ...linked, state: "Offered" });
   const newer = Array.from({ length: 20 }, (_, index) => ({ ...linked, turnId: `trn_new_${index}`, state: "Offered" }));
-  const silent = { state: "Unknown", heardAt: "2026-12-01T12:00:00Z" };
   const answerLinked = (state: object, changes?: object) => {
     answers["/v1/sessions/ses_a/view"] = viewOf(newer, "before trn_linked", changes);
     answers["/v1/sessions/ses_a/turns CreatedDescending before trn_linked"] = page(
       [{ ...linked, ...state }, ...turns.slice(1)].map(withoutPrompt),
     );
   };
-  answerLinked({ ...silent, detail: "The host is silent." }, silent);
+  answerLinked({ state: "Offered" });
   open("/t/tnt_a/sessions/ses_a/turns/trn_linked");
   await screen.findByText("Linked prompt", undefined, { timeout: 20_000 });
   screen.getByText("This is one turn of the session.");
+  screen.getByRole("textbox", { name: "Queue the next prompt" });
 
-  answerLinked({ state: "Offered" });
-  await waitFor(() => screen.getByRole("textbox", { name: "Queue the next prompt" }), { timeout: 8_000 });
   requests.length = 0;
   answerLinked({ state: "Running" });
+  listener?.onEvent({ event: "TurnStarted", ...eventOf, turnId: "trn_linked" });
   await waitFor(() => assert.ok(requests.includes("/v1/sessions/ses_a/transcript trn_linked")), { timeout: 8_000 });
   await screen.findByText("Output of trn_linked");
+  screen.getByRole("textbox", { name: "Steer the running turn" });
+
+  answerLinked({ state: "Completed" }, { state: "Idle" });
+  listener?.onEvent({ event: "TurnCompleted", ...eventOf, turnId: "trn_linked" });
+  await screen.findByRole("textbox", { name: "Send the next prompt" }, { timeout: 8_000 });
 });
 
 const idle = { state: "Idle", lastTurnId: "trn_c3" };

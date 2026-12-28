@@ -1,4 +1,5 @@
 import type {
+  EventListener,
   MetricCatalog,
   MetricSeriesSet,
   PersonaSummary,
@@ -501,10 +502,13 @@ const BOOTING_MS = 4_000;
 const ROOM_NOW_MIB = 4096;
 const LARGEST_HOST_MIB = 54_272;
 
+const eventOf = ({ sessionId, tenantId }: Session) => ({ sessionId, tenantId, eventId: 1, createdAt: NOW });
+
 export const memoryApi = (): TumpelApi => {
   const metrics = metricFakes();
   const base = designApi(DESIGNS);
   let boxes = 0;
+  let listener: EventListener | undefined;
   const started = async (
     { personaId, boxMemoryMib }: Pick<SessionStart, "personaId" | "boxMemoryMib">,
     prompt: string,
@@ -523,9 +527,14 @@ export const memoryApi = (): TumpelApi => {
     const boxId = `box_${session.sessionId}`;
     Object.assign(first, { state: "Running", boxId, boxMemory: { reservedMib: session.boxMemoryMib } });
     Object.assign(session, { state: "Running", boxId });
+    listener?.onEvent({ ...eventOf(session), event: "TurnStarted", turnId: first.turnId });
   };
   const api: TumpelApi = {
     ...base,
+    followEvents: (events) => {
+      listener = events;
+      return base.followEvents(events);
+    },
     getSession: async (sessionId) => structuredClone(await base.getSession(sessionId)),
     listTurns: async (sessionId, after) => structuredClone(await base.listTurns(sessionId, after)),
     startSession: (body) => started(body, body.prompt),
@@ -543,7 +552,10 @@ export const memoryApi = (): TumpelApi => {
     metricTurns: (metric, query) => (metric === METRIC ? memoryTurns(metric, query) : base.metricTurns(metric, query)),
     stopSession: async (sessionId) => {
       const session = Object.assign(await base.getSession(sessionId), { state: "Stopping" as const });
-      setTimeout(() => Object.assign(session, { state: "Stopped" }), SAVING_FILES_MS);
+      setTimeout(() => {
+        Object.assign(session, { state: "Stopped" });
+        listener?.onEvent({ ...eventOf(session), event: "SessionStopped" });
+      }, SAVING_FILES_MS);
       return { ...session };
     },
     sendTurn: async (sessionId, prompt) => {

@@ -3,6 +3,7 @@ import { createServer as createHttpServer, type IncomingMessage } from "node:htt
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
 import { createHttpApi } from "../src/api/http.ts";
+import type { EventListener, TumpelApi } from "../src/api/port.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor } from "./app.ts";
 import { page } from "./page.ts";
 
@@ -45,9 +46,9 @@ const serve = async (routes: Routes): Promise<{ origin: string; close: () => Pro
   };
 };
 
-const open = async (t: TestContext, path: string, routes: Routes) => {
+const open = async (t: TestContext, path: string, routes: Routes, live?: Pick<TumpelApi, "followEvents">) => {
   const { origin, close } = await serve(routes);
-  const { root, client } = renderAppWithClient(origin, path);
+  const { root, client } = renderAppWithClient(origin, path, undefined, live);
   t.after(async () => {
     root.unmount();
     await new Promise((resolve) => setImmediate(resolve));
@@ -508,11 +509,9 @@ test("a 403 on the template pull request reaches the caller even when its body s
   assert.equal(await api.getPrebuildTemplatePullRequest("https://github.com/acme/app", "next"), null);
 });
 
-test("a build poll stops for the log and then for the build when each read fails", async (t) => {
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  let logFails = false;
-  let buildFails = false;
-  const building = {
+test("a build that ends shows as ended when its event arrives", async (t) => {
+  let status: object = { state: "Building" };
+  const build = {
     prebuildId: "pbd_a",
     tenantId: "tnt_a",
     prebuildConfigurationId: "pbc_a",
@@ -520,65 +519,45 @@ test("a build poll stops for the log and then for the build when each read fails
     branch: "main",
     headSha: "4f2a9c1e0b7d",
     key: { inputDigest: "d4".repeat(32), guestImageDigest: "4b".repeat(32) },
-    status: { state: "Building" },
     startedBy: { kind: "Onboarding", principalId: "prn_a" },
     startedAt: "2026-12-21T13:58:00Z",
     logUrl: "https://api.example.com/v1/sessions/ses_build/transcript",
     createdAt: 1,
     updatedAt: 1,
   };
-  const client = await open(t, "/t/tnt_a/prebuilds/pbc_a", {
-    ...signedInAs("Owner"),
-    "GET /v1/prebuild-configurations/pbc_a": () => ok(FAILING),
-    "GET /v1/prebuild-settings": () => ok(SETTINGS),
-    "GET /v1/secret-sets": () => ok(page([])),
-    "GET /v1/prebuilds": () =>
-      buildFails ? refused(503, "StorageFailed", "Builds not readable") : ok(page([building])),
-    "GET /v1/sessions/ses_build/transcript": (_sent, url) => {
-      if (url.searchParams.has("compact")) {
-        return refused(422, "TranscriptLineUnreadable", "Transcript line is not JSON");
-      }
-      return logFails
-        ? refused(503, "StorageFailed", "Log not readable")
-        : ok({
-            form: "Raw",
-            sessionState: "Running",
-            lines: [
-              {
-                sessionId: "ses_build",
-                lineSeq: 1,
-                tenantId: "tnt_a",
-                turnId: "trn_a",
-                text: "added 1312 packages",
-                createdAt: 1,
-              },
-            ],
-            cursor: 1,
-            finished: true,
-          });
+  const listening = Promise.withResolvers<EventListener>();
+  await open(
+    t,
+    "/t/tnt_a/prebuilds/pbc_a",
+    {
+      ...signedInAs("Owner"),
+      "GET /v1/prebuild-configurations/pbc_a": () => ok(FAILING),
+      "GET /v1/prebuild-settings": () => ok(SETTINGS),
+      "GET /v1/secret-sets": () => ok(page([])),
+      "GET /v1/prebuilds": () => ok(page([{ ...build, status }])),
     },
-  });
-  const reading = (kind: "newest" | "log") => client.isFetching({ queryKey: ["tnt_a", "prebuilds", kind] });
-  const settled = async () => {
-    while (client.isFetching({ queryKey: ["tnt_a", "prebuilds"] }) > 0) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+    {
+      followEvents: (listener) => {
+        listening.resolve(listener);
+        return { setTranscriptFollows: () => undefined, stop: () => undefined };
+      },
+    },
+  );
+  await screen.findByText("Building");
+
+  status = {
+    state: "Done",
+    layerDigest: "a1".repeat(32),
+    layerSizeBytes: 1,
+    finishedAt: "2026-12-21T14:02:00Z",
   };
-
-  await screen.findByText("added 1312 packages");
-  await settled();
-  logFails = true;
-  t.mock.timers.tick(5_000);
-  assert.deepEqual([reading("newest"), reading("log")], [1, 1]);
-  await screen.findByText("Log not readable");
-  await settled();
-
-  buildFails = true;
-  t.mock.timers.tick(5_000);
-  assert.deepEqual([reading("newest"), reading("log")], [1, 0]);
-  await screen.findByText("Builds not readable");
-  await settled();
-
-  t.mock.timers.tick(5_000);
-  assert.deepEqual([reading("newest"), reading("log")], [0, 0]);
+  (await listening.promise).onEvent({
+    event: "PrebuildDone",
+    eventId: 1,
+    tenantId: "tnt_a",
+    createdAt: 1,
+    prebuildId: "pbd_a",
+    repository: "https://github.com/acme/app",
+  });
+  await screen.findByText("Done", undefined, { timeout: 8_000 });
 });
