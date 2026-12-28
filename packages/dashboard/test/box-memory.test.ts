@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionView, TurnSummary } from "../src/api/port.ts";
-import { awaitsMemory, boxNowMib, memoryHint, personaLevel, ranOutAt, turnLevel } from "../src/box-memory.ts";
+import { boxNowMib, memoryHint, personaLevel, ranOutAt, turnLevel } from "../src/box-memory.ts";
 import { formatMib } from "../src/fleet.ts";
 
 const turn = (usedMib: number | undefined, reservedMib: number, more: Partial<TurnSummary> = {}) =>
@@ -34,14 +34,6 @@ test("a heaviest turn above what its persona reserves came from a larger box", (
     [899, 900, 950, 1000, 1001].map((usedMib) => personaLevel(usedMib, 1000)),
     ["Fine", "LittleRoom", "AtTheLimit", "AtTheLimit", "MoreThanReserved"],
   );
-});
-
-test("an ended turn awaits its number for thirty seconds", () => {
-  const failed = turn(undefined, 2048, outOfMemory);
-  assert.equal(awaitsMemory(failed, 31_999), true);
-  assert.equal(awaitsMemory(failed, 32_000), false);
-  assert.equal(awaitsMemory(turn(700, 2048), 2_001), false);
-  assert.equal(awaitsMemory(turn(undefined, 2048, { boxMemory: undefined }), 2_001), false);
 });
 
 test("the hint follows the turn that needs the most memory", () => {

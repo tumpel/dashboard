@@ -9,7 +9,6 @@ const LIMITS = { min: 512, default: 2048, max: 65_536 } satisfies Record<
 >;
 const LITTLE_ROOM = 0.9;
 const FULL = 0.95;
-const REPORT_WAIT_MS = 30_000;
 
 export const DEFAULT_BOX_MIB = LIMITS.default;
 export const BOX_MEMORY_RANGE = `${LIMITS.min} to ${formatMib(LIMITS.max)}`;
@@ -41,12 +40,6 @@ export const ranOutAt = (turn: TurnSummary): number | undefined => {
   if (usedMib === undefined || turnLevel(turn, usedMib, reservedMib) !== "RanOut") return undefined;
   return reservedMib;
 };
-
-export const awaitsMemory = (turn: TurnSummary, now: number): boolean =>
-  (turn.state === "Completed" || turn.state === "Failed") &&
-  turn.boxMemory !== undefined &&
-  turn.boxMemory.usedMib === undefined &&
-  now - turn.updatedAt < REPORT_WAIT_MS;
 
 const BOX_IS_UP: ReadonlySet<SessionSummary["state"]> = new Set(["Starting", "Running", "Idle", "Stopping"]);
 

@@ -28,18 +28,17 @@ import type {
   TriggerSummary,
   TurnSummary,
 } from "./api/port.ts";
-import { awaitsMemory } from "./box-memory.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
-import { useClock, useTenantApi } from "./context.tsx";
+import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
-import { BUSY, sessionLabel } from "./fleet.ts";
+import { sessionLabel } from "./fleet.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
 import { type SessionListFilterInput, sessionKey, sessionListKey, sessionListOptions } from "./session-list.ts";
-import { addOlderTurns, isUnfinished, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
+import { addOlderTurns, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
 import {
@@ -51,8 +50,6 @@ import {
   turnTranscriptsKey,
 } from "./transcript-queries.ts";
 import { isRefusal, readKeptEvents } from "./triggers.ts";
-
-const WAITING_TURN_MS = 5_000;
 
 export const keys = {
   whoami: (tenantId: string) => [tenantId, "whoami"] as const,
@@ -199,15 +196,7 @@ export const useSessionStatuses = (tenantId: string) => {
 
 export const useSessionView = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
-  const clock = useClock();
-  const isWaiting = (turn: TurnSummary): boolean => isUnfinished(turn) || awaitsMemory(turn, clock());
-  return useQuery({
-    ...sessionViewOptions(api, tenantId, sessionId),
-    refetchInterval: ({ state: { data } }) =>
-      data !== undefined && (BUSY.has(data.session.state) || data.turns.items.some(isWaiting))
-        ? WAITING_TURN_MS
-        : false,
-  });
+  return useQuery(sessionViewOptions(api, tenantId, sessionId));
 };
 
 export const useOlderTurns = (tenantId: string, sessionId: string) => {

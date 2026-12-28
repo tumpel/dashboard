@@ -1,11 +1,9 @@
-import { type QueryStatus, skipToken, useQueries, useQuery } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import type { Prebuild } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
 import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
 
-const BUILD_POLL_MS = 5_000;
 const LOG_TAIL_LINES = 20;
-const FINISHED_BUILD_STATES: ReadonlySet<Prebuild["status"]["state"]> = new Set(["Done", "Failed"]);
 
 export const prebuildKeys = {
   all: (tenantId: string) => [tenantId, "prebuilds"] as const,
@@ -24,11 +22,6 @@ export const prebuildKeys = {
   templates: (tenantId: string) => [tenantId, "prebuilds", "templates"] as const,
   templatePullRequest: (tenantId: string, repository: string, branch: string) =>
     [tenantId, "prebuilds", "templatePullRequest", repository, branch] as const,
-};
-
-const buildPoll = (readStatus: QueryStatus, build: Prebuild | null | undefined): number | false => {
-  if (readStatus === "error" || build === null || build === undefined) return false;
-  return FINISHED_BUILD_STATES.has(build.status.state) ? false : BUILD_POLL_MS;
 };
 
 export const usePrebuildConfiguration = (tenantId: string, prebuildConfigurationId: string) => {
@@ -63,7 +56,6 @@ export const useNewestPrebuild = (tenantId: string, repository: string) => {
   return useQuery({
     queryKey: prebuildKeys.newest(tenantId, repository),
     queryFn: () => api.newestPrebuild(repository),
-    refetchInterval: ({ state }) => buildPoll(state.status, state.data),
   });
 };
 
@@ -86,7 +78,7 @@ export const usePrebuildFailure = (tenantId: string, build: Prebuild | null) => 
   });
 };
 
-export const useBuildLog = (tenantId: string, sessionId: string | null, build: Prebuild | null) => {
+export const useBuildLog = (tenantId: string, sessionId: string | null) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: prebuildKeys.log(tenantId, sessionId ?? ""),
@@ -97,7 +89,6 @@ export const useBuildLog = (tenantId: string, sessionId: string | null, build: P
             api.readTranscript(sessionId, { after, maxBytes: TRANSCRIPT_PAGE_BYTES }, signal),
           ),
     select: (view) => view.lines.slice(-LOG_TAIL_LINES).map((line) => line.text),
-    refetchInterval: ({ state }) => buildPoll(state.status, build),
     gcTime: 0,
   });
 };

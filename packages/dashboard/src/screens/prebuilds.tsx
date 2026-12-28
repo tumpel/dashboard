@@ -87,7 +87,7 @@ const ConfigurationView = ({ tenantId, configuration }: { tenantId: string; conf
   const build = newest.data ?? null;
   const failure = usePrebuildFailure(tenantId, build);
   const sessionId = build === null ? null : logSessionId(build.logUrl);
-  const log = useBuildLog(tenantId, sessionId, newest.isError ? null : build);
+  const log = useBuildLog(tenantId, sessionId);
   const { prebuildConfigurationId } = configuration;
   const configurationKey = prebuildKeys.configuration(tenantId, prebuildConfigurationId);
   const editKey = [...configurationKey, "edit"];
