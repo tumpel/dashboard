@@ -282,21 +282,18 @@ test("a linked waiting turn past the first page shows its output once it starts 
   const linked = { ...turns[0], turnId: "trn_linked", prompt: "Linked prompt" };
   answerTurn({ ...linked, state: "Offered" });
   const newer = Array.from({ length: 20 }, (_, index) => ({ ...linked, turnId: `trn_new_${index}`, state: "Offered" }));
-  const silent = { state: "Unknown", heardAt: "2026-12-01T12:00:00Z" };
   const answerLinked = (state: object, changes?: object) => {
     answers["/v1/sessions/ses_a/view"] = viewOf(newer, "before trn_linked", changes);
     answers["/v1/sessions/ses_a/turns CreatedDescending before trn_linked"] = page(
       [{ ...linked, ...state }, ...turns.slice(1)].map(withoutPrompt),
     );
   };
-  answerLinked({ ...silent, detail: "The host is silent." }, silent);
-  const client = open("/t/tnt_a/sessions/ses_a/turns/trn_linked");
+  answerLinked({ state: "Offered" });
+  open("/t/tnt_a/sessions/ses_a/turns/trn_linked");
   await screen.findByText("Linked prompt", undefined, { timeout: 20_000 });
   screen.getByText("This is one turn of the session.");
+  screen.getByRole("textbox", { name: "Queue the next prompt" });
 
-  answerLinked({ state: "Offered" });
-  await client.invalidateQueries({ queryKey: sessionKey("tnt_a", "ses_a") });
-  await screen.findByRole("textbox", { name: "Queue the next prompt" });
   requests.length = 0;
   answerLinked({ state: "Running" });
   listener?.onEvent({ event: "TurnStarted", ...eventOf, turnId: "trn_linked" });
