@@ -53,9 +53,13 @@ const refusalOf = async (response) => {
   if (problem && problem.detail && problem.fix) return problem.detail + ". Fix: " + problem.fix + ".";
   return "The control plane answered " + response.status + " without a Problem. Try again, then report it with the link below.";
 };
-const post = (path, body) =>
-  fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) })
-    .then(async (response) => (response.ok ? { ok: true, answer: response.status === 204 ? {} : await response.json() } : { ok: false, text: await refusalOf(response) }), () => ({ ok: false, text: DROPPED }));
+const post = (path, body) => {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), 15000);
+  return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: timeout.signal })
+    .then(async (response) => (response.ok ? { ok: true, answer: response.status === 204 ? {} : await response.json() } : { ok: false, text: await refusalOf(response) }), () => ({ ok: false, text: DROPPED }))
+    .finally(() => clearTimeout(timer));
+};
 const refuse = (text, button) => {
   const alert = document.getElementById("tp-alert");
   alert.querySelector("span").textContent = text;
