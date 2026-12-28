@@ -4,6 +4,7 @@ import { decode as decodeV81 } from "@tumpel/v81-schemas";
 import createClient from "openapi-fetch";
 import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
+import { answerWithin, REQUEST_LIMIT_MS } from "./answer-within.ts";
 import { followEvents } from "./event-tab.ts";
 import {
   ApiFailure,
@@ -20,14 +21,14 @@ import {
 type Sent = { data?: unknown; error?: unknown; response: Response };
 type DecodeResult<T> = { success: true; data: T; unrecognised: unknown[] } | { success: false; error: ZodError };
 
-const REQUEST_LIMIT_MS = 15_000;
 const MISTRAL_SIGN_IN_LIMIT_MS = 45_000;
 const BULK_EDIT_LIMIT_MS = 45_000;
+const FILE_LIMIT_MS = 300_000;
 
 const limitedFetch =
   (limitMs: number) =>
   (request: Request): Promise<Response> =>
-    fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(limitMs)]) });
+    answerWithin(limitMs, (signal) => fetch(request, { signal: AbortSignal.any([request.signal, signal]) }));
 
 const timedOut = (error: unknown): boolean => error instanceof DOMException && error.name === "TimeoutError";
 
@@ -176,7 +177,9 @@ const settling = (notify: (unrecognised: unknown[]) => void) => {
 };
 
 const putBytes = async (upload: PersonaFileUpload, path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
-  const answer = await fetch(upload.uploadUrl, { method: "PUT", body: bytes }).catch(() => null);
+  const answer = await answerWithin(FILE_LIMIT_MS, (signal) =>
+    fetch(upload.uploadUrl, { method: "PUT", body: bytes, signal }),
+  ).catch(() => null);
   if (answer === null) {
     throw new ApiFailure({
       kind: "Unreachable",
@@ -192,7 +195,7 @@ const putBytes = async (upload: PersonaFileUpload, path: string, bytes: Uint8Arr
 };
 
 const getBytes = async (url: string, path: string): Promise<Blob> => {
-  const answer = await fetch(url).catch(() => null);
+  const answer = await answerWithin(FILE_LIMIT_MS, (signal) => fetch(url, { signal })).catch(() => null);
   if (answer === null) {
     throw new ApiFailure({
       kind: "Unreachable",

@@ -1,5 +1,6 @@
 import { OAuthErrorSchema, OAuthTokenSchema, ProblemSchema, WhoamiSchema } from "@tumpel/schemas";
 import { z } from "zod";
+import { answerWithin, REQUEST_LIMIT_MS } from "../api/answer-within.ts";
 import type { AuthPort, Failure, SignInOutcome } from "../api/port";
 import { forgetAllSignIns, forgetSignIn, readSignIns, storageOf, writeSignIn } from "./token-store.ts";
 
@@ -42,7 +43,7 @@ const refused = (title: string, detail: string, fix: string): Failure => ({
 type Answer = { ok: true; status: number; body: unknown } | { ok: false; failure: Failure };
 
 const send = (what: string, url: string, init: RequestInit): Promise<Answer> =>
-  fetch(url, init).then(
+  answerWithin(REQUEST_LIMIT_MS, (signal) => fetch(url, { ...init, signal })).then(
     async (response): Promise<Answer> => ({
       ok: true,
       status: response.status,
