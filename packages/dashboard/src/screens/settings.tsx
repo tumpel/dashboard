@@ -10,7 +10,6 @@ import { keys, useOwner, useSessionLifecycle, useSubscriptionSettings } from "..
 import type { WakeEvent } from "../wake-events";
 import { ForemanWakeSettings } from "./foreman-wake-settings";
 import type { LifecycleKey } from "./lifecycle-timeouts";
-import { LimitsSettings } from "./limits-settings";
 import { PrebuildSettingsCard } from "./prebuild/prebuild-settings";
 import { SessionLifecycleSettings } from "./session-lifecycle-settings";
 
@@ -105,7 +104,6 @@ export const SettingsScreen = () => {
         {section()}
         {wakesSection()}
         {prebuildSection()}
-        <LimitsSettings tenantId={tenantId} />
       </div>
     </>
   );

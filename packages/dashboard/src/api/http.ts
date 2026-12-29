@@ -432,16 +432,6 @@ export const createHttpApi = (
         "SubscriptionSettingsSchema",
         client.PUT("/v1/subscription-settings", { body: settings }),
       ),
-    getLimits: () => settle("Limits_get", "TenantLimitsSchema", client.GET("/v1/limits")),
-    setLimits: (body) => settle("Limits_set", "TenantLimitsSchema", client.PUT("/v1/limits", { body })),
-    getDeploymentLimits: () =>
-      settle("DeploymentLimitsOperations_get", "DeploymentLimitsSchema", client.GET("/v1/deployment-limits")),
-    patchDeploymentLimits: (body) =>
-      settle(
-        "DeploymentLimitsOperations_update",
-        "DeploymentLimitsSchema",
-        client.PATCH("/v1/deployment-limits", { body }),
-      ),
     listPrebuildConfigurations: (repository) =>
       everyPage((after) => api.listPrebuildConfigurationPage({ repository, after })),
     listPrebuildConfigurationPage: (query) =>

@@ -10,7 +10,7 @@ export interface WakeText {
 
 const FAILURES = ["TurnFailed", "SessionFailed"] as const;
 type Failure = (typeof FAILURES)[number];
-export type ChoosableEvent = Exclude<WakeEvent, Failure>;
+export type ChoosableEvent = Exclude<WakeEvent, Failure | "SoftLimitPassed">;
 
 export const ALWAYS_WAKES: WakeText[] = [
   { label: "A turn fails", hint: "Also when Tumpel tries the same turn again." },
@@ -70,10 +70,6 @@ export const WAKE_TEXTS: Record<ChoosableEvent, WakeText> = {
     label: "A host has room again",
     hint: "After a prompt was refused because there was no room.",
   },
-  SoftLimitPassed: {
-    label: "Requests come close to a limit",
-    hint: "One of its sessions sends the most. Nothing is refused yet.",
-  },
   WakeTriggersNearLimit: {
     label: "Triggers come close to a limit",
     hint: "Many triggers wait to wake its sessions. Nothing is refused yet.",
@@ -88,7 +84,7 @@ export const WAKE_GROUPS: { title: string; events: ChoosableEvent[] }[] = [
   },
   {
     title: "Room and limits",
-    events: ["StartRefused", "CapacityAvailable", "SoftLimitPassed", "WakeTriggersNearLimit"],
+    events: ["StartRefused", "CapacityAvailable", "WakeTriggersNearLimit"],
   },
 ];
 
@@ -98,5 +94,9 @@ export const chosenOf = (events: readonly ListedEvent[]): ChoosableEvent[] =>
   CHOOSABLE.filter((event) => events.includes(event));
 
 export const withChoice = (events: readonly WakeEvent[], event: ChoosableEvent, chosen: boolean): WakeEvent[] => [
-  ...new Set([...events.filter((each) => each !== event), ...(chosen ? [event] : []), ...FAILURES]),
+  ...new Set([
+    ...events.filter((each) => each !== event && each !== "SoftLimitPassed"),
+    ...(chosen ? [event] : []),
+    ...FAILURES,
+  ]),
 ];
