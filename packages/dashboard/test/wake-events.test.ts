@@ -7,3 +7,14 @@ test("with every choice switched off the saved list still holds both failures, b
   const saved = chosenOf(listed).reduce<WakeEvent[]>((events, event) => withChoice(events, event, false), listed);
   assert.deepEqual(saved, ["TurnFailed", "SessionFailed"]);
 });
+
+test("a saved list loses the request limit event that the settings no longer show", () => {
+  const listed: WakeEvent[] = ["QuestionAsked", "SoftLimitPassed", "WakeTriggersNearLimit"];
+  assert.deepEqual(withChoice(listed, "TurnCompleted", true), [
+    "QuestionAsked",
+    "WakeTriggersNearLimit",
+    "TurnCompleted",
+    "TurnFailed",
+    "SessionFailed",
+  ]);
+});

@@ -32,7 +32,6 @@ import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
-import { sessionLabel } from "./fleet.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -60,9 +59,6 @@ export const keys = {
   release: (tenantId: string) => [tenantId, "release"] as const,
   sessionLifecycle: (tenantId: string) => [tenantId, "sessionLifecycle"] as const,
   subscriptionSettings: (tenantId: string) => [tenantId, "subscriptionSettings"] as const,
-  limits: (tenantId: string) => [tenantId, "limits"] as const,
-  deploymentLimits: (tenantId: string) => [tenantId, "deploymentLimits"] as const,
-  sessionName: (tenantId: string, sessionId: string) => [tenantId, "sessionNames", sessionId] as const,
   personas: (tenantId: string) => [tenantId, "personas"] as const,
   persona: (tenantId: string, personaId: string) => [tenantId, "personas", personaId] as const,
   arbiters: (tenantId: string) => [tenantId, "arbiters"] as const,
@@ -318,26 +314,6 @@ export const useSessionLifecycle = (tenantId: string) => {
   return useQuery({ queryKey: keys.sessionLifecycle(tenantId), queryFn: () => api.getSessionLifecycle() });
 };
 
-export const useLimits = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.limits(tenantId), queryFn: () => api.getLimits() });
-};
-
-export const useDeploymentLimits = (tenantId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: keys.deploymentLimits(tenantId), queryFn: () => api.getDeploymentLimits() });
-};
-
-export const useSessionName = (tenantId: string, sessionId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
-    queryKey: keys.sessionName(tenantId, sessionId),
-    queryFn: () => api.getSession(sessionId),
-    select: sessionLabel,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-};
-
 export const useSubscriptionSettings = (tenantId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
@@ -582,14 +558,11 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if (event.event === "SubscriptionPaused" || event.event === "SubscriptionEnded") {
     return [{ queryKey: crewKeys.work(tenantId) }, { queryKey: keys.subscription(tenantId, event.sessionId) }];
   }
-  if (event.event === "SoftLimitPassed" || event.event === "UsageNearLimit") {
-    return [{ queryKey: keys.limits(tenantId) }];
-  }
+  if (event.event === "SoftLimitPassed") return [];
   if ("sessionId" in event) {
     return [
       { queryKey: crewKeys.workSessions(tenantId) },
       staleSession(tenantId, event.sessionId),
-      ...(event.event === "WakeTriggersNearLimit" ? [{ queryKey: keys.limits(tenantId) }] : []),
       ...("turnId" in event
         ? [
             { queryKey: steersKey(tenantId, event.turnId) },
