@@ -214,7 +214,7 @@ export const TriggersListScreen = () => {
           keyOf={({ triggerId }) => triggerId}
           mobileCell={{ name: "primary" }}
           noun="trigger"
-          hint="Search name or prompt"
+          hint="Search name"
         />
         {triggers.data?.items.some((trigger) => !isSchedule(trigger)) && <EventReads tenantId={tenantId} />}
       </div>
