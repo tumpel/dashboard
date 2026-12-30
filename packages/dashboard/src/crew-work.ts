@@ -2,16 +2,15 @@ import { SubscriptionStateSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import {
   ApiFailure,
-  type Steer,
   type SubscriptionEndReason,
   type SubscriptionPauseReason,
   type SubscriptionSummary,
-  type TurnSummary,
+  type TumpelApi,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
-import type { EventOf } from "./triggers.ts";
+import { readKeptPage } from "./triggers.ts";
 
 export const WORK_FILTERS = SubscriptionStateSchema.options;
 
@@ -50,22 +49,33 @@ const PAUSE_REASONS: Record<Exclude<SubscriptionPauseReason["kind"], "ByRequest"
 
 export type PausedWork = Extract<SubscriptionSummary, { state: "Paused" }>;
 
-export const isQuestion = (
-  { subscriptionId, reason }: Pick<PausedWork, "subscriptionId" | "reason">,
-  asked: readonly Pick<EventOf<"QuestionAsked">, "subscriptionId" | "question">[],
-): boolean =>
-  reason.kind === "ByRequest" &&
-  asked.some((event) => event.subscriptionId === subscriptionId && event.question === reason.message);
+export type PauseRead = { kind: "NoQuestion" | "Unanswered" | "Unknown" } | { kind: "Answered"; at: number };
 
-export const answeredAt = (
-  { pausedAt }: Pick<PausedWork, "pausedAt">,
-  turns: readonly { sender?: TurnSummary["sender"]; createdAt: number }[],
-  steers: readonly Pick<Steer, "state" | "createdAt">[],
-): number | undefined =>
-  [...turns.filter(({ sender }) => sender?.kind === "Person"), ...steers.filter(({ state }) => state !== "TurnEnded")]
-    .map(({ createdAt }) => createdAt)
-    .filter((createdAt) => createdAt > Date.parse(pausedAt))
-    .toSorted((left, right) => right - left)[0];
+export const readPause = async (
+  api: Pick<TumpelApi, "listEvents" | "listOlderTurns" | "listSteers">,
+  { sessionId, subscriptionId, cursorEventId, pausedAt }: Omit<PausedWork, "reason">,
+  message: string,
+): Promise<PauseRead> => {
+  const { events } = await readKeptPage(api.listEvents, {
+    afterEventId: cursorEventId,
+    event: ["QuestionAsked"],
+    sessionId,
+  });
+  const asked = events.some(
+    (event) => event.event === "QuestionAsked" && event.subscriptionId === subscriptionId && event.question === message,
+  );
+  if (!asked) return { kind: "NoQuestion" };
+  const since = Date.parse(pausedAt);
+  const { items: turns } = await api.listOlderTurns(sessionId);
+  const sent = turns.find(({ sender, createdAt }) => sender?.kind === "Person" && createdAt > since);
+  if (sent !== undefined) return { kind: "Answered", at: sent.createdAt };
+  const asking = turns.find(({ createdAt }) => createdAt <= since);
+  if (asking === undefined) return { kind: "Unknown" };
+  const steers = await api.listSteers(asking.turnId);
+  const steer = steers.findLast(({ state, createdAt }) => state !== "TurnEnded" && createdAt > since);
+  if (steer !== undefined) return { kind: "Answered", at: steer.createdAt };
+  return { kind: asking === turns[0] ? "Unanswered" : "Unknown" };
+};
 
 export const pauseWording = (reason: SubscriptionPauseReason): { title: string; detail: string } =>
   reason.kind === "ByRequest"

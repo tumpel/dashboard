@@ -213,6 +213,7 @@ export const SessionDetailScreen = ({
             <Button
               size="sm"
               variant="outline"
+              className="hidden desktop:inline-flex"
               nativeButton={false}
               render={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
             >

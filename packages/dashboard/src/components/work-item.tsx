@@ -12,21 +12,20 @@ const GITHUB_ITEM = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(issues|pull)\/(\d+
 type WorkItemText =
   | { kind: "GitHub"; repository: string; number: string; pull: boolean }
   | { kind: "Other"; host: string }
-  | { kind: "Unreadable" };
+  | { kind: "Unreadable"; address: string };
 
 const workItemText = (address: string): WorkItemText => {
   const [, repository, page, number] = GITHUB_ITEM.exec(address) ?? [];
   if (repository !== undefined && number !== undefined)
     return { kind: "GitHub", repository, number, pull: page === "pull" };
   const url = URL.parse(address);
-  return url === null ? { kind: "Unreadable" } : { kind: "Other", host: url.host };
+  return url === null ? { kind: "Unreadable", address } : { kind: "Other", host: url.host };
 };
 
 export const isGitHubItem = (address: string): boolean => workItemText(address).kind === "GitHub";
 
-export const WorkItemLabel = ({ address, className }: { address: string; className?: string }) => {
-  const item = workItemText(address);
-  if (item.kind === "Unreadable") return <span className={cn("min-w-0 truncate", className)}>{address}</span>;
+const ItemLabel = ({ item, className }: { item: WorkItemText; className?: string }) => {
+  if (item.kind === "Unreadable") return <span className={cn("min-w-0 truncate", className)}>{item.address}</span>;
   if (item.kind === "Other") return <span className={cn("min-w-0 truncate", className)}>Work item on {item.host}</span>;
   return (
     <span className={cn("inline-flex min-w-0", className)}>
@@ -36,6 +35,10 @@ export const WorkItemLabel = ({ address, className }: { address: string; classNa
   );
 };
 
+export const WorkItemLabel = ({ address, className }: { address: string; className?: string }) => (
+  <ItemLabel item={workItemText(address)} className={className} />
+);
+
 const iconOf = (item: WorkItemText): typeof CircleDotIcon => {
   if (item.kind !== "GitHub") return SquareKanbanIcon;
   return item.pull ? GitPullRequestIcon : CircleDotIcon;
@@ -43,7 +46,7 @@ const iconOf = (item: WorkItemText): typeof CircleDotIcon => {
 
 export const WorkItemLink = ({ address, className }: { address: string; className?: string }) => {
   const item = workItemText(address);
-  if (item.kind === "Unreadable") return <WorkItemLabel address={address} className={className} />;
+  if (item.kind === "Unreadable") return <ItemLabel item={item} className={className} />;
   const Icon = iconOf(item);
   return (
     <a
@@ -53,7 +56,7 @@ export const WorkItemLink = ({ address, className }: { address: string; classNam
       className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", TEXT_LINK, className)}
     >
       <Icon className="size-4 shrink-0" aria-hidden />
-      <WorkItemLabel address={address} />
+      <ItemLabel item={item} />
       <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
     </a>
   );

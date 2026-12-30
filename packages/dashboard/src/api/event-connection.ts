@@ -53,8 +53,10 @@ const untilLost = async (socket: WebSocket, signal: AbortSignal): Promise<{ answ
     deadline = setTimeout(silent.resolve, PONG_WITHIN_MS);
   }, PING_EVERY_MS);
   socket.addEventListener("message", ({ data }: SocketMessage) => {
+    if (data !== "pong" || deadline === undefined) return;
     clearTimeout(deadline);
-    answeredPing ||= data === "pong";
+    deadline = undefined;
+    answeredPing = true;
   });
   try {
     await Promise.race([silent.promise, pEvent(socket, "close", { rejectionEvents: [], signal })]);

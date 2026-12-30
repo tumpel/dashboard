@@ -218,14 +218,28 @@ const CREW_SESSIONS: Record<string, PlacedSession[]> = {
   "crew:sub-images": [session("ses_images", "Shrink the home page images", "Archived", 13 * DAY)],
 };
 
-export const answeredTurns: TumpelApi["listOlderTurns"] = async (sessionId) => {
-  const at = NOW - 2 * MINUTE;
-  const sender = { kind: "Person" as const, principalId: "prn_placeholder01" };
-  return {
-    items: [{ ...SESSION.lastTurn, turnId: "trn_answer", sessionId, sender, createdAt: at, updatedAt: at }],
-    nextCursor: null,
-  };
-};
+const foremanTurn = (sessionId: string, turnId: string, createdAt: number) => ({
+  ...SESSION.lastTurn,
+  turnId,
+  sessionId,
+  createdAt,
+  updatedAt: createdAt,
+});
+
+const askingTurns: TumpelApi["listOlderTurns"] = async (sessionId) => ({
+  items: [foremanTurn(sessionId, "trn_asking", NOW - 25 * MINUTE)],
+  nextCursor: null,
+});
+
+export const answeredTurns: TumpelApi["listOlderTurns"] = async (sessionId) => ({
+  items: [
+    {
+      ...foremanTurn(sessionId, "trn_answer", NOW - 2 * MINUTE),
+      sender: { kind: "Person" as const, principalId: "prn_placeholder01" },
+    },
+  ],
+  nextCursor: null,
+});
 
 export const crewApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => {
   let crews = CREWS;
@@ -272,6 +286,8 @@ export const crewApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => {
       events: sessionId === ASKED.sessionId && afterEventId < ASKED.eventId ? [ASKED] : [],
       lastEventId: ASKED.eventId,
     }),
+    listOlderTurns: askingTurns,
+    listSteers: async () => [],
     pauseSubscription: async (subscriptionId, message) =>
       store({
         ...workOf(subscriptionId),

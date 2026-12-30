@@ -101,7 +101,9 @@ before(async () => {
   controlPlane = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
     const turnId = searchParams.get("turnId");
-    const read = [pathname, turnId ?? searchParams.get("order"), turnId === null && searchParams.get("after")]
+    let sent = "";
+    for await (const chunk of request) sent += chunk;
+    const read = [pathname, turnId ?? searchParams.get("order"), turnId === null && searchParams.get("after"), sent]
       .filter(Boolean)
       .join(" ");
     requests.push(read);
@@ -438,6 +440,38 @@ test("a failed refresh stays on the page until a retry works, also while earlier
   answers["/v1/sessions/ses_a/view"] = view;
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => assert.equal(screen.queryAllByRole("alert").length, 0));
+});
+
+test("a title typed while earlier ones save stays in the field, also when it repeats one of them", async () => {
+  answerCosting();
+  const unreadable = "https://tracker.example.com:99999/items/1";
+  const titled = (title: string) => ({ ...session, ...idle, lastTurn: turns[0], spineItem: unreadable, title });
+  const save = (title: string) => `/v1/sessions/ses_a/title ${JSON.stringify({ title })}`;
+  const saves = () => requests.filter((path) => path.startsWith("/v1/sessions/ses_a/title"));
+  const second = Promise.withResolvers<object>();
+  answers["/v1/sessions/ses_a/view"] = viewOf([costing(3)], null, titled("First title"));
+  answers[save("Second title")] = second.promise;
+  answers[save("Third title")] = titled("Third title");
+  open("/t/tnt_a/sessions/ses_a?panel=details");
+
+  const label = "What this session is called";
+  const field = await screen.findByLabelText<HTMLInputElement>(label, undefined, { timeout: 20_000 });
+  screen.getAllByText(unreadable);
+  const type = (value: string) => fireEvent.input(field, { target: { value } });
+  type("Second title");
+  fireEvent.focusOut(field);
+  await waitFor(() => assert.deepEqual(saves(), [save("Second title")]));
+  type("Third title");
+  fireEvent.focusOut(field);
+  type("Second title");
+  assert.deepEqual(saves(), [save("Second title")]);
+
+  answers["/v1/sessions/ses_a/view"] = viewOf([costing(3)], null, titled("Third title"));
+  second.resolve(titled("Second title"));
+  await waitFor(() => assert.deepEqual(saves(), [save("Second title"), save("Third title")]));
+  await screen.findByRole("heading", { name: "Third title", level: 1, hidden: true });
+  assert.equal(field.isConnected, true);
+  assert.equal(field.value, "Second title");
 });
 
 const worked = {
