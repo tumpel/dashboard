@@ -95,9 +95,8 @@ export const workSummaryOf = (work: Subscription): SubscriptionSummary => {
 };
 
 export const foremanLabel =
-  (workTitleText: string | undefined) =>
+  (workTitleText: string) =>
   (title: string): string => {
-    if (workTitleText === undefined) return `Foreman: ${title}`;
     const [own, work] = [title.toLowerCase(), workTitleText.toLowerCase()];
     return work !== "" && (own.includes(work) || work.includes(own)) ? "Open foreman" : `Foreman: ${title}`;
   };

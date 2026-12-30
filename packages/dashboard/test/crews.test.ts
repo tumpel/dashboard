@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
+import type { QueryClient } from "@tanstack/react-query";
 import type { RouterHistory } from "@tanstack/react-router";
 import type { EventListener, TumpelApi } from "../src/api/port.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor, within } from "./app.ts";
@@ -98,7 +99,7 @@ const open = async (
   path: string,
   answers: Answers,
   live: Partial<Pick<TumpelApi, "followEvents">> = {},
-): Promise<{ requests: string[]; history: RouterHistory }> => {
+): Promise<{ requests: string[]; history: RouterHistory; client: QueryClient }> => {
   const requests: string[] = [];
   const controlPlane = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -127,7 +128,7 @@ const open = async (
     controlPlane.closeAllConnections();
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
   });
-  return { requests, history };
+  return { requests, history, client };
 };
 
 after(() => unregisterDom());
@@ -160,7 +161,7 @@ test("an old crew link opens Open work, and pausing keeps the work on Open work"
     within(dialog).getByText("Which issue goes first?");
     within(dialog).getByText("Paused");
     screen.getByRole("button", { name: "Open work", pressed: true, hidden: true });
-    within(screen.getByRole("article", { name: "Work started 3 hr. ago", hidden: true })).getByText("Paused");
+    within(screen.getByRole("article", { name: goal, hidden: true })).getByText("Paused");
   }, WAIT);
 });
 
@@ -361,7 +362,7 @@ test("a linked card not on the loaded page is read by id and shown open, includi
   within(article).getByRole("button", { name: "Fold Ended linked work", expanded: true });
   within(article).getByText("The goal was met.");
   await within(article).findByText("Shipped task", undefined, WAIT);
-  assert.equal(scrolls, 1);
+  await waitFor(() => assert.equal(scrolls, 1), WAIT);
 });
 
 test("resuming a linked paused card keeps the page in place and the folds of the reader", async (t) => {
@@ -392,25 +393,198 @@ test("resuming a linked paused card keeps the page in place and the folds of the
     },
   });
 
-  const name = "Work started 3 hr. ago";
-  const linkedCard = (await screen.findByText("Linked work", { selector: "article *" }, WAIT)).closest("article");
-  assert.ok(linkedCard);
-  assert.equal(scrolls, 1);
-  const otherCard = screen.getByText("Other work", { selector: "article *" }).closest("article");
-  assert.ok(otherCard);
+  const linkedCard = await screen.findByRole("article", { name: "Linked work", current: true }, WAIT);
+  await waitFor(() => assert.equal(scrolls, 1), WAIT);
+  const otherCard = screen.getByRole("article", { name: "Other work", current: false });
   fireEvent.click(within(otherCard).getByRole("button", { name: "Fold Other work" }));
 
   fireEvent.click(within(linkedCard).getByRole("button", { name: "Resume" }));
   await within(linkedCard).findByText("Active", undefined, WAIT);
   assert.equal(linkedCard.isConnected, true);
-  within(linkedCard).getByRole("heading", { name });
+  within(linkedCard).getByRole("heading", { name: "Linked work" });
   within(linkedCard).getByRole("button", { name: "Fold Linked work", expanded: true });
   within(otherCard).getByRole("button", { name: "Unfold Other work", expanded: false });
   assert.equal(scrolls, 1);
 
   fireEvent.click(screen.getByRole("link", { name: /Other work/ }));
   await within(otherCard).findByRole("button", { name: "Fold Other work", expanded: true }, WAIT);
-  assert.equal(scrolls, 2);
+  await waitFor(() => assert.equal(scrolls, 2), WAIT);
+});
+
+const reportedAbove = { title: "Reported above", reportedAt: "2026-12-30T10:00:00Z" };
+for (const { kind, path, fields, report, reads } of [
+  {
+    kind: "a paused card with a question and a report above the linked card",
+    path: "/t/tnt_a/crews/crw_a#sub_a",
+    fields: {
+      state: "Paused",
+      reason: { kind: "ByRequest", message: "Which one first?" },
+      pausedAt: "2026-12-30T10:00:00Z",
+    },
+    report: { ...reportedAbove, tasks: [{ title: "Task above", state: "Open" }] },
+    reads: [
+      "/v1/events",
+      "/v1/sessions failed=false",
+      "/v1/sessions failed=true",
+      "/v1/sessions/ses_above",
+      "/v1/subscriptions/sub_above",
+    ],
+  },
+  {
+    kind: "a stopped card without a report above the linked card",
+    path: "/t/tnt_a/crews/crw_a#sub_a",
+    fields: { state: "Paused", reason: { kind: "CrewFailing" }, pausedAt: "2026-12-30T10:00:00Z" },
+    report: undefined,
+    reads: ["/v1/sessions failed=false", "/v1/sessions failed=true", "/v1/sessions/ses_above"],
+  },
+  {
+    kind: "a linked ended card with a report",
+    path: "/t/tnt_a/crews/crw_a?work=Ended#sub_above",
+    fields: { state: "Ended", reason: "GoalMet", endedAt: "2026-12-30T10:00:00Z" },
+    report: { ...reportedAbove, tasks: [{ title: "Task above", state: "Done" }] },
+    reads: ["/v1/sessions/ses_above", "/v1/subscriptions/sub_above"],
+  },
+]) {
+  for (const held of reads) {
+    test(`${kind}: the page lands once, after ${held}`, async (t) => {
+      const above = {
+        ...work,
+        ...fields,
+        subscriptionId: "sub_above",
+        sessionId: "ses_above",
+        goal: "Goal above",
+        crewTags: ["crew:above"],
+      };
+      const progress = report && { ...reportedAbove, total: 1, done: 0, blocked: 0 };
+      const linked = { ...work, goal: "Linked work" };
+      const release = Promise.withResolvers<void>();
+      const readAbove = ({ pathname, search, searchParams }: URL): string | undefined => {
+        if (!`${pathname}${search}`.includes("above")) return undefined;
+        return pathname === "/v1/sessions" ? `${pathname} failed=${searchParams.get("failed")}` : pathname;
+      };
+      const answer =
+        (body: (url: URL) => unknown) =>
+        async (url: URL): Promise<[number, unknown]> => {
+          if (readAbove(url) === held) await release.promise;
+          return [200, body(url)];
+        };
+      const readsAtLanding: number[] = [];
+      const originalScrollIntoView = Element.prototype.scrollIntoView;
+      t.after(() => {
+        release.resolve();
+        Element.prototype.scrollIntoView = originalScrollIntoView;
+      });
+      const { requests, client } = await open(t, path, {
+        "GET /v1/crews/crw_a": answer(() => crew),
+        "GET /v1/subscriptions": answer(({ searchParams }) => {
+          const listed = [{ ...above, ...(progress && { progress }) }, linked];
+          return page(listed.filter(({ state }) => state === searchParams.get("state")));
+        }),
+        "GET /v1/subscriptions/sub_a": answer(() => ({ ...linked, prompt: "Plan" })),
+        "GET /v1/subscriptions/sub_above": answer(() => ({ ...above, prompt: "Plan", ...(report && { report }) })),
+        "GET /v1/sessions": answer(() => page([])),
+        "GET /v1/sessions/ses_above": answer(() => workerSession("ses_above", "Foreman above", [], false)),
+        "GET /v1/events": answer(() => ({ events: [], lastEventId: 0 })),
+      });
+      Element.prototype.scrollIntoView = () => {
+        readsAtLanding.push(client.isFetching());
+      };
+
+      await waitFor(() => {
+        assert.ok(requests.some((request) => readAbove(new URL(request.slice(4), "http://a")) === held));
+        assert.equal(client.isFetching(), 1);
+      }, WAIT);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(readsAtLanding, []);
+      release.resolve();
+      await waitFor(() => assert.deepEqual(readsAtLanding, [0]), WAIT);
+      const sent = requests.map((request) => readAbove(new URL(request.slice(4), "http://a")));
+      assert.deepEqual([...new Set(sent.filter((read) => read !== undefined))].sort(), reads);
+
+      fireEvent.click(screen.getByRole("button", { name: /^Fold \w+ above$/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Unfold \w+ above$/ }, WAIT));
+      await waitFor(() => assert.equal(client.isFetching(), 0), WAIT);
+      assert.equal(readsAtLanding.length, 1);
+    });
+  }
+}
+
+test("a second link reads only the card it opens and lands on it", async (t) => {
+  const paused = { state: "Paused", reason: { kind: "CrewFailing" }, pausedAt: "2026-12-30T10:00:00Z" };
+  const first = { ...work, ...paused, goal: "First work" };
+  const second = { ...first, subscriptionId: "sub_b", sessionId: "ses_b", goal: "Second work", crewTags: ["crew:b"] };
+  const third = { ...work, subscriptionId: "sub_c", sessionId: "ses_c", goal: "Third work", crewTags: ["crew:c"] };
+  const landings: (string | null | undefined)[] = [];
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    landings.push(this.querySelector("h3")?.textContent);
+  };
+  t.after(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+  const { requests, client } = await open(t, "/t/tnt_a/crews/crw_a#sub_a", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": (url) => [
+      200,
+      page([first, second, third].filter(({ state }) => state === url.searchParams.get("state"))),
+    ],
+    "GET /v1/subscriptions/sub_a": () => [200, { ...first, prompt: "Plan" }],
+    "GET /v1/subscriptions/sub_c": () => [200, { ...third, prompt: "Plan" }],
+    "GET /v1/sessions": () => [200, page([])],
+    "GET /v1/sessions/ses_a": () => [200, workerSession("ses_a", "First foreman", [], false)],
+    "GET /v1/sessions/ses_c": () => [200, workerSession("ses_c", "Third foreman", [], false)],
+  });
+  await waitFor(() => {
+    assert.deepEqual(landings, ["First work"]);
+    assert.equal(client.isFetching(), 0);
+  }, WAIT);
+  const before = requests.length;
+
+  fireEvent.click(screen.getByRole("link", { name: /^Third work/ }));
+  await waitFor(() => {
+    assert.deepEqual(landings, ["First work", "Third work"]);
+    assert.equal(client.isFetching(), 0);
+  }, WAIT);
+  const sent = requests.slice(before).map((request) => {
+    const { pathname, searchParams } = new URL(request.slice(4), "http://a");
+    return [pathname, ...searchParams.getAll("tag"), searchParams.get("failed")].filter(Boolean).join(" ");
+  });
+  assert.deepEqual(sent.sort(), [
+    "/v1/sessions crew:c false",
+    "/v1/sessions crew:c true",
+    "/v1/sessions/ses_c",
+    "/v1/subscriptions/sub_c",
+  ]);
+});
+
+test("work without a report has the title of the crew list on its card, open, folded and ended", async (t) => {
+  const goal = "Every order ships within a day.";
+  const untitled = { ...work, spineItem: "https://tracker.example.com/items/7" };
+  const ended = { state: "Ended", reason: "GoalMet", endedAt: "2026-12-30T10:00:00Z", subscriptionId: "sub_ended" };
+  await open(t, "/t/tnt_a/crews/crw_a", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": (url) => {
+      const state = url.searchParams.get("state");
+      if (state === "Active") return [200, page([{ ...untitled, goal }])];
+      return [200, page(state === "Ended" ? [{ ...untitled, ...ended }] : [])];
+    },
+    "GET /v1/sessions": () => [200, page([])],
+  });
+
+  await screen.findByRole("link", { name: /^Every order ships within a day\./ }, WAIT);
+  const card = await screen.findByRole("article", { name: goal }, WAIT);
+  fireEvent.click(within(card).getByRole("button", { name: `Unfold ${goal}` }));
+  await within(card).findByRole("link", { name: "Work item on tracker.example.com" }, WAIT);
+  within(card).getByRole("heading", { name: goal });
+
+  fireEvent.click(screen.getByRole("button", { name: "Ended" }));
+  const name = "Work started 3 hr. ago";
+  const endedCard = await screen.findByRole("article", { name }, WAIT);
+  fireEvent.click(within(endedCard).getByRole("button", { name: `Unfold ${name}` }));
+  await within(endedCard).findByRole("link", { name: "Work item on tracker.example.com" }, WAIT);
+  within(endedCard).getByRole("heading", { name });
 });
 
 test("a linked card read by id stays in place while Details, Roster and the menu open and close", async (t) => {
@@ -432,6 +606,7 @@ test("a linked card read by id stays in place while Details, Roster and the menu
 
   const card = (await screen.findByText("The goal was met.", undefined, WAIT)).closest("article");
   assert.ok(card);
+  await waitFor(() => assert.equal(scrolls, 1), WAIT);
   fireEvent.click(within(card).getByRole("button", { name: "Details" }));
   const details = await screen.findByRole("dialog", { name: "Work" }, WAIT);
   assert.equal(card.isConnected, true);
@@ -487,7 +662,8 @@ test("a linked card without a report stays in place when its work ends", async (
     },
   );
 
-  const card = await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
+  const card = await screen.findByRole("article", { name: "Linked work" }, WAIT);
+  await waitFor(() => assert.equal(scrolls, 1), WAIT);
   linked = { ...linked, state: "Ended", reason: "GoalMet", endedAt: "2026-12-30T10:00:00Z" };
   (await listener.promise).onEvent({
     event: "SubscriptionEnded",
@@ -638,7 +814,7 @@ test("ending a foreman turn reads the work's report again", async (t) => {
 
   await screen.findByText("0 of 2 done", undefined, WAIT);
   await screen.findByText("Step one", undefined, WAIT);
-  assert.equal(scrolls, 1);
+  await waitFor(() => assert.equal(scrolls, 1), WAIT);
 
   progress = { title: "Release v4", total: 2, done: 1, blocked: 0, reportedAt };
   tasks = [

@@ -3,6 +3,7 @@ import {
   keepPreviousData,
   type QueryClient,
   type QueryKey,
+  queryOptions,
   type StaleTimeFunction,
   skipToken,
   type UseMutationResult,
@@ -27,6 +28,7 @@ import type {
   SessionView,
   TenantEvent,
   TriggerSummary,
+  TumpelApi,
 } from "./api/port.ts";
 import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
@@ -269,14 +271,16 @@ export const useSessionEvents = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const usePause = (tenantId: string, work: PausedWork) => {
-  const api = useTenantApi(tenantId);
+export const pauseOptions = (api: TumpelApi, tenantId: string, work: PausedWork) => {
   const { sessionId, subscriptionId, pausedAt, reason } = work;
-  return useQuery({
+  return queryOptions({
     queryKey: [...pauseKey(tenantId, sessionId), subscriptionId, pausedAt],
     queryFn: reason.kind === "ByRequest" ? () => readPause(api, work, reason.message) : skipToken,
   });
 };
+
+export const usePause = (tenantId: string, work: PausedWork) =>
+  useQuery(pauseOptions(useTenantApi(tenantId), tenantId, work));
 
 export const useSnapshots = (tenantId: string, { session, snapshots }: SessionView) =>
   useWholeList(tenantId, session.sessionId, "snapshots", snapshots, useTenantApi(tenantId).listSnapshots);
