@@ -56,7 +56,7 @@ export const isQuestion = ({ subscriptionId, reason }: PausedWork, events: reado
 
 export const answeredAt = (
   { pausedAt }: PausedWork,
-  { lastTurn }: SessionSummary,
+  { lastTurn }: Pick<SessionSummary, "lastTurn">,
   steers: readonly Steer[],
 ): number | undefined =>
   [...(lastTurn.sender?.kind === "Person" ? [lastTurn] : []), ...steers.filter(({ state }) => state !== "TurnEnded")]
