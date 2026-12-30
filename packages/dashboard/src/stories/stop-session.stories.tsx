@@ -74,6 +74,6 @@ export const StartedBeforeConfirm: Story = {
     const page = within(document.body);
     const dialog = within(await page.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Stop session" }));
-    await page.findByText("Stopping. Tumpel takes the last snapshot, then removes the box.");
+    await page.findByText("Saving the files, then stopping...");
   },
 };

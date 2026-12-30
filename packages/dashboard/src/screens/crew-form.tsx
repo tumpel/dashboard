@@ -4,7 +4,6 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { CrewCreateSchema } from "@tumpel/schemas";
 import { PlusIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { type Arbiter, type Crew, type CrewMember, type CrewPicker, failureOf, type PersonaSummary } from "../api/port";
 import { UNRECOGNISED_EDIT, UNRECOGNISED_LABEL } from "../api/wording";
 import { ConfirmDialog } from "../components/confirm-dialog";
@@ -183,7 +182,6 @@ const useCrewSave = (
       setUnknownSave(false);
       queryClient.setQueryData(crewKeys.crew(tenantId, saved.crewId), saved);
       void queryClient.invalidateQueries({ queryKey: crewKeys.crews(tenantId) });
-      toast(crew === null ? `${saved.name} created.` : `${saved.name} saved.`);
       onSaved(saved);
     },
     onError: (error) => {
@@ -219,7 +217,6 @@ const DeleteCrewDialog = ({ tenantId, crew }: { tenantId: string; crew: Crew }) 
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: crewKeys.crew(tenantId, crew.crewId) });
       void queryClient.invalidateQueries({ queryKey: crewKeys.crews(tenantId) });
-      toast(`${crew.name} deleted.`);
       void navigate({ to: "/t/$tenantId/crews", params: { tenantId } });
     },
   });

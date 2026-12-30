@@ -17,6 +17,7 @@ import { queuedStartFailed, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useHarnessCatalog, useSessions, useSessionView } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
+import { type FailedTurn, turnFailure } from "../turn-failure";
 import { SessionActionDialogs } from "./session-actions";
 import { Composer, TryAgain, useRetryTurn } from "./session-composer";
 import { RanOutOfMemory } from "./session-memory";
@@ -60,24 +61,6 @@ const OriginLinks = ({ session: { origin, spineItem } }: { session: SessionSumma
   );
 };
 
-const FAILURES: Record<string, { title: string; advice: string }> = {
-  TurnTimedOut: {
-    title: "The last turn ran out of time",
-    advice: "Its files are saved. Ask for a smaller step, or try the same prompt again.",
-  },
-  Evicted: {
-    title: "The last turn stopped: the host ran short of memory",
-    advice: "Its files are saved. Send the next prompt to go on from them, or try the same prompt again.",
-  },
-  Cancelled: {
-    title: "The last turn was cancelled",
-    advice: "Send the next prompt, or try the same prompt again.",
-  },
-};
-const OTHER_FAILURE = { title: "The last turn failed", advice: "Fix what it names, then try the same prompt again." };
-
-type FailedTurn = Extract<SessionSummary["lastTurn"], { state: "Failed" }>;
-
 const LastTurnFailed = ({
   session,
   lastTurn,
@@ -88,9 +71,8 @@ const LastTurnFailed = ({
   onDismiss: () => void;
 }) => {
   const retry = useRetryTurn(session);
-  const { title, advice } = queuedStartFailed(session)
-    ? { title: "This session did not start", advice: "" }
-    : (FAILURES[lastTurn.reason] ?? OTHER_FAILURE);
+  const { outcome, advice } = turnFailure(lastTurn);
+  const title = queuedStartFailed(session) ? "This session did not start" : `The last turn ${outcome}`;
   const open = takesPrompts(session);
   return (
     <>
