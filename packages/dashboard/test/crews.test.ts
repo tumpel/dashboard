@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
+import { setImmediate as nextTick } from "node:timers/promises";
+import type { EventListener, TumpelApi } from "../src/api/port.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor, within } from "./app.ts";
 import { page } from "./page.ts";
 
@@ -36,7 +38,12 @@ const work = {
 
 type Answers = Record<string, (url: URL, body: string) => [status: number, body: unknown]>;
 
-const open = async (t: TestContext, path: string, answers: Answers): Promise<string[]> => {
+const open = async (
+  t: TestContext,
+  path: string,
+  answers: Answers,
+  live: Partial<Pick<TumpelApi, "followEvents">> = {},
+): Promise<string[]> => {
   const requests: string[] = [];
   const controlPlane = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -55,6 +62,8 @@ const open = async (t: TestContext, path: string, answers: Answers): Promise<str
   const { root, client } = renderAppWithClient(
     `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`,
     path,
+    undefined,
+    live,
   );
   t.after(async () => {
     root.unmount();
@@ -240,4 +249,79 @@ test("choosing who picks keeps a roster that changed after the page loaded", asy
     () => assert.deepEqual(sent, { name, foremanPersonaId, members, picker: { kind: "Arbiter", arbiterId: "arb_a" } }),
     WAIT,
   );
+});
+
+test("ending a foreman turn reads the work's report again, while starting or another session does not", async (t) => {
+  const reportedAt = new Date().toISOString();
+  let progress = { title: "Release v4", total: 2, done: 0, blocked: 0, reportedAt };
+  let tasks: { title: string; state: string; note?: string }[] = [
+    { title: "Step one", state: "Open" },
+    { title: "Step two", state: "Open" },
+  ];
+  const listener = Promise.withResolvers<EventListener>();
+  const requests = await open(
+    t,
+    "/t/tnt_a/crews/crw_a#sub_a",
+    {
+      "GET /v1/crews/crw_a": () => [200, crew],
+      "GET /v1/subscriptions": (url) => [
+        200,
+        page(url.searchParams.get("state") === "Active" ? [{ ...work, progress }] : []),
+      ],
+      "GET /v1/subscriptions/sub_a": () => [
+        200,
+        { ...work, goal: "Ship release v4.", prompt: "Plan", report: { title: "Release v4", tasks, reportedAt } },
+      ],
+      "GET /v1/sessions": () => [200, page([])],
+    },
+    {
+      followEvents: (events) => {
+        listener.resolve(events);
+        return { setTranscriptFollows: () => undefined, stop: () => undefined };
+      },
+    },
+  );
+
+  await screen.findByText("0 of 2 done", undefined, WAIT);
+  await screen.findByText("Step one", undefined, WAIT);
+  const reportReads = () => requests.filter((request) => request === "GET /v1/subscriptions/sub_a").length;
+  const before = reportReads();
+
+  progress = { title: "Release v4", total: 2, done: 1, blocked: 0, reportedAt };
+  tasks = [
+    { title: "Step one", state: "Done" },
+    { title: "Step two", state: "Open", note: "In review" },
+  ];
+
+  const events = await listener.promise;
+  events.onEvent({
+    event: "TurnStarted",
+    eventId: 1,
+    tenantId: "tnt_a",
+    sessionId: "ses_a",
+    turnId: "trn_1",
+    createdAt: 1,
+  });
+  events.onEvent({
+    event: "TurnCompleted",
+    eventId: 2,
+    tenantId: "tnt_a",
+    sessionId: "ses_worker",
+    turnId: "trn_2",
+    createdAt: 2,
+  });
+  await nextTick();
+  assert.equal(reportReads(), before);
+
+  events.onEvent({
+    event: "TurnCompleted",
+    eventId: 3,
+    tenantId: "tnt_a",
+    sessionId: "ses_a",
+    turnId: "trn_3",
+    createdAt: 3,
+  });
+  await screen.findByText("1 of 2 done", undefined, WAIT);
+  await screen.findByText("In review", undefined, WAIT);
+  assert.ok(reportReads() > before);
 });

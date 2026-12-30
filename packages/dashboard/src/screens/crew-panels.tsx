@@ -11,13 +11,14 @@ import { ReadSection } from "../components/read-section";
 import { PersonaLink } from "../components/references";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
+import { Fold } from "../components/ui/fold";
 import { Input } from "../components/ui/input";
+import { Markdown } from "../components/ui/markdown";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink } from "../components/work-item";
 import { useTenantApi } from "../context";
 import { crewKeys, usePauseWork, useWorkItem } from "../crew-queries";
-import { CrewFold } from "./crew-fold";
 
 const PAUSE_MESSAGE_LIMIT = 500;
 
@@ -83,12 +84,14 @@ export const WorkPanel = ({
     <>
       {error !== null && <ProblemBlock error={error} onRetry={() => void refetch()} />}
       <ReadSection title="Goal" description="The work ends when this holds.">
-        <p className="text-sm whitespace-pre-line wrap-anywhere">{work.goal ?? "None"}</p>
+        <div className="text-sm wrap-anywhere">
+          <Markdown>{work.goal ?? "None"}</Markdown>
+        </div>
       </ReadSection>
       <ReadSection title="Plan" description="What the foreman reads each time a crew session reports back.">
-        <CrewFold lines={12} more="Show the whole plan" className="text-sm wrap-anywhere">
-          <p className="whitespace-pre-line">{work.prompt}</p>
-        </CrewFold>
+        <Fold lines={12} more="Show the whole plan" className="text-sm wrap-anywhere">
+          <Markdown>{work.prompt}</Markdown>
+        </Fold>
       </ReadSection>
       <ReadSection title="Status">
         <Facts

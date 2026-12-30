@@ -563,6 +563,23 @@ const staleSession = (tenantId: string, sessionId: string): InvalidateQueryFilte
   predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
 });
 
+const holdsForeman = (data: unknown, sessionId: string): boolean => {
+  if (typeof data !== "object" || data === null) return false;
+  if ("sessionId" in data && data.sessionId === sessionId) return true;
+  if (!("pages" in data) || !Array.isArray(data.pages)) return false;
+  return data.pages.some(
+    (page: unknown) =>
+      typeof page === "object" &&
+      page !== null &&
+      "items" in page &&
+      Array.isArray(page.items) &&
+      page.items.some(
+        (item: unknown) =>
+          typeof item === "object" && item !== null && "sessionId" in item && item.sessionId === sessionId,
+      ),
+  );
+};
+
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) {
     return [
@@ -580,6 +597,14 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if ("sessionId" in event) {
     return [
       { queryKey: crewKeys.workSessions(tenantId) },
+      ...(event.event === "TurnCompleted" || event.event === "TurnFailed"
+        ? [
+            {
+              queryKey: crewKeys.work(tenantId),
+              predicate: ({ state }: { state: { data: unknown } }) => holdsForeman(state.data, event.sessionId),
+            },
+          ]
+        : []),
       staleSession(tenantId, event.sessionId),
       ...("turnId" in event
         ? [

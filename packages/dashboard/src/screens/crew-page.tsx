@@ -12,6 +12,8 @@ import { SessionState } from "../components/session-lines";
 import { SessionLink } from "../components/session-link";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
+import { Fold } from "../components/ui/fold";
+import { Markdown } from "../components/ui/markdown";
 import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLabel, WorkItemLink } from "../components/work-item";
 import { useClock } from "../context";
@@ -32,7 +34,6 @@ import { cn } from "../lib";
 import { useArbiters, usePersonas } from "../queries";
 import { RightPanel } from "../shell/right-panel";
 import { failureLabel } from "../turn-failure";
-import { CrewFold } from "./crew-fold";
 import { RosterPanel, WorkPanel } from "./crew-panels";
 import { LeftEmpty } from "./crews";
 import { Progress, ReportedTasks } from "./work-report";
@@ -179,9 +180,9 @@ const Goal = ({ goal, folded }: { goal: string; folded: boolean }) => {
     );
   return (
     <div className={cn("max-w-3xl text-sm text-pretty wrap-anywhere", folded && "basis-full text-muted-foreground")}>
-      <CrewFold lines={4} more="Show the whole goal">
-        <p className="whitespace-pre-line">{goal}</p>
-      </CrewFold>
+      <Fold lines={4} more="Show the whole goal">
+        <Markdown>{goal}</Markdown>
+      </Fold>
     </div>
   );
 };
