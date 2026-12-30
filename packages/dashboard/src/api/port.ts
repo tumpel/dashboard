@@ -119,7 +119,7 @@ export type SessionStatus = Decoded<"SessionStatusPageSchema">["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 
 export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
-export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
+export type SessionListQuery = z.infer<typeof SessionListQuerySchema> & { archived?: boolean };
 export type Whoami = Decoded<"WhoamiWithEndpointSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;

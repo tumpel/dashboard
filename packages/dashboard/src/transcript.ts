@@ -15,8 +15,8 @@ export interface TranscriptView {
 export type TranscriptBlock =
   | { kind: "Prompt"; id: string; text: string; at: number }
   | { kind: "Steer"; id: string; text: string; at: number; state: Steer["state"] }
-  | { kind: "Agent"; id: string; texts: { id: string; text: string }[] }
-  | { kind: "Tool"; id: string; calls: { id: string; tool: string; argument: string }[] }
+  | { kind: "Agent"; id: string; at: number | undefined; texts: { id: string; text: string }[] }
+  | { kind: "Tool"; id: string; at: number | undefined; calls: { id: string; tool: string; argument: string }[] }
   | { kind: "Note"; id: string; text: string };
 
 export type Sender =
@@ -38,6 +38,12 @@ export const senderOf = (
   if (sentBy.kind === "Person") return sentBy.principalId === principalId ? "You" : "Another person";
   if (sentBy.kind === "Turn") return sentBy.sessionId === sessionId ? "This session" : "Another session";
   return sentBy.kind;
+};
+
+export const toolLabel = (tool: string): string => {
+  const [, server, name] = /^mcp__(.+?)__(.+)$/.exec(tool) ?? [];
+  if (server === undefined || name === undefined) return tool;
+  return name.startsWith(`${server}_`) ? name.slice(server.length + 1) : name;
 };
 
 export const EMPTY_TRANSCRIPT: TranscriptView = {
@@ -130,11 +136,11 @@ export const blocksOf = ({
       }
       if (part.kind === "Text") {
         if (last?.kind === "Agent") last.texts.push({ id, text: part.text });
-        else blocks.push({ kind: "Agent", id, texts: [{ id, text: part.text }] });
+        else blocks.push({ kind: "Agent", id, at: createdAt, texts: [{ id, text: part.text }] });
       }
       if (part.kind === "ToolCall") {
         if (last?.kind === "Tool") last.calls.push({ id, tool: part.tool, argument: part.argument });
-        else blocks.push({ kind: "Tool", id, calls: [{ id, tool: part.tool, argument: part.argument }] });
+        else blocks.push({ kind: "Tool", id, at: createdAt, calls: [{ id, tool: part.tool, argument: part.argument }] });
       }
     }
   }
