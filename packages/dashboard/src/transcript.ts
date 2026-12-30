@@ -89,7 +89,8 @@ export const timeSpent = (ms: number): string => {
   if (seconds < 60) return `${seconds} s`;
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const hours = `${Math.floor(minutes / 60)} h`;
+  return minutes % 60 === 0 ? hours : `${hours} ${minutes % 60} min`;
 };
 
 const steerBlock = ({ steerId, prompt, createdAt, state }: Steer): TranscriptBlock => ({

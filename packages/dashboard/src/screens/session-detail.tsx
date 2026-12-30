@@ -118,7 +118,7 @@ const OpenSession = ({
                       })
                     }
                   >
-                    <CodeXmlIcon aria-hidden /> <span className="max-desktop:sr-only">Raw lines</span>
+                    <CodeXmlIcon aria-hidden /> <span className="sr-only desktop:not-sr-only">Raw lines</span>
                   </Button>
                 )}
                 <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>

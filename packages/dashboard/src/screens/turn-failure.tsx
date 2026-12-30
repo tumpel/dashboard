@@ -117,8 +117,8 @@ export const StoppedNote = ({ turn, principalId }: { turn: TurnSummary; principa
     );
   };
   return (
-    <p className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+    <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
       <CircleStopIcon className="size-3.5 shrink-0" aria-hidden /> {text()}
-    </p>
+    </div>
   );
 };

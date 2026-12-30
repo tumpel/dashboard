@@ -95,6 +95,7 @@ const TurnItems = ({
   const { turnId, sessionId, createdAt, state } = turn;
   const sender = senderOf(turn.sender, { principalId, sessionId });
   const work = useMemo(() => turnWorkOf(turn), [turn]);
+  const connected = useLiveState().state === "Live";
   const finished = work !== undefined;
   const lines = transcript.data?.lines;
   const parts = useMemo(
@@ -138,7 +139,7 @@ const TurnItems = ({
               )}
             </MessageScrollerItem>
           )}
-          {show(parts.work.slice(from), state === "Running")}
+          {show(parts.work.slice(from), state === "Running" && connected)}
           {show(parts.answer)}
         </>
       ) : (
@@ -262,7 +263,7 @@ const Activity = ({ session, turn, now }: { session: SessionSummary; turn: TurnS
       ) : (
         <>
           <span className="size-2 rounded-full bg-faint" aria-hidden />
-          Reconnecting...
+          Reconnecting
         </>
       )}
     </div>

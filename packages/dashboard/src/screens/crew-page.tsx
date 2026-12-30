@@ -84,11 +84,11 @@ const OpenSessions = ({ tenantId, sessions }: { tenantId: string; sessions: Sess
               params={{ tenantId, sessionId: session.sessionId }}
               className="flex w-full items-center gap-3 rounded-md px-2.5 py-1.5 text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring max-sm:flex!"
             >
-              <span className="min-w-0 flex-1 truncate">{sessionLabel(session)}</span>
+              <span className="line-clamp-2 min-w-0 flex-1 leading-snug wrap-anywhere">{sessionLabel(session)}</span>
               <span className="shrink-0 text-xs">
                 <SessionState session={session} />
               </span>
-              <span className="w-16 shrink-0 text-right text-xs text-faint max-sm:hidden">
+              <span className="w-20 shrink-0 text-right text-xs whitespace-nowrap text-faint max-sm:hidden">
                 {relativeTime(session.updatedAt, now())}
               </span>
             </Link>
@@ -144,7 +144,7 @@ const Goal = ({ goal, folded }: { goal: string; folded: boolean }) => {
       </Button>
     );
   return (
-    <div className="max-w-3xl text-sm text-pretty text-muted-foreground wrap-anywhere">
+    <div className={cn("max-w-3xl text-sm text-pretty wrap-anywhere", folded && "text-muted-foreground")}>
       <Fold lines={4} more="Show the whole goal">
         <Markdown>{goal}</Markdown>
       </Fold>

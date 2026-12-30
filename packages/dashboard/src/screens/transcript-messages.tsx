@@ -67,7 +67,7 @@ const HEADER = "gap-2 max-sm:[&_a]:-my-3";
 const TimeOf = ({ at, now }: { at: number | undefined; now: number }) =>
   at !== undefined && (
     <time dateTime={new Date(at).toISOString()} title={formatTime(at)} className="shrink-0 font-normal text-faint">
-      {relativeTime(at, now)}
+      {relativeTime(Math.min(at, now), now)}
     </time>
   );
 
@@ -124,7 +124,7 @@ const DeliveredRow = ({ tenantId, delivered }: { tenantId: string; delivered: De
           {eventText(delivered)}
         </span>
         {sessionId !== undefined && (
-          <span className="flex min-w-0 text-xs text-muted-foreground">
+          <span className="text-xs text-pretty text-muted-foreground wrap-anywhere">
             <AboutSession tenantId={tenantId} sessionId={sessionId} />
           </span>
         )}

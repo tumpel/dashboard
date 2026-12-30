@@ -1,15 +1,20 @@
 import { Link } from "@tanstack/react-router";
 import type { SessionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
-import { useMembers } from "../queries";
+import { useMembers, useWhoami } from "../queries";
 import { TEXT_LINK, TriggerLink } from "./references";
 import { SessionNameLink } from "./session-name";
 
-const PersonLink = ({ tenantId, principalId }: { tenantId: string; principalId: string }) => (
-  <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
-    {useMembers(tenantId).data?.find((member) => member.principalId === principalId)?.email ?? "A person"}
-  </Link>
-);
+const PersonLink = ({ tenantId, principalId }: { tenantId: string; principalId: string }) => {
+  const me = useWhoami(tenantId).data?.principal.principalId;
+  const members = useMembers(tenantId).data;
+  if (principalId === me) return "You";
+  return (
+    <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
+      {members?.find((member) => member.principalId === principalId)?.email ?? "A person"}
+    </Link>
+  );
+};
 
 export const StartedBy = ({ tenantId, startedBy }: { tenantId: string; startedBy: SessionSummary["startedBy"] }) => {
   if (startedBy.kind === "Person") return <PersonLink tenantId={tenantId} principalId={startedBy.principalId} />;

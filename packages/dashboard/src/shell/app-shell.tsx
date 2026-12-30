@@ -376,8 +376,8 @@ export const AppShell = () => {
   return (
     <LiveProvider value={live}>
       <TooltipProvider delay={300}>
-        {!signedOut && <LiveNotice />}
         <div className="group/shell flex min-h-svh">
+          {!signedOut && <LiveNotice />}
           <aside
             className={cn(
               "sticky top-0 hidden h-svh shrink-0 flex-col gap-6 overflow-y-auto px-3 py-5 transition-[width] duration-200 md:flex",

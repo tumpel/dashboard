@@ -4,7 +4,6 @@ import { useForeman } from "../crew-queries";
 import { sessionLabel } from "../fleet";
 import { TEXT_LINK } from "./references";
 import { Skeleton } from "./ui/skeleton";
-import { WorkItemLabel } from "./work-item";
 
 export const SessionNameLink = ({
   tenantId,
@@ -40,11 +39,5 @@ export const AboutSession = ({ tenantId, sessionId }: { tenantId: string; sessio
   const session = useForeman(tenantId, sessionId);
   if (session.isPending) return <Skeleton className="my-0.5 h-3 w-32" />;
   if (session.data === undefined) return "Deleted session";
-  const { spineItem } = session.data;
-  return (
-    <>
-      <span className={spineItem === undefined ? "truncate" : "shrink-0 pr-2"}>{sessionLabel(session.data)}</span>
-      {spineItem !== undefined && <WorkItemLabel address={spineItem} />}
-    </>
-  );
+  return sessionLabel(session.data);
 };
