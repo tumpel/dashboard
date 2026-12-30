@@ -54,7 +54,7 @@ test("the hint follows the turn that needs the most memory", () => {
 
 test("the box of now is the one the session has, not the box of an older turn", () => {
   const view = (state: string, items: TurnSummary[]) =>
-    ({ session: { state, boxId: "box_b" }, turns: { items } }) as Pick<SessionView, "session" | "turns">;
+    ({ session: { state, boxId: "box_b" }, turns: { items, nextCursor: null } }) as Pick<SessionView, "session" | "turns">;
   const older = turn(900, 2048);
   const newer = turn(900, 4096, { boxId: "box_b" });
   assert.equal(boxNowMib(view("Idle", [newer, older])), 4096);
