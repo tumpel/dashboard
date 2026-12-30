@@ -729,9 +729,11 @@ const TriggerEditor = ({
                 label={titleRequired ? "Session title" : "Session title (optional)"}
                 error={titleError}
                 hint={
-                  scheduling
-                    ? "What every run is called. Leave empty to show the first line of the prompt."
-                    : "What each session is called, such as Review {{pull_request.title}}. Without one, or when the event lacks a field, the first line of the prompt shows."
+                  titleRequired
+                    ? "What every session this trigger starts is called. You can change it, but not remove it."
+                    : scheduling
+                      ? "What every run is called. Without one, the first line of the prompt shows."
+                      : "What each session is called, such as Review {{pull_request.title}}. Without one, or when the event lacks a field, the first line of the prompt shows."
                 }
               >
                 <Input
