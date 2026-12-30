@@ -26,7 +26,6 @@ import type {
   SessionView,
   TenantEvent,
   TriggerSummary,
-  TurnSummary,
 } from "./api/port.ts";
 import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
@@ -44,17 +43,9 @@ import {
   sessionListOptions,
   sessionOptions,
 } from "./session-list.ts";
-import { addOlderTurns, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
+import { addOlderTurns, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
-import { EMPTY_TRANSCRIPT } from "./transcript.ts";
-import {
-  isTranscriptKey,
-  steersKey,
-  steersOptions,
-  transcriptOptions,
-  turnOptions,
-  turnTranscriptsKey,
-} from "./transcript-queries.ts";
+import { isTranscriptKey, steersKey, steersOptions, turnOptions, turnTranscriptsKey } from "./transcript-queries.ts";
 import { isRefusal, readKeptEvents } from "./triggers.ts";
 
 export const keys = {
@@ -256,30 +247,6 @@ const useWholeList = <T>(
 export const useSteers = (tenantId: string, turnId: string | undefined) => {
   const api = useTenantApi(tenantId);
   return useQuery({ ...steersOptions(api, tenantId, turnId ?? ""), enabled: turnId !== undefined });
-};
-
-export const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
-  const api = useTenantApi(tenantId);
-  const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });
-  const steers = useQueries({
-    queries: compact
-      ? turns.map((turn) => ({
-          ...steersOptions(api, tenantId, turn.turnId),
-          ...(turn.state === "Offered" && { enabled: false, initialData: [] }),
-        }))
-      : [],
-  });
-  const transcripts = useQueries({
-    queries: turns.map((turn) => ({
-      ...transcriptOptions(api, tenantId, sessionId, turn.turnId, compact),
-      ...(mayNeverHaveRun(turn) && { enabled: false, initialData: { ...EMPTY_TRANSCRIPT, drained: true } }),
-    })),
-  });
-  return turns.flatMap((_, index) => {
-    const [prompt, transcript] = [prompts[index], transcripts[index]];
-    if (prompt === undefined || transcript === undefined) return [];
-    return [{ prompt, steers: steers[index], transcript }];
-  });
 };
 
 export const useTurn = (tenantId: string, turnId: string) => {
