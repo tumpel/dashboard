@@ -7,21 +7,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type {
-  CrewPage,
-  SessionPage,
-  Subscription,
-  SubscriptionPage,
-  SubscriptionState,
-  SubscriptionSummary,
-} from "./api/port.ts";
+import type { CrewPage, Subscription, SubscriptionPage, SubscriptionState } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
+import { orderOpenWork } from "./crew-work.ts";
 import { sessionKey } from "./session-list.ts";
 
 const CREW_PAGE_SIZE = 20;
 const WORK_PAGE_SIZE = 10;
 
-export type WorkFilter = Exclude<SubscriptionState, "Unrecognised">;
+type WorkState = Exclude<SubscriptionState, "Unrecognised">;
 
 export const crewKeys = {
   crews: (tenantId: string) => [tenantId, "crews"] as const,
@@ -29,7 +23,7 @@ export const crewKeys = {
   found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
   work: (tenantId: string) => [tenantId, "work"] as const,
   crewWork: (tenantId: string, crewId: string | undefined) => [tenantId, "work", "crew", crewId] as const,
-  workOf: (tenantId: string, crewId: string, state: WorkFilter) => [tenantId, "work", "crew", crewId, state] as const,
+  workOf: (tenantId: string, crewId: string, state: WorkState) => [tenantId, "work", "crew", crewId, state] as const,
   workItem: (tenantId: string, subscriptionId: string) => [tenantId, "work", "item", subscriptionId] as const,
   workSessions: (tenantId: string) => [tenantId, "workSessions"] as const,
   workSessionsOf: (tenantId: string, crewTags: readonly string[]) => [tenantId, "workSessions", crewTags] as const,
@@ -53,7 +47,7 @@ export const useCrew = (tenantId: string, crewId: string) => {
   return useQuery({ queryKey: crewKeys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
 };
 
-export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter, enabled = true) => {
+export const useCrewWork = (tenantId: string, crewId: string, state: WorkState, enabled = true) => {
   const api = useTenantApi(tenantId);
   return useInfiniteQuery({
     queryKey: crewKeys.workOf(tenantId, crewId, state),
@@ -65,11 +59,16 @@ export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter,
   });
 };
 
-export const useOpenWork = (tenantId: string, crewId: string) => {
-  const active = useCrewWork(tenantId, crewId, "Active");
-  const noneActive = active.data?.length === 0;
-  const paused = useCrewWork(tenantId, crewId, "Paused", noneActive);
-  return noneActive ? paused : active;
+export const useOpenWork = (tenantId: string, crewId: string, enabled = true) => {
+  const paused = useCrewWork(tenantId, crewId, "Paused", enabled);
+  const active = useCrewWork(tenantId, crewId, "Active", enabled);
+  const lists = [paused, active];
+  return {
+    lists,
+    failed: lists.find((list) => list.isError && list.data === undefined),
+    data: paused.data === undefined || active.data === undefined ? undefined : orderOpenWork(paused.data, active.data),
+    more: lists.some((list) => list.hasNextPage),
+  };
 };
 
 export const useWorkItem = (tenantId: string, subscriptionId: string) => {
@@ -80,15 +79,12 @@ export const useWorkItem = (tenantId: string, subscriptionId: string) => {
   });
 };
 
-export const useWorkSessions = (tenantId: string, { crewTags, sessionId }: SubscriptionSummary) => {
+export const useWorkSessions = (tenantId: string, crewTags: readonly string[], enabled = true) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery({
+  return useQuery({
     queryKey: crewKeys.workSessionsOf(tenantId, crewTags),
-    initialPageParam: undefined as string | undefined,
-    queryFn: crewTags.length === 0 ? skipToken : ({ pageParam: after }) => api.listSessions({ tag: crewTags, after }),
-    getNextPageParam: (page) => page.nextCursor,
-    select: (data: InfiniteData<SessionPage>) =>
-      data.pages.flatMap((page) => page.items).filter((session) => session.sessionId !== sessionId),
+    queryFn:
+      enabled && crewTags.length > 0 ? () => api.listSessions({ tag: [...crewTags], archived: false }) : skipToken,
   });
 };
 

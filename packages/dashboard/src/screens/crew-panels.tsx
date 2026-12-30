@@ -17,6 +17,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink } from "../components/work-item";
 import { useTenantApi } from "../context";
 import { crewKeys, usePauseWork, useWorkItem } from "../crew-queries";
+import { CrewFold } from "./crew-fold";
 
 const PAUSE_MESSAGE_LIMIT = 500;
 
@@ -36,7 +37,7 @@ const PauseForm = ({ tenantId, subscriptionId }: { tenantId: string; subscriptio
   const pause = usePauseWork(
     tenantId,
     subscriptionId,
-    () => void navigate({ to: ".", search: (search) => ({ ...search, work: ["Paused"] }), hash: true }),
+    () => void navigate({ to: ".", search: (search) => ({ ...search, work: [] }), hash: true }),
   );
   const typed = message.trim();
   return (
@@ -82,10 +83,12 @@ export const WorkPanel = ({
     <>
       {error !== null && <ProblemBlock error={error} onRetry={() => void refetch()} />}
       <ReadSection title="Goal" description="The work ends when this holds.">
-        <p className="text-sm whitespace-pre-line wrap-anywhere">{work.goal}</p>
+        <p className="text-sm whitespace-pre-line wrap-anywhere">{work.goal ?? "None"}</p>
       </ReadSection>
       <ReadSection title="Plan" description="What the foreman reads each time a crew session reports back.">
-        <p className="text-sm whitespace-pre-line wrap-anywhere">{work.prompt}</p>
+        <CrewFold lines={12} more="Show the whole plan" className="text-sm wrap-anywhere">
+          <p className="whitespace-pre-line">{work.prompt}</p>
+        </CrewFold>
       </ReadSection>
       <ReadSection title="Status">
         <Facts
@@ -181,9 +184,9 @@ export const RosterPanel = ({
 }) => (
   <>
     <ReadSection title="Foreman" description="Leads the crew and hands out the work.">
-      <p className="text-sm">
+      <div className="text-sm">
         <PersonaLink tenantId={tenantId} personaId={crew.foremanPersonaId} />
-      </p>
+      </div>
     </ReadSection>
     <ReadSection
       title="Members"

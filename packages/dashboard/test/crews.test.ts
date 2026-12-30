@@ -43,7 +43,7 @@ const open = async (t: TestContext, path: string, answers: Answers): Promise<str
     const route = `${request.method} ${url.pathname}`;
     let sent = "";
     for await (const chunk of request) sent += chunk;
-    requests.push(route);
+    requests.push(`${route}${url.search}`);
     const [status, body] = answers[route]?.(url, sent) ?? [
       404,
       { code: "NotFound", title: route, detail: "", fix: "" },
@@ -68,13 +68,14 @@ const open = async (t: TestContext, path: string, answers: Answers): Promise<str
 
 after(() => unregisterDom());
 
-test("an old crew link opens the crew's work, and a pause moves the work to Paused", async (t) => {
+test("an old crew link opens Open work, and pausing keeps the work on Open work", async (t) => {
   const goal = "Every release issue is closed.";
   let stored: Record<string, unknown> = { ...work, goal };
-  await open(t, "/t/tnt_a/personas/crews/crw_a", {
+  await open(t, "/t/tnt_a/personas/crews/crw_a?work=Paused", {
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => [200, page(url.searchParams.get("state") === stored.state ? [stored] : [])],
     "GET /v1/subscriptions/sub_a": () => [200, { ...stored, prompt: "Close them one by one." }],
+    "GET /v1/sessions": () => [200, page([])],
     "POST /v1/subscriptions/sub_a/pause": (_url, body) => {
       const reason = { kind: "ByRequest", message: JSON.parse(body).message };
       stored = { ...stored, state: "Paused", reason, pausedAt: new Date().toISOString() };
@@ -82,30 +83,88 @@ test("an old crew link opens the crew's work, and a pause moves the work to Paus
     },
   });
 
-  fireEvent.click(
-    within(await screen.findByRole("article", { name: goal }, WAIT)).getByRole("button", { name: "Details" }),
-  );
+  const article = await screen.findByRole("article", { name: goal }, WAIT);
+  fireEvent.click(within(article).getByRole("button", { name: `Unfold ${goal}` }));
+  fireEvent.click(await screen.findByRole("button", { name: "Details" }, WAIT));
   fireEvent.input(await screen.findByLabelText("Why you pause it", undefined, WAIT), {
     target: { value: "Which issue goes first?" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Pause the work" }));
 
   await waitFor(() => {
-    within(screen.getByRole("dialog", { name: "Work" })).getByText("Which issue goes first?");
-    screen.getByRole("button", { name: "Paused", pressed: true, hidden: true });
-    screen.getByRole("article", { name: goal, hidden: true });
+    const dialog = screen.getByRole("dialog", { name: "Work" });
+    within(dialog).getByText("Which issue goes first?");
+    within(dialog).getByText("Paused");
+    screen.getByRole("button", { name: "Open work", pressed: true, hidden: true });
+    within(screen.getByRole("article", { name: "Work started 3 hr. ago", hidden: true })).getByText("Paused");
   }, WAIT);
 });
 
-test("work without a goal shows when it started, and without crew tags it lists no sessions", async (t) => {
-  const requests = await open(t, "/t/tnt_a/crews/crw_a", {
+test("work without crew tags lists no sessions, and open work with tags asks for non-archived sessions", async (t) => {
+  const withoutTags = await open(t, "/t/tnt_a/crews/crw_a", {
     "GET /v1/crews/crw_a": () => [200, crew],
-    "GET /v1/subscriptions": () => [200, page([{ ...work, crewTags: [] }])],
+    "GET /v1/subscriptions": (url) => [
+      200,
+      page(url.searchParams.get("state") === "Active" ? [{ ...work, crewTags: [] }] : []),
+    ],
   });
 
   await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
-  screen.getByText("The foreman has started no session yet.");
-  assert.equal(requests.includes("GET /v1/sessions"), false);
+  assert.equal(
+    withoutTags.some((request) => request.startsWith("GET /v1/sessions")),
+    false,
+  );
+});
+
+test("open work queries archived=false without failed, and ended work lists no sessions", async (t) => {
+  const openRequests = await open(t, "/t/tnt_a/crews/crw_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": (url) => [200, page(url.searchParams.get("state") === "Active" ? [work] : [])],
+    "GET /v1/sessions": () => [200, page([])],
+  });
+
+  await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
+  const sessionCalls = openRequests.filter((request) => request.startsWith("GET /v1/sessions"));
+  assert.equal(sessionCalls.length, 1);
+  const [firstCall] = sessionCalls;
+  assert.ok(firstCall !== undefined);
+  const query = new URL(firstCall.slice("GET ".length), "http://127.0.0.1").searchParams;
+  assert.equal(query.get("archived"), "false");
+  assert.equal(query.get("failed"), null);
+  assert.deepEqual(query.getAll("tag"), ["crew:a"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Ended" }));
+  await screen.findByText("No ended work", undefined, WAIT);
+  assert.equal(openRequests.filter((request) => request.startsWith("GET /v1/sessions")).length, 1);
+});
+
+test("the crew list shows paused work first, at most three items, and how many more exist", async (t) => {
+  const paused = {
+    ...work,
+    subscriptionId: "sub_paused",
+    goal: "First paused work",
+    state: "Paused",
+    reason: { kind: "CrewFailing" },
+    pausedAt: "2026-12-30T10:00:00Z",
+  };
+  const active = [1, 2, 3, 4].map((number) => ({
+    ...work,
+    subscriptionId: `sub_active_${number}`,
+    goal: `Active work ${number}`,
+    state: "Active",
+  }));
+  await open(t, "/t/tnt_a/crews", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/subscriptions": (url) => [200, page(url.searchParams.get("state") === "Paused" ? [paused] : active)],
+  });
+
+  await screen.findByText("First paused work", undefined, WAIT);
+  screen.getByText("Active work 1");
+  screen.getByText("Active work 2");
+  assert.equal(screen.queryByText("Active work 3"), null);
+  screen.getByText("and 2 more");
+  const links = screen.getAllByRole("link", { name: /work/i });
+  assert.equal(links[0]?.getAttribute("href")?.endsWith("#sub_paused"), true);
 });
 
 for (const { key, title } of [

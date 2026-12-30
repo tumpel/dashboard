@@ -1,4 +1,3 @@
-import { SubscriptionStateSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import {
   ApiFailure,
@@ -7,24 +6,79 @@ import {
   type SubscriptionEndReason,
   type SubscriptionPauseReason,
   type SubscriptionSummary,
+  type WorkProgress,
+  type WorkTask,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
-import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
 import type { SessionEvent } from "./smart-subscriptions.ts";
+import { failureLabel } from "./turn-failure.ts";
 
-export const WORK_FILTERS = SubscriptionStateSchema.options;
+export const WORK_FILTERS = ["Open", "Ended"] as const;
+export type WorkFilter = (typeof WORK_FILTERS)[number];
 
 export const CrewsSearchSchema = z.object({
   search: z.array(z.string()).catch([]).default([]),
-  work: z.array(SubscriptionStateSchema).catch([]).default([]),
+  work: z.array(z.enum(WORK_FILTERS)).catch([]).default([]),
 });
 
-export const workFilterOf = ({ state }: SubscriptionSummary): WorkFilter =>
-  state === "Unrecognised" ? "Active" : state;
-
 export const workTitle = (work: SubscriptionSummary, now: number): string =>
-  work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
+  work.progress?.title ?? work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
+
+export const orderOpenWork = (
+  paused: readonly SubscriptionSummary[],
+  active: readonly SubscriptionSummary[],
+): SubscriptionSummary[] => {
+  const seen = new Set(paused.map(({ subscriptionId }) => subscriptionId));
+  return [...paused, ...active.filter(({ subscriptionId }) => !seen.has(subscriptionId))];
+};
+
+export const isFailedWorkSession = (session: SessionSummary): boolean =>
+  session.state === "Failed" || failureLabel(session) !== undefined;
+
+export const partitionWorkSessions = (
+  sessions: readonly SessionSummary[],
+  foremanSessionId: string,
+): { failed: SessionSummary[]; open: SessionSummary[] } => {
+  const failed: SessionSummary[] = [];
+  const open: SessionSummary[] = [];
+  for (const session of sessions) {
+    if (isFailedWorkSession(session)) failed.push(session);
+    else if (session.sessionId !== foremanSessionId) open.push(session);
+  }
+  return { failed, open };
+};
+
+export const workStandsOpen = (work: SubscriptionSummary, landed: boolean, failedCount: number): boolean =>
+  landed || work.state === "Paused" || failedCount > 0;
+
+export const foremanLabel =
+  (workTitleText: string | undefined) =>
+  (title: string): string => {
+    if (workTitleText === undefined) return `Foreman: ${title}`;
+    const [own, work] = [title.toLowerCase(), workTitleText.toLowerCase()];
+    return work !== "" && (own.includes(work) || work.includes(own)) ? "Open foreman" : `Foreman: ${title}`;
+  };
+
+export const progressText = ({ done, total, blocked }: WorkProgress): string => {
+  if (total === 0) return "No tasks yet";
+  return blocked === 0 ? `${done} of ${total} done` : `${done} of ${total} done, ${blocked} blocked`;
+};
+
+const TASK_ORDER: readonly WorkTask["state"][] = ["Blocked", "Open", "Unrecognised", "Done"];
+const SHOWN_WITHOUT_FOLD = 5;
+const DONE_SHOWN = 2;
+
+export const orderTasks = (tasks: readonly WorkTask[]): WorkTask[] =>
+  TASK_ORDER.flatMap((state) => tasks.filter((task) => task.state === state));
+
+export const visibleTasks = (tasks: readonly WorkTask[], ended: boolean): { shown: WorkTask[]; hidden: number } => {
+  const waiting = tasks.filter(({ state }) => state !== "Done").length;
+  const folds = tasks.length > SHOWN_WITHOUT_FOLD && tasks.length > waiting + DONE_SHOWN;
+  if (!folds) return { shown: [...tasks], hidden: 0 };
+  const limit = ended ? 0 : waiting + DONE_SHOWN;
+  return { shown: tasks.slice(0, limit), hidden: tasks.length - limit };
+};
 
 export const cannotListByCrew = (error: unknown): boolean => {
   if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") return false;
