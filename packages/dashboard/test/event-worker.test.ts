@@ -354,6 +354,8 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
   await setImmediate();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   firstSocket.close();
+  await setImmediate();
+  t.mock.timers.tick(1_000);
   await slow.started.promise;
   t.mock.timers.tick(5_000);
   await setImmediate();
@@ -363,7 +365,7 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
   assert.equal(tabs.sockets.length, 1);
 
   const next = tabs.nextSocket();
-  t.mock.timers.tick(1_000);
+  t.mock.timers.tick(2_000);
   const replacement = await next;
   assert.deepEqual(replacement.protocols, firstSocket.protocols);
   replacement.receive({ event: "EventsReady", lastEventId: 1 });
@@ -434,13 +436,15 @@ test("the worker retries on the remaining tab when the token tab closes", async 
 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   first.close();
+  await setImmediate();
+  t.mock.timers.tick(1_000);
   await slow.started.promise;
   tokenTab.dispatchEvent(new Event("pagehide"));
   t.mock.timers.tick(5_000);
   await setImmediate();
 
   const next = tabs.nextSocket();
-  t.mock.timers.tick(1_000);
+  t.mock.timers.tick(2_000);
   const replacement = await next;
   assert.deepEqual(replacement.protocols, first.protocols);
   replacement.receive({ event: "EventsReady", lastEventId: 1 });

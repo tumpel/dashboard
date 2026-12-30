@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { PlayIcon } from "lucide-react";
+import { useCallback, useState } from "react";
 import { problemCode } from "../api/port";
 import { useClock } from "../context";
 import { useResumeWork } from "../crew-queries";
 import { ANSWER_HASH, useCrewTrail } from "../crew-trail";
-import { answeredAt, isQuestion, type PausedWork, pauseWording } from "../crew-work";
+import { type PausedWork, pauseWording } from "../crew-work";
 import { relativeTime } from "../fleet";
 import { cn } from "../lib";
-import { useSession, useSessionEvents, useSteers } from "../queries";
+import { usePause, useSession } from "../queries";
 import { ProblemBlock } from "./problem-block";
 import { SessionLink } from "./session-link";
 import { StateLabel } from "./state-label";
@@ -35,19 +36,20 @@ export const ForemanLink = ({
   );
 };
 
-const usePauseNote = (tenantId: string, work: PausedWork) => {
-  const byRequest = work.reason.kind === "ByRequest";
-  const events = useSessionEvents(tenantId, work.sessionId, byRequest);
-  const question = byRequest && (events.isError || isQuestion(work, events.data ?? []));
-  const foreman = useSession(tenantId, work.sessionId);
-  const steers = useSteers(tenantId, question ? foreman.data?.lastTurn.turnId : undefined);
-  const { title, detail } = pauseWording(work.reason);
-  const at = Date.parse(work.pausedAt);
-  if (!question) return { loading: events.isLoading, title, detail, at, state: "Paused" } as const;
-  const loading = foreman.isPending || steers.isLoading;
-  const answered = foreman.data === undefined ? undefined : answeredAt(work, foreman.data, steers.data ?? []);
-  if (answered === undefined) return { loading, title: "The crew waits for you", detail, at, state: "Asks" } as const;
-  return { loading, title: "Answered", detail, at: answered, state: "Answered" } as const;
+const useOnScreen = () => {
+  const [onScreen, setOnScreen] = useState(false);
+  const watch = useCallback((element: HTMLElement | null) => {
+    if (element === null) return;
+    const observer = new IntersectionObserver((entries) => setOnScreen(entries.at(-1)?.isIntersecting === true));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { onScreen, watch };
+};
+
+const QUESTION_WORDING = {
+  Unanswered: { title: "The crew waits for you", resume: "Resume without an answer" },
+  Unknown: { title: "The crew asked you a question", resume: "Resume" },
 };
 
 export const PausedNote = ({
@@ -62,28 +64,36 @@ export const PausedNote = ({
   const now = useClock();
   const trail = useCrewTrail(work.subscriptionId);
   const resume = useResumeWork(tenantId, work.subscriptionId);
-  const { loading, title, detail, at, state } = usePauseNote(tenantId, work);
-  if (loading) return <Skeleton className={cn("h-32 w-full", className)} />;
-  const asks = state === "Asks";
-  const resumeLabel = asks ? "Resume without an answer" : "Resume";
+  const { onScreen, watch } = useOnScreen();
+  const pause = usePause(tenantId, work, onScreen);
+  if (work.reason.kind === "ByRequest" && pause.isPending)
+    return <Skeleton ref={watch} className={cn("h-32 w-full", className)} />;
+  const read = pause.isError ? undefined : pause.data;
+  const answered = read?.kind === "Answered" ? read : undefined;
+  const question = read?.kind === "Unanswered" || read?.kind === "Unknown" ? QUESTION_WORDING[read.kind] : undefined;
+  const { title, detail } = pauseWording(work.reason);
   return (
     <Alert
+      ref={watch}
       className={cn(
         "gap-1 border-transparent bg-[color-mix(in_srgb,var(--fabric-warn)_10%,var(--fabric-surface))] px-3.5 py-3",
         className,
       )}
     >
       <AlertTitle>
-        {title} <span className="font-normal text-muted-foreground">{relativeTime(at, now())}</span>
+        {answered ? "Answered" : (question?.title ?? title)}{" "}
+        <span className="font-normal text-muted-foreground">
+          {relativeTime(answered?.at ?? Date.parse(work.pausedAt), now())}
+        </span>
       </AlertTitle>
-      <AlertDescription className={cn("text-pretty wrap-anywhere", state !== "Answered" && "text-foreground")}>
+      <AlertDescription className={cn("text-pretty wrap-anywhere", answered === undefined && "text-foreground")}>
         {detail}
       </AlertDescription>
-      {state === "Answered" && (
+      {answered !== undefined && (
         <p className="text-pretty">The answer went to the foreman. The work goes on when you resume it.</p>
       )}
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {asks && (
+        {question !== undefined && (
           <Button
             nativeButton={false}
             render={
@@ -98,10 +108,16 @@ export const PausedNote = ({
             Answer
           </Button>
         )}
-        <Button variant={asks ? "secondary" : "default"} disabled={resume.isPending} onClick={() => resume.mutate()}>
-          {!asks && <PlayIcon aria-hidden />} {resume.isPending ? "Resuming..." : resumeLabel}
+        <Button
+          variant={question === undefined ? "default" : "secondary"}
+          disabled={resume.isPending}
+          onClick={() => resume.mutate()}
+        >
+          {question === undefined && <PlayIcon aria-hidden />}{" "}
+          {resume.isPending ? "Resuming..." : (question?.resume ?? "Resume")}
         </Button>
       </div>
+      {pause.isError && <ProblemBlock className="mt-1.5" error={pause.error} onRetry={() => void pause.refetch()} />}
       {resume.isError && <ProblemBlock className="mt-1.5" error={resume.error} />}
     </Alert>
   );

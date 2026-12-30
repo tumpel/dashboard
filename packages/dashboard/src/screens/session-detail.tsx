@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
 import { ranOutAt } from "../box-memory";
 import { DismissibleAlert } from "../components/dismissible-alert";
-import { ItemHeader } from "../components/item-header";
+import { BackLink, ItemHeader } from "../components/item-header";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLink, RepositoryLink } from "../components/references";
 import { SessionState } from "../components/session-lines";
@@ -222,10 +222,12 @@ export const SessionDetailScreen = ({
   const view = useSessionView(tenantId, sessionId);
   const catalog = useHarnessCatalog(tenantId, Number.POSITIVE_INFINITY);
   const filters = useSearch({ from: LIST_ROUTE });
+  const back = <BackLink back="Sessions" link={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />} />;
   const failed = [view, catalog].find((read) => read.isError && read.data === undefined);
   if (failed !== undefined) {
     return (
-      <div className="px-4 pt-3 md:px-8 md:pt-6">
+      <div className="grid gap-3 px-4 pt-3 md:px-8 md:pt-6">
+        {back}
         <ProblemBlock
           error={failed.error}
           onRetry={() => void failed.refetch()}
@@ -233,6 +235,7 @@ export const SessionDetailScreen = ({
             <Button
               size="sm"
               variant="outline"
+              className="hidden desktop:inline-flex"
               nativeButton={false}
               render={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
             >
@@ -246,6 +249,7 @@ export const SessionDetailScreen = ({
   if (view.data === undefined || catalog.data === undefined) {
     return (
       <div aria-busy className="grid gap-3 px-4 pt-2 md:px-8 md:pt-6">
+        {back}
         <Skeleton className="h-8 w-1/2" />
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-64 max-w-4xl" />

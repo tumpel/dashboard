@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { answeredForeman, crewApi } from "./crew-fixtures";
+import { answeredTurns, crewApi } from "./crew-fixtures";
 import { problem, StoryApp, tenantPath } from "./harness";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
@@ -20,12 +20,51 @@ export const BusyCrew: Story = { args: { path: tenantPath("/crews/crw_shop") } }
 export const BusyCrew390Px: Story = { args: BusyCrew.args, globals: MOBILE };
 
 export const AnsweredWork: Story = {
-  args: { path: tenantPath("/crews/crw_shop"), api: crewApi({ overrides: { getSession: answeredForeman } }) },
+  args: { path: tenantPath("/crews/crw_shop"), api: crewApi({ overrides: { listOlderTurns: answeredTurns } }) },
 };
 export const AnsweredWork390Px: Story = { args: AnsweredWork.args, globals: MOBILE };
 
+export const UnreadPause: Story = {
+  args: {
+    path: tenantPath("/crews/crw_shop"),
+    api: crewApi({
+      overrides: {
+        listOlderTurns: () =>
+          Promise.reject(problem(429, "RateLimited", "Too many requests", "Wait a minute.", "Try again")),
+      },
+    }),
+  },
+};
+export const UnreadPause390Px: Story = { args: UnreadPause.args, globals: MOBILE };
+
 export const OneWork: Story = { args: { path: tenantPath("/crews/crw_shop#sub_sizes") } };
 export const OneWork390Px: Story = { args: OneWork.args, globals: MOBILE };
+
+export const LinkedEndedWork: Story = { args: { path: tenantPath("/crews/crw_shop#sub_phone") } };
+export const LinkedEndedWork390Px: Story = { args: LinkedEndedWork.args, globals: MOBILE };
+
+export const FailedSessionsReadError: Story = {
+  args: {
+    path: tenantPath("/crews/crw_shop"),
+    api: crewApi({
+      overrides: {
+        listSessions: async (query) => {
+          if ((query.tag ?? []).length === 0 && query.failed === true) {
+            throw problem(
+              500,
+              "StorageFailed",
+              "Failed sessions could not be read",
+              "The control plane could not list failed sessions.",
+              "Retry in a moment.",
+            );
+          }
+          return crewApi().listSessions(query);
+        },
+      },
+    }),
+  },
+};
+export const FailedSessionsReadError390Px: Story = { args: FailedSessionsReadError.args, globals: MOBILE };
 
 export const FailingCrew: Story = { args: { path: tenantPath("/crews/crw_docs") } };
 export const FailingCrew390Px: Story = { args: FailingCrew.args, globals: MOBILE };

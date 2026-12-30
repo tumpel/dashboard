@@ -543,10 +543,29 @@ const summaryOf = ({ report, ...work }: Subscription): SubscriptionSummary => {
   return progress === undefined ? work : { ...work, progress };
 };
 
-export const answeredForeman: TumpelApi["getSession"] = async (sessionId) => {
-  const foreman = ALL_SESSIONS.find((item) => item.sessionId === sessionId) ?? SESSION;
+export const answeredTurns: TumpelApi["listOlderTurns"] = async (sessionId) => {
+  const at = NOW - 2 * MINUTE;
   const sender = { kind: "Person" as const, principalId: "prn_placeholder01" };
-  return { ...foreman, lastTurn: { ...foreman.lastTurn, sender, createdAt: NOW - 2 * MINUTE } };
+  return {
+    items: [{ ...SESSION.lastTurn, turnId: "trn_answer", sessionId, sender, createdAt: at, updatedAt: at }],
+    nextCursor: null,
+  };
+};
+
+const askingTurns: TumpelApi["listOlderTurns"] = async (sessionId) => {
+  if (sessionId !== ASKED.sessionId) return { items: [], nextCursor: null };
+  return {
+    items: [
+      {
+        ...SESSION.lastTurn,
+        turnId: "trn_asking",
+        sessionId,
+        createdAt: NOW - 40 * MINUTE,
+        updatedAt: NOW - 35 * MINUTE,
+      },
+    ],
+    nextCursor: null,
+  };
 };
 
 export const crewApi = ({
@@ -611,6 +630,8 @@ export const crewApi = ({
       sessionId === ASKED.sessionId && afterEventId < ASKED.eventId
         ? { events: [ASKED], lastEventId: ASKED.eventId }
         : { events: [], lastEventId: afterEventId },
+    listOlderTurns: askingTurns,
+    listSteers: async () => [],
     pauseSubscription: async (subscriptionId, message) =>
       store({
         ...findWork(subscriptionId),

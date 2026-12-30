@@ -15,6 +15,7 @@ import { useClock } from "../context";
 import { useCrews, useOpenWork } from "../crew-queries";
 import { workTitle } from "../crew-work";
 import { cn } from "../lib";
+import { ProgressCounts } from "./work-report";
 
 const SEARCH_LIMIT = 200;
 const WORK_SHOWN = 3;
@@ -81,12 +82,7 @@ const OpenWorkLink = ({ tenantId, crewId, work }: { tenantId: string; crewId: st
         <span className="line-clamp-2 leading-snug text-pretty wrap-anywhere">{workTitle(work, now())}</span>
         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <StateLabel state={work.state} />
-          {progress !== undefined && (
-            <span className="truncate tabular-nums">
-              {progress.total === 0 ? "No tasks yet" : `${progress.done} of ${progress.total} done`}
-              {progress.blocked > 0 && <span className="text-destructive">, {progress.blocked} blocked</span>}
-            </span>
-          )}
+          {progress !== undefined && <ProgressCounts progress={progress} className="truncate tabular-nums" />}
           {progress === undefined && work.spineItem !== undefined && <WorkItemLabel address={work.spineItem} />}
         </span>
       </CrewPageLink>

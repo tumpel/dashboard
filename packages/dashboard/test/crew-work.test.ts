@@ -1,60 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SubscriptionSummary, WorkTask } from "../src/api/port.ts";
+import { QueryClient } from "@tanstack/react-query";
+import type { WorkTask } from "../src/api/port.ts";
 import {
   CrewsSearchSchema,
+  crewKeys,
+  failedSessionsOf,
   foremanLabel,
   orderOpenWork,
   orderTasks,
+  progressParts,
   progressText,
+  staleWorkOf,
   visibleTasks,
   workStandsOpen,
   workTitle,
 } from "../src/crew-work.ts";
 
-const baseWork = {
-  tenantId: "tnt_a",
-  sessionId: "ses_foreman",
-  events: ["TurnCompleted" as const],
-  crewTags: ["crew:a"],
-  expiresAt: "2099-01-01T00:00:00Z",
-  cursorEventId: 0,
-  crewFailuresInARow: 0,
-  deliveryFailuresInARow: 0,
-  createdAt: 1_000,
-  updatedAt: 1_000,
-};
-
-const activeWork = (
-  subscriptionId: string,
-  extra: Partial<Extract<SubscriptionSummary, { state: "Active" }>> = {},
-): SubscriptionSummary => ({
-  ...baseWork,
-  subscriptionId,
-  state: "Active",
-  ...extra,
-});
-
-const pausedWork = (subscriptionId: string): SubscriptionSummary => ({
-  ...baseWork,
-  subscriptionId,
-  state: "Paused",
-  reason: { kind: "ByRequest", message: "Wait" },
-  pausedAt: "2026-12-30T10:00:00Z",
-});
-
-const endedWork = (subscriptionId: string): SubscriptionSummary => ({
-  ...baseWork,
-  subscriptionId,
-  state: "Ended",
-  reason: "GoalMet",
-  endedAt: "2026-12-30T10:00:00Z",
-});
-
 test("orderOpenWork puts paused work first and drops duplicates from active", () => {
   const ordered = orderOpenWork(
-    [pausedWork("sub_p1"), pausedWork("sub_p2")],
-    [activeWork("sub_p2"), activeWork("sub_a1")],
+    [{ subscriptionId: "sub_p1" }, { subscriptionId: "sub_p2" }],
+    [{ subscriptionId: "sub_p2" }, { subscriptionId: "sub_a1" }],
   );
   assert.deepEqual(
     ordered.map(({ subscriptionId }) => subscriptionId),
@@ -63,12 +29,26 @@ test("orderOpenWork puts paused work first and drops duplicates from active", ()
 });
 
 test("workStandsOpen opens paused work, work with failed sessions, and landed work", () => {
-  assert.equal(workStandsOpen(pausedWork("sub_p"), false, 0), true);
-  assert.equal(workStandsOpen(activeWork("sub_a"), false, 1), true);
-  assert.equal(workStandsOpen(activeWork("sub_a"), true, 0), true);
-  assert.equal(workStandsOpen(endedWork("sub_e"), true, 0), true);
-  assert.equal(workStandsOpen(activeWork("sub_a"), false, 0), false);
-  assert.equal(workStandsOpen(endedWork("sub_e"), false, 0), false);
+  assert.equal(workStandsOpen({ state: "Paused" }, false, 0), true);
+  assert.equal(workStandsOpen({ state: "Active" }, false, 1), true);
+  assert.equal(workStandsOpen({ state: "Active" }, true, 0), true);
+  assert.equal(workStandsOpen({ state: "Ended" }, true, 0), true);
+  assert.equal(workStandsOpen({ state: "Active" }, false, 0), false);
+  assert.equal(workStandsOpen({ state: "Ended" }, false, 0), false);
+});
+
+test("failedSessionsOf matches open work by every crew tag and skips ended or untagged work", () => {
+  const sessions = [
+    { sessionId: "ses_1", tags: ["crew:a", "step:1"] },
+    { sessionId: "ses_2", tags: ["crew:a"] },
+    { sessionId: "ses_3", tags: ["crew:b"] },
+  ];
+  assert.deepEqual(
+    failedSessionsOf({ state: "Active", crewTags: ["crew:a", "step:1"] }, sessions).map(({ sessionId }) => sessionId),
+    ["ses_1"],
+  );
+  assert.deepEqual(failedSessionsOf({ state: "Active", crewTags: [] }, sessions), []);
+  assert.deepEqual(failedSessionsOf({ state: "Ended", crewTags: ["crew:a"] }, sessions), []);
 });
 
 test("orderTasks puts Blocked, Open, Unrecognised, then Done while keeping order inside each state", () => {
@@ -115,25 +95,18 @@ test("foremanLabel collapses to Open foreman when the title repeats the work tit
   assert.equal(foremanLabel(undefined)("Release version 4"), "Foreman: Release version 4");
 });
 
-test("progressText and workTitle format report progress and fallbacks", () => {
-  assert.equal(
-    progressText({ title: "T", total: 0, done: 0, blocked: 0, reportedAt: "2026-12-30T10:00:00Z" }),
-    "No tasks yet",
-  );
-  assert.equal(
-    progressText({ title: "T", total: 5, done: 2, blocked: 0, reportedAt: "2026-12-30T10:00:00Z" }),
-    "2 of 5 done",
-  );
-  assert.equal(
-    progressText({ title: "T", total: 5, done: 2, blocked: 1, reportedAt: "2026-12-30T10:00:00Z" }),
-    "2 of 5 done, 1 blocked",
-  );
+test("progressParts, progressText and workTitle format report progress and fallbacks", () => {
+  assert.deepEqual(progressParts({ total: 0, done: 0, blocked: 1 }), { done: "No tasks yet" });
+  assert.equal(progressText({ total: 0, done: 0, blocked: 0 }), "No tasks yet");
+  assert.equal(progressText({ total: 5, done: 2, blocked: 0 }), "2 of 5 done");
+  assert.equal(progressText({ total: 5, done: 2, blocked: 1 }), "2 of 5 done, 1 blocked");
   assert.equal(
     workTitle(
-      activeWork("sub_a", {
+      {
+        createdAt: 1_000,
         goal: "Fallback goal",
         progress: { title: "Reported title", total: 2, done: 1, blocked: 0, reportedAt: "2026-12-30T10:00:00Z" },
-      }),
+      },
       10_000,
     ),
     "Reported title",
@@ -148,4 +121,30 @@ test("CrewsSearchSchema opens Open for old Active and Paused links while keeping
     search: ["shop"],
     work: ["Open"],
   });
+});
+
+test("staleWorkOf selects pending work reads and reads whose foreman matches, skipping other crews", () => {
+  const client = new QueryClient();
+  const pendingList = crewKeys.workOf("tnt_a", "crw_pending", "Active");
+  const matchingList = crewKeys.workOf("tnt_a", "crw_a", "Active");
+  const otherList = crewKeys.workOf("tnt_a", "crw_b", "Active");
+  const pendingItem = crewKeys.workItem("tnt_a", "sub_pending");
+  const matchingItem = crewKeys.workItem("tnt_a", "sub_a");
+  const otherItem = crewKeys.workItem("tnt_a", "sub_b");
+
+  client.getQueryCache().build(client, { queryKey: pendingList });
+  client.setQueryData(matchingList, {
+    pages: [{ items: [{ sessionId: "ses_foreman" }], nextCursor: null }],
+    pageParams: [undefined],
+  });
+  client.setQueryData(otherList, {
+    pages: [{ items: [{ sessionId: "ses_other" }], nextCursor: null }],
+    pageParams: [undefined],
+  });
+  client.getQueryCache().build(client, { queryKey: pendingItem });
+  client.setQueryData(matchingItem, { sessionId: "ses_foreman" });
+  client.setQueryData(otherItem, { sessionId: "ses_other" });
+
+  const staleKeys = staleWorkOf(client, "tnt_a", "ses_foreman").map(({ queryKey }) => queryKey);
+  assert.deepEqual(staleKeys, [pendingList, matchingList, pendingItem, matchingItem]);
 });

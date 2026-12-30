@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
-import { setImmediate as nextTick } from "node:timers/promises";
 import type { EventListener, TumpelApi } from "../src/api/port.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor, within } from "./app.ts";
 import { page } from "./page.ts";
@@ -36,7 +35,62 @@ const work = {
   state: "Active",
 };
 
-type Answers = Record<string, (url: URL, body: string) => [status: number, body: unknown]>;
+const workerSession = (sessionId: string, title: string, tags: string[], failed: boolean): Record<string, unknown> => ({
+  sessionId,
+  name: "calm river",
+  title,
+  tenantId: "tnt_a",
+  principalId: "prn_a",
+  personaId: "prs_a",
+  repository: "https://github.com/owner/shop",
+  origin: { kind: "Prompt" },
+  startedBy: { kind: "Person", principalId: "prn_a" },
+  tags,
+  harness: "ClaudeCode",
+  harnessVersion: "1.0.0",
+  boxRetention: "Auto",
+  boxMemoryMib: 2048,
+  hostId: "hst_a",
+  boxId: "box_a",
+  lastTurnId: `trn_${sessionId}`,
+  lastTurnAt: "2026-12-30T10:00:00Z",
+  lastTurnState: failed ? "Failed" : "Completed",
+  lastTurn: failed
+    ? {
+        turnId: `trn_${sessionId}`,
+        tenantId: "tnt_a",
+        sessionId,
+        boxId: "box_a",
+        prompt: title,
+        lineCount: 1,
+        createdAt: 1,
+        updatedAt: 2,
+        state: "Failed",
+        reason: "TurnTimedOut",
+        detail: "Timed out",
+        failedAt: "2026-12-30T10:00:00Z",
+      }
+    : {
+        turnId: `trn_${sessionId}`,
+        tenantId: "tnt_a",
+        sessionId,
+        boxId: "box_a",
+        prompt: title,
+        lineCount: 1,
+        createdAt: 1,
+        updatedAt: 2,
+        state: "Completed",
+        completedAt: "2026-12-30T10:00:00Z",
+      },
+  createdAt: 1,
+  updatedAt: 2,
+  state: "Idle",
+});
+
+type Answers = Record<
+  string,
+  (url: URL, body: string) => [status: number, body: unknown] | Promise<[status: number, body: unknown]>
+>;
 
 const open = async (
   t: TestContext,
@@ -51,7 +105,7 @@ const open = async (
     let sent = "";
     for await (const chunk of request) sent += chunk;
     requests.push(`${route}${url.search}`);
-    const [status, body] = answers[route]?.(url, sent) ?? [
+    const [status, body] = (await answers[route]?.(url, sent)) ?? [
       404,
       { code: "NotFound", title: route, detail: "", fix: "" },
     ];
@@ -76,6 +130,23 @@ const open = async (
 };
 
 after(() => unregisterDom());
+
+let inView = true;
+const reports = new Set<() => void>();
+globalThis.IntersectionObserver = class extends IntersectionObserver {
+  readonly #report: () => void;
+  constructor(report: IntersectionObserverCallback) {
+    super(report);
+    this.#report = () => report([{ isIntersecting: inView } as IntersectionObserverEntry], this);
+  }
+  override observe(): void {
+    reports.add(this.#report);
+    queueMicrotask(this.#report);
+  }
+  override disconnect(): void {
+    reports.delete(this.#report);
+  }
+};
 
 test("an old crew link opens Open work, and pausing keeps the work on Open work", async (t) => {
   const goal = "Every release issue is closed.";
@@ -109,7 +180,7 @@ test("an old crew link opens Open work, and pausing keeps the work on Open work"
   }, WAIT);
 });
 
-test("work without crew tags lists no sessions, and open work with tags asks for non-archived sessions", async (t) => {
+test("work without crew tags lists no sessions", async (t) => {
   const withoutTags = await open(t, "/t/tnt_a/crews/crw_a", {
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => [
@@ -125,37 +196,188 @@ test("work without crew tags lists no sessions, and open work with tags asks for
   );
 });
 
-test("open work queries archived=false with failed=true then failed=false when unfolded, and ended work lists no sessions", async (t) => {
-  const openRequests = await open(t, "/t/tnt_a/crews/crw_a", {
+test("one tenant failed read decides open cards, cards read sessions only when open, and ended work shows no cached sessions", async (t) => {
+  const reportedAt = new Date().toISOString();
+  const failedWorker = workerSession("ses_fail", "Timed out worker", ["crew:b"], true);
+  const openWorker = workerSession("ses_open", "Running worker", ["crew:a"], false);
+  const foldedWork = {
+    ...work,
+    subscriptionId: "sub_folded",
+    goal: "Folded work",
+    crewTags: ["crew:a"],
+    progress: { title: "Folded work", total: 1, done: 0, blocked: 0, reportedAt },
+  };
+  const failingWork = {
+    ...work,
+    subscriptionId: "sub_failing",
+    goal: "Failing work",
+    crewTags: ["crew:b"],
+    progress: { title: "Failing work", total: 1, done: 0, blocked: 0, reportedAt },
+  };
+  const endedWork = {
+    ...foldedWork,
+    state: "Ended",
+    reason: "GoalMet",
+    endedAt: "2026-12-30T10:00:00Z",
+  };
+  const requests = await open(t, "/t/tnt_a/crews/crw_a", {
     "GET /v1/crews/crw_a": () => [200, crew],
-    "GET /v1/subscriptions": (url) => [200, page(url.searchParams.get("state") === "Active" ? [work] : [])],
-    "GET /v1/sessions": () => [200, page([])],
+    "GET /v1/subscriptions": (url) => {
+      const state = url.searchParams.get("state");
+      if (state === "Active") return [200, page([foldedWork, failingWork])];
+      if (state === "Ended") return [200, page([endedWork])];
+      return [200, page([])];
+    },
+    "GET /v1/subscriptions/sub_failing": () => [200, { ...failingWork, prompt: "Plan" }],
+    "GET /v1/subscriptions/sub_folded": () => [200, { ...foldedWork, prompt: "Plan" }],
+    "GET /v1/sessions": (url) => {
+      const tags = url.searchParams.getAll("tag");
+      const failed = url.searchParams.get("failed");
+      if (failed === "true") {
+        return [200, page(tags.length === 0 || tags.includes("crew:b") ? [failedWorker] : [])];
+      }
+      return [200, page(tags.includes("crew:a") ? [openWorker] : [])];
+    },
   });
 
-  const article = await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
-  const listCalls = () => openRequests.filter((request) => request.startsWith("GET /v1/sessions?"));
-  assert.equal(listCalls().length, 1);
-  const [firstCall] = listCalls();
-  assert.ok(firstCall !== undefined);
-  const failedQuery = new URL(firstCall.slice("GET ".length), "http://127.0.0.1").searchParams;
-  assert.equal(failedQuery.get("archived"), "false");
-  assert.equal(failedQuery.get("failed"), "true");
-  assert.deepEqual(failedQuery.getAll("tag"), ["crew:a"]);
+  const failingArticle = await screen.findByRole("article", { name: "Failing work" }, WAIT);
+  const foldedArticle = screen.getByRole("article", { name: "Folded work" });
+  within(failingArticle).getByRole("button", { name: "Fold Failing work", expanded: true });
+  within(foldedArticle).getByRole("button", { name: "Unfold Folded work", expanded: false });
+  await within(failingArticle).findByRole("link", { name: "Timed out worker" }, WAIT);
 
-  fireEvent.click(within(article).getByRole("button", { name: "Unfold Work started 3 hr. ago" }));
-  await waitFor(() => {
-    const calls = listCalls();
-    assert.equal(calls.length, 2);
-    const secondCall = calls[1];
-    assert.ok(secondCall !== undefined);
-    const openQuery = new URL(secondCall.slice("GET ".length), "http://127.0.0.1").searchParams;
-    assert.equal(openQuery.get("archived"), "false");
-    assert.equal(openQuery.get("failed"), "false");
-  }, WAIT);
+  const sessionCalls = () =>
+    requests
+      .filter((request) => request.startsWith("GET /v1/sessions?"))
+      .map((request) => new URL(request.slice("GET ".length), "http://127.0.0.1").searchParams);
+  assert.equal(
+    sessionCalls().some(
+      (params) =>
+        params.get("archived") === "false" && params.get("failed") === "true" && params.getAll("tag").length === 0,
+    ),
+    true,
+  );
+  assert.equal(
+    sessionCalls().some((params) => params.getAll("tag").includes("crew:a")),
+    false,
+  );
+
+  fireEvent.click(within(foldedArticle).getByRole("button", { name: "Unfold Folded work" }));
+  await within(foldedArticle).findByRole("link", { name: /Running worker/ }, WAIT);
+  const callsBeforeEnded = sessionCalls().length;
 
   fireEvent.click(screen.getByRole("button", { name: "Ended" }));
-  await screen.findByText("No ended work", undefined, WAIT);
-  assert.equal(listCalls().length, 2);
+  await screen.findByRole("button", { name: "Ended", pressed: true }, WAIT);
+  const endedArticle = await waitFor(() => {
+    const article = screen.getByRole("article", { name: "Folded work" });
+    within(article).getByText("Ended");
+    return article;
+  }, WAIT);
+  fireEvent.click(within(endedArticle).getByRole("button", { name: "Unfold Folded work" }));
+  await within(endedArticle).findByText("The goal was met.", undefined, WAIT);
+  assert.equal(within(endedArticle).queryByRole("link", { name: /Running worker/ }), null);
+  assert.equal(sessionCalls().length, callsBeforeEnded);
+});
+
+test("when the page failed-sessions read fails, one error with Retry shows above the cards and retrying opens matching work", async (t) => {
+  const reportedAt = new Date().toISOString();
+  const failedWorker = workerSession("ses_fail", "Timed out worker", ["crew:a"], true);
+  let failSummary = true;
+  await open(t, "/t/tnt_a/crews/crw_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": (url) => [
+      200,
+      page(
+        url.searchParams.get("state") === "Active"
+          ? [
+              {
+                ...work,
+                subscriptionId: "sub_1",
+                goal: "First work",
+                crewTags: ["crew:a"],
+                progress: { title: "First work", total: 1, done: 0, blocked: 0, reportedAt },
+              },
+              {
+                ...work,
+                subscriptionId: "sub_2",
+                goal: "Second work",
+                crewTags: ["crew:b"],
+                progress: { title: "Second work", total: 1, done: 0, blocked: 0, reportedAt },
+              },
+            ]
+          : [],
+      ),
+    ],
+    "GET /v1/subscriptions/sub_1": () => [
+      200,
+      { ...work, subscriptionId: "sub_1", goal: "First work", prompt: "Plan" },
+    ],
+    "GET /v1/sessions": (url) => {
+      if (url.searchParams.getAll("tag").length === 0 && failSummary) {
+        return [500, { code: "StorageFailed", title: "Failed sessions did not load", detail: "", fix: "" }];
+      }
+      if (url.searchParams.get("failed") === "true") {
+        const tags = url.searchParams.getAll("tag");
+        return [200, page(tags.length === 0 || tags.includes("crew:a") ? [failedWorker] : [])];
+      }
+      return [200, page([])];
+    },
+  });
+
+  const errorHeading = await screen.findByRole("heading", { name: "Failed sessions did not load" }, WAIT);
+  assert.equal(screen.getAllByRole("heading", { name: "Failed sessions did not load" }).length, 1);
+  const firstCard = screen.getByRole("article", { name: "First work" });
+  within(firstCard).getByRole("button", { name: "Unfold First work", expanded: false });
+
+  failSummary = false;
+  const alert = errorHeading.closest<HTMLElement>("[role=alert]");
+  fireEvent.click(within(alert ?? assert.fail("no alert")).getByRole("button", { name: "Retry" }));
+  await waitFor(() => {
+    assert.equal(screen.queryByRole("heading", { name: "Failed sessions did not load" }) === null, true);
+    within(screen.getByRole("article", { name: "First work" })).getByRole("button", {
+      name: "Fold First work",
+      expanded: true,
+    });
+  }, WAIT);
+});
+
+test("a linked card not on the loaded page is read by id and shown open, including when it has ended", async (t) => {
+  const reportedAt = new Date().toISOString();
+  const endedLinked = {
+    ...work,
+    subscriptionId: "sub_ended_link",
+    goal: "Finished goal",
+    prompt: "Plan",
+    state: "Ended",
+    reason: "GoalMet",
+    endedAt: reportedAt,
+    report: {
+      title: "Ended linked work",
+      reportedAt,
+      tasks: [{ title: "Shipped task", state: "Done" }],
+    },
+  };
+  let scrolls = 0;
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {
+    scrolls += 1;
+  };
+  t.after(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
+  await open(t, "/t/tnt_a/crews/crw_a#sub_ended_link", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [200, page([])],
+    "GET /v1/subscriptions/sub_ended_link": () => [200, endedLinked],
+  });
+
+  const article = await screen.findByRole("article", { name: "Ended linked work" }, WAIT);
+  assert.equal(article.id, "sub_ended_link");
+  within(article).getByRole("button", { name: "Fold Ended linked work", expanded: true });
+  within(article).getByText("The goal was met.");
+  await within(article).findByText("Shipped task", undefined, WAIT);
+  assert.equal(scrolls, 1);
 });
 
 test("the crew list shows paused work first, at most three items, and how many more exist", async (t) => {
@@ -251,15 +473,23 @@ test("choosing who picks keeps a roster that changed after the page loaded", asy
   );
 });
 
-test("ending a foreman turn reads the work's report again, while starting or another session does not", async (t) => {
+test("ending a foreman turn reads the work's report again", async (t) => {
   const reportedAt = new Date().toISOString();
   let progress = { title: "Release v4", total: 2, done: 0, blocked: 0, reportedAt };
   let tasks: { title: string; state: string; note?: string }[] = [
     { title: "Step one", state: "Open" },
     { title: "Step two", state: "Open" },
   ];
+  let scrolls = 0;
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {
+    scrolls += 1;
+  };
+  t.after(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
   const listener = Promise.withResolvers<EventListener>();
-  const requests = await open(
+  await open(
     t,
     "/t/tnt_a/crews/crw_a#sub_a",
     {
@@ -284,8 +514,7 @@ test("ending a foreman turn reads the work's report again, while starting or ano
 
   await screen.findByText("0 of 2 done", undefined, WAIT);
   await screen.findByText("Step one", undefined, WAIT);
-  const reportReads = () => requests.filter((request) => request === "GET /v1/subscriptions/sub_a").length;
-  const before = reportReads();
+  assert.equal(scrolls, 1);
 
   progress = { title: "Release v4", total: 2, done: 1, blocked: 0, reportedAt };
   tasks = [
@@ -295,33 +524,137 @@ test("ending a foreman turn reads the work's report again, while starting or ano
 
   const events = await listener.promise;
   events.onEvent({
-    event: "TurnStarted",
+    event: "TurnCompleted",
     eventId: 1,
     tenantId: "tnt_a",
     sessionId: "ses_a",
     turnId: "trn_1",
     createdAt: 1,
   });
-  events.onEvent({
-    event: "TurnCompleted",
-    eventId: 2,
-    tenantId: "tnt_a",
-    sessionId: "ses_worker",
-    turnId: "trn_2",
-    createdAt: 2,
-  });
-  await nextTick();
-  assert.equal(reportReads(), before);
-
-  events.onEvent({
-    event: "TurnCompleted",
-    eventId: 3,
-    tenantId: "tnt_a",
-    sessionId: "ses_a",
-    turnId: "trn_3",
-    createdAt: 3,
-  });
   await screen.findByText("1 of 2 done", undefined, WAIT);
   await screen.findByText("In review", undefined, WAIT);
-  assert.ok(reportReads() > before);
+  assert.equal(scrolls, 1);
+});
+
+test("a turn completion during the first report read refreshes the report after the first read settles", async (t) => {
+  const reportedAt = new Date().toISOString();
+  const firstReadStarted = Promise.withResolvers<void>();
+  const releaseFirstRead = Promise.withResolvers<void>();
+  let itemReads = 0;
+  const listener = Promise.withResolvers<EventListener>();
+  await open(
+    t,
+    "/t/tnt_a/crews/crw_a#sub_a",
+    {
+      "GET /v1/crews/crw_a": () => [200, crew],
+      "GET /v1/subscriptions": (url) => [
+        200,
+        page(
+          url.searchParams.get("state") === "Active"
+            ? [{ ...work, progress: { title: "Release v4", total: 1, done: 0, blocked: 0, reportedAt } }]
+            : [],
+        ),
+      ],
+      "GET /v1/subscriptions/sub_a": async () => {
+        itemReads += 1;
+        if (itemReads === 1) {
+          firstReadStarted.resolve();
+          await releaseFirstRead.promise;
+          return [
+            200,
+            {
+              ...work,
+              goal: "Ship release v4.",
+              prompt: "Plan",
+              report: { title: "Release v4", tasks: [{ title: "Stale task", state: "Open" }], reportedAt },
+            },
+          ];
+        }
+        return [
+          200,
+          {
+            ...work,
+            goal: "Ship release v4.",
+            prompt: "Plan",
+            report: { title: "Release v4", tasks: [{ title: "Fresh task", state: "Done" }], reportedAt },
+          },
+        ];
+      },
+      "GET /v1/sessions": () => [200, page([])],
+    },
+    {
+      followEvents: (events) => {
+        listener.resolve(events);
+        return { setTranscriptFollows: () => undefined, stop: () => undefined };
+      },
+    },
+  );
+
+  await firstReadStarted.promise;
+  (await listener.promise).onEvent({
+    event: "TurnCompleted",
+    eventId: 1,
+    tenantId: "tnt_a",
+    sessionId: "ses_a",
+    turnId: "trn_1",
+    createdAt: 1,
+  });
+  releaseFirstRead.resolve();
+
+  await screen.findByText("Fresh task", undefined, WAIT);
+});
+
+test("a crew that fails to load keeps the way back to the filtered list", async (t) => {
+  await open(t, "/t/tnt_a/crews/crw_a?search=release", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/crews/crw_a": () => [500, { code: "Unexpected", title: "The crew did not load", detail: "", fix: "" }],
+  });
+
+  await screen.findByRole("button", { name: "Retry" }, WAIT);
+  const back = screen.getByRole("button", { name: "Crews" });
+  assert.equal(back.getAttribute("href"), "/t/tnt_a/crews?search=release");
+});
+
+test("a paused note reads once it is on screen, and a failed read offers a retry and claims no missing answer", async (t) => {
+  inView = false;
+  t.after(() => {
+    inView = true;
+  });
+  const question = "Which issue goes first?";
+  const pausedAt = "2026-12-01T12:00:00Z";
+  const ids = { tenantId: "tnt_a", sessionId: "ses_a" };
+  const asked = { ...ids, event: "QuestionAsked", eventId: 7, createdAt: 1, subscriptionId: "sub_a", question };
+  const turn = {
+    ...ids,
+    turnId: "trn_a",
+    boxId: "box_a",
+    state: "Completed",
+    lineCount: 0,
+    createdAt: 1,
+    updatedAt: 2,
+  };
+  const paused = { ...work, state: "Paused", reason: { kind: "ByRequest", message: question }, pausedAt };
+  const answers: Answers = {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [200, page([paused])],
+    "GET /v1/events": () => [200, { events: [asked], lastEventId: 7 }],
+    "GET /v1/turns/trn_a/steers": () => [200, page([])],
+  };
+  const failedRead = { name: "GET /v1/sessions/ses_a/turns" };
+  const requests = await open(t, "/t/tnt_a/crews/crw_a?work=Paused", answers);
+
+  await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
+  assert.equal(requests.includes("GET /v1/events"), false);
+  inView = true;
+  for (const report of reports) report();
+  await screen.findByRole("heading", failedRead, WAIT);
+  screen.getByText(question);
+  screen.getByRole("button", { name: "Resume" });
+  assert.equal(screen.queryByRole("button", { name: "Resume without an answer" }), null);
+
+  answers["GET /v1/sessions/ses_a/turns"] = () => [200, page([turn])];
+  const failed = screen.getByRole("heading", failedRead).closest<HTMLElement>("[role=alert]");
+  fireEvent.click(within(failed ?? assert.fail("no error shown")).getByRole("button", { name: "Retry" }));
+  await screen.findByRole("button", { name: "Resume without an answer" }, WAIT);
+  assert.equal(screen.queryByRole("heading", failedRead), null);
 });

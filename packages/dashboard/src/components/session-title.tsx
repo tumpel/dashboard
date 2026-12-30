@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { SessionSummary } from "../api/port";
 import { useTenantApi } from "../context";
 import { sessionLabel } from "../fleet";
@@ -12,15 +12,20 @@ import { Input } from "./ui/input";
 
 export const SESSION_TITLE_LIMIT = 120;
 
+type Draft = { text: string };
+
 export const SessionTitleSection = ({ tenantId, session }: { tenantId: string; session: SessionSummary }) => {
   const id = useId();
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { sessionId, name } = session;
   const title = sessionLabel(session);
+  const [draft, setDraft] = useState<Draft>();
   const save = useMutation({
-    mutationFn: (next: string) => api.setSessionTitle(sessionId, next),
-    onSuccess: (changed) => {
+    scope: { id: `title ${sessionId}` },
+    mutationFn: ({ text }: Draft) => api.setSessionTitle(sessionId, text.trim()),
+    onSuccess: (changed, sent) => {
+      setDraft((current) => (current === sent ? undefined : current));
       showChangedSession(queryClient, tenantId, changed);
       void queryClient.invalidateQueries({ queryKey: sessionKey(tenantId, sessionId) });
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
@@ -39,15 +44,14 @@ export const SessionTitleSection = ({ tenantId, session }: { tenantId: string; s
         }
       >
         <Input
-          key={`${sessionId} ${title}`}
           id={id}
-          defaultValue={title}
+          value={draft?.text ?? title}
           maxLength={SESSION_TITLE_LIMIT}
+          onChange={({ target }) => setDraft({ text: target.value })}
           onKeyDown={({ key, currentTarget }) => key === "Enter" && currentTarget.blur()}
-          onBlur={({ target }) => {
-            const next = target.value.trim();
-            if (next === "") target.value = title;
-            else if (next !== title) save.mutate(next);
+          onBlur={() => {
+            if (draft?.text.trim()) save.mutate(draft);
+            else setDraft(undefined);
           }}
         />
       </Field>

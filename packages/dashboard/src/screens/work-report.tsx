@@ -7,7 +7,7 @@ import { Button } from "../components/ui/button";
 import { WorkItemLink } from "../components/work-item";
 import { useClock } from "../context";
 import { useWorkItem } from "../crew-queries";
-import { orderTasks, progressText, visibleTasks } from "../crew-work";
+import { orderTasks, progressParts, progressText, visibleTasks } from "../crew-work";
 import { relativeTime } from "../fleet";
 import { cn } from "../lib";
 import { RowsSkeleton } from "./crews";
@@ -19,6 +19,24 @@ const TASK_STATES: Record<WorkTask["state"], { icon: typeof CircleCheckIcon; col
   Unrecognised: { icon: CircleQuestionMarkIcon, color: "text-warning" },
 };
 
+export const ProgressCounts = ({
+  progress,
+  className,
+  doneClassName,
+}: {
+  progress: WorkProgress;
+  className?: string;
+  doneClassName?: string;
+}) => {
+  const { done, blocked } = progressParts(progress);
+  return (
+    <span className={className}>
+      {doneClassName === undefined ? done : <span className={doneClassName}>{done}</span>}
+      {blocked !== undefined && <span className="text-destructive">{blocked}</span>}
+    </span>
+  );
+};
+
 export const Progress = ({ progress }: { progress: WorkProgress }) => {
   const now = useClock();
   const { done, total, blocked, reportedAt } = progress;
@@ -26,10 +44,7 @@ export const Progress = ({ progress }: { progress: WorkProgress }) => {
   return (
     <div className="grid gap-2">
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
-        <span>
-          <span className="font-label">{total === 0 ? "No tasks yet" : `${done} of ${total} done`}</span>
-          {blocked > 0 && <span className="text-destructive">, {blocked} blocked</span>}
-        </span>
+        <ProgressCounts progress={progress} doneClassName="font-label" />
         <span className="text-xs text-faint">reported {relativeTime(Date.parse(reportedAt), now())}</span>
       </p>
       <div

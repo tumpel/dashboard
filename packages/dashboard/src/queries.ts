@@ -1,6 +1,7 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
+  type QueryClient,
   type QueryKey,
   type StaleTimeFunction,
   skipToken,
@@ -32,7 +33,8 @@ import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
-import { crewKeys } from "./crew-queries.ts";
+import { crewKeys, staleWorkOf } from "./crew-queries.ts";
+import { type PausedWork, readPause } from "./crew-work.ts";
 import { followLiveQueries } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -44,7 +46,7 @@ import {
   sessionListOptions,
   sessionOptions,
 } from "./session-list.ts";
-import { addOlderTurns, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
+import { addOlderTurns, mayNeverHaveRun, pauseKey, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
 import {
@@ -253,11 +255,6 @@ const useWholeList = <T>(
   return { data: rest.isError ? undefined : whole.current, error: rest.error, refetch: rest.refetch };
 };
 
-export const useSteers = (tenantId: string, turnId: string | undefined) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ ...steersOptions(api, tenantId, turnId ?? ""), enabled: turnId !== undefined });
-};
-
 export const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
   const api = useTenantApi(tenantId);
   const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });
@@ -298,12 +295,20 @@ export const useSessionSubscription = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const useSessionEvents = (tenantId: string, sessionId: string, enabled = true) => {
+export const useSessionEvents = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: [...sessionKey(tenantId, sessionId), "events"],
-    enabled,
     queryFn: () => readKeptEvents(api.listEvents, SESSION_EVENTS, { sessionId }),
+  });
+};
+
+export const usePause = (tenantId: string, work: PausedWork, onScreen: boolean) => {
+  const api = useTenantApi(tenantId);
+  const { sessionId, subscriptionId, pausedAt, reason } = work;
+  return useQuery({
+    queryKey: [...pauseKey(tenantId, sessionId), subscriptionId, pausedAt],
+    queryFn: reason.kind === "ByRequest" && onScreen ? () => readPause(api, work, reason.message) : skipToken,
   });
 };
 
@@ -563,24 +568,7 @@ const staleSession = (tenantId: string, sessionId: string): InvalidateQueryFilte
   predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
 });
 
-const holdsForeman = (data: unknown, sessionId: string): boolean => {
-  if (typeof data !== "object" || data === null) return false;
-  if ("sessionId" in data && data.sessionId === sessionId) return true;
-  if (!("pages" in data) || !Array.isArray(data.pages)) return false;
-  return data.pages.some(
-    (page: unknown) =>
-      typeof page === "object" &&
-      page !== null &&
-      "items" in page &&
-      Array.isArray(page.items) &&
-      page.items.some(
-        (item: unknown) =>
-          typeof item === "object" && item !== null && "sessionId" in item && item.sessionId === sessionId,
-      ),
-  );
-};
-
-const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
+const staleQueriesOf = (queryClient: QueryClient, tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) {
     return [
       { queryKey: [tenantId, "refusedStarts"] },
@@ -598,12 +586,7 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
     return [
       { queryKey: crewKeys.workSessions(tenantId) },
       ...(event.event === "TurnCompleted" || event.event === "TurnFailed"
-        ? [
-            {
-              queryKey: crewKeys.work(tenantId),
-              predicate: ({ state }: { state: { data: unknown } }) => holdsForeman(state.data, event.sessionId),
-            },
-          ]
+        ? staleWorkOf(queryClient, tenantId, event.sessionId)
         : []),
       staleSession(tenantId, event.sessionId),
       ...("turnId" in event
@@ -628,7 +611,7 @@ export const useLiveEvents = (tenantId: string): LiveStatus => {
       queryClient,
       tenantId,
       (listener) => api.followEvents(listener),
-      (event) => staleQueriesOf(tenantId, event),
+      (event) => staleQueriesOf(queryClient, tenantId, event),
       { queryKey: [tenantId] },
       setStatus,
     );
