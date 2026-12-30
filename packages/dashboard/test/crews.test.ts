@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
+import type { QueryClient } from "@tanstack/react-query";
 import type { RouterHistory } from "@tanstack/react-router";
 import type { EventListener, TumpelApi } from "../src/api/port.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor, within } from "./app.ts";
@@ -98,7 +99,7 @@ const open = async (
   path: string,
   answers: Answers,
   live: Partial<Pick<TumpelApi, "followEvents">> = {},
-): Promise<{ requests: string[]; history: RouterHistory }> => {
+): Promise<{ requests: string[]; history: RouterHistory; client: QueryClient }> => {
   const requests: string[] = [];
   const controlPlane = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -127,7 +128,7 @@ const open = async (
     controlPlane.closeAllConnections();
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
   });
-  return { requests, history };
+  return { requests, history, client };
 };
 
 after(() => unregisterDom());
@@ -410,57 +411,151 @@ test("resuming a linked paused card keeps the page in place and the folds of the
   await waitFor(() => assert.equal(scrolls, 2), WAIT);
 });
 
-test("the page lands on a linked card once, after the cards above it have loaded their tasks and sessions", async (t) => {
+const reportedAbove = { title: "Reported above", reportedAt: "2026-12-30T10:00:00Z" };
+for (const { kind, path, fields, report, reads } of [
+  {
+    kind: "a paused card with a question and a report above the linked card",
+    path: "/t/tnt_a/crews/crw_a#sub_a",
+    fields: {
+      state: "Paused",
+      reason: { kind: "ByRequest", message: "Which one first?" },
+      pausedAt: "2026-12-30T10:00:00Z",
+    },
+    report: { ...reportedAbove, tasks: [{ title: "Task above", state: "Open" }] },
+    reads: [
+      "/v1/events",
+      "/v1/sessions failed=false",
+      "/v1/sessions failed=true",
+      "/v1/sessions/ses_above",
+      "/v1/subscriptions/sub_above",
+    ],
+  },
+  {
+    kind: "a stopped card without a report above the linked card",
+    path: "/t/tnt_a/crews/crw_a#sub_a",
+    fields: { state: "Paused", reason: { kind: "CrewFailing" }, pausedAt: "2026-12-30T10:00:00Z" },
+    report: undefined,
+    reads: ["/v1/sessions failed=false", "/v1/sessions failed=true", "/v1/sessions/ses_above"],
+  },
+  {
+    kind: "a linked ended card with a report",
+    path: "/t/tnt_a/crews/crw_a?work=Ended#sub_above",
+    fields: { state: "Ended", reason: "GoalMet", endedAt: "2026-12-30T10:00:00Z" },
+    report: { ...reportedAbove, tasks: [{ title: "Task above", state: "Done" }] },
+    reads: ["/v1/sessions/ses_above", "/v1/subscriptions/sub_above"],
+  },
+]) {
+  for (const held of reads) {
+    test(`${kind}: the page lands once, after ${held}`, async (t) => {
+      const above = {
+        ...work,
+        ...fields,
+        subscriptionId: "sub_above",
+        sessionId: "ses_above",
+        goal: "Goal above",
+        crewTags: ["crew:above"],
+      };
+      const progress = report && { ...reportedAbove, total: 1, done: 0, blocked: 0 };
+      const linked = { ...work, goal: "Linked work" };
+      const release = Promise.withResolvers<void>();
+      const readAbove = ({ pathname, search, searchParams }: URL): string | undefined => {
+        if (!`${pathname}${search}`.includes("above")) return undefined;
+        return pathname === "/v1/sessions" ? `${pathname} failed=${searchParams.get("failed")}` : pathname;
+      };
+      const answer =
+        (body: (url: URL) => unknown) =>
+        async (url: URL): Promise<[number, unknown]> => {
+          if (readAbove(url) === held) await release.promise;
+          return [200, body(url)];
+        };
+      const readsAtLanding: number[] = [];
+      const originalScrollIntoView = Element.prototype.scrollIntoView;
+      t.after(() => {
+        release.resolve();
+        Element.prototype.scrollIntoView = originalScrollIntoView;
+      });
+      const { requests, client } = await open(t, path, {
+        "GET /v1/crews/crw_a": answer(() => crew),
+        "GET /v1/subscriptions": answer(({ searchParams }) => {
+          const listed = [{ ...above, ...(progress && { progress }) }, linked];
+          return page(listed.filter(({ state }) => state === searchParams.get("state")));
+        }),
+        "GET /v1/subscriptions/sub_a": answer(() => ({ ...linked, prompt: "Plan" })),
+        "GET /v1/subscriptions/sub_above": answer(() => ({ ...above, prompt: "Plan", ...(report && { report }) })),
+        "GET /v1/sessions": answer(() => page([])),
+        "GET /v1/sessions/ses_above": answer(() => workerSession("ses_above", "Foreman above", [], false)),
+        "GET /v1/events": answer(() => ({ events: [], lastEventId: 0 })),
+      });
+      Element.prototype.scrollIntoView = () => {
+        readsAtLanding.push(client.isFetching());
+      };
+
+      await waitFor(() => {
+        assert.ok(requests.some((request) => readAbove(new URL(request.slice(4), "http://a")) === held));
+        assert.equal(client.isFetching(), 1);
+      }, WAIT);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(readsAtLanding, []);
+      release.resolve();
+      await waitFor(() => assert.deepEqual(readsAtLanding, [0]), WAIT);
+      const sent = requests.map((request) => readAbove(new URL(request.slice(4), "http://a")));
+      assert.deepEqual([...new Set(sent.filter((read) => read !== undefined))].sort(), reads);
+
+      fireEvent.click(screen.getByRole("button", { name: /^Fold \w+ above$/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /^Unfold \w+ above$/ }, WAIT));
+      await waitFor(() => assert.equal(client.isFetching(), 0), WAIT);
+      assert.equal(readsAtLanding.length, 1);
+    });
+  }
+}
+
+test("a second link reads only the card it opens and lands on it", async (t) => {
   const paused = { state: "Paused", reason: { kind: "CrewFailing" }, pausedAt: "2026-12-30T10:00:00Z" };
-  const reported = { title: "Work above", reportedAt: "2026-12-30T10:00:00Z" };
-  const progress = { ...reported, total: 1, done: 0, blocked: 0 };
-  const above = { ...work, ...paused, subscriptionId: "sub_above", goal: "Goal above", crewTags: ["crew:above"] };
-  const report = { ...reported, tasks: [{ title: "Task above", state: "Open" }] };
-  const linked = { ...work, goal: "Linked work" };
-  const tasksRead = Promise.withResolvers<void>();
-  const sessionsRead = Promise.withResolvers<void>();
-  const landings: { card: string | null; tasks: boolean; sessions: boolean }[] = [];
+  const first = { ...work, ...paused, goal: "First work" };
+  const second = { ...first, subscriptionId: "sub_b", sessionId: "ses_b", goal: "Second work", crewTags: ["crew:b"] };
+  const third = { ...work, subscriptionId: "sub_c", sessionId: "ses_c", goal: "Third work", crewTags: ["crew:c"] };
+  const landings: (string | null | undefined)[] = [];
   const originalScrollIntoView = Element.prototype.scrollIntoView;
   Element.prototype.scrollIntoView = function (this: Element) {
-    landings.push({
-      card: this.querySelector("h3")?.textContent ?? null,
-      tasks: screen.queryByText("Task above") !== null,
-      sessions: screen.queryByText("Session above") !== null,
-    });
+    landings.push(this.querySelector("h3")?.textContent);
   };
   t.after(() => {
     Element.prototype.scrollIntoView = originalScrollIntoView;
   });
-  await open(t, "/t/tnt_a/crews/crw_a#sub_a", {
+  const { requests, client } = await open(t, "/t/tnt_a/crews/crw_a#sub_a", {
+    "GET /v1/crews": () => [200, page([crew])],
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => [
       200,
-      url.searchParams.get("state") === "Paused" ? page([{ ...above, progress }]) : page([linked]),
+      page([first, second, third].filter(({ state }) => state === url.searchParams.get("state"))),
     ],
-    "GET /v1/subscriptions/sub_a": () => [200, { ...linked, prompt: "Plan" }],
-    "GET /v1/subscriptions/sub_above": async () => {
-      await tasksRead.promise;
-      return [200, { ...above, prompt: "Plan", report }];
-    },
-    "GET /v1/sessions": async (url) => {
-      if (!url.searchParams.getAll("tag").includes("crew:above") || url.searchParams.get("failed") === "true")
-        return [200, page([])];
-      await sessionsRead.promise;
-      return [200, page([workerSession("ses_above", "Session above", ["crew:above"], false)])];
-    },
+    "GET /v1/subscriptions/sub_a": () => [200, { ...first, prompt: "Plan" }],
+    "GET /v1/subscriptions/sub_c": () => [200, { ...third, prompt: "Plan" }],
+    "GET /v1/sessions": () => [200, page([])],
+    "GET /v1/sessions/ses_a": () => [200, workerSession("ses_a", "First foreman", [], false)],
+    "GET /v1/sessions/ses_c": () => [200, workerSession("ses_c", "Third foreman", [], false)],
   });
+  await waitFor(() => {
+    assert.deepEqual(landings, ["First work"]);
+    assert.equal(client.isFetching(), 0);
+  }, WAIT);
+  const before = requests.length;
 
-  await screen.findByRole("article", { name: "Work above" }, WAIT);
-  tasksRead.resolve();
-  await screen.findByText("Task above", undefined, WAIT);
-  assert.deepEqual(landings, []);
-  sessionsRead.resolve();
-  await waitFor(() => assert.deepEqual(landings, [{ card: "Linked work", tasks: true, sessions: true }]), WAIT);
-
-  fireEvent.click(screen.getByRole("button", { name: "Fold Work above" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Unfold Work above" }, WAIT));
-  await screen.findByText("Session above", undefined, WAIT);
-  assert.equal(landings.length, 1);
+  fireEvent.click(screen.getByRole("link", { name: /^Third work/ }));
+  await waitFor(() => {
+    assert.deepEqual(landings, ["First work", "Third work"]);
+    assert.equal(client.isFetching(), 0);
+  }, WAIT);
+  const sent = requests.slice(before).map((request) => {
+    const { pathname, searchParams } = new URL(request.slice(4), "http://a");
+    return [pathname, ...searchParams.getAll("tag"), searchParams.get("failed")].filter(Boolean).join(" ");
+  });
+  assert.deepEqual(sent.sort(), [
+    "/v1/sessions crew:c false",
+    "/v1/sessions crew:c true",
+    "/v1/sessions/ses_c",
+    "/v1/subscriptions/sub_c",
+  ]);
 });
 
 test("work without a report has the title of the crew list on its card, open, folded and ended", async (t) => {

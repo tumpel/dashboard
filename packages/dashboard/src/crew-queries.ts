@@ -102,7 +102,11 @@ export const useOpenCardsLoaded = (tenantId: string, openCards: readonly Subscri
     ...(work.state === "Paused" ? [pauseOptions(api, tenantId, work)] : []),
   ]);
   return useQueries({
-    queries: [...new Map(reads.map((read) => [hashKey(read.queryKey), read])).values()],
+    queries: [
+      ...new Map(
+        reads.map((read) => [hashKey(read.queryKey), { ...read, refetchOnMount: false, retryOnMount: false }]),
+      ).values(),
+    ],
     combine: (results) => !results.some(({ isLoading }) => isLoading),
   });
 };
