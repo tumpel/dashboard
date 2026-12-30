@@ -116,26 +116,37 @@ test("work without crew tags lists no sessions, and open work with tags asks for
   );
 });
 
-test("open work queries archived=false without failed, and ended work lists no sessions", async (t) => {
+test("open work queries archived=false with failed=true then failed=false when unfolded, and ended work lists no sessions", async (t) => {
   const openRequests = await open(t, "/t/tnt_a/crews/crw_a", {
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => [200, page(url.searchParams.get("state") === "Active" ? [work] : [])],
     "GET /v1/sessions": () => [200, page([])],
   });
 
-  await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
-  const sessionCalls = openRequests.filter((request) => request.startsWith("GET /v1/sessions"));
-  assert.equal(sessionCalls.length, 1);
-  const [firstCall] = sessionCalls;
+  const article = await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
+  const listCalls = () => openRequests.filter((request) => request.startsWith("GET /v1/sessions?"));
+  assert.equal(listCalls().length, 1);
+  const [firstCall] = listCalls();
   assert.ok(firstCall !== undefined);
-  const query = new URL(firstCall.slice("GET ".length), "http://127.0.0.1").searchParams;
-  assert.equal(query.get("archived"), "false");
-  assert.equal(query.get("failed"), null);
-  assert.deepEqual(query.getAll("tag"), ["crew:a"]);
+  const failedQuery = new URL(firstCall.slice("GET ".length), "http://127.0.0.1").searchParams;
+  assert.equal(failedQuery.get("archived"), "false");
+  assert.equal(failedQuery.get("failed"), "true");
+  assert.deepEqual(failedQuery.getAll("tag"), ["crew:a"]);
+
+  fireEvent.click(within(article).getByRole("button", { name: "Unfold Work started 3 hr. ago" }));
+  await waitFor(() => {
+    const calls = listCalls();
+    assert.equal(calls.length, 2);
+    const secondCall = calls[1];
+    assert.ok(secondCall !== undefined);
+    const openQuery = new URL(secondCall.slice("GET ".length), "http://127.0.0.1").searchParams;
+    assert.equal(openQuery.get("archived"), "false");
+    assert.equal(openQuery.get("failed"), "false");
+  }, WAIT);
 
   fireEvent.click(screen.getByRole("button", { name: "Ended" }));
   await screen.findByText("No ended work", undefined, WAIT);
-  assert.equal(openRequests.filter((request) => request.startsWith("GET /v1/sessions")).length, 1);
+  assert.equal(listCalls().length, 2);
 });
 
 test("the crew list shows paused work first, at most three items, and how many more exist", async (t) => {

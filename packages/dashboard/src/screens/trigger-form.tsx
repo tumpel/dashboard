@@ -19,6 +19,7 @@ import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { RepositoryPicker } from "../components/repository-picker";
+import { SESSION_TITLE_LIMIT } from "../components/session-title";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import {
@@ -83,6 +84,7 @@ const freshValue = (text: string): Value => ({ key: freshKey(), text });
 
 type Picked = { kind: "GitHub"; event: TriggerEvent } | { kind: "Connector"; connectorId: string; event: string };
 
+const SCHEDULE_TITLE = "A schedule has no event to fill a {{field}} from. Write the title in full.";
 type EditedTrigger = KnownTrigger | KnownSchedule;
 
 const pickedOf = (trigger: EditedTrigger | null): Picked => {
@@ -360,6 +362,7 @@ const TriggerEditor = ({
     repository: useId(),
     persona: useId(),
     model: useId(),
+    title: useId(),
     prompt: useId(),
   };
   const prompt = useRef<HTMLTextAreaElement>(null);
@@ -383,6 +386,8 @@ const TriggerEditor = ({
   const modelRequired = trigger?.model !== undefined;
   const namedHint = modelRequired ? "Every session this trigger starts runs the model named here." : MODEL_HINT;
   const modelHint = untargeted ? namedHint : "Each turn runs the model its session has when the trigger fires.";
+  const [title, setTitle] = useState(trigger?.sessionTitle ?? "");
+  const titleRequired = trigger?.sessionTitle !== undefined;
   const [promptText, setPromptText] = useState(trigger?.prompt ?? "");
   const [dirty, setDirty] = useState(false);
   const guard = useUnsavedGuard(dirty);
@@ -394,11 +399,14 @@ const TriggerEditor = ({
     field: row.field.trim(),
     values: row.values.map((value) => value.text.trim()).filter((value) => value !== ""),
   }));
+  const startsSession = scheduling ? !wakeUp : untargeted;
+  const titleError = scheduling && title.includes("{{") ? SCHEDULE_TITLE : null;
   const common = {
     name: name.trim(),
     personaId: wakeUp ? (schedule.session?.personaId ?? "") : personaId,
     model: wakeUp ? schedule.session?.model : typedModel(model),
     prompt: promptText,
+    ...(startsSession && title.trim() !== "" && { sessionTitle: title.trim() }),
   };
   const eventDraft: TriggerDraft = {
     ...common,
@@ -431,6 +439,8 @@ const TriggerEditor = ({
     scheduling && schedule.target !== "New" && sessionId === "" ? "a session" : null,
     common.personaId === "" ? "a persona" : null,
     modelRequired && common.model === undefined ? "a model" : null,
+    startsSession && titleRequired && title.trim() === "" ? "a session title" : null,
+    startsSession && titleError !== null ? "a session title without {{fields}}" : null,
     promptText.trim() === "" ? "a prompt" : null,
   ].filter((item) => item !== null);
   const sourceChanged =
@@ -712,6 +722,29 @@ const TriggerEditor = ({
                   />
                 </Field>
               </div>
+            )}
+            {startsSession && (
+              <Field
+                id={ids.title}
+                label={titleRequired ? "Session title" : "Session title (optional)"}
+                error={titleError}
+                hint={
+                  titleRequired
+                    ? "What every session this trigger starts is called. You can change it, but not remove it."
+                    : scheduling
+                      ? "What every run is called. Without one, the first line of the prompt shows."
+                      : "What each session is called, such as Review {{pull_request.title}}. Without one, or when the event lacks a field, the first line of the prompt shows."
+                }
+              >
+                <Input
+                  id={ids.title}
+                  className="text-base sm:text-sm"
+                  value={title}
+                  maxLength={SESSION_TITLE_LIMIT}
+                  disabled={readOnly}
+                  onChange={(change) => edit(() => setTitle(change.target.value))}
+                />
+              </Field>
             )}
             <Field
               id={ids.prompt}

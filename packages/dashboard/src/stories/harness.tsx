@@ -232,6 +232,8 @@ export const SESSIONS: PlacedSession[] = [
   {
     ...session("ses_1", "hst_placeholder01", "Running", "ClaudeCode", undefined, undefined, NOW - MINUTE),
     name: "wise owl",
+    title: "Add a retry budget to the uploader",
+    spineItem: "https://github.com/owner/repo-name/issues/42",
   },
   {
     ...session(
@@ -255,6 +257,7 @@ export const SESSIONS: PlacedSession[] = [
       "prs_placeholder03",
       NOW - 22 * MINUTE,
     ),
+    title: "Rewrite the install guide so a newcomer can follow every step of it on a phone without a second screen",
     startedBy: { kind: "Trigger", triggerId: "trg_placeholder01", deliveryId: "d81f2c5e-4c10-11f1-8a2b-placeholder" },
   },
   {
@@ -272,6 +275,8 @@ export const SESSIONS: PlacedSession[] = [
       NOW,
     ),
     name: "quiet heron",
+    title: "Drop the legacy config loader",
+    spineItem: "https://tracker.example.com/items/8",
   },
   {
     ...session(

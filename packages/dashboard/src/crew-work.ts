@@ -12,7 +12,6 @@ import {
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { relativeTime } from "./fleet.ts";
 import type { SessionEvent } from "./smart-subscriptions.ts";
-import { failureLabel } from "./turn-failure.ts";
 
 export const WORK_FILTERS = ["Open", "Ended"] as const;
 export type WorkFilter = (typeof WORK_FILTERS)[number];
@@ -31,22 +30,6 @@ export const orderOpenWork = (
 ): SubscriptionSummary[] => {
   const seen = new Set(paused.map(({ subscriptionId }) => subscriptionId));
   return [...paused, ...active.filter(({ subscriptionId }) => !seen.has(subscriptionId))];
-};
-
-export const isFailedWorkSession = (session: SessionSummary): boolean =>
-  session.state === "Failed" || failureLabel(session) !== undefined;
-
-export const partitionWorkSessions = (
-  sessions: readonly SessionSummary[],
-  foremanSessionId: string,
-): { failed: SessionSummary[]; open: SessionSummary[] } => {
-  const failed: SessionSummary[] = [];
-  const open: SessionSummary[] = [];
-  for (const session of sessions) {
-    if (isFailedWorkSession(session)) failed.push(session);
-    else if (session.sessionId !== foremanSessionId) open.push(session);
-  }
-  return { failed, open };
 };
 
 export const workStandsOpen = (work: SubscriptionSummary, landed: boolean, failedCount: number): boolean =>

@@ -9,6 +9,7 @@ import type {
   WorkReport,
   WorkTask,
 } from "../api/port";
+import { failureLabel } from "../turn-failure";
 import { fakeApi, NOW, PERSONAS, problem, SESSIONS, TENANT_ID } from "./harness";
 
 const MINUTE = 60_000;
@@ -342,11 +343,12 @@ const session = ({
 }): FixtureSession => ({
   ...SESSION,
   sessionId,
-  ...(title !== undefined && { title }),
+  title,
   name,
   state,
   tags,
   repository,
+  spineItem: undefined,
   updatedAt: NOW - age,
   lastTurnState: failedReason === undefined ? "Completed" : "Failed",
   lastTurn:
@@ -541,6 +543,12 @@ const summaryOf = ({ report, ...work }: Subscription): SubscriptionSummary => {
   return progress === undefined ? work : { ...work, progress };
 };
 
+export const answeredForeman: TumpelApi["getSession"] = async (sessionId) => {
+  const foreman = ALL_SESSIONS.find((item) => item.sessionId === sessionId) ?? SESSION;
+  const sender = { kind: "Person" as const, principalId: "prn_placeholder01" };
+  return { ...foreman, lastTurn: { ...foreman.lastTurn, sender, createdAt: NOW - 2 * MINUTE } };
+};
+
 export const crewApi = ({
   withReports = true,
   overrides = {},
@@ -611,12 +619,15 @@ export const crewApi = ({
         pausedAt: inTime(0),
       }),
     resumeSubscription: async (subscriptionId) => store({ ...findWork(subscriptionId), state: "Active" }),
-    listSessions: async ({ tag = [], archived }) => ({
-      items: ALL_SESSIONS.filter(
-        (item): item is FixtureSession & SessionSummary =>
+    listSessions: async ({ tag = [], archived, failed }) => ({
+      items: ALL_SESSIONS.filter((item): item is FixtureSession & SessionSummary => {
+        const fails = item.state === "Failed" || failureLabel(item) !== undefined;
+        return (
           (archived === undefined || (item.state === "Archived") === archived) &&
-          tag.every((wanted) => item.tags.includes(wanted)),
-      ).toSorted((left, right) => right.updatedAt - left.updatedAt),
+          (failed === undefined || fails === failed) &&
+          tag.every((wanted) => item.tags.includes(wanted))
+        );
+      }).toSorted((left, right) => right.updatedAt - left.updatedAt),
       nextCursor: null,
     }),
     getSession: async (sessionId) =>

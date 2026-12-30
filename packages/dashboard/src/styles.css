@@ -149,6 +149,7 @@
   z-index: 5;
   width: 8px;
   height: auto;
+  overflow: visible;
   border: 0;
   cursor: col-resize;
   touch-action: none;

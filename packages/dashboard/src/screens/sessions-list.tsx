@@ -401,7 +401,7 @@ const SessionList = ({
         </StartSessionLink>
       </div>
       {picked === null ? (
-        <fieldset className="flex shrink-0 gap-0.5 overflow-x-auto">
+        <fieldset className="flex min-w-0 shrink-0 overflow-x-auto">
           <legend className="sr-only">Filter by state</legend>
           {[undefined, ...QUICK_STATES].map((quick) => (
             <Button

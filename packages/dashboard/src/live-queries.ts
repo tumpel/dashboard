@@ -1,13 +1,9 @@
 import { focusManager, type InvalidateQueryFilters, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import type { TenantEvent, TumpelApi } from "./api/port.ts";
+import { LIVE, type LiveStatus, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { sessionListKey } from "./session-list.ts";
 import { followTranscripts } from "./transcript-follow.ts";
 import { isTranscriptKey, isTurnKey } from "./transcript-queries.ts";
-
-export interface LiveEventsFailure {
-  reconnect?: () => void;
-}
 
 const READ_WINDOW_MS = 1_000;
 const READ_BUDGET_PER_WINDOW = 2;
@@ -18,7 +14,7 @@ export const followLiveQueries = (
   followEvents: TumpelApi["followEvents"],
   staleQueriesOf: (event: TenantEvent) => InvalidateQueryFilters[],
   gapFilters: InvalidateQueryFilters,
-  onFailure: (failure: LiveEventsFailure | null) => void,
+  onStatus: (status: LiveStatus) => void,
 ): (() => void) => {
   let failed = false;
   let resetWhileHidden = false;
@@ -42,10 +38,9 @@ export const followLiveQueries = (
     await client.invalidateQueries({ ...filters, refetchType: "none" });
     enqueueResets(filters);
   };
-  const clearFailure = (): void => {
-    if (!failed) return;
+  const markLive = (): void => {
     failed = false;
-    onFailure(null);
+    onStatus(LIVE);
   };
   const ensureResetWatch = (): void => {
     if (watchResets !== undefined) return;
@@ -183,12 +178,12 @@ export const followLiveQueries = (
       });
     },
     onReady: () => {
-      clearFailure();
+      markLive();
       if (!focusManager.isFocused()) return;
       enqueueResets({ type: "active", predicate: recoverQuery });
     },
     onReset: () => {
-      clearFailure();
+      markLive();
       transcripts.onReconnect();
       if (!focusManager.isFocused()) {
         resetWhileHidden = true;
@@ -198,10 +193,14 @@ export const followLiveQueries = (
     },
     onFailed: (reconnect) => {
       failed = true;
-      onFailure({ reconnect });
+      onStatus({ state: "Stopped", reconnect });
     },
+    onLost: () => onStatus({ state: "Reconnecting" }),
     onTranscript: (frame) => transcripts.onFrame(frame),
-    onTranscriptReconnect: () => transcripts.onReconnect(),
+    onTranscriptReconnect: () => {
+      markLive();
+      transcripts.onReconnect();
+    },
   });
   const transcripts = followTranscripts(client, tenantId, subscription.setTranscriptFollows, enqueueResets);
   return () => {

@@ -199,6 +199,10 @@ test("switching to a schedule keeps the draft, and the form sends a cron schedul
 
   fireEvent.click(screen.getByLabelText("Repository"));
   fireEvent.click(await screen.findByRole("option", { name: /owner\/repo/ }));
+  const title = screen.getByLabelText("Session title (optional)");
+  fireEvent.change(title, { target: { value: "Wake {{sender.login}}" } });
+  await screen.findByText("Create needs a session title without {{fields}}.");
+  fireEvent.change(title, { target: { value: "Wake the stalled sessions" } });
   const create = screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
   await enabled(create);
   fireEvent.click(create);
@@ -217,6 +221,7 @@ test("switching to a schedule keeps the draft, and the form sends a cron schedul
         personaId: "prs_a",
         model: "claude-opus-5-5",
         prompt: "Restart the stalled sessions.",
+        sessionTitle: "Wake the stalled sessions",
       },
     },
   ]);
@@ -253,6 +258,7 @@ test("a one-off wake-up at a repeated local time asks for the offset and sends t
   fireEvent.change(await screen.findByLabelText("Date and time"), { target: { value: "2026-10-25T02:30" } });
   fireEvent.change(screen.getByLabelText("Target"), { target: { value: "Session" } });
   await screen.findByRole("option", { name: /ses_a/ });
+  assert.equal(screen.queryByLabelText("Session title (optional)"), null);
   fireEvent.change(screen.getByLabelText("Session to wake"), { target: { value: "ses_a" } });
   fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Your usage limit has reset." } });
   const offset = await screen.findByLabelText<HTMLSelectElement>("Offset");

@@ -79,12 +79,14 @@ export const useWorkItem = (tenantId: string, subscriptionId: string) => {
   });
 };
 
-export const useWorkSessions = (tenantId: string, crewTags: readonly string[], enabled = true) => {
+export const useWorkSessions = (tenantId: string, crewTags: readonly string[], failed: boolean, enabled: boolean) => {
   const api = useTenantApi(tenantId);
   return useQuery({
-    queryKey: crewKeys.workSessionsOf(tenantId, crewTags),
+    queryKey: [...crewKeys.workSessionsOf(tenantId, crewTags), failed],
     queryFn:
-      enabled && crewTags.length > 0 ? () => api.listSessions({ tag: [...crewTags], archived: false }) : skipToken,
+      enabled && crewTags.length > 0
+        ? () => api.listSessions({ tag: [...crewTags], archived: false, failed })
+        : skipToken,
   });
 };
 

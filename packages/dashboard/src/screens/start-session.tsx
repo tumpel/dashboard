@@ -25,6 +25,7 @@ import { Field } from "../components/field";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
 import { RepositoryPicker, useRepositoryListing } from "../components/repository-picker";
+import { SESSION_TITLE_LIMIT } from "../components/session-title";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -538,7 +539,9 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
   const repositoryId = useId();
   const modelId = useId();
   const promptId = useId();
+  const titleId = useId();
   const [prompt, setPrompt] = useState(search.prompt[0] ?? "");
+  const [title, setTitle] = useState("");
   const personaId = search.persona[0] ?? personas[0]?.personaId ?? "";
   const model = search.model[0] ?? "";
   const memory = search.memory[0] ?? "";
@@ -559,6 +562,7 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
       model: typedModel(model),
       boxMemoryMib,
       prompt: prompt.trim(),
+      ...(title.trim() !== "" && { title: title.trim() }),
     });
   };
   const ready = personaId !== "" && choice !== null && prompt.trim() !== "";
@@ -582,6 +586,22 @@ const PromptForm = ({ tenantId, personas }: { tenantId: string; personas: Person
             onChange={(value) => set("memory", value)}
           />
           {prebuild.choice}
+          <Field
+            id={titleId}
+            label="Title (optional)"
+            error={null}
+            hint="What the session works on, shown in every list. Leave empty to show the first line of the prompt."
+          >
+            <Input
+              id={titleId}
+              value={title}
+              maxLength={SESSION_TITLE_LIMIT}
+              onChange={(event) => {
+                start.reset();
+                setTitle(event.target.value);
+              }}
+            />
+          </Field>
           <Field id={promptId} label="Prompt" error={null} hint={null}>
             <Textarea
               id={promptId}

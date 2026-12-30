@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SessionSummary, SubscriptionSummary, WorkTask } from "../src/api/port.ts";
+import type { SubscriptionSummary, WorkTask } from "../src/api/port.ts";
 import {
   CrewsSearchSchema,
   foremanLabel,
   orderOpenWork,
   orderTasks,
-  partitionWorkSessions,
   progressText,
   visibleTasks,
   workStandsOpen,
@@ -52,67 +51,6 @@ const endedWork = (subscriptionId: string): SubscriptionSummary => ({
   endedAt: "2026-12-30T10:00:00Z",
 });
 
-const sessionOf = (
-  sessionId: string,
-  state: "Running" | "Idle" | "Failed",
-  lastTurn: SessionSummary["lastTurn"],
-): SessionSummary => {
-  const shared = {
-    sessionId,
-    tenantId: "tnt_a",
-    name: sessionId,
-    principalId: "prn_a",
-    hostId: "hst_a",
-    boxId: "box_a",
-    personaId: "prs_a",
-    repository: "https://github.com/owner/repo",
-    origin: { kind: "Prompt" as const },
-    startedBy: { kind: "Person" as const, principalId: "prn_a" },
-    tags: ["crew:a"],
-    harness: "ClaudeCode" as const,
-    harnessVersion: "1.0.0",
-    boxRetention: "Auto" as const,
-    boxMemoryMib: 4096,
-    lastTurnId: lastTurn.turnId,
-    lastTurnState: lastTurn.state,
-    lastTurnAt: "2026-12-30T10:00:00Z",
-    lastTurn,
-    createdAt: 1_000,
-    updatedAt: 1_000,
-  };
-  if (state === "Failed") return { ...shared, state };
-  if (state === "Running") return { ...shared, state };
-  return { ...shared, state };
-};
-
-const completedTurn = (sessionId: string): SessionSummary["lastTurn"] => ({
-  turnId: `trn_${sessionId}`,
-  tenantId: "tnt_a",
-  sessionId,
-  boxId: "box_a",
-  lineCount: 1,
-  createdAt: 1_000,
-  updatedAt: 1_000,
-  state: "Completed",
-});
-
-const failedTurn = (
-  sessionId: string,
-  reason: Extract<SessionSummary["lastTurn"], { state: "Failed" }>["reason"],
-): SessionSummary["lastTurn"] => ({
-  turnId: `trn_${sessionId}`,
-  tenantId: "tnt_a",
-  sessionId,
-  boxId: "box_a",
-  lineCount: 1,
-  createdAt: 1_000,
-  updatedAt: 1_000,
-  state: "Failed",
-  reason,
-  detail: "detail",
-  failedAt: "2026-12-30T10:00:00Z",
-});
-
 test("orderOpenWork puts paused work first and drops duplicates from active", () => {
   const ordered = orderOpenWork(
     [pausedWork("sub_p1"), pausedWork("sub_p2")],
@@ -131,24 +69,6 @@ test("workStandsOpen opens paused work, work with failed sessions, and landed wo
   assert.equal(workStandsOpen(endedWork("sub_e"), true, 0), true);
   assert.equal(workStandsOpen(activeWork("sub_a"), false, 0), false);
   assert.equal(workStandsOpen(endedWork("sub_e"), false, 0), false);
-});
-
-test("partitionWorkSessions separates failed open sessions and leaves out the foreman from open sessions", () => {
-  const foreman = sessionOf("ses_foreman", "Idle", completedTurn("ses_foreman"));
-  const running = sessionOf("ses_running", "Running", completedTurn("ses_running"));
-  const cancelled = sessionOf("ses_cancelled", "Idle", failedTurn("ses_cancelled", "Cancelled"));
-  const timedOut = sessionOf("ses_timed_out", "Idle", failedTurn("ses_timed_out", "TurnTimedOut"));
-  const failedState = sessionOf("ses_failed", "Failed", completedTurn("ses_failed"));
-
-  const { failed, open } = partitionWorkSessions([foreman, running, cancelled, timedOut, failedState], "ses_foreman");
-  assert.deepEqual(
-    failed.map(({ sessionId }) => sessionId),
-    ["ses_timed_out", "ses_failed"],
-  );
-  assert.deepEqual(
-    open.map(({ sessionId }) => sessionId),
-    ["ses_running", "ses_cancelled"],
-  );
 });
 
 test("orderTasks puts Blocked, Open, Unrecognised, then Done while keeping order inside each state", () => {
@@ -224,5 +144,8 @@ test("CrewsSearchSchema opens Open for old Active and Paused links while keeping
   assert.deepEqual(CrewsSearchSchema.parse({ search: [], work: ["Active"] }), { search: [], work: [] });
   assert.deepEqual(CrewsSearchSchema.parse({ search: [], work: ["Paused"] }), { search: [], work: [] });
   assert.deepEqual(CrewsSearchSchema.parse({ search: [], work: ["Ended"] }), { search: [], work: ["Ended"] });
-  assert.deepEqual(CrewsSearchSchema.parse({ search: ["shop"], work: ["Open"] }), { search: ["shop"], work: ["Open"] });
+  assert.deepEqual(CrewsSearchSchema.parse({ search: ["shop"], work: ["Open"] }), {
+    search: ["shop"],
+    work: ["Open"],
+  });
 });

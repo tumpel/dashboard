@@ -21,7 +21,6 @@ import {
   cannotListByCrew,
   END_REASONS,
   foremanLabel,
-  partitionWorkSessions,
   WORK_FILTERS,
   type WorkFilter,
   workStandsOpen,
@@ -209,18 +208,24 @@ const WorkBody = ({
   tenantId,
   work,
   failed,
-  openSessions,
-  sessionsError,
-  onRetrySessions,
+  failuresError,
+  onRetryFailures,
 }: {
   tenantId: string;
   work: SubscriptionSummary;
   failed: SessionSummary[];
-  openSessions: SessionSummary[];
-  sessionsError: Error | null;
-  onRetrySessions: () => void;
+  failuresError: Error | null;
+  onRetryFailures: () => void;
 }) => {
   const { subscriptionId, progress } = work;
+  const openQuery = useWorkSessions(tenantId, work.crewTags, false, work.state !== "Ended");
+  const openSessions = (openQuery.data?.items ?? []).filter(({ sessionId }) => sessionId !== work.sessionId);
+  const openError = openQuery.isError && openQuery.data === undefined ? openQuery.error : null;
+  const sessionsError = failuresError ?? openError;
+  const retrySessions = () => {
+    if (failuresError !== null) onRetryFailures();
+    if (openError !== null) void openQuery.refetch();
+  };
   return (
     <>
       {work.state === "Paused" && <PausedNote tenantId={tenantId} work={work} />}
@@ -229,7 +234,7 @@ const WorkBody = ({
       {progress === undefined && work.goal !== undefined && <Goal goal={work.goal} folded={false} />}
       {progress !== undefined && <Progress progress={progress} />}
       {progress !== undefined && <ReportedTasks tenantId={tenantId} work={work} />}
-      {sessionsError !== null && <ProblemBlock error={sessionsError} onRetry={onRetrySessions} />}
+      {sessionsError !== null && <ProblemBlock error={sessionsError} onRetry={retrySessions} />}
       {openSessions.length > 0 && (
         <OpenSessions tenantId={tenantId} subscriptionId={subscriptionId} sessions={openSessions} />
       )}
@@ -251,9 +256,9 @@ const WorkCard = ({ tenantId, work }: { tenantId: string; work: SubscriptionSumm
   useEffect(() => {
     if (landed) setChoice(null);
   }, [landed]);
-  const sessions = useWorkSessions(tenantId, work.crewTags, work.state !== "Ended");
-  if (sessions.isLoading) return <Skeleton className="h-36 max-w-4xl" />;
-  const { failed, open: openSessions } = partitionWorkSessions(sessions.data?.items ?? [], work.sessionId);
+  const failures = useWorkSessions(tenantId, work.crewTags, true, work.state !== "Ended");
+  if (failures.isLoading) return <Skeleton className="h-36 max-w-4xl" />;
+  const failed = failures.data?.items ?? [];
   const open = choice ?? workStandsOpen(work, landed, failed.length);
   const title = workTitle(work, now());
   return (
@@ -310,9 +315,8 @@ const WorkCard = ({ tenantId, work }: { tenantId: string; work: SubscriptionSumm
           tenantId={tenantId}
           work={work}
           failed={failed}
-          openSessions={openSessions}
-          sessionsError={sessions.isError && sessions.data === undefined ? sessions.error : null}
-          onRetrySessions={() => void sessions.refetch()}
+          failuresError={failures.isError && failures.data === undefined ? failures.error : null}
+          onRetryFailures={() => void failures.refetch()}
         />
       )}
       {!open && progress !== undefined && <Progress progress={progress} />}

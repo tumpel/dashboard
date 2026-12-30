@@ -1,5 +1,5 @@
 import { WifiOffIcon } from "lucide-react";
-import type { LiveStatus } from "../context";
+import type { LiveStatus } from "../api/port";
 
 export const LiveNotice = ({ status: { state, reconnect } }: { status: LiveStatus }) => (
   <div
