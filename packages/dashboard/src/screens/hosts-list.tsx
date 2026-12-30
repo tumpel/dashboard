@@ -151,7 +151,7 @@ const HostStates = ({ list: { state: chosen, change } }: { list: ListSearch }) =
       <Button
         key={state ?? "All"}
         size="sm"
-        variant={chosen === state ? "default" : "ghost"}
+        variant={chosen === state ? "selected" : "ghost"}
         className="max-sm:h-11"
         aria-pressed={chosen === state}
         onClick={() => change({ state: state === undefined ? [] : [state] })}

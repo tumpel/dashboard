@@ -407,7 +407,7 @@ const SessionList = ({
             <Button
               key={quick ?? "All"}
               size="xs"
-              variant={state === quick ? "default" : "ghost"}
+              variant={state === quick ? "selected" : "ghost"}
               aria-pressed={state === quick}
               onClick={() => onChange({ state: quick === undefined ? [] : [quick] })}
             >
