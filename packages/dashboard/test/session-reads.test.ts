@@ -510,7 +510,7 @@ const openWorked = (t: TestContext, path = "") => {
     lastTurnId: "trn_worked",
     lastTurn: withoutPrompt(worked),
   });
-  open(`/t/tnt_a/sessions/ses_a${path}`);
+  return open(`/t/tnt_a/sessions/ses_a${path}`);
 };
 
 test("a finished turn reads only its answer, its steps once they open, and a call in full once that opens", async (t) => {
@@ -586,7 +586,7 @@ test("a session opened from a crew leads back to it, and an answer starts in the
   await waitFor(() => assert.equal(document.activeElement, box));
 });
 
-test("a live event and a reconnect read no finished answer and no opened call again", async (t) => {
+test("a live event, a reconnect and a changed title read no finished answer and no opened call again", async (t) => {
   const older = { ...worked, turnId: "trn_older", prompt: "Look at the shop" };
   const running = { ...turns[0], turnId: "trn_live", prompt: "Paint the shop" };
   openWorked(t);
@@ -598,7 +598,7 @@ test("a live event and a reconnect read no finished answer and no opened call ag
   answerTranscript = (query) =>
     query.get("turnId") === "trn_live" ? transcriptOf("trn_live", Number(query.get("after"))) : readWorked(query);
   const scrollTo = scrollToTop(t);
-  open("/t/tnt_a/sessions/ses_a");
+  const client = open("/t/tnt_a/sessions/ses_a");
   await scrollTo("Look at the shop");
   await waitFor(() => assert.equal(screen.getAllByText("The shop is mended.").length, 2), { timeout: 10_000 });
   fireEvent.click(screen.getAllByRole("button", { name: /^Worked/ })[1] as HTMLElement);
@@ -621,6 +621,10 @@ test("a live event and a reconnect read no finished answer and no opened call ag
     [],
   );
   assert.deepEqual(await readAgain(() => listener?.onReady()), []);
+  assert.deepEqual(
+    await readAgain(() => void client.invalidateQueries({ queryKey: sessionKey("tnt_a", "ses_a") })),
+    [],
+  );
 });
 
 test("an answer stays on the page when its steps cannot be read, and Retry reads them", async (t) => {
@@ -662,8 +666,9 @@ test("a link to one turn offers no second try of the cancelled turn after it", a
 });
 
 test("a turn link in the details keeps the way back to the crew", async (t) => {
-  openWorked(t, "?panel=details&crew=crw_a&crewWork=sub_a");
+  const client = openWorked(t, "?panel=details&crew=crw_a&crewWork=sub_a");
   const links = await screen.findAllByRole("link", { name: /^Turn 1$/ }, { timeout: 20_000 });
   const { searchParams } = new URL(links[0]?.getAttribute("href") ?? "", "http://127.0.0.1");
   assert.deepEqual([searchParams.get("crew"), searchParams.get("crewWork")], ["crw_a", "sub_a"]);
+  await waitFor(() => assert.equal(client.isFetching(), 0), { timeout: 10_000 });
 });

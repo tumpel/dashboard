@@ -2,9 +2,8 @@ import { focusManager, type InvalidateQueryFilters, type QueryClient, type Query
 import { LIVE, type LiveStatus, type TenantEvent, type TumpelApi } from "./api/port.ts";
 import { notMistralSignIn } from "./mistral-sign-in.ts";
 import { sessionListKey } from "./session-list.ts";
-import type { TranscriptView } from "./transcript.ts";
 import { followTranscripts } from "./transcript-follow.ts";
-import { isTranscriptKey, isTranscriptLineKey, isTurnKey, isTurnTranscriptKey } from "./transcript-queries.ts";
+import { isTranscriptKey, isTurnKey } from "./transcript-queries.ts";
 
 const READ_WINDOW_MS = 1_000;
 const READ_BUDGET_PER_WINDOW = 2;
@@ -31,7 +30,7 @@ export const followLiveQueries = (
   const enqueueResets = (filters: InvalidateQueryFilters): void => {
     if (!focusManager.isFocused()) return;
     for (const query of client.getQueryCache().findAll({ ...filters, type: "active" })) {
-      if (!pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
+      if (!query.isStatic() && !pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
     }
     drainPendingResets();
   };
@@ -142,15 +141,11 @@ export const followLiveQueries = (
       Math.max(0, (readTimes[0] ?? now) + READ_WINDOW_MS - now),
     );
   };
-  const isReadToItsEnd = (queryKey: QueryKey): boolean =>
-    isTranscriptLineKey(queryKey) ||
-    (isTurnTranscriptKey(queryKey) && client.getQueryData<TranscriptView>(queryKey)?.finished === true);
   const recoverQuery = (query: Parameters<typeof notMistralSignIn>[0]): boolean =>
     notMistralSignIn(query) &&
     !isTurnKey(query.queryKey) &&
     query.queryKey[2] !== "list" &&
-    !isTranscriptKey(query.queryKey) &&
-    !isReadToItsEnd(query.queryKey);
+    !isTranscriptKey(query.queryKey);
   const runReset = (): void => {
     refreshLists();
     enqueueResets({ type: "active", predicate: recoverQuery });

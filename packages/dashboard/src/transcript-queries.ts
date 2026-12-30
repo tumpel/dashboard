@@ -1,6 +1,6 @@
 import { type QueryKey, queryOptions } from "@tanstack/react-query";
 import type { TranscriptQuery, TumpelApi } from "./api/port.ts";
-import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
+import { drainTranscript, TRANSCRIPT_PAGE_BYTES, type TranscriptView } from "./transcript.ts";
 
 export const turnTranscriptsKey = (tenantId: string, sessionId: string, turnId: string) =>
   [tenantId, "sessions", sessionId, "transcript", turnId] as const;
@@ -14,7 +14,8 @@ export const isTranscriptKey = (queryKey: QueryKey): queryKey is ReturnType<type
 export const isTurnTranscriptKey = (queryKey: QueryKey): boolean =>
   queryKey[1] === "sessions" && queryKey[3] === "transcript";
 
-export const isTranscriptLineKey = (queryKey: QueryKey): boolean => queryKey[1] === "transcriptLines";
+const neverStaleOnceFinished = ({ state }: { state: { data: TranscriptView | undefined } }): "static" | 0 =>
+  state.data?.finished === true ? "static" : 0;
 
 type TranscriptApi = Pick<TumpelApi, "readTranscript">;
 
@@ -34,6 +35,7 @@ export const transcriptOptions = (
         signal,
       ),
     ),
+    staleTime: neverStaleOnceFinished,
     gcTime: 0,
   });
 
@@ -51,6 +53,7 @@ export const answerOptions = (
         api.readTranscript(sessionId, { turnId, compact: true, after, maxBytes: TRANSCRIPT_PAGE_BYTES }, signal),
       answerLineSeq,
     ),
+    staleTime: neverStaleOnceFinished,
     gcTime: 0,
   });
 
@@ -72,7 +75,7 @@ export const fullLineOptions = (
         outcomes: turns.flatMap(({ outcomes = [] }) => outcomes),
       };
     },
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: "static",
   });
 
 export const turnKey = (tenantId: string, turnId: string) => [tenantId, "turns", turnId] as const;

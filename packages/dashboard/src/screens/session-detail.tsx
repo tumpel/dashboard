@@ -1,5 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { BotIcon, CodeXmlIcon, PanelRightOpenIcon } from "lucide-react";
+import type { ReactElement } from "react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
 import { PausedNote } from "../components/crew-work";
@@ -69,35 +70,6 @@ const MetaLine = ({ tenantId, session }: { tenantId: string; session: SessionSum
   );
 };
 
-type HeaderProps = Pick<Parameters<typeof ItemHeader>[0], "title" | "actions" | "children">;
-
-const HeaderFromList = ({ tenantId, ...header }: HeaderProps & { tenantId: string }) => {
-  const filters = useSearch({ from: LIST_ROUTE });
-  return (
-    <ItemHeader
-      back="Sessions"
-      backLink={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
-      {...header}
-    />
-  );
-};
-
-const HeaderFromCrew = ({
-  tenantId,
-  crewId,
-  work,
-  ...header
-}: HeaderProps & { tenantId: string; crewId: string; work: string | undefined }) => {
-  const crew = useCrew(tenantId, crewId);
-  return (
-    <ItemHeader
-      back={crew.data?.name ?? "Crew"}
-      backLink={<Link to="/t/$tenantId/crews/$crewId" params={{ tenantId, crewId }} hash={work} />}
-      {...header}
-    />
-  );
-};
-
 const OpenSession = ({
   tenantId,
   view,
@@ -105,6 +77,8 @@ const OpenSession = ({
   turnId,
   compactable,
   search,
+  back,
+  backLink,
 }: {
   tenantId: string;
   view: SessionView;
@@ -112,15 +86,13 @@ const OpenSession = ({
   turnId: string | undefined;
   compactable: boolean;
   search: z.infer<typeof SessionViewSearchSchema>;
+  back: string;
+  backLink: ReactElement;
 }) => {
   const navigate = useNavigate();
   const filters = useSearch({ from: LIST_ROUTE });
   const dialog = useHashDialog();
   const { session, turns } = view;
-  const {
-    crew: [crewId],
-    crewWork: [crewWork],
-  } = search;
   const subscription = useSessionSubscription(tenantId, session.sessionId).data;
   const compact = compactable && search.compact[0] !== "0";
   const showPanel = (open: boolean) =>
@@ -138,32 +110,30 @@ const OpenSession = ({
       search: (current) => ({ ...current, compact: compact ? ["0"] : [] }),
       replace: true,
     });
-  const header: HeaderProps = {
-    title: sessionLabel(session),
-    actions: (
-      <>
-        {compactable && (
-          <Button variant={compact ? "ghost" : "secondary"} aria-pressed={!compact} onClick={showLines}>
-            <CodeXmlIcon aria-hidden /> <span className="sr-only @3xl:not-sr-only">Raw lines</span>
-          </Button>
-        )}
-        <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
-          <PanelRightOpenIcon aria-hidden /> Details
-          <span className="hidden @3xl:inline">and actions</span>
-        </Button>
-      </>
-    ),
-    children: <MetaLine tenantId={tenantId} session={session} />,
-  };
   return (
     <MessageScrollerProvider key={turnId} autoScroll defaultScrollPosition="end">
       <div data-item="reading" className="flex min-h-0 flex-1 flex-col">
         <header className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-1.5 md:pt-4 desktop:px-8 desktop:pt-6">
-          {crewId === undefined ? (
-            <HeaderFromList tenantId={tenantId} {...header} />
-          ) : (
-            <HeaderFromCrew tenantId={tenantId} crewId={crewId} work={crewWork} {...header} />
-          )}
+          <ItemHeader
+            title={sessionLabel(session)}
+            back={back}
+            backLink={backLink}
+            actions={
+              <>
+                {compactable && (
+                  <Button variant={compact ? "ghost" : "secondary"} aria-pressed={!compact} onClick={showLines}>
+                    <CodeXmlIcon aria-hidden /> <span className="sr-only @3xl:not-sr-only">Raw lines</span>
+                  </Button>
+                )}
+                <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
+                  <PanelRightOpenIcon aria-hidden /> Details
+                  <span className="hidden @3xl:inline">and actions</span>
+                </Button>
+              </>
+            }
+          >
+            <MetaLine tenantId={tenantId} session={session} />
+          </ItemHeader>
           {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
         </header>
         <Transcript
@@ -223,20 +193,19 @@ export const SessionDetailScreen = ({
     crew: [crewId],
     crewWork: [crewWork],
   } = search;
-  const back =
+  const crew = useCrew(tenantId, crewId);
+  const back = crewId === undefined ? "Sessions" : (crew.data?.name ?? "Crew");
+  const backLink =
     crewId === undefined ? (
-      <BackLink back="Sessions" link={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />} />
+      <Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />
     ) : (
-      <BackLink
-        back="Crew"
-        link={<Link to="/t/$tenantId/crews/$crewId" params={{ tenantId, crewId }} hash={crewWork} />}
-      />
+      <Link to="/t/$tenantId/crews/$crewId" params={{ tenantId, crewId }} hash={crewWork} />
     );
   const failed = [view, catalog].find((read) => read.isError && read.data === undefined);
   if (failed !== undefined) {
     return (
       <div className="grid gap-3 px-4 pt-3 md:px-8 md:pt-6">
-        {back}
+        <BackLink back={back} link={backLink} />
         <ProblemBlock
           error={failed.error}
           onRetry={() => void failed.refetch()}
@@ -257,7 +226,7 @@ export const SessionDetailScreen = ({
   if (view.data === undefined || catalog.data === undefined) {
     return (
       <div aria-busy className="grid gap-3 px-4 pt-2 md:px-8 md:pt-6">
-        {back}
+        <BackLink back={back} link={backLink} />
         <Skeleton className="h-8 w-1/2" />
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-64 max-w-4xl" />
@@ -277,6 +246,8 @@ export const SessionDetailScreen = ({
       turnId={turnId}
       compactable={compactable}
       search={search}
+      back={back}
+      backLink={backLink}
     />
   );
 };
