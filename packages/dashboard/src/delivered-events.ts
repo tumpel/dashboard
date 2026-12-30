@@ -1,4 +1,4 @@
-import { EntityIdSchema, TenantEventTypeSchema } from "@tumpel/schemas";
+import { TenantEventTypeSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import type { TurnSummary } from "./api/port.ts";
 import { WAKE_TEXTS } from "./wake-events.ts";
@@ -6,8 +6,8 @@ import { WAKE_TEXTS } from "./wake-events.ts";
 const DeliveredEventSchema = z.object({
   eventId: z.number(),
   event: TenantEventTypeSchema,
-  sessionId: EntityIdSchema.optional(),
-  turnId: EntityIdSchema.optional(),
+  sessionId: z.string().optional(),
+  turnId: z.string().optional(),
 });
 export type DeliveredEvent = z.infer<typeof DeliveredEventSchema>;
 export type SubscriptionSender = Extract<TurnSummary["sender"], { kind: "Subscription" }> & {

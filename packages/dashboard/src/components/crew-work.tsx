@@ -1,31 +1,17 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ExternalLinkIcon, PlayIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { PlayIcon } from "lucide-react";
 import { problemCode, type SubscriptionSummary } from "../api/port";
 import { useClock } from "../context";
 import { useForeman, useResumeWork } from "../crew-queries";
 import { pauseWording } from "../crew-work";
 import { relativeTime, sessionLabel } from "../fleet";
+import { cn } from "../lib";
 import { ProblemBlock } from "./problem-block";
 import { TEXT_LINK } from "./references";
 import { StateLabel } from "./state-label";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
-
-export const WorkItemLink = ({ work }: { work: SubscriptionSummary }) =>
-  work.spineItem === undefined ? (
-    "None"
-  ) : (
-    <a
-      href={work.spineItem}
-      target="_blank"
-      rel="noreferrer"
-      className={`inline-flex max-w-full items-center gap-1.5 ${TEXT_LINK}`}
-    >
-      <span className="min-w-0 truncate">{work.spineItem.replace("https://", "")}</span>
-      <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
-    </a>
-  );
 
 export const ForemanLink = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
   const foreman = useForeman(tenantId, sessionId);
@@ -45,24 +31,28 @@ export const ForemanLink = ({ tenantId, sessionId }: { tenantId: string; session
 export const PausedNote = ({
   tenantId,
   work,
+  className,
+  onResumed,
 }: {
   tenantId: string;
   work: Extract<SubscriptionSummary, { state: "Paused" }>;
+  className?: string;
+  onResumed?: () => void;
 }) => {
   const now = useClock();
-  const navigate = useNavigate();
-  const resume = useResumeWork(
-    tenantId,
-    work.subscriptionId,
-    () => void navigate({ to: ".", search: (search) => ({ ...search, work: ["Active"] }), hash: true }),
-  );
+  const resume = useResumeWork(tenantId, work.subscriptionId, () => onResumed?.());
   const { title, detail } = pauseWording(work.reason);
   return (
-    <Alert className="gap-1.5 bg-transparent px-3 py-3">
+    <Alert
+      className={cn(
+        "gap-1 border-transparent bg-[color-mix(in_srgb,var(--fabric-warn)_10%,var(--fabric-surface))] px-3.5 py-3",
+        className,
+      )}
+    >
       <AlertTitle>
         {title} <span className="font-normal text-faint">{relativeTime(Date.parse(work.pausedAt), now())}</span>
       </AlertTitle>
-      <AlertDescription className="wrap-anywhere">{detail}</AlertDescription>
+      <AlertDescription className="text-foreground text-pretty wrap-anywhere">{detail}</AlertDescription>
       <Button className="mt-1.5 justify-self-start" disabled={resume.isPending} onClick={() => resume.mutate()}>
         <PlayIcon aria-hidden /> {resume.isPending ? "Resuming..." : "Resume"}
       </Button>

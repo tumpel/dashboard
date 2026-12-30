@@ -1,4 +1,3 @@
-import { SubscriptionStateSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import {
   ApiFailure,
@@ -7,21 +6,19 @@ import {
   type SubscriptionSummary,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
-import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
+import { progressOf, type WorkProgress } from "./preview-contract.ts";
 
-export const WORK_FILTERS = SubscriptionStateSchema.options;
+export const WORK_FILTERS = ["Open", "Ended"] as const;
+export type WorkFilter = (typeof WORK_FILTERS)[number];
 
 export const CrewsSearchSchema = z.object({
   search: z.array(z.string()).catch([]).default([]),
-  work: z.array(SubscriptionStateSchema).catch([]).default([]),
+  work: z.array(z.enum(WORK_FILTERS)).catch([]).default([]),
 });
 
-export const workFilterOf = ({ state }: SubscriptionSummary): WorkFilter =>
-  state === "Unrecognised" ? "Active" : state;
-
 export const workTitle = (work: SubscriptionSummary, now: number): string =>
-  work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
+  progressOf(work)?.title ?? work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
 
 export const cannotListByCrew = (error: unknown): boolean => {
   if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") return false;
@@ -49,3 +46,8 @@ export const pauseWording = (reason: SubscriptionPauseReason): { title: string; 
   reason.kind === "ByRequest"
     ? { title: "The crew waits for you", detail: reason.message }
     : { title: "The crew stopped", detail: PAUSE_REASONS[reason.kind] };
+
+export const progressText = ({ done, total, blocked }: WorkProgress): string => {
+  if (total === 0) return "No tasks yet";
+  return blocked === 0 ? `${done} of ${total} done` : `${done} of ${total} done, ${blocked} blocked`;
+};

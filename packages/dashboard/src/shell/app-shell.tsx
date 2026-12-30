@@ -26,6 +26,7 @@ import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
+import { LiveNotice } from "../components/live-notice";
 import { Logo, LogoMark } from "../components/logo";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -41,7 +42,7 @@ import {
 } from "../components/ui/dropdown-menu";
 import { Toaster } from "../components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
-import { useDashboard, useSignedOut } from "../context";
+import { LiveProvider, useDashboard, useSignedOut } from "../context";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useLiveEvents, useTenants, useWhoami } from "../queries";
@@ -167,7 +168,7 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
     <>
       <nav
         aria-label="Sections"
-        className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-around rounded-lg bg-card p-1 shadow-float md:hidden"
+        className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-around rounded-lg bg-card p-1 shadow-float group-has-data-[item=reading]/shell:hidden md:hidden"
       >
         {tab(OVERVIEW)}
         {tab(SESSIONS)}
@@ -365,7 +366,7 @@ export const AppShell = () => {
   const { ports } = useDashboard();
   const signedOut = useSignedOut();
   const whoami = useWhoami(tenantId);
-  const liveFailure = useLiveEvents(tenantId);
+  const live = useLiveEvents(tenantId);
   const stored = ports.auth.signedInTenants().find((tenant) => tenant.tenantId === tenantId);
   const tenantName = whoami.data?.tenant.name ?? stored?.tenantName ?? tenantId;
   const email = whoami.data?.principal.email ?? stored?.email ?? "";
@@ -373,97 +374,93 @@ export const AppShell = () => {
   const { switching, holdsToken, switchTo } = useSwitchTenant(tenantId);
   const [collapsed, setCollapsed] = useState(false);
   return (
-    <TooltipProvider delay={300}>
-      <div className="flex min-h-svh">
-        <aside
-          className={cn(
-            "sticky top-0 hidden h-svh shrink-0 flex-col gap-6 overflow-y-auto px-3 py-5 transition-[width] duration-200 md:flex",
-            collapsed ? "w-[76px]" : "w-[248px]",
-          )}
-        >
-          <header className={cn("flex items-center gap-2", collapsed && "flex-col")}>
-            <Link
-              to={OVERVIEW.to}
-              params={{ tenantId }}
-              aria-label="Overview"
-              className={cn("flex h-10 items-center px-3", collapsed && "px-0")}
-            >
-              {collapsed ? <LogoMark size={28} /> : <Logo />}
-            </Link>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={cn(!collapsed && "ml-auto")}
-              aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
-              onClick={() => setCollapsed(!collapsed)}
-            >
-              {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-            </Button>
-          </header>
-          <nav aria-label="Sections" className="grid gap-1">
-            {SECTIONS.map((section) => {
-              if (!("children" in section)) {
-                return <SideLink key={section.to} {...section} collapsed={collapsed} tenantId={tenantId} />;
-              }
-              const { children, ...link } = section;
-              return (
-                <Fragment key={link.to}>
-                  <SideLink {...link} collapsed={collapsed} tenantId={tenantId} />
-                  {children.map((child) => (
-                    <SideLink key={child.to} {...child} collapsed={collapsed} indent={!collapsed} tenantId={tenantId} />
-                  ))}
-                </Fragment>
-              );
-            })}
-          </nav>
-          <div className="mt-auto grid">
-            <SideLink {...ACCOUNT} collapsed={collapsed} tenantId={tenantId} />
-          </div>
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col has-data-fill:h-svh">
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 px-4 md:px-10">
-            <span className="md:hidden">
-              <LogoMark size={24} />
-            </span>
-            <AccountMenu
-              tenantId={tenantId}
-              tenantName={tenantName}
-              email={email}
-              role={role}
-              switchTo={switchTo}
-              holdsToken={holdsToken}
-            />
-          </header>
-          {signedOut && <SignedOutNotice />}
-          {!signedOut && liveFailure !== null && (
-            <div
-              role="status"
-              className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm md:px-10"
-            >
-              <span>Live updates stopped</span>
-              {liveFailure.reconnect !== undefined && (
-                <Button size="sm" variant="outline" onClick={liveFailure.reconnect}>
-                  Reconnect
-                </Button>
-              )}
-            </div>
-          )}
-          {switching !== null && (
-            <div className="border-b px-4 py-3 md:px-10">
-              <SwitchingNotice switching={switching} onRetry={() => switchTo(switching.target)} />
-            </div>
-          )}
-          <main
-            inert={signedOut}
-            className="px-4 pt-5 pb-28 data-[inert=true]:opacity-50 md:px-10 md:pt-9 has-data-fill:min-h-0 has-data-fill:flex-1 has-data-fill:p-0"
-            data-inert={signedOut}
+    <LiveProvider value={live}>
+      <TooltipProvider delay={300}>
+        {!signedOut && <LiveNotice />}
+        <div className="group/shell flex min-h-svh">
+          <aside
+            className={cn(
+              "sticky top-0 hidden h-svh shrink-0 flex-col gap-6 overflow-y-auto px-3 py-5 transition-[width] duration-200 md:flex",
+              collapsed ? "w-[76px]" : "w-[248px]",
+            )}
           >
-            <Outlet />
-          </main>
+            <header className={cn("flex items-center gap-2", collapsed && "flex-col")}>
+              <Link
+                to={OVERVIEW.to}
+                params={{ tenantId }}
+                aria-label="Overview"
+                className={cn("flex h-10 items-center px-3", collapsed && "px-0")}
+              >
+                {collapsed ? <LogoMark size={28} /> : <Logo />}
+              </Link>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className={cn(!collapsed && "ml-auto")}
+                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+                onClick={() => setCollapsed(!collapsed)}
+              >
+                {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+              </Button>
+            </header>
+            <nav aria-label="Sections" className="grid gap-1">
+              {SECTIONS.map((section) => {
+                if (!("children" in section)) {
+                  return <SideLink key={section.to} {...section} collapsed={collapsed} tenantId={tenantId} />;
+                }
+                const { children, ...link } = section;
+                return (
+                  <Fragment key={link.to}>
+                    <SideLink {...link} collapsed={collapsed} tenantId={tenantId} />
+                    {children.map((child) => (
+                      <SideLink
+                        key={child.to}
+                        {...child}
+                        collapsed={collapsed}
+                        indent={!collapsed}
+                        tenantId={tenantId}
+                      />
+                    ))}
+                  </Fragment>
+                );
+              })}
+            </nav>
+            <div className="mt-auto grid">
+              <SideLink {...ACCOUNT} collapsed={collapsed} tenantId={tenantId} />
+            </div>
+          </aside>
+          <div className="flex min-w-0 flex-1 flex-col has-data-fill:h-svh">
+            <header className="sticky top-0 z-30 flex h-14 items-center gap-2 px-4 max-md:group-has-data-item/shell:hidden md:px-10">
+              <span className="md:hidden">
+                <LogoMark size={24} />
+              </span>
+              <AccountMenu
+                tenantId={tenantId}
+                tenantName={tenantName}
+                email={email}
+                role={role}
+                switchTo={switchTo}
+                holdsToken={holdsToken}
+              />
+            </header>
+            {signedOut && <SignedOutNotice />}
+            {switching !== null && (
+              <div className="border-b px-4 py-3 md:px-10">
+                <SwitchingNotice switching={switching} onRetry={() => switchTo(switching.target)} />
+              </div>
+            )}
+            <main
+              inert={signedOut}
+              className="px-4 pt-5 pb-28 data-[inert=true]:opacity-50 md:px-10 md:pt-9 has-data-fill:min-h-0 has-data-fill:flex-1 has-data-fill:p-0"
+              data-inert={signedOut}
+            >
+              <Outlet />
+            </main>
+          </div>
+          <PhoneTabs tenantId={tenantId} />
+          <Toaster />
         </div>
-        <PhoneTabs tenantId={tenantId} />
-        <Toaster />
-      </div>
-    </TooltipProvider>
+      </TooltipProvider>
+    </LiveProvider>
   );
 };

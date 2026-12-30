@@ -12,7 +12,8 @@ import { BUSY, takesPrompts } from "../fleet";
 import { showTurn } from "../session-view";
 import { steersKey, turnOptions } from "../transcript-queries";
 
-const FRAME = "grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-3 pb-24 md:px-8 md:pb-4";
+const FRAME =
+  "grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] desktop:px-8 desktop:pt-3 desktop:pb-4";
 
 const STEER_REFUSALS: ReadonlySet<ReturnType<typeof problemCode>> = new Set(["TurnNotRunning", "SteerUnsupported"]);
 

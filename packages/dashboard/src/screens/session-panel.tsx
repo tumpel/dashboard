@@ -1,9 +1,11 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import type { SessionSummary, SessionView, Subscription, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog";
+import { PausedNote } from "../components/crew-work";
 import { Facts } from "../components/facts";
+import { Field } from "../components/field";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
@@ -12,15 +14,18 @@ import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
 import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLink } from "../components/work-item";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
-import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
+import { formatMib, relativeTime, secondName, sessionHostId, sessionLabel } from "../fleet";
 import {
   useCredentialHandovers,
   useSessionEvents,
   useSessionSubscription,
+  useSetTitle,
   useSnapshots,
   useStopFailures,
   useTurns,
@@ -53,17 +58,64 @@ const imageText = (image: NonNullable<SessionSummary["lastTurnImage"]>): string 
   return `Base image ${shortDigest(image.baseImageDigest)} with harness layer ${shortDigest(image.harnessLayerDigest)}`;
 };
 
+const StarterCrew = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
+  const crewId = useSessionSubscription(tenantId, sessionId).data?.crewId;
+  return crewId !== undefined && <CrewLink tenantId={tenantId} crewId={crewId} />;
+};
+
+const TitleSection = ({ session }: { session: SessionSummary }) => {
+  const id = useId();
+  const name = secondName(session);
+  const title = sessionLabel(session);
+  const rename = useSetTitle(session);
+  return (
+    <ReadSection title="Title">
+      <Field
+        id={id}
+        label="What this session is called"
+        error={null}
+        hint={
+          name === undefined
+            ? "Saves when you leave the field."
+            : `Saves when you leave the field. Its short name stays ${name}.`
+        }
+      >
+        <Input
+          id={id}
+          defaultValue={title}
+          maxLength={120}
+          onBlur={({ target }) => {
+            const next = target.value.trim();
+            if (next === "") target.value = title;
+            else if (next !== title) rename.mutate(next);
+          }}
+        />
+      </Field>
+      {rename.isError && <ProblemBlock error={rename.error} />}
+    </ReadSection>
+  );
+};
+
 const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: SessionSummary; now: number }) => {
   const hostId = sessionHostId(session);
-  const { harness, harnessVersion, lastTurnImage, prebuildLayer } = session;
+  const { harness, harnessVersion, lastTurnImage, prebuildLayer, origin, spineItem } = session;
+  const items = [
+    ...new Set([spineItem, origin.kind === "Issue" ? origin.htmlUrl : undefined].filter((each) => each !== undefined)),
+  ];
   return (
     <>
       <Facts
         facts={{
           State: <StateLabel state={session.state} />,
+          ...(items.length > 0 && {
+            "Work item": items.map((address) => <WorkItemLink key={address} address={address} />),
+          }),
           "Last activity": relativeTime(session.updatedAt, now),
           Started: relativeTime(session.createdAt, now),
           "Started by": <StartedBy tenantId={tenantId} startedBy={session.startedBy} />,
+          ...(session.startedBy.kind === "Turn" && {
+            Crew: <StarterCrew tenantId={tenantId} sessionId={session.startedBy.sessionId} />,
+          }),
           Repository: <RepositoryLink repository={session.repository} />,
           Persona: <PersonaLink tenantId={tenantId} personaId={session.personaId} />,
           Harness: (
@@ -243,9 +295,18 @@ export const SessionPanel = ({
   };
   return (
     <RightPanel title={sessionLabel(session)} onClose={onClose}>
+      {subscription.data?.state === "Paused" && (
+        <PausedNote
+          className="mt-2"
+          tenantId={tenantId}
+          work={subscription.data}
+          onResumed={() => void subscription.refetch()}
+        />
+      )}
       <ReadSection title="Status" description="What the session is doing and where it runs.">
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
+      <TitleSection key={session.sessionId} session={session} />
       {smartSubscription !== undefined && (
         <ConditionsSection tenantId={tenantId} subscription={smartSubscription} events={events} turnLink={turnLink} />
       )}

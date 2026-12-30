@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { Arbiter, Crew, CrewPicker } from "../api/port";
 import { UNRECOGNISED_EDIT, type Wording } from "../api/wording";
-import { ForemanLink, PausedNote, WorkItemLink } from "../components/crew-work";
+import { ForemanLink, PausedNote } from "../components/crew-work";
 import { Facts } from "../components/facts";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
@@ -11,9 +11,12 @@ import { ReadSection } from "../components/read-section";
 import { PersonaLink } from "../components/references";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
+import { Fold } from "../components/ui/fold";
 import { Input } from "../components/ui/input";
+import { Markdown } from "../components/ui/markdown";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLink } from "../components/work-item";
 import { useTenantApi } from "../context";
 import { crewKeys, usePauseWork, useWorkItem } from "../crew-queries";
 
@@ -35,7 +38,7 @@ const PauseForm = ({ tenantId, subscriptionId }: { tenantId: string; subscriptio
   const pause = usePauseWork(
     tenantId,
     subscriptionId,
-    () => void navigate({ to: ".", search: (search) => ({ ...search, work: ["Paused"] }), hash: true }),
+    () => void navigate({ to: ".", search: (search) => search, hash: true }),
   );
   const typed = message.trim();
   return (
@@ -81,10 +84,14 @@ export const WorkPanel = ({
     <>
       {error !== null && <ProblemBlock error={error} onRetry={() => void refetch()} />}
       <ReadSection title="Goal" description="The work ends when this holds.">
-        <p className="text-sm whitespace-pre-line wrap-anywhere">{work.goal}</p>
+        <div className="text-sm wrap-anywhere">
+          <Markdown>{work.goal ?? "None"}</Markdown>
+        </div>
       </ReadSection>
       <ReadSection title="Plan" description="What the foreman reads each time a crew session reports back.">
-        <p className="text-sm whitespace-pre-line wrap-anywhere">{work.prompt}</p>
+        <Fold lines={12} more="Show the whole plan" className="text-sm wrap-anywhere">
+          <Markdown>{work.prompt}</Markdown>
+        </Fold>
       </ReadSection>
       <ReadSection title="Status">
         <Facts
@@ -94,7 +101,7 @@ export const WorkPanel = ({
             [work.state === "Ended" ? "Ended" : "Ends"]: exactTime(
               Date.parse(work.state === "Ended" ? work.endedAt : work.expiresAt),
             ),
-            "Work item": <WorkItemLink work={work} />,
+            "Work item": work.spineItem === undefined ? "None" : <WorkItemLink address={work.spineItem} />,
             Foreman: <ForemanLink tenantId={tenantId} sessionId={work.sessionId} />,
           }}
         />

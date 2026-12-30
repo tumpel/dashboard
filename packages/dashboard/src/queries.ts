@@ -23,6 +23,7 @@ import type {
   MetricTurnPoint,
   MetricWindow,
   PersonaSummary,
+  SessionSummary,
   SessionView,
   TenantEvent,
   TriggerSummary,
@@ -30,7 +31,7 @@ import type {
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
-import { useTenantApi } from "./context.tsx";
+import { type LiveStatus, useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
@@ -193,6 +194,15 @@ export const useSessionStatuses = (tenantId: string) => {
 export const useSessionView = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery(sessionViewOptions(api, tenantId, sessionId));
+};
+
+export const useSetTitle = ({ tenantId, sessionId }: SessionSummary) => {
+  const api = useTenantApi(tenantId);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (title: string) => api.setSessionTitle?.(sessionId, title),
+    onSuccess: () => client.invalidateQueries({ queryKey: [tenantId, "sessions"] }),
+  });
 };
 
 export const useOlderTurns = (tenantId: string, sessionId: string) => {
@@ -575,20 +585,30 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   return [];
 };
 
-export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
+export const useLiveEvents = (tenantId: string): LiveStatus => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const [failure, setFailure] = useState<LiveEventsFailure | null>(null);
+  const [lost, setLost] = useState(false);
   useEffect(() => {
     setFailure(null);
     return followLiveQueries(
       queryClient,
       tenantId,
-      (listener) => api.followEvents(listener),
+      (listener) =>
+        api.followEvents({
+          ...listener,
+          onLost: () => setLost(true),
+          onReady: () => {
+            setLost(false);
+            listener.onReady();
+          },
+        }),
       (event) => staleQueriesOf(tenantId, event),
       { queryKey: [tenantId] },
       setFailure,
     );
   }, [api, queryClient, tenantId]);
-  return failure;
+  if (failure !== null) return { state: "Stopped", reconnect: failure.reconnect };
+  return { state: lost ? "Reconnecting" : "Live" };
 };

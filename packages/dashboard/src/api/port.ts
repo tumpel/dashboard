@@ -103,6 +103,7 @@ export interface EventListener {
   onFailed(reconnect?: () => void): void;
   onTranscript(frame: TranscriptFrame): void;
   onTranscriptReconnect(): void;
+  onLost?(): void;
 }
 
 export interface EventSubscription {
@@ -119,7 +120,7 @@ export type SessionStatus = Decoded<"SessionStatusPageSchema">["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 
 export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
-export type SessionListQuery = z.infer<typeof SessionListQuerySchema> & { archived?: boolean };
+export type SessionListQuery = z.infer<typeof SessionListQuerySchema> & { archived?: boolean; failed?: boolean };
 export type Whoami = Decoded<"WhoamiWithEndpointSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
@@ -286,6 +287,7 @@ export const isSignedOut = (error: unknown): boolean =>
   error instanceof ApiFailure && error.failure.kind === "Problem" && error.failure.status === 401;
 
 export interface TumpelApi {
+  setSessionTitle?(sessionId: string, title: string): Promise<Session>;
   whoami(): Promise<Whoami>;
   listHosts(): Promise<Host[]>;
   listHostPage(query: z.infer<typeof HostListQuerySchema>): Promise<ListPage<Host>>;

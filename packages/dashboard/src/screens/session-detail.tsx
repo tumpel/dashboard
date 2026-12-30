@@ -1,27 +1,25 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { BotIcon, CircleDotIcon, CodeXmlIcon, PanelRightOpenIcon, SquareKanbanIcon } from "lucide-react";
-import { useState } from "react";
+import { BotIcon, CodeXmlIcon, PanelRightOpenIcon } from "lucide-react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
-import { ranOutAt } from "../box-memory";
-import { DismissibleAlert } from "../components/dismissible-alert";
+import { ItemHeader } from "../components/item-header";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLink, RepositoryLink } from "../components/references";
-import { StateLabel } from "../components/state-label";
-import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
+import { SessionState } from "../components/session-lines";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
 import { MessageScrollerProvider } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
-import { queuedStartFailed, sessionLabel, takesPrompts } from "../fleet";
+import { WorkItemLink, workItemText } from "../components/work-item";
+import { queuedStartFailed, repositoryLabel, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useHarnessCatalog, useSessions, useSessionView } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
 import { SessionActionDialogs } from "./session-actions";
-import { Composer, TryAgain, useRetryTurn } from "./session-composer";
-import { RanOutOfMemory } from "./session-memory";
+import { Composer } from "./session-composer";
 import { SessionPanel } from "./session-panel";
 import { Transcript } from "./session-transcript";
+import { FailureAlert, QueuedAlert } from "./turn-failure";
 
 const LIST_ROUTE = "/t/$tenantId/sessions";
 
@@ -42,100 +40,32 @@ export const PickSession = ({ tenantId }: { tenantId: string }) => {
   );
 };
 
-const OriginLinks = ({ session: { origin, spineItem } }: { session: SessionSummary }) => {
-  if (origin.kind !== "Issue" && spineItem === undefined) return null;
+const MetaLine = ({ tenantId, session }: { tenantId: string; session: SessionSummary }) => {
+  const { origin, spineItem, repository } = session;
+  const items = [
+    ...new Set([spineItem, origin.kind === "Issue" ? origin.htmlUrl : undefined].filter((each) => each !== undefined)),
+  ];
+  const coversRepository = items.some((address) => {
+    const item = workItemText(address);
+    return item.kind === "GitHub" && item.repository === repositoryLabel(repository);
+  });
   return (
-    <p className="flex flex-wrap items-center gap-x-4 text-sm">
-      {origin.kind === "Issue" && (
-        <a href={origin.htmlUrl} target="_blank" rel="noreferrer" className="inline-flex gap-1.5 text-primary">
-          <CircleDotIcon className="size-4 self-center" aria-hidden /> Issue {origin.issueNumber}
-        </a>
+    <div className="flex min-w-0 items-center gap-x-3 text-sm whitespace-nowrap text-muted-foreground max-sm:text-xs max-sm:[&_a]:-my-3 desktop:flex-wrap">
+      <SessionState session={session} />
+      {!coversRepository && (
+        <span className="min-w-0 truncate max-sm:only-of-type:block">
+          <RepositoryLink repository={repository} />
+        </span>
       )}
-      {spineItem !== undefined && (
-        <a href={spineItem} target="_blank" rel="noreferrer" className="inline-flex gap-1.5 text-primary">
-          <SquareKanbanIcon className="size-4 self-center" aria-hidden /> Work item
-        </a>
-      )}
-    </p>
+      {items.map((address) => (
+        <WorkItemLink key={address} address={address} />
+      ))}
+      <span className="shrink-0">
+        <PersonaLink tenantId={tenantId} personaId={session.personaId} />
+      </span>
+    </div>
   );
 };
-
-const FAILURES: Record<string, { title: string; advice: string }> = {
-  TurnTimedOut: {
-    title: "The last turn ran out of time",
-    advice: "Its files are saved. Ask for a smaller step, or try the same prompt again.",
-  },
-  Evicted: {
-    title: "The last turn stopped: the host ran short of memory",
-    advice: "Its files are saved. Send the next prompt to go on from them, or try the same prompt again.",
-  },
-  Cancelled: {
-    title: "The last turn was cancelled",
-    advice: "Send the next prompt, or try the same prompt again.",
-  },
-};
-const OTHER_FAILURE = { title: "The last turn failed", advice: "Fix what it names, then try the same prompt again." };
-
-type FailedTurn = Extract<SessionSummary["lastTurn"], { state: "Failed" }>;
-
-const LastTurnFailed = ({
-  session,
-  lastTurn,
-  onDismiss,
-}: {
-  session: SessionSummary;
-  lastTurn: FailedTurn;
-  onDismiss: () => void;
-}) => {
-  const retry = useRetryTurn(session);
-  const { title, advice } = queuedStartFailed(session)
-    ? { title: "This session did not start", advice: "" }
-    : (FAILURES[lastTurn.reason] ?? OTHER_FAILURE);
-  const open = takesPrompts(session);
-  return (
-    <>
-      <DismissibleAlert title={title} onDismiss={onDismiss}>
-        <AlertDescription className="text-pretty wrap-anywhere">{lastTurn.detail}</AlertDescription>
-        <p className="text-foreground">{open ? advice : "Fix what it names, then start a new session."}</p>
-        {open && (
-          <div className="mt-2">
-            <TryAgain retry={retry} />
-          </div>
-        )}
-      </DismissibleAlert>
-      {retry.isError && <ProblemBlock error={retry.error} />}
-    </>
-  );
-};
-
-const FailureAlert = ({ session }: { session: SessionSummary }) => {
-  const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
-  const { lastTurn, state } = session;
-  if (lastTurn.state !== "Failed" || state === "Archived" || dismissedTurnId === lastTurn.turnId) return null;
-  const dismiss = () => setDismissedTurnId(lastTurn.turnId);
-  const ranOutMib = ranOutAt(lastTurn);
-  if (ranOutMib !== undefined && takesPrompts(session))
-    return <RanOutOfMemory key={lastTurn.turnId} session={session} reservedMib={ranOutMib} onDismiss={dismiss} />;
-  return <LastTurnFailed key={lastTurn.turnId} session={session} lastTurn={lastTurn} onDismiss={dismiss} />;
-};
-
-const QueuedAlert = ({ tenantId }: { tenantId: string }) => (
-  <Alert>
-    <AlertTitle>Waiting for a host</AlertTitle>
-    <AlertDescription className="text-pretty">
-      Every host is full. This session starts on its own as soon as one has room.
-    </AlertDescription>
-    <Button
-      size="sm"
-      variant="secondary"
-      className="mt-2 justify-self-start"
-      nativeButton={false}
-      render={<Link to="/t/$tenantId/hosts" params={{ tenantId }} search={{ state: [] }} />}
-    >
-      See the hosts
-    </Button>
-  </Alert>
-);
 
 const OpenSession = ({
   tenantId,
@@ -168,40 +98,39 @@ const OpenSession = ({
   const toList = () => void navigate({ to: LIST_ROUTE, params: { tenantId }, search: filters });
   return (
     <MessageScrollerProvider key={turnId} autoScroll defaultScrollPosition="end">
-      <div className="flex min-h-0 flex-1 flex-col">
-        <header className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-2 md:px-8 md:pt-6">
-          <div className="flex items-start gap-1">
-            <h1 className="min-w-0 flex-1 text-lg font-title wrap-anywhere md:text-xl">{sessionLabel(session)}</h1>
-            {compactable && (
-              <Button
-                variant={compact ? "ghost" : "secondary"}
-                aria-pressed={!compact}
-                onClick={() =>
-                  void navigate({
-                    to: ".",
-                    search: (current) => ({ ...current, compact: compact ? ["0"] : [] }),
-                    replace: true,
-                  })
-                }
-              >
-                <CodeXmlIcon aria-hidden /> <span className="max-md:sr-only">Raw lines</span>
-              </Button>
-            )}
-            <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
-              <PanelRightOpenIcon aria-hidden /> Details<span className="hidden md:inline"> and actions</span>
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            <StateLabel state={session.state} />
-            <RepositoryLink repository={session.repository} />
-            <span>
-              Persona <PersonaLink tenantId={tenantId} personaId={session.personaId} />
-            </span>
-          </div>
-          <OriginLinks session={session} />
+      <div data-item="reading" className="flex min-h-0 flex-1 flex-col">
+        <header className="px-4 pt-1.5 md:pt-4 desktop:px-8 desktop:pt-6">
+          <ItemHeader
+            title={sessionLabel(session)}
+            back="Sessions"
+            backLink={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
+            actions={
+              <>
+                {compactable && (
+                  <Button
+                    variant={compact ? "ghost" : "secondary"}
+                    aria-pressed={!compact}
+                    onClick={() =>
+                      void navigate({
+                        to: ".",
+                        search: (current) => ({ ...current, compact: compact ? ["0"] : [] }),
+                        replace: true,
+                      })
+                    }
+                  >
+                    <CodeXmlIcon aria-hidden /> <span className="max-desktop:sr-only">Raw lines</span>
+                  </Button>
+                )}
+                <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
+                  <PanelRightOpenIcon aria-hidden /> Details
+                  <span className="hidden desktop:inline"> and actions</span>
+                </Button>
+              </>
+            }
+          >
+            <MetaLine tenantId={tenantId} session={session} />
+          </ItemHeader>
           {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
-          <FailureAlert session={session} />
-          {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
         </header>
         <Transcript
           key={String(compact)}
@@ -210,6 +139,12 @@ const OpenSession = ({
           turns={turns}
           target={turnId}
           compact={compact}
+          ending={
+            <>
+              <FailureAlert session={session} />
+              {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
+            </>
+          }
           onWhole={openWhole}
         />
         <Composer

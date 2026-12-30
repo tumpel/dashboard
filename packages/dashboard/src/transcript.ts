@@ -1,6 +1,6 @@
 import type { QueryFunction } from "@tanstack/react-query";
 import type { Steer, TranscriptPage, TranscriptText, TurnSummary } from "./api/port";
-import { shownCost } from "./metrics.ts";
+import { type ToolDetail, type TurnWork, toolDetailOf } from "./preview-contract.ts";
 
 export const TRANSCRIPT_PAGE_BYTES = 262144;
 
@@ -15,9 +15,11 @@ export interface TranscriptView {
 export type TranscriptBlock =
   | { kind: "Prompt"; id: string; text: string; at: number }
   | { kind: "Steer"; id: string; text: string; at: number; state: Steer["state"] }
-  | { kind: "Agent"; id: string; at: number | undefined; texts: { id: string; text: string }[] }
-  | { kind: "Tool"; id: string; at: number | undefined; calls: { id: string; tool: string; argument: string }[] }
+  | { kind: "Agent"; id: string; at: number | undefined; lineSeq: number; texts: { id: string; text: string }[] }
+  | { kind: "Tool"; id: string; at: number | undefined; calls: ToolCall[] }
   | { kind: "Note"; id: string; text: string };
+
+export type ToolCall = { id: string; tool: string; argument: string } & ToolDetail;
 
 export type Sender =
   | "You"
@@ -82,7 +84,7 @@ export const drainTranscript =
 const partsOf = ({ parts, text }: TranscriptText): NonNullable<TranscriptText["parts"]> =>
   parts === undefined || parts.some((part) => part.kind === "Unrecognised") ? [{ kind: "Text", text }] : parts;
 
-const timeSpent = (ms: number): string => {
+export const timeSpent = (ms: number): string => {
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds} s`;
   const minutes = Math.round(seconds / 60);
@@ -104,16 +106,13 @@ export const blocksOf = ({
   promptedAt,
   steers,
   lines,
-  ended,
 }: {
   turnId: string;
   prompt: string | undefined;
   promptedAt: number;
   steers: readonly Steer[];
   lines: readonly TranscriptText[];
-  ended?: { name: string; spentMs: number; linesComplete: boolean };
 }): TranscriptBlock[] => {
-  let costMicroUsd: number | undefined;
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
   let placed = 0;
@@ -132,24 +131,55 @@ export const blocksOf = ({
       const id = `${turnId}-${line.lineSeq}-${position}`;
       if (part.kind === "Report") {
         if (part.usage === undefined) blocks.push({ kind: "Note", id, text: part.text });
-        else if (part.usage.costMicroUsd !== undefined) costMicroUsd = (costMicroUsd ?? 0) + part.usage.costMicroUsd;
       }
       if (part.kind === "Text") {
         if (last?.kind === "Agent") last.texts.push({ id, text: part.text });
-        else blocks.push({ kind: "Agent", id, at: createdAt, texts: [{ id, text: part.text }] });
+        else blocks.push({ kind: "Agent", id, at: createdAt, lineSeq: line.lineSeq, texts: [{ id, text: part.text }] });
       }
       if (part.kind === "ToolCall") {
-        if (last?.kind === "Tool") last.calls.push({ id, tool: part.tool, argument: part.argument });
-        else blocks.push({ kind: "Tool", id, at: createdAt, calls: [{ id, tool: part.tool, argument: part.argument }] });
+        const call = { id, tool: part.tool, argument: part.argument, ...toolDetailOf(part) };
+        if (last?.kind === "Tool") last.calls.push(call);
+        else blocks.push({ kind: "Tool", id, at: createdAt, calls: [call] });
       }
     }
   }
   blocks.push(...steers.slice(placed).map(steerBlock));
-  if (ended !== undefined) {
-    const cost =
-      ended.linesComplete && costMicroUsd !== undefined ? ` ${shownCost(costMicroUsd, 2).replace(/^l/, "L")}` : "";
-    const text = `${ended.name} finished in ${timeSpent(ended.spentMs)}.${cost}`;
-    blocks.push({ kind: "Note", id: `${turnId}-end`, text });
-  }
   return blocks;
 };
+
+const counted = (count: number | undefined, one: string): string[] =>
+  count === undefined || count === 0 ? [] : [`${count} ${one}${count === 1 ? "" : "s"}`];
+
+const doneText = (first: string, toolCalls: number | undefined, failedToolCalls: number | undefined): string =>
+  [
+    first,
+    ...counted(toolCalls, "tool call"),
+    ...(failedToolCalls === undefined || failedToolCalls === 0 ? [] : [`${failedToolCalls} failed`]),
+  ].join(", ");
+
+export const workText = ({ startedAt, endedAt, toolCalls, failedToolCalls }: TurnWork): string =>
+  doneText(`Worked ${timeSpent(Date.parse(endedAt) - Date.parse(startedAt))}`, toolCalls, failedToolCalls);
+
+export const earlierText = (blocks: readonly TranscriptBlock[]): string => {
+  const calls = blocks.flatMap((block) => (block.kind === "Tool" ? block.calls : []));
+  return doneText("Earlier in this turn", calls.length, calls.filter(({ outcome }) => outcome?.failed).length);
+};
+
+export interface TurnParts {
+  prompt: TranscriptBlock[];
+  work: TranscriptBlock[];
+  answer: TranscriptBlock[];
+}
+
+export const turnParts = (blocks: readonly TranscriptBlock[], work: TurnWork | undefined): TurnParts => {
+  const prompt = blocks.slice(0, blocks[0]?.kind === "Prompt" ? 1 : 0);
+  const rest = blocks.slice(prompt.length);
+  const answer = rest.findIndex((block) => block.kind === "Agent" && block.lineSeq === work?.answerLineSeq);
+  if (answer === -1) return { prompt, work: rest, answer: [] };
+  return { prompt, work: rest.slice(0, answer), answer: rest.slice(answer) };
+};
+
+const PATH_ARGUMENTS: ReadonlySet<string> = new Set(["file_path", "path", "notebook_path"]);
+
+export const isPathCall = ({ argumentName }: ToolCall): boolean =>
+  argumentName !== undefined && PATH_ARGUMENTS.has(argumentName);

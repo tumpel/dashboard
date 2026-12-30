@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Steer } from "../src/api/port.ts";
-import { blocksOf, EMPTY_TRANSCRIPT, mergePage, senderOf } from "../src/transcript.ts";
+import { blocksOf, EMPTY_TRANSCRIPT, mergePage, senderOf, turnParts, workText } from "../src/transcript.ts";
 
 test("a page appends only the lines beyond the view cursor and advances to the page cursor", () => {
   const view = { ...EMPTY_TRANSCRIPT, lines: [{ lineSeq: 2, text: "second" }], cursor: 2 };
@@ -74,52 +74,52 @@ test("lines group into messages, and a line without parts is one agent message",
 
   assert.deepEqual(blocks, [
     { kind: "Prompt", id: "trn_1", text: "Fix it", at: 1 },
-    { kind: "Agent", id: "trn_1-1-0", texts: [{ id: "trn_1-1-0", text: "Looking." }] },
+    { kind: "Agent", id: "trn_1-1-0", at: undefined, lineSeq: 1, texts: [{ id: "trn_1-1-0", text: "Looking." }] },
     {
       kind: "Tool",
       id: "trn_1-1-1",
+      at: undefined,
       calls: [
         { id: "trn_1-1-1", tool: "Read", argument: "a.ts" },
         { id: "trn_1-2-0", tool: "Edit", argument: "a.ts" },
       ],
     },
-    { kind: "Agent", id: "trn_1-3-0", texts: [{ id: "trn_1-3-0", text: "[Bash] npm test" }] },
+    {
+      kind: "Agent",
+      id: "trn_1-3-0",
+      at: undefined,
+      lineSeq: 3,
+      texts: [{ id: "trn_1-3-0", text: "[Bash] npm test" }],
+    },
     { kind: "Note", id: "trn_1-4-0", text: "[error] Credit balance is too low" },
   ]);
 });
 
-test("a completed turn closes with its time and summed cost, and with no cost while lines are missing or unpriced", () => {
-  const priced = [
-    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 300_000 } }] },
-    { lineSeq: 2, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 120_000 } }] },
-  ];
-  const tiny = [
-    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: { costMicroUsd: 4_200 } }] },
-  ];
-  const free = [
-    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: { costMicroUsd: 0 } }] },
-  ];
-  const unpriced = [{ lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: {} }] }];
-  const turn = { turnId: "trn_1", prompt: undefined, promptedAt: 1, steers: [] };
+test("a finished turn folds its steps before the answer, and says its time, calls and failed calls", () => {
+  const work = {
+    startedAt: "2026-11-15T10:00:00Z",
+    endedAt: "2026-11-15T11:55:00Z",
+    toolCalls: 101,
+    failedToolCalls: 3,
+    answerLineSeq: 2,
+  };
+  const blocks = blocksOf({
+    turnId: "trn_1",
+    prompt: "Fix it",
+    promptedAt: 1,
+    steers: [],
+    lines: [
+      { lineSeq: 1, text: "", parts: [{ kind: "ToolCall", tool: "Bash", argument: "npm test" }] },
+      { lineSeq: 2, text: "Done." },
+    ],
+  });
+  const kindsOf = (parts: ReturnType<typeof turnParts>) =>
+    [parts.prompt, parts.work, parts.answer].map((part) => part.map(({ kind }) => kind));
 
-  assert.deepEqual(
-    [
-      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 960_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 7_500_000, linesComplete: false } }),
-      blocksOf({ ...turn, lines: tiny, ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: free, ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: unpriced, ended: { name: "This turn", spentMs: 45_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: priced }),
-    ],
-    [
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 16 min. $0.42" }],
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 2 h 5 min." }],
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 45 s. Less than $0.01" }],
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 45 s. $0.00" }],
-      [{ kind: "Note", id: "trn_1-end", text: "This turn finished in 45 s." }],
-      [],
-    ],
-  );
+  assert.equal(workText(work), "Worked 1 h 55 min, 101 tool calls, 3 failed");
+  assert.equal(workText({ startedAt: work.startedAt, endedAt: work.endedAt }), "Worked 1 h 55 min");
+  assert.deepEqual(kindsOf(turnParts(blocks, work)), [["Prompt"], ["Tool"], ["Agent"]]);
+  assert.deepEqual(kindsOf(turnParts(blocks, undefined)), [["Prompt"], ["Tool", "Agent"], []]);
 });
 
 test("a steer sits before the lines that arrived after it was sent, whatever its state", () => {

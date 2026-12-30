@@ -18,6 +18,7 @@ import type {
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
 import { type CredentialProblem, checkCredential, credentialProblem, knownKeys } from "./credentials.ts";
+import { titleOf } from "./preview-contract.ts";
 import { overlaps } from "./secret-wizard.ts";
 
 export const wholeNumberOf = (text: string, schema: z.ZodType<number>): number | null => {
@@ -230,8 +231,13 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
     : { diskOversubscriptionPercent: draft.diskOversubscriptionPercent }),
 });
 
-export const sessionLabel = ({ origin, name, sessionId }: Pick<Session, "sessionId" | "name" | "origin">): string =>
-  origin.kind === "Issue" ? origin.title : (name ?? sessionId);
+export const sessionLabel = (session: Pick<Session, "sessionId" | "name" | "origin">): string => {
+  const { origin, name, sessionId } = session;
+  return titleOf(session) ?? (origin.kind === "Issue" ? origin.title : (name ?? sessionId));
+};
+
+export const secondName = (session: Pick<Session, "sessionId" | "name" | "origin">): string | undefined =>
+  session.name === sessionLabel(session) ? undefined : session.name;
 
 export const BUSY: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
 
@@ -239,7 +245,16 @@ export const takesPrompts = (session: SessionSummary): boolean =>
   !["Archived", "Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
 
 export const lastTurnFailed = (session: SessionSummary): boolean =>
-  session.lastTurnState === "Failed" && session.state !== "Failed" && session.state !== "Archived";
+  session.lastTurn.state === "Failed" && session.lastTurn.reason !== "Cancelled" && session.state !== "Failed";
+
+const FAILURE_LABELS: Record<string, string> = {
+  TurnTimedOut: "Ran out of time",
+  HarnessOutOfMemory: "Ran out of memory",
+  Evicted: "Host ran short of memory",
+};
+
+export const failureLabel = ({ lastTurn }: SessionSummary): string =>
+  (lastTurn.state === "Failed" && FAILURE_LABELS[lastTurn.reason]) || "Last turn failed";
 
 export type PersonaReadiness =
   | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }

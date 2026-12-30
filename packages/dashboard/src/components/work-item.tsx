@@ -4,7 +4,9 @@ import { TEXT_LINK } from "./references";
 
 const GITHUB_ITEM = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(issues|pull)\/(\d+)/;
 
-export type WorkItemText = { kind: "GitHub"; repository: string; number: string; pull: boolean } | { kind: "Other"; host: string };
+export type WorkItemText =
+  | { kind: "GitHub"; repository: string; number: string; pull: boolean }
+  | { kind: "Other"; host: string };
 
 export const workItemText = (address: string): WorkItemText => {
   const [, repository, page, number] = GITHUB_ITEM.exec(address) ?? [];

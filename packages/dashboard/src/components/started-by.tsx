@@ -3,6 +3,7 @@ import type { SessionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { useMembers } from "../queries";
 import { TEXT_LINK, TriggerLink } from "./references";
+import { SessionNameLink } from "./session-name";
 
 const PersonLink = ({ tenantId, principalId }: { tenantId: string; principalId: string }) => (
   <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
@@ -12,17 +13,7 @@ const PersonLink = ({ tenantId, principalId }: { tenantId: string; principalId: 
 
 export const StartedBy = ({ tenantId, startedBy }: { tenantId: string; startedBy: SessionSummary["startedBy"] }) => {
   if (startedBy.kind === "Person") return <PersonLink tenantId={tenantId} principalId={startedBy.principalId} />;
-  if (startedBy.kind === "Turn") {
-    return (
-      <Link
-        to="/t/$tenantId/sessions/$sessionId"
-        params={{ tenantId, sessionId: startedBy.sessionId }}
-        className={TEXT_LINK}
-      >
-        Another session
-      </Link>
-    );
-  }
+  if (startedBy.kind === "Turn") return <SessionNameLink tenantId={tenantId} sessionId={startedBy.sessionId} />;
   if (startedBy.kind === "Prebuild") return <>Prebuild</>;
   if (startedBy.kind === "Unrecognised") return <>{UNRECOGNISED_LABEL}</>;
   return <TriggerLink tenantId={tenantId} triggerId={startedBy.triggerId} />;

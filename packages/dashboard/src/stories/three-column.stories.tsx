@@ -26,9 +26,9 @@ const SessionColumns = ({ initial }: { initial: string | null }) => {
   return (
     <div className="h-svh">
       <ThreeColumn
-        selected={selected !== undefined}
-        back="Sessions"
-        onBack={() => setSelectedId(null)}
+        listTitle="Sessions"
+        name="story-sessions"
+        empty={null}
         list={
           <ul className="grid gap-1">
             {ROWS.map((row) => (

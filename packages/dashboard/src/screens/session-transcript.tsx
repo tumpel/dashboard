@@ -1,22 +1,8 @@
-import { Link } from "@tanstack/react-router";
-import {
-  ChevronDownIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  CircleDotIcon,
-  MessageCircleQuestionMarkIcon,
-} from "lucide-react";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
-import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
-import { AboutSession, SessionNameLink } from "../components/session-name";
-import { TEXT_LINK, TriggerLink } from "../components/references";
-import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
 import { Button } from "../components/ui/button";
-import { Fold } from "../components/ui/fold";
-import { Markdown } from "../components/ui/markdown";
-import { Message, MessageContent, MessageFooter, MessageHeader } from "../components/ui/message";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -26,309 +12,22 @@ import {
   useMessageScroller,
 } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
-import { useNow } from "../context";
-import { type DeliveredEvent, deliveredEvents, type EventTone, eventText, eventTone } from "../delivered-events";
-import { formatTime, relativeTime } from "../fleet";
+import { useLiveState, useNow } from "../context";
+import { relativeTime } from "../fleet";
 import { cn } from "../lib";
+import { turnWorkOf } from "../preview-contract";
 import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { isUnfinished } from "../session-view";
-import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView, toolLabel } from "../transcript";
+import { blocksOf, earlierText, senderOf, type TranscriptView, timeSpent, turnParts, workText } from "../transcript";
+import { MessageBlock } from "./transcript-messages";
+import { failureTitle, StoppedNote } from "./turn-failure";
 import { WaitingPrompt } from "./waiting-prompt";
-
-const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
-
-const STEER_NOTES: Partial<Record<Extract<TranscriptBlock, { kind: "Steer" }>["state"], string>> = {
-  Pending: "The agent reads this after its next step",
-  Delivered: "The agent read this",
-  TurnEnded: "The turn ended before the agent read this",
-};
 
 const ACTIVITY: Partial<Record<SessionSummary["state"], string>> = {
   Starting: "Starting...",
   Running: "Working...",
   Stopping: "Saving the files, then stopping...",
 };
-
-const SenderLink = ({
-  tenantId,
-  sentBy,
-  sender,
-}: {
-  tenantId: string;
-  sentBy: TurnSummary["sender"];
-  sender: Sender;
-}) => {
-  if (sentBy?.kind === "Trigger") return <TriggerLink tenantId={tenantId} triggerId={sentBy.triggerId} />;
-  if (sentBy?.kind === "Turn") {
-    if (sender === "This session") return sender;
-    return <SessionNameLink tenantId={tenantId} sessionId={sentBy.sessionId} turnId={sentBy.turnId} />;
-  }
-  if (sentBy?.kind === "Subscription") {
-    return (
-      <Link to="." search={(search) => ({ ...search, panel: ["details"] })} className={TEXT_LINK}>
-        {sender}
-      </Link>
-    );
-  }
-  if (sender !== "Another person") return sender;
-  return (
-    <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
-      {sender}
-    </Link>
-  );
-};
-
-const PROMPT_LINES = 8;
-const REPEATED_PROMPT_LINES = 3;
-const EVENTS_SHOWN = 5;
-const CALLS_WITHOUT_FOLD = 5;
-const CALLS_SHOWN = 3;
-const HEADER = "gap-2 max-sm:[&_a]:-my-3";
-
-const TimeOf = ({ at, now }: { at: number | undefined; now: number }) =>
-  at !== undefined && (
-    <time dateTime={new Date(at).toISOString()} title={formatTime(at)} className="shrink-0 font-normal text-faint">
-      {relativeTime(at, now)}
-    </time>
-  );
-
-const SentMessage = ({
-  sender,
-  from = sender,
-  at,
-  now,
-  text,
-  note,
-}: {
-  sender: Sender;
-  from?: ReactNode;
-  at: number;
-  now: number;
-  text: string;
-  note?: string;
-}) => {
-  const own = OWN.has(sender);
-  return (
-    <Message align={own ? "end" : "start"}>
-      <MessageContent className="gap-1.5">
-        <MessageHeader className={HEADER}>
-          {from} <TimeOf at={at} now={now} />
-        </MessageHeader>
-        <Bubble variant={own ? "default" : "tinted"} className="max-w-[90%] md:max-w-[80%]">
-          <BubbleContent>
-            <Fold lines={sender === "Subscription" ? REPEATED_PROMPT_LINES : PROMPT_LINES} more="Show the whole prompt">
-              <Markdown>{text}</Markdown>
-            </Fold>
-          </BubbleContent>
-        </Bubble>
-        {note !== undefined && <MessageFooter className="font-normal text-faint">{note}</MessageFooter>}
-      </MessageContent>
-    </Message>
-  );
-};
-
-const EVENT_ICONS: Record<EventTone, { icon: typeof CircleCheckIcon; color: string }> = {
-  Good: { icon: CircleCheckIcon, color: "text-success" },
-  Bad: { icon: CircleAlertIcon, color: "text-destructive" },
-  Asks: { icon: MessageCircleQuestionMarkIcon, color: "text-warning" },
-  Plain: { icon: CircleDotIcon, color: "text-faint" },
-};
-
-const DeliveredRow = ({ tenantId, delivered }: { tenantId: string; delivered: DeliveredEvent }) => {
-  const { icon: Icon, color } = EVENT_ICONS[eventTone(delivered)];
-  const { sessionId, turnId } = delivered;
-  const text = (
-    <>
-      <Icon className={cn("mt-1 size-4 shrink-0", color)} aria-hidden />
-      <span className="grid min-w-0">
-        <span className={cn(sessionId !== undefined && "text-primary group-hover/event:underline underline-offset-4")}>
-          {eventText(delivered)}
-        </span>
-        {sessionId !== undefined && (
-          <span className="flex min-w-0 text-xs text-muted-foreground">
-            <AboutSession tenantId={tenantId} sessionId={sessionId} />
-          </span>
-        )}
-      </span>
-    </>
-  );
-  const row = "group/event flex w-full min-w-0 items-start! gap-2 py-1";
-  if (sessionId === undefined) return <span className={row}>{text}</span>;
-  if (turnId === undefined)
-    return (
-      <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} className={row}>
-        {text}
-      </Link>
-    );
-  return (
-    <Link to="/t/$tenantId/sessions/$sessionId/turns/$turnId" params={{ tenantId, sessionId, turnId }} className={row}>
-      {text}
-    </Link>
-  );
-};
-
-const WokenMessage = ({
-  turn: { tenantId, sender: sentBy },
-  events,
-  at,
-  now,
-  text,
-}: {
-  turn: TurnSummary;
-  events: DeliveredEvent[];
-  at: number;
-  now: number;
-  text: string;
-}) => {
-  const [all, setAll] = useState(false);
-  const [promptOpen, setPromptOpen] = useState(false);
-  const shown = all ? events : events.slice(0, EVENTS_SHOWN);
-  return (
-    <Message>
-      <MessageContent className="gap-1.5">
-        <MessageHeader className={HEADER}>
-          <SenderLink tenantId={tenantId} sentBy={sentBy} sender="Subscription" /> <TimeOf at={at} now={now} />
-        </MessageHeader>
-        <Bubble variant="tinted" className={cn("max-w-full md:max-w-[80%]", promptOpen && "w-full")}>
-          <BubbleContent className="grid w-full grid-cols-[minmax(0,1fr)] py-1.5">
-            <ul className="grid grid-cols-[minmax(0,1fr)]">
-              {shown.map((delivered) => (
-                <li key={delivered.eventId}>
-                  <DeliveredRow tenantId={tenantId} delivered={delivered} />
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-wrap gap-x-4">
-              {shown.length < events.length && (
-                <MoreButton open={false} onClick={() => setAll(true)}>
-                  Show {events.length - shown.length} more
-                </MoreButton>
-              )}
-              <MoreButton open={promptOpen} onClick={() => setPromptOpen(!promptOpen)}>
-                {promptOpen ? "Hide the full prompt" : "Show the full prompt"}
-              </MoreButton>
-            </div>
-            {promptOpen && (
-              <div className="pt-1.5 pb-1">
-                <Markdown>{text}</Markdown>
-              </div>
-            )}
-          </BubbleContent>
-        </Bubble>
-      </MessageContent>
-    </Message>
-  );
-};
-
-const MoreButton = ({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) => (
-  <button
-    type="button"
-    aria-expanded={open}
-    onClick={onClick}
-    className="-mx-1 inline-flex items-center gap-1 rounded-md px-1 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-  >
-    <ChevronDownIcon className={cn("size-3.5", open && "rotate-180")} aria-hidden />
-    {children}
-  </button>
-);
-
-type Call = Extract<TranscriptBlock, { kind: "Tool" }>["calls"][number];
-
-const ToolRow = ({ call: { tool, argument } }: { call: Call }) => {
-  const [open, setOpen] = useState(false);
-  return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left font-mono text-xs outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        <span className="max-w-[60%] shrink-0 truncate font-medium">{toolLabel(tool)}</span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">{!open && argument}</span>
-        <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint", open && "rotate-180")} aria-hidden />
-      </button>
-      {open && (
-        <div className="grid gap-1 px-3 pt-0.5 pb-3 font-mono text-xs">
-          {toolLabel(tool) !== tool && <p className="text-faint wrap-anywhere">{tool}</p>}
-          <p className="max-h-96 overflow-y-auto whitespace-pre-wrap wrap-anywhere">{argument}</p>
-        </div>
-      )}
-    </li>
-  );
-};
-
-const ToolCalls = ({ calls }: { calls: Call[] }) => {
-  const [all, setAll] = useState(false);
-  const folds = calls.length > CALLS_WITHOUT_FOLD;
-  const earlier = calls.length - CALLS_SHOWN;
-  return (
-    <div className="grid w-full max-w-2xl grid-cols-[minmax(0,1fr)] overflow-hidden rounded-lg border bg-background/60">
-      {folds && (
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-          className="flex items-center gap-2 px-3 py-1.5 text-left text-xs text-muted-foreground outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <span className="flex-1">
-            {all ? "Hide" : "Show"} {earlier} earlier calls
-          </span>
-          <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint", all && "rotate-180")} aria-hidden />
-        </button>
-      )}
-      <ul className="grid grid-cols-[minmax(0,1fr)]">
-        {(folds && !all ? calls.slice(-CALLS_SHOWN) : calls).map((call) => (
-          <ToolRow key={call.id} call={call} />
-        ))}
-      </ul>
-    </div>
-  );
-};
-
-const MessageBlock = memo(
-  ({ block, turn, sender, now }: { block: TranscriptBlock; turn: TurnSummary; sender: Sender; now: number }) => {
-    if (block.kind === "Note") return <p className="px-3 text-xs text-faint">{block.text}</p>;
-    if (block.kind === "Prompt") {
-      const events = deliveredEvents(turn.sender);
-      if (events.length > 0)
-        return <WokenMessage turn={turn} events={events} at={block.at} now={now} text={block.text} />;
-      return (
-        <SentMessage
-          sender={sender}
-          from={<SenderLink tenantId={turn.tenantId} sentBy={turn.sender} sender={sender} />}
-          at={block.at}
-          now={now}
-          text={block.text}
-        />
-      );
-    }
-    if (block.kind === "Steer")
-      return <SentMessage sender="Steer" at={block.at} now={now} text={block.text} note={STEER_NOTES[block.state]} />;
-    return (
-      <Message>
-        <MessageContent className="gap-1.5">
-          <MessageHeader className={HEADER}>
-            {block.kind} <TimeOf at={block.at} now={now} />
-          </MessageHeader>
-          {block.kind === "Agent" ? (
-            <BubbleGroup>
-              {block.texts.map(({ id, text }) => (
-                <Bubble key={id} variant="muted" className="max-w-full md:max-w-[88%]">
-                  <BubbleContent>
-                    <Markdown>{text}</Markdown>
-                  </BubbleContent>
-                </Bubble>
-              ))}
-            </BubbleGroup>
-          ) : (
-            <ToolCalls calls={block.calls} />
-          )}
-        </MessageContent>
-      </Message>
-    );
-  },
-);
 
 const RawTurn = ({
   title,
@@ -360,49 +59,88 @@ const isSettled = ({ prompt, steers, transcript }: Reads[number]): boolean =>
 
 const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
 
+const BLOCKS_KEPT_LIVE = 6;
+
+const WorkLine = ({ open, text, onToggle }: { open: boolean; text: string; onToggle: () => void }) => (
+  <button
+    type="button"
+    aria-expanded={open}
+    onClick={onToggle}
+    className="flex w-full max-w-2xl items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-left text-xs text-muted-foreground tabular-nums outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+  >
+    <span className="flex-1">{text}</span>
+    <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint", open && "rotate-180")} aria-hidden />
+  </button>
+);
+
 const TurnItems = ({
   turn,
-  name,
   reads: { prompt, steers, transcript },
   principalId,
   now,
   rawTitle,
   cancellable,
   failureNoted,
+  children,
 }: {
   turn: TurnSummary;
-  name: string;
   reads: Reads[number];
   principalId: string | undefined;
   now: number;
   rawTitle: string | null;
   cancellable: boolean;
   failureNoted: boolean;
+  children?: ReactNode;
 }) => {
-  const { turnId, sessionId, createdAt, updatedAt, state } = turn;
+  const { turnId, sessionId, createdAt, state } = turn;
   const sender = senderOf(turn.sender, { principalId, sessionId });
-  const linesComplete = !transcript.isError && transcript.data?.finished === true && !transcript.data.unrecognised;
-  const blocks = useMemo(
+  const work = useMemo(() => turnWorkOf(turn), [turn]);
+  const finished = work !== undefined;
+  const lines = transcript.data?.lines;
+  const parts = useMemo(
     () =>
-      blocksOf({
-        turnId,
-        prompt: prompt.data?.prompt,
-        promptedAt: createdAt,
-        steers: steers?.data ?? [],
-        lines: transcript.data?.lines ?? [],
-        ended: state === "Completed" ? { name, spentMs: updatedAt - createdAt, linesComplete } : undefined,
-      }),
-    [turnId, name, createdAt, updatedAt, state, linesComplete, prompt.data, steers?.data, transcript.data],
+      turnParts(
+        blocksOf({
+          turnId,
+          prompt: prompt.data?.prompt,
+          promptedAt: createdAt,
+          steers: steers?.data ?? [],
+          lines: lines ?? [],
+        }),
+        work,
+      ),
+    [turnId, createdAt, work, prompt.data, steers?.data, lines],
   );
+  const [kept] = useState(() => (state === "Running" ? Math.max(0, parts.work.length - BLOCKS_KEPT_LIVE) : 0));
+  const [watched] = useState(!finished);
+  const [choice, setChoice] = useState<"Open" | "Folded" | null>(null);
+  const foldsAll = finished && (choice === "Folded" || !watched);
+  const from = choice === "Open" ? 0 : foldsAll ? parts.work.length : kept;
+  const summary = work === undefined ? earlierText(parts.work.slice(0, kept)) : workText(work);
   const failed = [prompt, steers, transcript].find((read) => read?.isError);
+  const show = (blocks: typeof parts.work, live = false) =>
+    blocks.map((block, index) => (
+      <MessageScrollerItem key={block.id} messageId={block.id}>
+        <MessageBlock block={block} turn={turn} sender={sender} now={now} live={live && index === blocks.length - 1} />
+      </MessageScrollerItem>
+    ));
   return (
     <>
       {rawTitle === null ? (
-        blocks.map((block) => (
-          <MessageScrollerItem key={block.id} messageId={block.id}>
-            <MessageBlock block={block} turn={turn} sender={sender} now={now} />
-          </MessageScrollerItem>
-        ))
+        <>
+          {show(parts.prompt)}
+          {(kept > 0 || finished) && lines !== undefined && (
+            <MessageScrollerItem messageId={`${turnId}-work`}>
+              {parts.work.length === 0 ? (
+                <p className="px-3 text-xs text-faint tabular-nums">{summary}</p>
+              ) : (
+                <WorkLine open={from === 0} text={summary} onToggle={() => setChoice(from === 0 ? "Folded" : "Open")} />
+              )}
+            </MessageScrollerItem>
+          )}
+          {show(parts.work.slice(from), state === "Running")}
+          {show(parts.answer)}
+        </>
       ) : (
         <MessageScrollerItem messageId={turnId}>
           <RawTurn title={rawTitle} prompt={prompt.data?.prompt} view={transcript.data} />
@@ -427,11 +165,16 @@ const TurnItems = ({
       )}
       {turn.state === "Failed" && failureNoted && (
         <MessageScrollerItem>
-          <p className="px-3 text-xs text-destructive">
-            This turn failed: {turn.reason === "Unrecognised" ? UNRECOGNISED_LABEL : turn.reason}. {turn.detail}
-          </p>
+          {turn.reason === "Cancelled" ? (
+            <StoppedNote turn={turn} principalId={principalId} />
+          ) : (
+            <p className="px-3 text-xs text-destructive">
+              {failureTitle(turn.reason)}. {turn.detail}
+            </p>
+          )}
         </MessageScrollerItem>
       )}
+      {children}
     </>
   );
 };
@@ -486,8 +229,8 @@ const OpenAtMessage = ({ messageId, live }: { messageId: string; live: boolean }
 };
 
 const Frame = ({ children }: { children: ReactNode }) => (
-  <MessageScroller className="mt-2 min-h-0 flex-1">
-    <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 md:px-8">
+  <MessageScroller className="mt-1.5 min-h-0 flex-1 desktop:mt-3">
+    <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 desktop:px-8">
       {children}
     </MessageScrollerViewport>
     <MessageScrollerButton />
@@ -495,19 +238,34 @@ const Frame = ({ children }: { children: ReactNode }) => (
 );
 
 const LoadingTranscript = () => (
-  <div className="flex-1 px-4 pt-3 md:px-8">
+  <div className="flex-1 px-4 pt-3 desktop:px-8">
     <LoadingTurns label="Loading the transcript..." />
   </div>
 );
 
-const Activity = ({ session }: { session: SessionSummary }) => {
+const Activity = ({ session, turn, now }: { session: SessionSummary; turn: TurnSummary | undefined; now: number }) => {
+  const live = useLiveState();
   const activity = ACTIVITY[session.state];
   if (activity === undefined) return null;
   return (
-    <p role="status" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-      <span className="size-2 rounded-full bg-(--fabric-live) motion-safe:animate-pulse" aria-hidden />
-      {activity}
-    </p>
+    <div role="status" className="flex min-h-6 items-center gap-2 px-3 text-xs text-muted-foreground">
+      {live.state === "Live" ? (
+        <>
+          <span className="size-2 rounded-full bg-live motion-safe:animate-pulse" aria-hidden />
+          <span>
+            {activity}
+            {turn !== undefined && (
+              <span className="text-faint tabular-nums"> {timeSpent(Math.max(0, now - turn.createdAt))}</span>
+            )}
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="size-2 rounded-full bg-faint" aria-hidden />
+          Reconnecting...
+        </>
+      )}
+    </div>
   );
 };
 
@@ -545,7 +303,6 @@ const OneTurn = ({
         </MessageScrollerItem>
         <TurnItems
           turn={turn}
-          name="This turn"
           reads={reads}
           principalId={whoami.data?.principal.principalId}
           now={now}
@@ -586,7 +343,7 @@ const LinkedTurn = ({
       />
     );
   return (
-    <div className="grid flex-1 content-start gap-5 px-4 pt-3 md:px-8">
+    <div className="grid flex-1 content-start gap-5 px-4 pt-3 desktop:px-8">
       <TurnNote onWhole={onWhole}>
         {turn.isError
           ? "The turn in this address could not be read."
@@ -608,12 +365,14 @@ const SessionTurns = ({
   turns,
   target,
   compact,
+  ending,
 }: {
   tenantId: string;
   session: SessionSummary;
   turns: TurnPage;
   target: string | undefined;
   compact: boolean;
+  ending: ReactNode;
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
@@ -664,17 +423,23 @@ const SessionTurns = ({
             <TurnItems
               key={turn.turnId}
               turn={turn}
-              name={nextCursor !== null ? "This turn" : `Turn ${first + start + position + 1}`}
               reads={read}
               principalId={whoami.data?.principal.principalId}
               now={now}
               cancellable={session.state !== "Queued" && session.state !== "Starting"}
               rawTitle={compact ? null : rawTitleOf(turn, now)}
-              failureNoted={turn.turnId !== session.lastTurnId || session.state === "Archived"}
-            />
+              failureNoted={
+                turn.turnId !== session.lastTurnId ||
+                session.state === "Archived" ||
+                (turn.state === "Failed" && turn.reason === "Cancelled")
+              }
+            >
+              {turn.state === "Running" && <Activity session={session} turn={turn} now={now} />}
+            </TurnItems>
           );
         })}
-        <Activity session={session} />
+        {!listed.some(({ state }) => state === "Running") && <Activity session={session} turn={undefined} now={now} />}
+        {ending}
       </MessageScrollerContent>
       {target !== undefined && (
         <OpenAtMessage
@@ -693,6 +458,7 @@ export const Transcript = ({
   turns,
   target,
   compact,
+  ending,
   onWhole,
 }: {
   tenantId: string;
@@ -700,6 +466,7 @@ export const Transcript = ({
   turns: TurnPage;
   target: string | undefined;
   compact: boolean;
+  ending: ReactNode;
   onWhole: () => void;
 }) => {
   const [alone] = useState(!turns.items.slice(0, TURN_PAGE_SIZE).some(({ turnId }) => turnId === target));
@@ -715,5 +482,14 @@ export const Transcript = ({
       />
     );
   }
-  return <SessionTurns tenantId={tenantId} session={session} turns={turns} target={target} compact={compact} />;
+  return (
+    <SessionTurns
+      tenantId={tenantId}
+      session={session}
+      turns={turns}
+      target={target}
+      compact={compact}
+      ending={ending}
+    />
+  );
 };
