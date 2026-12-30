@@ -245,6 +245,15 @@ export const design2Api = ({
   };
   const api: TumpelApi = {
     ...base,
+    whoami: async () => {
+      const me = await base.whoami();
+      return { ...me, principal: { ...me.principal, email: "Your account" } };
+    },
+    listMembers: async () =>
+      (await base.listMembers()).map((member, index) => ({
+        ...member,
+        email: index === 0 ? "You" : `Member ${index + 1}`,
+      })),
     listPersonas: async () => PEOPLE,
     listCrews: async ({ search = "" }) => ({
       items: CREWS.filter(({ name }) => name.toLowerCase().includes(search.toLowerCase())),

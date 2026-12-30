@@ -266,9 +266,9 @@ const ToolRow = ({ call, live }: { call: ToolCall; live: boolean }) => {
         />
       </button>
       {!open && failed && outcome.text !== undefined && (
-        <p className="line-clamp-2 px-3 pb-2 font-mono text-xs whitespace-pre-line text-destructive wrap-anywhere">
-          {outcome.text}
-        </p>
+        <div className="px-3 pb-2 font-mono text-xs text-destructive">
+          <p className="line-clamp-2 whitespace-pre-line wrap-anywhere">{outcome.text}</p>
+        </div>
       )}
       {open && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-3 pb-3 text-xs">

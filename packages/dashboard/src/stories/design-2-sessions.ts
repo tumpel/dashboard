@@ -203,7 +203,7 @@ const couponWork = (): Part[] => [
   sh(
     "Run the coupon tests",
     "cd /root/workspace && npm test --workspace packages/coupons -- --reporter=dot",
-    "4 tests failed\n\n  AUTUMN10 finds autumn10\n    expected 200, got 404\n  no such column: coupons.key",
+    "4 tests failed\n  AUTUMN10 finds autumn10\n    expected 200, got 404\n  no such column: coupons.key",
     { failed: true },
   ),
   says("The new column isn't in the test database yet. I add the migration and run the tests again."),

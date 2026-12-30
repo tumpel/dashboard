@@ -29,9 +29,16 @@ const COMPONENTS: Components = {
   h6: ({ children }) => <h6 className="font-semibold">{children}</h6>,
   a: MarkdownLink,
   img: ({ src, alt }) => <MarkdownLink href={typeof src === "string" ? src : undefined}>{alt || "Image"}</MarkdownLink>,
-  ul: ({ children }) => <ul className="grid list-disc gap-1 pl-5 marker:text-faint">{children}</ul>,
+  ul: ({ children }) => (
+    <ul className="grid list-disc gap-1 pl-5 marker:text-[color-mix(in_srgb,currentColor_60%,transparent)]">
+      {children}
+    </ul>
+  ),
   ol: ({ children, start }) => (
-    <ol start={start} className="grid list-decimal gap-1 pl-5 marker:text-faint">
+    <ol
+      start={start}
+      className="grid list-decimal gap-1 pl-5 marker:text-[color-mix(in_srgb,currentColor_60%,transparent)]"
+    >
       {children}
     </ol>
   ),

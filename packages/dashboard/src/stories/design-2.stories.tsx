@@ -2,7 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import type { TumpelApi } from "../api/port";
 import { design2Api, loseConnection } from "./design-2-api";
-import { StoryApp, tenantPath } from "./harness";
+import { fakeAuth, StoryApp, TENANT_ID, tenantPath } from "./harness";
+
+const ANONYMOUS = fakeAuth({
+  signedInTenants: () => [{ tenantId: TENANT_ID, tenantName: "Your tenant", email: "Your account" }],
+});
 
 const Page = ({
   open,
@@ -12,7 +16,7 @@ const Page = ({
   open: string;
   withReports?: boolean;
   overrides?: Partial<TumpelApi>;
-}) => <StoryApp path={tenantPath(open)} api={design2Api({ withReports, overrides })} />;
+}) => <StoryApp path={tenantPath(open)} api={design2Api({ withReports, overrides })} auth={ANONYMOUS} />;
 
 const meta: Meta<typeof Page> = { title: "Design 2", component: Page };
 export default meta;
