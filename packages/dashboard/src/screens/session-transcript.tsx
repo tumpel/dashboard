@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type LiveStatus, type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -330,14 +330,29 @@ const OpenAtMessage = ({ messageId, live }: { messageId: string; live: boolean }
   return null;
 };
 
-const Frame = ({ children }: { children: ReactNode }) => (
-  <MessageScroller className="mt-1.5 min-h-0 flex-1 desktop:mt-3">
-    <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 desktop:px-8">
-      {children}
-    </MessageScrollerViewport>
-    <MessageScrollerButton />
-  </MessageScroller>
-);
+const Frame = ({ children }: { children: ReactNode }) => {
+  const { scrollToMessage } = useMessageScroller();
+  const holdWhatOpens = ({ target, currentTarget }: MouseEvent<HTMLDivElement>) => {
+    if (!(target instanceof Element)) return;
+    const message = target.closest("[aria-expanded]")?.closest<HTMLElement>("[data-message-id]");
+    const messageId = message?.dataset.messageId;
+    if (message == null || messageId === undefined) return;
+    const scrollMargin = message.getBoundingClientRect().top - currentTarget.getBoundingClientRect().top;
+    scrollToMessage(messageId, { scrollMargin });
+  };
+  return (
+    <MessageScroller className="mt-1.5 min-h-0 flex-1 desktop:mt-3">
+      <MessageScrollerViewport
+        aria-label="Transcript"
+        className="px-4 pt-3 desktop:px-8"
+        onClickCapture={holdWhatOpens}
+      >
+        {children}
+      </MessageScrollerViewport>
+      <MessageScrollerButton />
+    </MessageScroller>
+  );
+};
 
 const LoadingTranscript = () => (
   <div className="flex-1 px-4 pt-3 desktop:px-8">

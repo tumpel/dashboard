@@ -14,7 +14,7 @@ import { MessageScrollerProvider } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink, workItemsOf } from "../components/work-item";
 import { useCrew } from "../crew-queries";
-import { queuedStartFailed, repositoryLabel, sessionLabel } from "../fleet";
+import { queuedStartFailed, repositoryLabel, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useHarnessCatalog, useSessionSubscription, useSessions, useSessionView } from "../queries";
@@ -176,7 +176,9 @@ const OpenSession = ({
           ending={
             <>
               <LastTurnEnding session={session} />
-              {subscription?.state === "Paused" && <PausedNote tenantId={tenantId} work={subscription} />}
+              {subscription?.state === "Paused" && takesPrompts(session) && (
+                <PausedNote tenantId={tenantId} work={subscription} />
+              )}
               {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
             </>
           }

@@ -20,7 +20,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink, workItemsOf } from "../components/work-item";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
-import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
+import { formatMib, relativeTime, sessionHostId, sessionLabel, takesPrompts } from "../fleet";
 import {
   useCredentialHandovers,
   useSessionEvents,
@@ -262,7 +262,7 @@ export const SessionPanel = ({
   };
   return (
     <RightPanel title={sessionLabel(session)} onClose={onClose}>
-      {subscription.data?.state === "Paused" && (
+      {subscription.data?.state === "Paused" && takesPrompts(session) && (
         <PausedNote className="mt-2" tenantId={tenantId} work={subscription.data} />
       )}
       <ReadSection title="Status" description="What the session is doing and where it runs.">
