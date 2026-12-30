@@ -1,22 +1,30 @@
 import type { QueryFunction } from "@tanstack/react-query";
-import type { Steer, TranscriptPage, TranscriptText, TurnSummary } from "./api/port";
-import { shownCost } from "./metrics.ts";
+import type { CompactToolOutcome, Steer, TranscriptPage, TranscriptText, TurnSummary, TurnWork } from "./api/port";
 
 export const TRANSCRIPT_PAGE_BYTES = 262144;
 
 export interface TranscriptView {
   lines: TranscriptText[];
+  outcomes: CompactToolOutcome[];
   cursor: number;
   finished: boolean;
   unrecognised: boolean;
   drained: boolean;
 }
 
+type Part = NonNullable<TranscriptText["parts"]>[number];
+
+export type ToolCall = Omit<Extract<Part, { kind: "ToolCall" }>, "kind"> & {
+  id: string;
+  lineSeq: number;
+  outcome?: CompactToolOutcome;
+};
+
 export type TranscriptBlock =
   | { kind: "Prompt"; id: string; text: string; at: number }
   | { kind: "Steer"; id: string; text: string; at: number; state: Steer["state"] }
-  | { kind: "Agent"; id: string; texts: { id: string; text: string }[] }
-  | { kind: "Tool"; id: string; calls: { id: string; tool: string; argument: string }[] }
+  | { kind: "Agent"; id: string; at?: number; lineSeq: number; texts: { id: string; text: string }[] }
+  | { kind: "Tool"; id: string; at?: number; calls: ToolCall[] }
   | { kind: "Note"; id: string; text: string };
 
 export type Sender =
@@ -42,6 +50,7 @@ export const senderOf = (
 
 export const EMPTY_TRANSCRIPT: TranscriptView = {
   lines: [],
+  outcomes: [],
   cursor: 0,
   finished: false,
   unrecognised: false,
@@ -50,10 +59,13 @@ export const EMPTY_TRANSCRIPT: TranscriptView = {
 
 export const mergePage = (view: TranscriptView, page: TranscriptPage): TranscriptView => {
   if (page.form === "Unrecognised") return { ...view, unrecognised: true };
+  const isNew = ({ lineSeq }: { lineSeq: number }): boolean => lineSeq > view.cursor;
   const lines = page.form === "Raw" ? page.lines : page.turns.flatMap((turn) => turn.lines);
+  const outcomes = page.form === "Raw" ? [] : page.turns.flatMap((turn) => turn.outcomes ?? []);
   return {
     ...view,
-    lines: [...view.lines, ...lines.filter((line) => line.lineSeq > view.cursor)],
+    lines: [...view.lines, ...lines.filter(isNew)],
+    outcomes: [...view.outcomes, ...outcomes.filter(isNew)],
     cursor: Math.max(view.cursor, page.cursor),
     finished: view.finished || page.finished,
     unrecognised: false,
@@ -61,9 +73,13 @@ export const mergePage = (view: TranscriptView, page: TranscriptPage): Transcrip
 };
 
 export const drainTranscript =
-  (readPage: (after: number, signal: AbortSignal) => Promise<TranscriptPage>): QueryFunction<TranscriptView> =>
+  (
+    readPage: (after: number, signal: AbortSignal) => Promise<TranscriptPage>,
+    firstLineSeq = 1,
+  ): QueryFunction<TranscriptView> =>
   async ({ client, queryKey, signal }) => {
-    const cachedView = (): TranscriptView => client.getQueryData<TranscriptView>(queryKey) ?? EMPTY_TRANSCRIPT;
+    const cachedView = (): TranscriptView =>
+      client.getQueryData<TranscriptView>(queryKey) ?? { ...EMPTY_TRANSCRIPT, cursor: firstLineSeq - 1 };
     for (;;) {
       const after = cachedView().cursor;
       const page = await readPage(after, signal);
@@ -73,15 +89,16 @@ export const drainTranscript =
     }
   };
 
-const partsOf = ({ parts, text }: TranscriptText): NonNullable<TranscriptText["parts"]> =>
+const partsOf = ({ parts, text }: TranscriptText): Part[] =>
   parts === undefined || parts.some((part) => part.kind === "Unrecognised") ? [{ kind: "Text", text }] : parts;
 
-const timeSpent = (ms: number): string => {
+export const timeSpent = (ms: number): string => {
   const seconds = Math.round(ms / 1000);
   if (seconds < 60) return `${seconds} s`;
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const hours = `${Math.floor(minutes / 60)} h`;
+  return minutes % 60 === 0 ? hours : `${hours} ${minutes % 60} min`;
 };
 
 const steerBlock = ({ steerId, prompt, createdAt, state }: Steer): TranscriptBlock => ({
@@ -98,24 +115,24 @@ export const blocksOf = ({
   promptedAt,
   steers,
   lines,
-  ended,
+  outcomes,
 }: {
   turnId: string;
   prompt: string | undefined;
   promptedAt: number;
   steers: readonly Steer[];
   lines: readonly TranscriptText[];
-  ended?: { name: string; spentMs: number; linesComplete: boolean };
+  outcomes: readonly CompactToolOutcome[];
 }): TranscriptBlock[] => {
-  let costMicroUsd: number | undefined;
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
+  const callsById = new Map<string, ToolCall[]>();
   let placed = 0;
   for (const line of lines) {
-    const { createdAt } = line;
+    const { createdAt: at, lineSeq } = line;
     for (
       let next = steers[placed];
-      next !== undefined && createdAt !== undefined && next.createdAt < createdAt;
+      next !== undefined && at !== undefined && next.createdAt < at;
       next = steers[placed]
     ) {
       blocks.push(steerBlock(next));
@@ -123,27 +140,88 @@ export const blocksOf = ({
     }
     for (const [position, part] of partsOf(line).entries()) {
       const last = blocks.at(-1);
-      const id = `${turnId}-${line.lineSeq}-${position}`;
-      if (part.kind === "Report") {
-        if (part.usage === undefined) blocks.push({ kind: "Note", id, text: part.text });
-        else if (part.usage.costMicroUsd !== undefined) costMicroUsd = (costMicroUsd ?? 0) + part.usage.costMicroUsd;
-      }
+      const id = `${turnId}-${lineSeq}-${position}`;
+      if (part.kind === "Report" && part.usage === undefined) blocks.push({ kind: "Note", id, text: part.text });
       if (part.kind === "Text") {
         if (last?.kind === "Agent") last.texts.push({ id, text: part.text });
-        else blocks.push({ kind: "Agent", id, texts: [{ id, text: part.text }] });
+        else blocks.push({ kind: "Agent", id, at, lineSeq, texts: [{ id, text: part.text }] });
       }
       if (part.kind === "ToolCall") {
-        if (last?.kind === "Tool") last.calls.push({ id, tool: part.tool, argument: part.argument });
-        else blocks.push({ kind: "Tool", id, calls: [{ id, tool: part.tool, argument: part.argument }] });
+        const { kind: _, ...detail } = part;
+        const call: ToolCall = { ...detail, id, lineSeq };
+        if (last?.kind === "Tool") last.calls.push(call);
+        else blocks.push({ kind: "Tool", id, at, calls: [call] });
+        if (call.callId !== undefined) callsById.set(call.callId, [...(callsById.get(call.callId) ?? []), call]);
       }
     }
   }
-  blocks.push(...steers.slice(placed).map(steerBlock));
-  if (ended !== undefined) {
-    const cost =
-      ended.linesComplete && costMicroUsd !== undefined ? ` ${shownCost(costMicroUsd, 2).replace(/^l/, "L")}` : "";
-    const text = `${ended.name} finished in ${timeSpent(ended.spentMs)}.${cost}`;
-    blocks.push({ kind: "Note", id: `${turnId}-end`, text });
+  for (const outcome of outcomes) {
+    const call = callsById.get(outcome.callId)?.findLast(({ lineSeq }) => lineSeq <= outcome.lineSeq);
+    if (call !== undefined) call.outcome = outcome;
   }
+  blocks.push(...steers.slice(placed).map(steerBlock));
   return blocks;
+};
+
+const workDone = (first: string, toolCalls = 0, failedToolCalls = 0): string =>
+  [
+    first,
+    ...(toolCalls === 0 ? [] : [`${toolCalls} tool call${toolCalls === 1 ? "" : "s"}`]),
+    ...(failedToolCalls === 0 ? [] : [`${failedToolCalls} failed`]),
+  ].join(", ");
+
+export const workText = ({ startedAt, endedAt, toolCalls, failedToolCalls }: TurnWork): string =>
+  workDone(`Worked ${timeSpent(Date.parse(endedAt) - Date.parse(startedAt))}`, toolCalls, failedToolCalls);
+
+export const earlierText = (blocks: readonly TranscriptBlock[]): string => {
+  const calls = blocks.flatMap((block) => (block.kind === "Tool" ? block.calls : []));
+  return workDone("Earlier in this turn", calls.length, calls.filter(({ outcome }) => outcome?.failed).length);
+};
+
+export const turnParts = (
+  blocks: readonly TranscriptBlock[],
+  work: TurnWork | undefined,
+): Record<"prompt" | "steps" | "answer", TranscriptBlock[]> => {
+  const prompt = blocks.slice(0, blocks[0]?.kind === "Prompt" ? 1 : 0);
+  const rest = blocks.slice(prompt.length);
+  const answer = rest.findIndex((block) => block.kind === "Agent" && block.lineSeq === work?.answerLineSeq);
+  if (answer === -1) return { prompt, steps: rest, answer: [] };
+  return { prompt, steps: rest.slice(0, answer), answer: rest.slice(answer) };
+};
+
+const TOOL_OF_A_SERVER = /^(?:mcp__(.+?)__|([^.]+)\.)(.+)$/;
+
+export const toolLabel = (tool: string): string => {
+  const [, mcpServer, server = mcpServer, name] = TOOL_OF_A_SERVER.exec(tool) ?? [];
+  if (name === undefined) return tool;
+  return name.startsWith(`${server}_`) ? name.slice(`${server}_`.length) : name;
+};
+
+const PATH_ARGUMENTS: ReadonlySet<string | undefined> = new Set(["file_path", "filePath", "path", "notebook_path"]);
+
+export const isPathCall = ({ argumentName }: ToolCall): boolean => PATH_ARGUMENTS.has(argumentName);
+
+export interface ToolArgument {
+  name?: string;
+  text: string;
+}
+
+const argumentRecord = (input: string): Record<string, unknown> | undefined => {
+  try {
+    const value: unknown = JSON.parse(input);
+    return typeof value === "object" && value !== null ? { ...value } : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const argumentsOf = ({ argument, description }: ToolCall, input: string | undefined): ToolArgument[] => {
+  if (input === undefined) return [{ text: argument }];
+  const record = argumentRecord(input);
+  if (record === undefined) return [{ text: input }];
+  const shown = Object.entries(record).filter(([name]) => name !== "description" || description === undefined);
+  return shown.map(([name, value]) => ({
+    ...(shown.length > 1 && { name }),
+    text: typeof value === "string" ? value : JSON.stringify(value, null, 2),
+  }));
 };
