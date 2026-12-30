@@ -54,7 +54,7 @@ export const PausedNote = ({
   const resume = useResumeWork(tenantId, work.subscriptionId);
   const pause = usePause(tenantId, work);
   const foreman = useSession(tenantId, work.sessionId);
-  if ((work.reason.kind === "ByRequest" && pause.isPending) || foreman.isPending)
+  if (work.reason.kind === "ByRequest" && (pause.isPending || foreman.isPending))
     return <Skeleton className={cn("h-32 w-full", className)} />;
   const read = pause.isError ? undefined : pause.data;
   const archived = foreman.data?.state === "Archived";
@@ -82,11 +82,10 @@ export const PausedNote = ({
       {answered !== undefined && (
         <p className="text-pretty">The answer went to the foreman. The work goes on when you resume it.</p>
       )}
-      {archived && (
+      {archived && question !== undefined && (
         <p className="text-pretty">
-          {question === undefined
-            ? "The foreman is archived. When you resume, it starts on a fresh box from its plan."
-            : "The foreman is archived and no longer knows this question. To answer, send it the question and your answer together, then resume."}
+          The foreman is archived and no longer knows this question. To answer, send it the question and your answer
+          together, then resume.
         </p>
       )}
       <div className="mt-1.5 flex flex-wrap gap-2">
