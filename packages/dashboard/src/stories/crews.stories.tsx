@@ -32,6 +32,17 @@ export const AnsweredWork: Story = {
 };
 export const AnsweredWork390Px: Story = { args: AnsweredWork.args, globals: MOBILE };
 
+export const UnreadPause: Story = {
+  args: {
+    path: tenantPath("/crews/crw_docs?work=Paused"),
+    api: crewApi({
+      listOlderTurns: () =>
+        Promise.reject(problem(429, "RateLimited", "Too many requests", "Wait a minute.", "Try again")),
+    }),
+  },
+};
+export const UnreadPause390Px: Story = { args: UnreadPause.args, globals: MOBILE };
+
 export const EndedWork: Story = { args: { path: tenantPath("/crews/crw_release?work=Ended") } };
 export const EndedWork390Px: Story = { args: EndedWork.args, globals: MOBILE };
 
