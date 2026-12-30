@@ -87,8 +87,6 @@ export const relativeTime = (epochMs: number, now: number): string => {
   return RELATIVE_TIME.format(Math.round(minutes / (24 * 60)), "day");
 };
 
-export const timeAgo = (epochMs: number, now: number): string => relativeTime(Math.min(epochMs, now), now);
-
 export const formatTime = (epochMs: number): string => {
   const date = new Date(epochMs);
   const pad = (value: number): string => String(value).padStart(2, "0");

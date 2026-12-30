@@ -9,7 +9,6 @@ import {
   offsetIsosOf,
   recordedPersonaName,
   soonestExpiry,
-  timeAgo,
 } from "../src/fleet.ts";
 
 const host = (hostId: string, state: Host["state"]): Host => ({
@@ -183,10 +182,4 @@ test("a recorded persona reads its name, and one missing from the list reads Del
   assert.equal(recordedPersonaName(personas, "prs_a"), "Builder");
   assert.equal(recordedPersonaName(personas, "prs_gone"), "Deleted persona");
   assert.equal(recordedPersonaName([], "prs_gone"), "Deleted persona");
-});
-
-test("a moment later than the page's clock reads now, and an earlier one keeps its distance", () => {
-  const now = 10 * 60_000;
-  assert.equal(timeAgo(now + 59_000, now), "now");
-  assert.equal(timeAgo(now - 2 * 60_000, now), "2 min. ago");
 });

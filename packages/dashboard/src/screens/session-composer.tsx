@@ -8,7 +8,7 @@ import { Button } from "../components/ui/button";
 import { useMessageScroller } from "../components/ui/message-scroller";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
-import { clearSentDraft, keepDraft, useDraft } from "../draft";
+import { useDraft } from "../drafts";
 import { BUSY, takesPrompts } from "../fleet";
 import { showTurn } from "../session-view";
 import { steersKey, turnOptions } from "../transcript-queries";
@@ -37,16 +37,18 @@ const Closed = ({ tenantId, session }: { tenantId: string; session: SessionSumma
   </div>
 );
 
-export const useSendTurn = (tenantId: string, sessionId: string, onSent: (prompt: string) => void) => {
+interface Submission {
+  draft: string;
+  readPrompt: () => string | Promise<string>;
+}
+
+export const useSendTurn = (tenantId: string, sessionId: string, onSent: (draft: string) => void) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (readPrompt: () => string | Promise<string>) => {
-      const prompt = await readPrompt();
-      return { prompt, turn: await api.sendTurn(sessionId, prompt) };
-    },
-    onSuccess: ({ prompt, turn }) => {
-      onSent(prompt);
+    mutationFn: async ({ readPrompt }: Submission) => api.sendTurn(sessionId, await readPrompt()),
+    onSuccess: (turn, { draft }) => {
+      onSent(draft);
       return showTurn(queryClient, tenantId, turn);
     },
   });
@@ -58,7 +60,7 @@ export const useRetryTurn = ({ tenantId, sessionId, lastTurnId }: SessionSummary
   const { scrollToEnd } = useMessageScroller();
   const { mutate, isPending, isError, error } = useSendTurn(tenantId, sessionId, () => scrollToEnd());
   const readPrompt = async () => (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurnId))).prompt;
-  return { send: () => mutate(readPrompt), isPending, isError, error };
+  return { send: () => mutate({ draft: "", readPrompt }), isPending, isError, error };
 };
 
 export const TryAgain = ({ retry: { send, isPending } }: { retry: ReturnType<typeof useRetryTurn> }) => (
@@ -81,18 +83,19 @@ export const Composer = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { scrollToEnd } = useMessageScroller();
-  const draft = useDraft(session.sessionId);
-  const showSent = (sent: string) => {
-    clearSentDraft(session.sessionId, sent);
+  const { text: draft, survivesReload, write, clearSubmitted } = useDraft(session.sessionId);
+  const showSent = (submitted: string) => {
+    clearSubmitted(submitted);
     onSent();
     scrollToEnd();
   };
   const send = useSendTurn(tenantId, session.sessionId, showSent);
   const steer = useMutation({
-    mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string }) => api.steerTurn(turnId, prompt),
-    onSuccess: (_steer, { turnId, prompt }) => {
+    mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string; draft: string }) =>
+      api.steerTurn(turnId, prompt),
+    onSuccess: ({ turnId }, { draft }) => {
       void queryClient.invalidateQueries({ queryKey: steersKey(tenantId, turnId) });
-      showSent(prompt);
+      showSent(draft);
     },
   });
   if (!takesPrompts(session)) return <Closed tenantId={tenantId} session={session} />;
@@ -107,12 +110,12 @@ export const Composer = ({
         : "Send the next prompt";
   const submit = () => {
     if (prompt === "" || pending) return;
-    if (steered === undefined) send.mutate(() => prompt);
-    else steer.mutate({ turnId: steered.turnId, prompt });
+    if (steered === undefined) send.mutate({ draft, readPrompt: () => prompt });
+    else steer.mutate({ turnId: steered.turnId, prompt, draft });
   };
   const sendInstead = () => {
     steer.reset();
-    send.mutate(() => prompt);
+    send.mutate({ draft, readPrompt: () => prompt });
   };
   return (
     <form
@@ -135,6 +138,11 @@ export const Composer = ({
           }
         />
       )}
+      {!survivesReload && (
+        <p role="status" className="text-sm text-muted-foreground">
+          This browser cannot save your text. Send it before you reload or close this page.
+        </p>
+      )}
       <div className="flex items-end gap-2">
         <Textarea
           aria-label={label}
@@ -143,7 +151,7 @@ export const Composer = ({
           onChange={({ target }) => {
             send.reset();
             steer.reset();
-            keepDraft(session.sessionId, target.value);
+            write(target.value);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;

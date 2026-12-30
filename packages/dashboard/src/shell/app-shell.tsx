@@ -42,6 +42,7 @@ import {
 import { Toaster } from "../components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
 import { useDashboard, useSignedOut } from "../context";
+import { DraftsProvider } from "../drafts";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
 import { useLiveEvents, useTenants, useWhoami } from "../queries";
@@ -458,7 +459,9 @@ export const AppShell = () => {
             className="px-4 pt-5 pb-28 data-[inert=true]:opacity-50 md:px-10 md:pt-9 has-data-fill:min-h-0 has-data-fill:flex-1 has-data-fill:p-0"
             data-inert={signedOut}
           >
-            <Outlet />
+            <DraftsProvider>
+              <Outlet />
+            </DraftsProvider>
           </main>
         </div>
         <PhoneTabs tenantId={tenantId} />

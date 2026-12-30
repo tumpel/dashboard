@@ -10,7 +10,7 @@ import { TriggerLink } from "../components/references";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
-import { timeAgo } from "../fleet";
+import { relativeTime } from "../fleet";
 import { cn } from "../lib";
 import {
   type ConditionVerdict,
@@ -80,7 +80,7 @@ const CheckedNote = ({
   if (latest !== undefined)
     return (
       <>
-        {timeAgo(latest.at, now)}, after {turnLink(latest.turnId)}
+        {relativeTime(latest.at, now)}, after {turnLink(latest.turnId)}
       </>
     );
   return now - setAt > KEPT_MS ? "No check in the last 7 days" : "The first check comes when a turn finishes";
@@ -151,7 +151,7 @@ const NewsRow = ({
   turnLink: TurnLink;
   now: number;
 }) => {
-  const aside = timeAgo(news.createdAt, now);
+  const aside = relativeTime(news.createdAt, now);
   if (news.event === "SessionAtRest")
     return (
       <Row title="No next turn" aside={aside}>

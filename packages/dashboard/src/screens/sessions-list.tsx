@@ -20,10 +20,10 @@ import {
   hostName,
   lastTurnFailed,
   personaName,
+  relativeTime,
   repositoryLabel,
   SESSION_STATES,
   sessionLabel,
-  timeAgo,
 } from "../fleet";
 import { useHosts, usePersonas, useSessions, useSharedHosts, useSharedPersonas, useTriggers } from "../queries";
 import { appliedTags, type SessionListState, tagFilterCorrection } from "../session-list";
@@ -196,7 +196,7 @@ const SessionSummaryLines = ({ session, now }: { session: SessionSummary; now: n
   <>
     <span className="flex w-full min-w-0 items-center gap-2">
       <span className="min-w-0 flex-1 truncate font-label">{sessionLabel(session)}</span>
-      <span className="shrink-0 text-xs text-faint">{timeAgo(session.updatedAt, now)}</span>
+      <span className="shrink-0 text-xs text-faint">{relativeTime(session.updatedAt, now)}</span>
     </span>
     <span className="flex w-full min-w-0 items-center gap-2">
       <StateLabel state={session.state} />

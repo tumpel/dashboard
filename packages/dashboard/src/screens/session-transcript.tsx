@@ -16,7 +16,7 @@ import {
 } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
-import { timeAgo } from "../fleet";
+import { relativeTime } from "../fleet";
 import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { isUnfinished } from "../session-view";
 import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
@@ -106,21 +106,19 @@ const SentMessage = ({
 };
 
 const MessageBlock = memo(
-  ({ block, turn, sender, now }: { block: TranscriptBlock; turn: TurnSummary; sender: Sender; now: number }) => {
+  ({ block, turn, sender, at }: { block: TranscriptBlock; turn: TurnSummary; sender: Sender; at: string }) => {
     if (block.kind === "Note") return <p className="px-3 text-xs text-faint">{block.text}</p>;
     if (block.kind === "Prompt")
       return (
         <SentMessage
           sender={sender}
           from={<SenderLink tenantId={turn.tenantId} sentBy={turn.sender} sender={sender} />}
-          at={timeAgo(block.at, now)}
+          at={at}
           text={block.text}
         />
       );
     if (block.kind === "Steer") {
-      return (
-        <SentMessage sender="Steer" at={timeAgo(block.at, now)} text={block.text} note={STEER_NOTES[block.state]} />
-      );
+      return <SentMessage sender="Steer" at={at} text={block.text} note={STEER_NOTES[block.state]} />;
     }
     return (
       <Message>
@@ -182,7 +180,7 @@ type Reads = ReturnType<typeof useTurnReads>;
 const isSettled = ({ prompt, steers, transcript }: Reads[number]): boolean =>
   !prompt.isPending && steers?.isPending !== true && (transcript.isError || transcript.data?.drained === true);
 
-const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${timeAgo(createdAt, now)}`;
+const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
 
 const TurnItems = ({
   turn,
@@ -224,7 +222,12 @@ const TurnItems = ({
       {rawTitle === null ? (
         blocks.map((block) => (
           <MessageScrollerItem key={block.id} messageId={block.id}>
-            <MessageBlock block={block} turn={turn} sender={sender} now={now} />
+            <MessageBlock
+              block={block}
+              turn={turn}
+              sender={sender}
+              at={"at" in block ? relativeTime(block.at, now) : ""}
+            />
           </MessageScrollerItem>
         ))
       ) : (
