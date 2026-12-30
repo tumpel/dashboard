@@ -1,11 +1,9 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
+import { useQueries } from "@tanstack/react-query";
+import { ChevronDownIcon } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type LiveStatus, type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
-import { TEXT_LINK, TriggerLink } from "../components/references";
-import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
 import { Button } from "../components/ui/button";
-import { Message, MessageContent, MessageFooter, MessageHeader } from "../components/ui/message";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -15,142 +13,32 @@ import {
   useMessageScroller,
 } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
-import { useNow } from "../context";
+import { useLiveStatus, useNow, useTenantApi } from "../context";
 import { relativeTime } from "../fleet";
-import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
-import { isUnfinished } from "../session-view";
-import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
-import { turnFailure } from "../turn-failure";
+import { cn } from "../lib";
+import { useOlderTurns, useTurn, useWhoami } from "../queries";
+import { isUnfinished, mayNeverHaveRun } from "../session-view";
+import {
+  blocksOf,
+  EMPTY_TRANSCRIPT,
+  earlierText,
+  senderOf,
+  type TranscriptBlock,
+  type TranscriptView,
+  timeSpent,
+  turnParts,
+  workText,
+} from "../transcript";
+import { answerOptions, steersOptions, transcriptOptions, turnOptions } from "../transcript-queries";
+import { MessageBlock } from "./transcript-messages";
+import { EarlierEnding } from "./turn-endings";
 import { WaitingPrompt } from "./waiting-prompt";
-
-const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
-
-const STEER_NOTES: Partial<Record<Extract<TranscriptBlock, { kind: "Steer" }>["state"], string>> = {
-  Pending: "The agent reads this after its next step",
-  Delivered: "The agent read this",
-  TurnEnded: "The turn ended before the agent read this",
-};
 
 const ACTIVITY: Partial<Record<SessionSummary["state"], string>> = {
   Starting: "Starting...",
   Running: "Working...",
   Stopping: "Saving the files, then stopping...",
 };
-
-const SenderLink = ({
-  tenantId,
-  sentBy,
-  sender,
-}: {
-  tenantId: string;
-  sentBy: TurnSummary["sender"];
-  sender: Sender;
-}) => {
-  const filters = useSearch({ from: "/t/$tenantId/sessions" });
-  if (sentBy?.kind === "Trigger") return <TriggerLink tenantId={tenantId} triggerId={sentBy.triggerId} />;
-  if (sentBy?.kind === "Turn") {
-    const { sessionId, turnId } = sentBy;
-    return (
-      <Link
-        to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
-        params={{ tenantId, sessionId, turnId }}
-        search={({ compact }) => ({ ...filters, compact, panel: [] })}
-        className={TEXT_LINK}
-      >
-        {sender}
-      </Link>
-    );
-  }
-  if (sentBy?.kind === "Subscription") {
-    return (
-      <Link to="." search={(search) => ({ ...search, panel: ["details"] })} className={TEXT_LINK}>
-        {sender}
-      </Link>
-    );
-  }
-  if (sender !== "Another person") return sender;
-  return (
-    <Link to="/t/$tenantId/members" params={{ tenantId }} className={TEXT_LINK}>
-      {sender}
-    </Link>
-  );
-};
-
-const SentMessage = ({
-  sender,
-  from = sender,
-  at,
-  text,
-  note,
-}: {
-  sender: Sender;
-  from?: ReactNode;
-  at: string;
-  text: string;
-  note?: string;
-}) => {
-  const own = OWN.has(sender);
-  return (
-    <Message align={own ? "end" : "start"}>
-      <MessageContent>
-        <MessageHeader className="gap-2">
-          {from} <span className="font-normal text-faint">{at}</span>
-        </MessageHeader>
-        <Bubble variant={own ? "default" : "tinted"}>
-          <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
-        </Bubble>
-        {note !== undefined && <MessageFooter className="font-normal text-faint">{note}</MessageFooter>}
-      </MessageContent>
-    </Message>
-  );
-};
-
-const MessageBlock = memo(
-  ({ block, turn, sender, at }: { block: TranscriptBlock; turn: TurnSummary; sender: Sender; at: string }) => {
-    if (block.kind === "Note") return <p className="px-3 text-xs text-faint">{block.text}</p>;
-    if (block.kind === "Prompt")
-      return (
-        <SentMessage
-          sender={sender}
-          from={<SenderLink tenantId={turn.tenantId} sentBy={turn.sender} sender={sender} />}
-          at={at}
-          text={block.text}
-        />
-      );
-    if (block.kind === "Steer") {
-      return <SentMessage sender="Steer" at={at} text={block.text} note={STEER_NOTES[block.state]} />;
-    }
-    return (
-      <Message>
-        <MessageContent>
-          <MessageHeader>{block.kind}</MessageHeader>
-          {block.kind === "Agent" ? (
-            <BubbleGroup>
-              {block.texts.map(({ id, text }) => (
-                <Bubble key={id} variant="muted">
-                  <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
-                </Bubble>
-              ))}
-            </BubbleGroup>
-          ) : (
-            <BubbleGroup className="gap-1">
-              {block.calls.map(({ id, tool, argument }) => (
-                <Bubble key={id} variant="outline" className="max-w-full md:max-w-[80%]">
-                  <BubbleContent className="flex gap-2 py-1.5 font-mono text-xs">
-                    <span className="shrink-0 text-muted-foreground">{tool}</span>
-                    <span className="truncate" title={argument}>
-                      {argument}
-                    </span>
-                  </BubbleContent>
-                </Bubble>
-              ))}
-            </BubbleGroup>
-          )}
-        </MessageContent>
-      </Message>
-    );
-  },
-);
 
 const RawTurn = ({
   title,
@@ -175,64 +63,195 @@ const RawTurn = ({
   </section>
 );
 
-type Reads = ReturnType<typeof useTurnReads>;
+interface TranscriptRead {
+  data: TranscriptView | undefined;
+  error: Error | null;
+  refetch: () => unknown;
+}
 
-const isSettled = ({ prompt, steers, transcript }: Reads[number]): boolean =>
-  !prompt.isPending && steers?.isPending !== true && (transcript.isError || transcript.data?.drained === true);
+const NOTHING_TO_READ: TranscriptRead = {
+  data: { ...EMPTY_TRANSCRIPT, drained: true },
+  error: null,
+  refetch: () => undefined,
+};
+
+const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
+  const api = useTenantApi(tenantId);
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+  const readWhole = (turnIds: string[]) => setWhole((known) => new Set([...known, ...turnIds]));
+  const unended = turns.filter(({ turnId, work }) => work === undefined && !whole.has(turnId));
+  if (unended.length > 0) readWhole(unended.map(({ turnId }) => turnId));
+  const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });
+  const steers = useQueries({
+    queries: compact
+      ? turns.map((turn) => ({
+          ...steersOptions(api, tenantId, turn.turnId),
+          ...(turn.state === "Offered" && { enabled: false, initialData: [] }),
+        }))
+      : [],
+  });
+  const wholes = useQueries({
+    queries: turns.map((turn) => ({
+      ...transcriptOptions(api, tenantId, sessionId, turn.turnId, compact),
+      enabled: !compact || turn.work === undefined || whole.has(turn.turnId),
+      ...(mayNeverHaveRun(turn) && { enabled: false, initialData: { ...EMPTY_TRANSCRIPT, drained: true } }),
+    })),
+  });
+  const answers = useQueries({
+    queries: turns.map(({ turnId, work }) => ({
+      ...answerOptions(api, tenantId, sessionId, turnId, work?.answerLineSeq ?? 1),
+      enabled: compact && work?.answerLineSeq !== undefined && !whole.has(turnId),
+    })),
+  });
+  const transcriptOf = (turn: TurnSummary, index: number): { transcript: TranscriptRead | undefined; all: boolean } => {
+    const transcript = wholes[index];
+    if (!compact || turn.work === undefined || transcript?.isError || transcript?.data?.drained)
+      return { transcript, all: true };
+    return { transcript: turn.work.answerLineSeq === undefined ? NOTHING_TO_READ : answers[index], all: false };
+  };
+  const reads = turns.flatMap((turn, index) => {
+    const prompt = prompts[index];
+    const { transcript, all } = transcriptOf(turn, index);
+    if (prompt === undefined || transcript === undefined) return [];
+    return [{ prompt, steers: steers[index], transcript, all }];
+  });
+  return { reads, readWhole };
+};
+
+type TurnRead = ReturnType<typeof useTurnReads>["reads"][number];
+
+const isSettled = ({ prompt, steers, transcript }: TurnRead): boolean =>
+  !prompt.isPending && steers?.isPending !== true && (transcript.error !== null || transcript.data?.drained === true);
+
+const isEndingNoted = ({ turnId }: TurnSummary, { lastTurnId, state }: SessionSummary): boolean =>
+  turnId !== lastTurnId || state === "Archived";
 
 const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
 
-const TurnItems = ({
+const WorkLine = ({ open, text, onToggle }: { open: boolean; text: string; onToggle: () => void }) => (
+  <button
+    type="button"
+    aria-expanded={open}
+    onClick={onToggle}
+    className="flex w-full max-w-2xl items-center gap-2 rounded-lg border bg-background/50 px-3 py-2 text-left text-xs text-muted-foreground tabular-nums outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+  >
+    <span className="flex-1">{text}</span>
+    <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint", open && "rotate-180")} aria-hidden />
+  </button>
+);
+
+const BLOCKS_SHOWN_WHILE_RUNNING = 6;
+
+const TurnMessages = ({
   turn,
-  name,
-  reads: { prompt, steers, transcript },
+  read: { prompt, steers, transcript, all },
   principalId,
   now,
-  rawTitle,
-  cancellable,
-  failureNoted,
+  onOpenSteps,
 }: {
   turn: TurnSummary;
-  name: string;
-  reads: Reads[number];
+  read: TurnRead;
   principalId: string | undefined;
   now: number;
-  rawTitle: string | null;
-  cancellable: boolean;
-  failureNoted: boolean;
+  onOpenSteps: () => void;
 }) => {
-  const { turnId, sessionId, createdAt, updatedAt, state } = turn;
-  const sender = senderOf(turn.sender, { principalId, sessionId });
-  const linesComplete = !transcript.isError && transcript.data?.finished === true && !transcript.data.unrecognised;
-  const blocks = useMemo(
+  const { turnId, sessionId, createdAt, state, work } = turn;
+  const { lines = EMPTY_TRANSCRIPT.lines, outcomes = EMPTY_TRANSCRIPT.outcomes } = transcript.data ?? {};
+  const connected = useLiveStatus().state === "Live";
+  const parts = useMemo(
     () =>
-      blocksOf({
-        turnId,
-        prompt: prompt.data?.prompt,
-        promptedAt: createdAt,
-        steers: steers?.data ?? [],
-        lines: transcript.data?.lines ?? [],
-        ended: state === "Completed" ? { name, spentMs: updatedAt - createdAt, linesComplete } : undefined,
-      }),
-    [turnId, name, createdAt, updatedAt, state, linesComplete, prompt.data, steers?.data, transcript.data],
+      turnParts(
+        blocksOf({
+          turnId,
+          prompt: prompt.data?.prompt,
+          promptedAt: createdAt,
+          steers: steers?.data ?? [],
+          lines,
+          outcomes,
+        }),
+        work,
+      ),
+    [turnId, createdAt, work, prompt.data, steers?.data, lines, outcomes],
   );
-  const failed = [prompt, steers, transcript].find((read) => read?.isError);
+  const [earlier] = useState(state === "Running" ? Math.max(0, parts.steps.length - BLOCKS_SHOWN_WHILE_RUNNING) : 0);
+  const [choice, setChoice] = useState<"Open" | "Folded" | undefined>(work === undefined ? undefined : "Folded");
+  const open = choice === "Open" || (choice === undefined && earlier === 0);
+  const shown = choice === "Folded" ? [] : parts.steps.slice(open ? 0 : earlier);
+  const hasSteps = all ? parts.steps.length > 0 : (work?.toolCalls ?? 0) > 0 || (steers?.data ?? []).length > 0;
+  const summary = work === undefined ? earlierText(parts.steps.slice(0, earlier)) : workText(work);
+  const toggle = () => {
+    setChoice(open ? "Folded" : "Open");
+    if (!open) onOpenSteps();
+  };
+  const show = (blocks: TranscriptBlock[], live = false) =>
+    blocks.map((block) => (
+      <MessageScrollerItem key={block.id} messageId={block.id}>
+        <MessageBlock
+          block={block}
+          turn={turn}
+          sender={senderOf(turn.sender, { principalId, sessionId })}
+          now={now}
+          live={live && block === blocks.at(-1)}
+        />
+      </MessageScrollerItem>
+    ));
   return (
     <>
-      {rawTitle === null ? (
-        blocks.map((block) => (
-          <MessageScrollerItem key={block.id} messageId={block.id}>
-            <MessageBlock
-              block={block}
-              turn={turn}
-              sender={sender}
-              at={"at" in block ? relativeTime(block.at, now) : ""}
-            />
-          </MessageScrollerItem>
-        ))
+      {show(parts.prompt)}
+      {(work !== undefined || earlier > 0) && (
+        <MessageScrollerItem messageId={`${turnId}-work`}>
+          {hasSteps ? (
+            <WorkLine open={open} text={summary} onToggle={toggle} />
+          ) : (
+            <p className="px-3 text-xs text-faint tabular-nums">{summary}</p>
+          )}
+        </MessageScrollerItem>
+      )}
+      {open && !all && (
+        <MessageScrollerItem>
+          <div role="status" className="grid max-w-2xl gap-3">
+            <span className="sr-only">Loading the steps...</span>
+            <Skeleton className="h-9 w-4/5 rounded-lg" />
+            <Skeleton className="h-28 rounded-lg" />
+          </div>
+        </MessageScrollerItem>
+      )}
+      {show(shown, state === "Running" && connected)}
+      {show(parts.answer)}
+    </>
+  );
+};
+
+const TurnItems = ({
+  turn,
+  read,
+  principalId,
+  now,
+  compact,
+  cancellable,
+  endingNoted,
+  onOpenSteps,
+  children,
+}: {
+  turn: TurnSummary;
+  read: TurnRead;
+  principalId: string | undefined;
+  now: number;
+  compact: boolean;
+  cancellable: boolean;
+  endingNoted: boolean;
+  onOpenSteps: () => void;
+  children?: ReactNode;
+}) => {
+  const { prompt, steers, transcript } = read;
+  const failed = [prompt, steers, transcript].find((each) => each !== undefined && each.error !== null);
+  return (
+    <>
+      {compact ? (
+        <TurnMessages turn={turn} read={read} principalId={principalId} now={now} onOpenSteps={onOpenSteps} />
       ) : (
-        <MessageScrollerItem messageId={turnId}>
-          <RawTurn title={rawTitle} prompt={prompt.data?.prompt} view={transcript.data} />
+        <MessageScrollerItem messageId={turn.turnId}>
+          <RawTurn title={rawTitleOf(turn, now)} prompt={prompt.data?.prompt} view={transcript.data} />
         </MessageScrollerItem>
       )}
       {turn.state === "Offered" && cancellable && (
@@ -252,13 +271,12 @@ const TurnItems = ({
           </p>
         </MessageScrollerItem>
       )}
-      {turn.state === "Failed" && failureNoted && (
+      {turn.state === "Failed" && (endingNoted || turn.reason === "Cancelled") && (
         <MessageScrollerItem>
-          <p className="px-3 text-xs text-destructive">
-            This turn {turnFailure(turn).outcome}. {turn.detail}
-          </p>
+          <EarlierEnding turn={turn} principalId={principalId} />
         </MessageScrollerItem>
       )}
+      {children}
     </>
   );
 };
@@ -313,8 +331,8 @@ const OpenAtMessage = ({ messageId, live }: { messageId: string; live: boolean }
 };
 
 const Frame = ({ children }: { children: ReactNode }) => (
-  <MessageScroller className="mt-2 min-h-0 flex-1">
-    <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 md:px-8">
+  <MessageScroller className="mt-1.5 min-h-0 flex-1 desktop:mt-3">
+    <MessageScrollerViewport aria-label="Transcript" className="px-4 pt-3 desktop:px-8">
       {children}
     </MessageScrollerViewport>
     <MessageScrollerButton />
@@ -322,18 +340,33 @@ const Frame = ({ children }: { children: ReactNode }) => (
 );
 
 const LoadingTranscript = () => (
-  <div className="flex-1 px-4 pt-3 md:px-8">
+  <div className="flex-1 px-4 pt-3 desktop:px-8">
     <LoadingTurns label="Loading the transcript..." />
   </div>
 );
 
-const Activity = ({ session }: { session: SessionSummary }) => {
+const LOST: Record<Exclude<LiveStatus["state"], "Live">, string> = {
+  Reconnecting: "Reconnecting",
+  Stopped: "Live updates stopped",
+};
+
+const Activity = ({ session, turn, now }: { session: SessionSummary; turn: TurnSummary | undefined; now: number }) => {
+  const { state } = useLiveStatus();
   const activity = ACTIVITY[session.state];
   if (activity === undefined) return null;
+  const live = state === "Live";
   return (
-    <p role="status" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-      <span className="size-2 rounded-full bg-(--fabric-live) motion-safe:animate-pulse" aria-hidden />
-      {activity}
+    <p role="status" className="flex min-h-6 items-center gap-2 px-3 text-xs text-muted-foreground">
+      <span
+        className={cn("size-2 rounded-full", live ? "bg-live motion-safe:animate-pulse" : "bg-faint")}
+        aria-hidden
+      />
+      <span>
+        {live || session.state !== "Running" ? activity : LOST[state]}
+        {live && turn !== undefined && (
+          <span className="text-faint tabular-nums"> {timeSpent(Math.max(0, now - turn.createdAt))}</span>
+        )}
+      </span>
     </p>
   );
 };
@@ -351,19 +384,26 @@ const TurnNote = ({ children, onWhole }: { children: string; onWhole: () => void
 
 const OneTurn = ({
   tenantId,
+  session,
   turn,
   compact,
+  ending,
   onWhole,
 }: {
   tenantId: string;
+  session: SessionSummary;
   turn: TurnSummary;
   compact: boolean;
+  ending: ReactNode;
   onWhole: () => void;
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
-  const [reads] = useTurnReads(tenantId, turn.sessionId, [turn], compact);
-  if (reads === undefined || !isSettled(reads)) return <LoadingTranscript />;
+  const {
+    reads: [read],
+    readWhole,
+  } = useTurnReads(tenantId, turn.sessionId, [turn], compact);
+  if (read === undefined || !isSettled(read)) return <LoadingTranscript />;
   return (
     <Frame>
       <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
@@ -372,14 +412,18 @@ const OneTurn = ({
         </MessageScrollerItem>
         <TurnItems
           turn={turn}
-          name="This turn"
-          reads={reads}
+          read={read}
           principalId={whoami.data?.principal.principalId}
           now={now}
+          compact={compact}
           cancellable={false}
-          rawTitle={compact ? null : rawTitleOf(turn, now)}
-          failureNoted
+          endingNoted={isEndingNoted(turn, session)}
+          onOpenSteps={() => readWhole([turn.turnId])}
         />
+        {(turn.state === "Running" || session.state !== "Running") && (
+          <Activity session={session} turn={turn.state === "Running" ? turn : undefined} now={now} />
+        )}
+        {ending}
       </MessageScrollerContent>
       <OpenAtMessage messageId={ONE_TURN_NOTE} live={false} />
     </Frame>
@@ -388,32 +432,36 @@ const OneTurn = ({
 
 const LinkedTurn = ({
   tenantId,
-  sessionId,
+  session,
   turns,
   turnId,
   compact,
+  ending,
   onWhole,
 }: {
   tenantId: string;
-  sessionId: string;
+  session: SessionSummary;
   turns: TurnPage;
   turnId: string;
   compact: boolean;
+  ending: ReactNode;
   onWhole: () => void;
 }) => {
   const turn = useTurn(tenantId, turnId);
   if (turn.isPending) return <LoadingTranscript />;
-  if (turn.data?.sessionId === sessionId)
+  if (turn.data?.sessionId === session.sessionId)
     return (
       <OneTurn
         tenantId={tenantId}
+        session={session}
         turn={turns.items.find((listed) => listed.turnId === turnId) ?? turn.data}
         compact={compact}
+        ending={ending}
         onWhole={onWhole}
       />
     );
   return (
-    <div className="grid flex-1 content-start gap-5 px-4 pt-3 md:px-8">
+    <div className="grid flex-1 content-start gap-5 px-4 pt-3 desktop:px-8">
       <TurnNote onWhole={onWhole}>
         {turn.isError
           ? "The turn in this address could not be read."
@@ -435,12 +483,14 @@ const SessionTurns = ({
   turns,
   target,
   compact,
+  ending,
 }: {
   tenantId: string;
   session: SessionSummary;
   turns: TurnPage;
   target: string | undefined;
   compact: boolean;
+  ending: ReactNode;
 }) => {
   const now = useNow();
   const whoami = useWhoami(tenantId);
@@ -455,7 +505,8 @@ const SessionTurns = ({
     listed.findIndex(({ turnId }) => turnId === oldestAsked),
   );
   const newest = listed.at(-1);
-  const reads = useTurnReads(tenantId, session.sessionId, listed.slice(first), compact);
+  const running = listed.find(({ state }) => state === "Running");
+  const { reads, readWhole } = useTurnReads(tenantId, session.sessionId, listed.slice(first), compact);
   const settled = reads.map(isSettled);
   const [opened, setOpened] = useState(false);
   if (!opened && (target === undefined ? settled.at(-1) === true : settled.every(Boolean))) setOpened(true);
@@ -471,7 +522,9 @@ const SessionTurns = ({
   };
 
   if (listed.length === 0) {
-    return <p className="flex-1 px-7 pt-3 text-sm text-muted-foreground md:px-11">This session has no turn yet.</p>;
+    return (
+      <p className="flex-1 px-7 pt-3 text-sm text-muted-foreground desktop:px-11">This session has no turn yet.</p>
+    );
   }
   if (!opened || end === 0) return <LoadingTranscript />;
   return (
@@ -491,17 +544,20 @@ const SessionTurns = ({
             <TurnItems
               key={turn.turnId}
               turn={turn}
-              name={nextCursor !== null ? "This turn" : `Turn ${first + start + position + 1}`}
-              reads={read}
+              read={read}
               principalId={whoami.data?.principal.principalId}
               now={now}
+              compact={compact}
               cancellable={session.state !== "Queued" && session.state !== "Starting"}
-              rawTitle={compact ? null : rawTitleOf(turn, now)}
-              failureNoted={turn.turnId !== session.lastTurnId || session.state === "Archived"}
-            />
+              endingNoted={isEndingNoted(turn, session)}
+              onOpenSteps={() => readWhole([turn.turnId])}
+            >
+              {turn.turnId === running?.turnId && <Activity session={session} turn={turn} now={now} />}
+            </TurnItems>
           );
         })}
-        <Activity session={session} />
+        {running === undefined && <Activity session={session} turn={undefined} now={now} />}
+        {ending}
       </MessageScrollerContent>
       {target !== undefined && (
         <OpenAtMessage
@@ -520,6 +576,7 @@ export const Transcript = ({
   turns,
   target,
   compact,
+  ending,
   onWhole,
 }: {
   tenantId: string;
@@ -527,6 +584,7 @@ export const Transcript = ({
   turns: TurnPage;
   target: string | undefined;
   compact: boolean;
+  ending: ReactNode;
   onWhole: () => void;
 }) => {
   const [alone] = useState(!turns.items.slice(0, TURN_PAGE_SIZE).some(({ turnId }) => turnId === target));
@@ -534,13 +592,23 @@ export const Transcript = ({
     return (
       <LinkedTurn
         tenantId={tenantId}
-        sessionId={session.sessionId}
+        session={session}
         turns={turns}
         turnId={target}
         compact={compact}
+        ending={ending}
         onWhole={onWhole}
       />
     );
   }
-  return <SessionTurns tenantId={tenantId} session={session} turns={turns} target={target} compact={compact} />;
+  return (
+    <SessionTurns
+      tenantId={tenantId}
+      session={session}
+      turns={turns}
+      target={target}
+      compact={compact}
+      ending={ending}
+    />
+  );
 };

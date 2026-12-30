@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import { ArrowRightLeftIcon, PlusIcon, RotateCwIcon, SendIcon } from "lucide-react";
-import type { FormEvent } from "react";
+import { type FormEvent, useEffect, useRef } from "react";
 import { problemCode, type SessionSummary, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { StartSessionLink } from "../components/start-session-link";
@@ -8,6 +9,7 @@ import { Button } from "../components/ui/button";
 import { useMessageScroller } from "../components/ui/message-scroller";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
+import { ANSWER_HASH } from "../crew-trail";
 import { useDraft } from "../drafts";
 import { BUSY, takesPrompts } from "../fleet";
 import { showTurn } from "../session-view";
@@ -70,6 +72,15 @@ export const TryAgain = ({ retry: { send, isPending } }: { retry: ReturnType<typ
   </Button>
 );
 
+const useFocusToAnswer = () => {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const asked = useLocation({ select: ({ hash, state }) => (hash === ANSWER_HASH ? (state.key ?? hash) : undefined) });
+  useEffect(() => {
+    if (asked !== undefined) box.current?.focus();
+  }, [asked]);
+  return box;
+};
+
 export const Composer = ({
   tenantId,
   session,
@@ -84,6 +95,7 @@ export const Composer = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { scrollToEnd } = useMessageScroller();
+  const box = useFocusToAnswer();
   const { text: draft, revision, survivesReload, write, clearRevision } = useDraft(session.sessionId);
   const showSent = (submitted?: number) => {
     if (submitted !== undefined) clearRevision(submitted);
@@ -146,6 +158,7 @@ export const Composer = ({
       )}
       <div className="flex items-end gap-2">
         <Textarea
+          ref={box}
           aria-label={label}
           placeholder={label}
           value={draft}
