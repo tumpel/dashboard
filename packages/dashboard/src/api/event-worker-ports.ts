@@ -72,6 +72,12 @@ const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime =
     return token.data;
   };
 
+  const lose = (): void => {
+    state = "Reconnecting";
+    socket = undefined;
+    broadcast({ kind: "Lost" });
+  };
+
   let running: Promise<void>;
   const start = (): void => {
     state = "Connecting";
@@ -85,10 +91,7 @@ const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime =
         }
         broadcast({ kind: "Frame", text });
       },
-      () => {
-        state = "Connecting";
-        socket = undefined;
-      },
+      lose,
       (opened) => {
         socket = opened;
         sendFollows();
@@ -113,7 +116,10 @@ const holdEventsLock = (scope: WorkerScope, apiOrigin: string): WorkerLifetime =
         } else if (follows.delete(port)) sendFollows();
         return;
       }
-      if (data === "Reconnect" && state === "Failed") start();
+      if (data === "Reconnect" && state === "Failed") {
+        start();
+        lose();
+      }
       if (data !== "Detach") return;
       ports.splice(index, 1);
       port.close();

@@ -98,11 +98,18 @@ export type TranscriptFrame =
   | Decoded<"TranscriptAppendedSchema">
   | Decoded<"TranscriptStoredSchema">;
 
+export interface LiveStatus {
+  state: "Live" | "Reconnecting" | "Stopped";
+  reconnect?: () => void;
+}
+export const LIVE: LiveStatus = { state: "Live" };
+
 export interface EventListener {
   onEvent(event: TenantEvent): void;
   onGap(): void;
   onReady(): void;
   onReset(): void;
+  onLost(): void;
   onFailed(reconnect?: () => void): void;
   onTranscript(frame: TranscriptFrame): void;
   onTranscriptReconnect(): void;

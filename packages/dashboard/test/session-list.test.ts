@@ -194,7 +194,7 @@ test("a session event refreshes the loaded session list pages without per-sessio
     },
     () => [],
     {},
-    () => assert.fail("live session read failed"),
+    ({ state }) => assert.notEqual(state, "Stopped"),
   );
   t.after(() => {
     stop();
@@ -263,7 +263,7 @@ test("a session event arriving while the next page is in flight lets it finish b
     },
     () => [],
     {},
-    () => assert.fail("live session read failed"),
+    ({ state }) => assert.notEqual(state, "Stopped"),
   );
   t.after(() => {
     stop();

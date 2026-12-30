@@ -116,13 +116,15 @@ export const followEvents = (
       }
       if (disconnect !== close || !isAttached()) return;
       if (message.kind === "Attached") {
-        waitingForReady = message.state === "Connecting";
+        waitingForReady = message.state === "Connecting" || message.state === "Reconnecting";
         if (message.state === "Ready") seenReady = true;
         acknowledged.resolve();
+        if (message.state === "Reconnecting") listener.onLost();
         if (message.state === "Failed") reportFailure(reconnect);
         if (message.state === "Ready" && failed) ready();
         return;
       }
+      if (message.kind === "Lost") return listener.onLost();
       if (message.kind === "Failed") return reportFailure(reconnect);
       let value: unknown;
       try {

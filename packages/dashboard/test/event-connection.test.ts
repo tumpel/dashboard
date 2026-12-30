@@ -220,3 +220,54 @@ test("an abort ends the run and closes the accepted socket", async (t) => {
   await setImmediate();
   assert.equal(open.mock.callCount(), 1);
 });
+
+test("an answered ping keeps the socket, and a ping without an answer in ten seconds opens a new one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const sent: string[] = [];
+  const sockets: TestSocket[] = [];
+  t.mock.method(globalThis, "WebSocket", function open() {
+    const socket = Object.assign(new TestSocket(), { send: (text: string) => sent.push(text) });
+    sockets.push(socket);
+    queueMicrotask(() =>
+      socket.dispatchEvent(
+        new MessageEvent("message", { data: JSON.stringify({ event: "EventsReady", lastEventId: 5 }) }),
+      ),
+    );
+    return socket;
+  });
+  const controller = new AbortController();
+  const frames: string[] = [];
+  let lost = 0;
+  const aborted = assert.rejects(
+    runEvents(
+      "https://api.example.com",
+      async () => "token",
+      controller.signal,
+      (frame) => frames.push(frame),
+      () => {
+        lost += 1;
+      },
+    ),
+    { name: "AbortError" },
+  );
+  await setImmediate();
+
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(sent, ["ping"]);
+  sockets[0]?.dispatchEvent(new MessageEvent("message", { data: "pong" }));
+  t.mock.timers.tick(14_999);
+  await setImmediate();
+  assert.equal(lost, 0);
+  assert.equal(frames.length, 1);
+
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(10_000);
+  await setImmediate();
+  assert.deepEqual(sent, ["ping", "ping"]);
+  assert.equal(lost, 1);
+  assert.equal(sockets[0]?.closed, true);
+  assert.equal(sockets.length, 2);
+
+  controller.abort();
+  await aborted;
+});

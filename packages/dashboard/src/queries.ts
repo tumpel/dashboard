@@ -28,11 +28,12 @@ import type {
   TriggerSummary,
   TurnSummary,
 } from "./api/port.ts";
+import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
-import { type LiveStatus, useTenantApi } from "./context.tsx";
+import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
-import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
+import { followLiveQueries } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
@@ -595,17 +596,17 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
 export const useLiveEvents = (tenantId: string): LiveStatus => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const [failure, setFailure] = useState<LiveEventsFailure | null>(null);
+  const [status, setStatus] = useState(LIVE);
   useEffect(() => {
-    setFailure(null);
+    setStatus(LIVE);
     return followLiveQueries(
       queryClient,
       tenantId,
       (listener) => api.followEvents(listener),
       (event) => staleQueriesOf(tenantId, event),
       { queryKey: [tenantId] },
-      setFailure,
+      setStatus,
     );
   }, [api, queryClient, tenantId]);
-  return failure === null ? { state: "Live" } : { state: "Stopped", reconnect: failure.reconnect };
+  return status;
 };

@@ -1,11 +1,12 @@
 import { z } from "zod";
 
-const WorkerStateSchema = z.enum(["Ready", "Connecting", "Failed"]);
+const WorkerStateSchema = z.enum(["Ready", "Connecting", "Reconnecting", "Failed"]);
 
 export const WorkerMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("Attached"), state: WorkerStateSchema }),
   z.object({ kind: z.literal("TokenRequest") }),
   z.object({ kind: z.literal("Frame"), text: z.string() }),
+  z.object({ kind: z.literal("Lost") }),
   z.object({ kind: z.literal("Failed") }),
 ]);
 

@@ -10,10 +10,10 @@ import { pEvent, pEventMultiple } from "p-event";
 import { WorkerMessageSchema } from "../src/api/event-messages.ts";
 import { serveEventPorts } from "../src/api/event-worker-ports.ts";
 import { createHttpApi } from "../src/api/http.ts";
-import type { EventListener, TranscriptFollowPair, TumpelApi } from "../src/api/port.ts";
+import type { EventListener, LiveStatus, TranscriptFollowPair, TumpelApi } from "../src/api/port.ts";
 import { createAuth } from "../src/auth/oauth.ts";
 import { writeSignIn } from "../src/auth/token-store.ts";
-import { followLiveQueries, type LiveEventsFailure } from "../src/live-queries.ts";
+import { followLiveQueries } from "../src/live-queries.ts";
 
 Object.defineProperty(globalThis, "window", {
   configurable: true,
@@ -197,6 +197,7 @@ const tabsAndSockets = (t: TestContext) => {
             onGap: () => assert.fail("the worker reported a gap"),
             onReady: () => undefined,
             onReset: () => assert.fail("the worker reported a reset"),
+            onLost: () => assert.fail("the worker lost its socket"),
             onFailed: () => assert.fail("the worker reported a failure"),
             onTranscript: () => undefined,
             onTranscriptReconnect: () => undefined,
@@ -204,12 +205,9 @@ const tabsAndSockets = (t: TestContext) => {
           }).stop,
         notify,
       ).tab,
-    watchQueries: (
-      client: QueryClient,
-      onFailure: (failure: LiveEventsFailure | null) => void = () => undefined,
-    ): TumpelApi =>
+    watchQueries: (client: QueryClient, onStatus: (status: LiveStatus) => void = () => undefined): TumpelApi =>
       connectTab(createAuth(origin, origin), (api) =>
-        followLiveQueries(client, signIn.tenantId, api.followEvents, () => [], {}, onFailure),
+        followLiveQueries(client, signIn.tenantId, api.followEvents, () => [], {}, onStatus),
       ).api,
   };
 };
@@ -346,13 +344,13 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
   const slowAuth = createAuth(origin, origin);
   const opened = tabs.nextSocket();
   const ready = Promise.withResolvers<void>();
-  tabs.attach(firstAuth, { onReady: () => ready.resolve() });
+  tabs.attach(firstAuth, { onReady: () => ready.resolve(), onLost: () => undefined });
   const firstSocket = await opened;
   firstSocket.receive({ event: "EventsReady", lastEventId: 1 });
   await ready.promise;
 
   const slowTabEvent = Promise.withResolvers<number>();
-  tabs.attach(slowAuth, { onEvent: (event) => slowTabEvent.resolve(event.eventId) });
+  tabs.attach(slowAuth, { onEvent: (event) => slowTabEvent.resolve(event.eventId), onLost: () => undefined });
   await setImmediate();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   firstSocket.close();
@@ -426,11 +424,12 @@ test("the worker retries on the remaining tab when the token tab closes", async 
   tabs.attach(firstAuth, {
     onReady: () => ready.resolve(),
     onEvent: (event) => received.resolve(event.eventId),
+    onLost: () => undefined,
   });
   const first = await opened;
   first.receive({ event: "EventsReady", lastEventId: 1 });
   await ready.promise;
-  const tokenTab = tabs.attach(createAuth(origin, origin));
+  const tokenTab = tabs.attach(createAuth(origin, origin), { onLost: () => undefined });
   await setImmediate();
 
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -519,7 +518,7 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const failed = Promise.withResolvers<void>();
   let opening = tabs.nextSocket();
-  tabs.attach(auth, { onFailed: () => failed.resolve() });
+  tabs.attach(auth, { onFailed: () => failed.resolve(), onLost: () => undefined });
   for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]) {
     (await opening).dispatchEvent(new Event("error"));
     await setImmediate();
@@ -547,4 +546,28 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   await ready.promise;
   assert.equal(tabs.sockets.length, 11);
   assert.equal(tabs.created.length, 1);
+});
+
+test("a lost socket shows in every tab, also one that opens meanwhile, until the next socket is ready", async (t) => {
+  const tabs = tabsAndSockets(t);
+  const statuses = new EventEmitter<{ first: [string]; second: [string] }>();
+  const next = (tab: "first" | "second"): Promise<string> => pEvent<typeof tab, string>(statuses, tab);
+  const opened = tabs.nextSocket();
+  tabs.watchQueries(new QueryClient(), ({ state }) => statuses.emit("first", state));
+  const live = next("first");
+  const socket = await opened;
+  socket.receive({ event: "EventsReady", lastEventId: 0 });
+  assert.equal(await live, "Live");
+
+  const lost = next("first");
+  const reopened = tabs.nextSocket();
+  socket.close();
+  assert.equal(await lost, "Reconnecting");
+  const joined = next("second");
+  tabs.watchQueries(new QueryClient(), ({ state }) => statuses.emit("second", state));
+  assert.equal(await joined, "Reconnecting");
+
+  const back = Promise.all([next("first"), next("second")]);
+  (await reopened).receive({ event: "EventsReady", lastEventId: 0 });
+  assert.deepEqual(await back, ["Live", "Live"]);
 });

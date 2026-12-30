@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useReducer, useSyncExternalStore } from "react";
-import { type DashboardPorts, isSignedOut, type TumpelApi } from "./api/port.ts";
+import { type DashboardPorts, isSignedOut, LIVE, type LiveStatus, type TumpelApi } from "./api/port.ts";
 
 export interface SignedOutStore {
   get(): boolean;
@@ -62,12 +62,7 @@ export const useDashboard = (): DashboardContextValue => {
   return value;
 };
 
-export interface LiveStatus {
-  state: "Live" | "Reconnecting" | "Stopped";
-  reconnect?: () => void;
-}
-
-const LiveContext = createContext<LiveStatus>({ state: "Live" });
+const LiveContext = createContext(LIVE);
 export const LiveProvider = LiveContext.Provider;
 export const useLiveStatus = (): LiveStatus => useContext(LiveContext);
 

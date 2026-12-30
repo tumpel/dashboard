@@ -5,6 +5,8 @@ import pTimeout from "p-timeout";
 
 export const TOKEN_TIMEOUT_MS = 5_000;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
+const PING_EVERY_MS = 15_000;
+const PONG_WITHIN_MS = 10_000;
 const BEARER_SUBPROTOCOL = "tumpel.bearer";
 
 type SocketMessage = MessageEvent<unknown>;
@@ -42,6 +44,21 @@ export const connectEvents = async (
   return { socket, frames };
 };
 
+const untilLost = (socket: WebSocket, signal: AbortSignal): Promise<unknown> => {
+  const silent = Promise.withResolvers<void>();
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const pings = setInterval(() => {
+    socket.send("ping");
+    deadline = setTimeout(silent.resolve, PONG_WITHIN_MS);
+  }, PING_EVERY_MS);
+  socket.addEventListener("message", () => clearTimeout(deadline));
+  return Promise.race([silent.promise, pEvent(socket, "close", { rejectionEvents: [], signal })]).finally(() => {
+    clearInterval(pings);
+    clearTimeout(deadline);
+    socket.close();
+  });
+};
+
 type FrameDecode = ReturnType<typeof decode<"EventFrameSchema">>;
 
 export const runEvents = async (
@@ -49,7 +66,7 @@ export const runEvents = async (
   provideToken: () => Promise<string | null>,
   signal: AbortSignal,
   onFrame: (text: string, decoded: FrameDecode | null) => void,
-  onClose: () => void,
+  onLost: () => void,
   onOpen?: (socket: WebSocket) => void,
 ): Promise<never> => {
   let afterEventId: number | undefined;
@@ -77,16 +94,14 @@ export const runEvents = async (
       minTimeout: 1000,
       maxTimeout: 30000,
       signal,
+      onFailedAttempt: onLost,
     });
     frames.forEach(deliver);
     socket.addEventListener("message", ({ data }: SocketMessage) => {
-      if (typeof data === "string") deliver(data);
+      if (typeof data === "string" && data !== "pong") deliver(data);
     });
     onOpen?.(socket);
-    await pEvent(socket, "close", { rejectionEvents: [], signal }).catch((cause: unknown) => {
-      socket.close();
-      throw cause;
-    });
-    onClose();
+    await untilLost(socket, signal);
+    onLost();
   }
 };
