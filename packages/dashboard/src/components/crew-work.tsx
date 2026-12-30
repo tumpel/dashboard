@@ -4,10 +4,10 @@ import { problemCode } from "../api/port";
 import { useClock } from "../context";
 import { useResumeWork } from "../crew-queries";
 import { ANSWER_HASH, useCrewTrail } from "../crew-trail";
-import { answeredAt, isQuestion, type PausedWork, pauseWording } from "../crew-work";
+import { isQuestion, type PausedWork, pauseWording } from "../crew-work";
 import { relativeTime } from "../fleet";
 import { cn } from "../lib";
-import { useSession, useSessionEvents, useSteers } from "../queries";
+import { useAnsweredAt, useQuestions, useSession } from "../queries";
 import { ProblemBlock } from "./problem-block";
 import { SessionLink } from "./session-link";
 import { StateLabel } from "./state-label";
@@ -37,17 +37,15 @@ export const ForemanLink = ({
 
 const usePauseNote = (tenantId: string, work: PausedWork) => {
   const byRequest = work.reason.kind === "ByRequest";
-  const events = useSessionEvents(tenantId, work.sessionId, byRequest);
-  const question = byRequest && (events.isError || isQuestion(work, events.data ?? []));
-  const foreman = useSession(tenantId, work.sessionId);
-  const steers = useSteers(tenantId, question ? foreman.data?.lastTurn.turnId : undefined);
+  const questions = useQuestions(tenantId, work, byRequest);
+  const question = byRequest && (questions.isError || isQuestion(work, questions.data ?? []));
+  const answer = useAnsweredAt(tenantId, work, question);
   const { title, detail } = pauseWording(work.reason);
   const at = Date.parse(work.pausedAt);
-  if (!question) return { loading: events.isLoading, title, detail, at, state: "Paused" } as const;
-  const loading = foreman.isPending || steers.isLoading;
-  const answered = foreman.data === undefined ? undefined : answeredAt(work, foreman.data, steers.data ?? []);
-  if (answered === undefined) return { loading, title: "The crew waits for you", detail, at, state: "Asks" } as const;
-  return { loading, title: "Answered", detail, at: answered, state: "Answered" } as const;
+  if (!question) return { loading: questions.isLoading, title, detail, at, state: "Paused" } as const;
+  const loading = answer.isPending;
+  if (answer.at === undefined) return { loading, title: "The crew waits for you", detail, at, state: "Asks" } as const;
+  return { loading, title: "Answered", detail, at: answer.at, state: "Answered" } as const;
 };
 
 export const PausedNote = ({

@@ -178,6 +178,7 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
   accepted.dispatchEvent(new MessageEvent("message", { data: live }));
   assert.deepEqual(received, [...replay, live]);
 
+  accepted.dispatchEvent(new MessageEvent("message", { data: "pong" }));
   accepted.close();
   await setImmediate();
   assert.equal(urls.length, 11);
@@ -270,4 +271,40 @@ test("an answered ping keeps the socket, and a ping without an answer in ten sec
 
   controller.abort();
   await aborted;
+});
+
+test("ten sockets in a row that close before they answer a ping end the run in Failed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let opened = 0;
+  t.mock.method(globalThis, "WebSocket", function open() {
+    opened += 1;
+    const socket = new TestSocket();
+    queueMicrotask(() => {
+      const data = JSON.stringify({ event: "EventsReady", lastEventId: 5 });
+      socket.dispatchEvent(new MessageEvent("message", { data }));
+      globalThis.setImmediate(() => socket.close());
+    });
+    return socket;
+  });
+  const failed = assert.rejects(
+    runEvents(
+      "https://api.example.com",
+      async () => "token",
+      new AbortController().signal,
+      () => undefined,
+      () => undefined,
+    ),
+    /lost before it answered a ping/,
+  );
+  await setImmediate();
+  await setImmediate();
+  assert.equal(opened, 1);
+  for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000]) {
+    await setImmediate();
+    await setImmediate();
+    t.mock.timers.tick(delay);
+  }
+
+  await failed;
+  assert.equal(opened, 10);
 });

@@ -218,10 +218,13 @@ const CREW_SESSIONS: Record<string, PlacedSession[]> = {
   "crew:sub-images": [session("ses_images", "Shrink the home page images", "Archived", 13 * DAY)],
 };
 
-export const answeredForeman: TumpelApi["getSession"] = async (sessionId) => {
-  const foreman = FOREMEN.find((item) => item.sessionId === sessionId) ?? SESSION;
+export const answeredTurns: TumpelApi["listOlderTurns"] = async (sessionId) => {
+  const at = NOW - 2 * MINUTE;
   const sender = { kind: "Person" as const, principalId: "prn_placeholder01" };
-  return { ...foreman, lastTurn: { ...foreman.lastTurn, sender, createdAt: NOW - 2 * MINUTE } };
+  return {
+    items: [{ ...SESSION.lastTurn, turnId: "trn_answer", sessionId, sender, createdAt: at, updatedAt: at }],
+    nextCursor: null,
+  };
 };
 
 export const crewApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => {

@@ -44,19 +44,26 @@ export const connectEvents = async (
   return { socket, frames };
 };
 
-const untilLost = (socket: WebSocket, signal: AbortSignal): Promise<unknown> => {
+const untilLost = async (socket: WebSocket, signal: AbortSignal): Promise<{ answeredPing: boolean }> => {
   const silent = Promise.withResolvers<void>();
+  let answeredPing = false;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const pings = setInterval(() => {
     socket.send("ping");
     deadline = setTimeout(silent.resolve, PONG_WITHIN_MS);
   }, PING_EVERY_MS);
-  socket.addEventListener("message", () => clearTimeout(deadline));
-  return Promise.race([silent.promise, pEvent(socket, "close", { rejectionEvents: [], signal })]).finally(() => {
+  socket.addEventListener("message", ({ data }: SocketMessage) => {
+    clearTimeout(deadline);
+    answeredPing ||= data === "pong";
+  });
+  try {
+    await Promise.race([silent.promise, pEvent(socket, "close", { rejectionEvents: [], signal })]);
+    return { answeredPing };
+  } finally {
     clearInterval(pings);
     clearTimeout(deadline);
     socket.close();
-  });
+  }
 };
 
 type FrameDecode = ReturnType<typeof decode<"EventFrameSchema">>;
@@ -87,8 +94,19 @@ export const runEvents = async (
     onFrame(text, decoded);
   };
 
+  const follow = async (): Promise<void> => {
+    const { socket, frames } = await connectEvents(apiOrigin, provideToken, { signal, afterEventId });
+    frames.forEach(deliver);
+    socket.addEventListener("message", ({ data }: SocketMessage) => {
+      if (typeof data === "string" && data !== "pong") deliver(data);
+    });
+    onOpen?.(socket);
+    const { answeredPing } = await untilLost(socket, signal);
+    if (!answeredPing) throw new Error("The live events connection was lost before it answered a ping.");
+  };
+
   for (;;) {
-    const { socket, frames } = await pRetry(() => connectEvents(apiOrigin, provideToken, { signal, afterEventId }), {
+    await pRetry(follow, {
       retries: 9,
       factor: 2,
       minTimeout: 1000,
@@ -96,12 +114,6 @@ export const runEvents = async (
       signal,
       onFailedAttempt: onLost,
     });
-    frames.forEach(deliver);
-    socket.addEventListener("message", ({ data }: SocketMessage) => {
-      if (typeof data === "string" && data !== "pong") deliver(data);
-    });
-    onOpen?.(socket);
-    await untilLost(socket, signal);
     onLost();
   }
 };

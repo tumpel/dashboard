@@ -8,16 +8,10 @@ import { ListPagination } from "../components/list-pagination";
 import { ListTable } from "../components/list-table";
 import { PageHeader } from "../components/page-header";
 import { ProblemBlock } from "../components/problem-block";
-import {
-  PersonaLink,
-  RepositoryLink,
-  SessionLink,
-  TEXT_LINK,
-  TriggerFilter,
-  TriggerSourceLabel,
-} from "../components/references";
+import { PersonaLink, RepositoryLink, TEXT_LINK, TriggerFilter, TriggerSourceLabel } from "../components/references";
 import { RunState } from "../components/run-state";
 import { ScheduleStateBadge, ScheduleTarget } from "../components/schedule-state";
+import { SessionLink } from "../components/session-link";
 import { Button } from "../components/ui/button";
 import { useTenantApi } from "../context";
 import { formatMinute } from "../fleet";

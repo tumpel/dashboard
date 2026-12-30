@@ -11,19 +11,22 @@ const GITHUB_ITEM = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(issues|pull)\/(\d+
 
 type WorkItemText =
   | { kind: "GitHub"; repository: string; number: string; pull: boolean }
-  | { kind: "Other"; host: string };
+  | { kind: "Other"; host: string }
+  | { kind: "Unreadable" };
 
 const workItemText = (address: string): WorkItemText => {
   const [, repository, page, number] = GITHUB_ITEM.exec(address) ?? [];
   if (repository !== undefined && number !== undefined)
     return { kind: "GitHub", repository, number, pull: page === "pull" };
-  return { kind: "Other", host: new URL(address).host };
+  const url = URL.parse(address);
+  return url === null ? { kind: "Unreadable" } : { kind: "Other", host: url.host };
 };
 
 export const isGitHubItem = (address: string): boolean => workItemText(address).kind === "GitHub";
 
 export const WorkItemLabel = ({ address, className }: { address: string; className?: string }) => {
   const item = workItemText(address);
+  if (item.kind === "Unreadable") return <span className={cn("min-w-0 truncate", className)}>{address}</span>;
   if (item.kind === "Other") return <span className={cn("min-w-0 truncate", className)}>Work item on {item.host}</span>;
   return (
     <span className={cn("inline-flex min-w-0", className)}>
@@ -34,12 +37,14 @@ export const WorkItemLabel = ({ address, className }: { address: string; classNa
 };
 
 const iconOf = (item: WorkItemText): typeof CircleDotIcon => {
-  if (item.kind === "Other") return SquareKanbanIcon;
+  if (item.kind !== "GitHub") return SquareKanbanIcon;
   return item.pull ? GitPullRequestIcon : CircleDotIcon;
 };
 
 export const WorkItemLink = ({ address, className }: { address: string; className?: string }) => {
-  const Icon = iconOf(workItemText(address));
+  const item = workItemText(address);
+  if (item.kind === "Unreadable") return <WorkItemLabel address={address} className={className} />;
+  const Icon = iconOf(item);
   return (
     <a
       href={address}

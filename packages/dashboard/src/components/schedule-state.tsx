@@ -2,7 +2,8 @@ import type { ScheduleTriggerSource, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { cn } from "../lib";
 import type { ScheduleTrigger } from "../triggers";
-import { RepositoryLink, SessionLink } from "./references";
+import { RepositoryLink } from "./references";
+import { SessionLink } from "./session-link";
 import { Badge } from "./ui/badge";
 
 export const ScheduleStateBadge = ({ state }: { state: ScheduleTriggerSource["state"] }) => {

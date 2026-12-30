@@ -33,6 +33,7 @@ import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
+import { answeredAt, type PausedWork } from "./crew-work.ts";
 import { followLiveQueries } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -44,7 +45,7 @@ import {
   sessionListOptions,
   sessionOptions,
 } from "./session-list.ts";
-import { addOlderTurns, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
+import { addOlderTurns, mayNeverHaveRun, readTurnsSince, sessionViewOptions, turnsSinceKey } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
 import {
@@ -253,11 +254,6 @@ const useWholeList = <T>(
   return { data: rest.isError ? undefined : whole.current, error: rest.error, refetch: rest.refetch };
 };
 
-export const useSteers = (tenantId: string, turnId: string | undefined) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({ ...steersOptions(api, tenantId, turnId ?? ""), enabled: turnId !== undefined });
-};
-
 export const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
   const api = useTenantApi(tenantId);
   const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });
@@ -298,13 +294,46 @@ export const useSessionSubscription = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const useSessionEvents = (tenantId: string, sessionId: string, enabled = true) => {
+export const useSessionEvents = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: [...sessionKey(tenantId, sessionId), "events"],
-    enabled,
     queryFn: () => readKeptEvents(api.listEvents, SESSION_EVENTS, { sessionId }),
   });
+};
+
+export const useQuestions = (
+  tenantId: string,
+  { sessionId, subscriptionId, pausedAt, cursorEventId }: PausedWork,
+  enabled: boolean,
+) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: [...sessionKey(tenantId, sessionId), "questions", subscriptionId, pausedAt],
+    enabled,
+    queryFn: () => readKeptEvents(api.listEvents, ["QuestionAsked"], { sessionId }, cursorEventId),
+  });
+};
+
+export const useAnsweredAt = (tenantId: string, work: PausedWork, enabled: boolean) => {
+  const api = useTenantApi(tenantId);
+  const { sessionId, pausedAt } = work;
+  const turns = useQuery({
+    queryKey: [...turnsSinceKey(tenantId, sessionId), pausedAt],
+    enabled,
+    queryFn: () => readTurnsSince(api, sessionId, Date.parse(pausedAt)),
+  });
+  const steers = useQueries({
+    queries: (turns.data ?? []).map(({ turnId }) => steersOptions(api, tenantId, turnId)),
+  });
+  return {
+    isPending: turns.isPending || steers.some((read) => read.isPending),
+    at: answeredAt(
+      work,
+      turns.data ?? [],
+      steers.flatMap((read) => read.data ?? []),
+    ),
+  };
 };
 
 export const useSnapshots = (tenantId: string, { session, snapshots }: SessionView) =>

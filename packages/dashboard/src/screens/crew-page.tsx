@@ -5,7 +5,7 @@ import type { Arbiter, Crew, SubscriptionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL, type Wording } from "../api/wording";
 import { ForemanLink, PausedNote } from "../components/crew-work";
 import { Facts } from "../components/facts";
-import { ItemHeader } from "../components/item-header";
+import { BackLink, ItemHeader } from "../components/item-header";
 import { ListPagination } from "../components/list-pagination";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
@@ -211,9 +211,11 @@ export const CrewScreen = () => {
   const personas = usePersonas(tenantId);
   const arbiters = useArbiters(tenantId);
   const panel = useHashDialog();
+  const backLink = <Link to="/t/$tenantId/crews" params={{ tenantId }} search={({ search }) => ({ search })} />;
   if (crew.data === undefined)
     return (
       <div data-item="open" className={PAGE}>
+        <BackLink back="Crews" link={backLink} />
         {crew.isError ? (
           <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />
         ) : (
@@ -228,7 +230,7 @@ export const CrewScreen = () => {
           <ItemHeader
             title={crew.data.name}
             back="Crews"
-            backLink={<Link to="/t/$tenantId/crews" params={{ tenantId }} search={({ search }) => ({ search })} />}
+            backLink={backLink}
             actions={
               <Button
                 variant="secondary"

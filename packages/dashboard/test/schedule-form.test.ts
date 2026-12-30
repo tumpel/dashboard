@@ -129,6 +129,7 @@ before(async () => {
     if (path === "/v1/personas") return reply(200, page([persona]));
     if (path === "/v1/connectors") return reply(200, page([]));
     if (path === "/v1/sessions") return reply(200, page([session]));
+    if (path === "/v1/sessions/ses_a") return reply(200, session);
     if (path === "/v1/github-connection/repositories") return reply(200, page([repository]));
     if (path === "/v1/events") return reply(200, { events: [], lastEventId: 0 });
     if (fixtures[route] !== undefined) return reply(200, fixtures[route]);
@@ -286,7 +287,8 @@ test("a one-off wake-up at a repeated local time asks for the offset and sends t
       },
     },
   ]);
-  assert.match(status.textContent ?? "", /TargetSends a turn to ses_a.*model follows the session/);
+  await screen.findByRole("link", { name: "wise owl" });
+  assert.match(status.textContent ?? "", /TargetSends a turn to wise owl.*model follows the session/);
   await screen.findByText("No refused run yet.");
 });
 

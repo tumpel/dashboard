@@ -3,6 +3,18 @@ import type { ReactElement, ReactNode } from "react";
 import { cn } from "../lib";
 import { Button } from "./ui/button";
 
+export const BackLink = ({ back, link }: { back: string; link: ReactElement }) => (
+  <Button
+    variant="ghost"
+    size="sm"
+    className="-ml-2.5 max-w-full min-w-0 justify-self-start text-muted-foreground desktop:hidden"
+    nativeButton={false}
+    render={link}
+  >
+    <ArrowLeftIcon aria-hidden /> <span className="truncate">{back}</span>
+  </Button>
+);
+
 export const ItemHeader = ({
   title,
   back,
@@ -18,15 +30,7 @@ export const ItemHeader = ({
 }) => (
   <div className="@container">
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 desktop:items-start">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="-ml-2.5 max-w-full min-w-0 justify-self-start text-muted-foreground desktop:hidden"
-        nativeButton={false}
-        render={backLink}
-      >
-        <ArrowLeftIcon aria-hidden /> <span className="truncate">{back}</span>
-      </Button>
+      <BackLink back={back} link={backLink} />
       <h1
         className={cn(
           "order-1 col-span-full line-clamp-2 text-lg leading-snug font-title text-pretty wrap-anywhere desktop:order-none desktop:text-xl",

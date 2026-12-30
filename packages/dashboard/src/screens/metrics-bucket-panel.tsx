@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useState } from "react";
 import { ProblemBlock } from "../components/problem-block";
-import { DimensionValue, SessionLink } from "../components/references";
+import { DimensionValue } from "../components/references";
+import { SessionLink } from "../components/session-link";
 import { PhaseBars } from "../components/startup-waterfall";
 import { TableSkeleton } from "../components/table-skeleton";
 import { Button } from "../components/ui/button";

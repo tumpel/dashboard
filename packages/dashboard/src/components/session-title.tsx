@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { SessionSummary } from "../api/port";
 import { useTenantApi } from "../context";
 import { sessionLabel } from "../fleet";
@@ -18,9 +18,12 @@ export const SessionTitleSection = ({ tenantId, session }: { tenantId: string; s
   const queryClient = useQueryClient();
   const { sessionId, name } = session;
   const title = sessionLabel(session);
+  const [draft, setDraft] = useState<string>();
   const save = useMutation({
+    scope: { id: `title ${sessionId}` },
     mutationFn: (next: string) => api.setSessionTitle(sessionId, next),
-    onSuccess: (changed) => {
+    onSuccess: (changed, sent) => {
+      setDraft((current) => (current?.trim() === sent ? undefined : current));
       showChangedSession(queryClient, tenantId, changed);
       void queryClient.invalidateQueries({ queryKey: sessionKey(tenantId, sessionId) });
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
@@ -39,15 +42,16 @@ export const SessionTitleSection = ({ tenantId, session }: { tenantId: string; s
         }
       >
         <Input
-          key={`${sessionId} ${title}`}
           id={id}
-          defaultValue={title}
+          value={draft ?? title}
           maxLength={SESSION_TITLE_LIMIT}
+          onChange={({ target }) => setDraft(target.value)}
           onKeyDown={({ key, currentTarget }) => key === "Enter" && currentTarget.blur()}
-          onBlur={({ target }) => {
-            const next = target.value.trim();
-            if (next === "") target.value = title;
-            else if (next !== title) save.mutate(next);
+          onBlur={() => {
+            const next = draft?.trim();
+            if (next === undefined || (save.isPending && next === save.variables)) return;
+            if (next === "" || (!save.isPending && next === title)) setDraft(undefined);
+            else save.mutate(next);
           }}
         />
       </Field>
