@@ -204,8 +204,8 @@ const plain = (value: number, digits: number): string =>
 
 const dollarDigits = (microUsd: number): number => (Math.abs(microUsd) < 1_000_000 ? 4 : 2);
 
-export const shownCost = (microUsd: number, digits = dollarDigits(microUsd)): string => {
-  const dollars = (microUsd / 1_000_000).toFixed(digits);
+export const shownCost = (microUsd: number): string => {
+  const dollars = (microUsd / 1_000_000).toFixed(dollarDigits(microUsd));
   return microUsd > 0 && Number(dollars) === 0 ? "less than $0.01" : `$${dollars}`;
 };
 

@@ -1,4 +1,5 @@
 import type {
+  CompactToolOutcome,
   CredentialHandover,
   Session,
   Snapshot,
@@ -16,6 +17,7 @@ export type TurnTranscript = {
   turn: Turn;
   steers: Steer[];
   lines: TranscriptText[];
+  outcomes: Required<CompactToolOutcome>[];
   raw: RawLine[];
 };
 
@@ -29,7 +31,7 @@ export type SessionDetails = {
 export type DesignSession = {
   session: Session;
   transcript: TurnTranscript[];
-  upcoming: { line: TranscriptText; raw: RawLine }[];
+  upcoming: WrittenLine[];
   details: SessionDetails;
 };
 
@@ -48,7 +50,38 @@ export const isoAt = (minutesAgo: number): string => new Date(at(minutesAgo)).to
 export type Part =
   | { kind: "Text"; text: string }
   | { kind: "Report"; text: string; usage: { costMicroUsd: number } }
-  | { kind: "ToolCall"; tool: string; argument: string };
+  | ToolCallPart;
+
+export interface ToolResult {
+  text?: string;
+  failed?: boolean;
+  isCut?: boolean;
+}
+
+export interface ToolCallPart {
+  kind: "ToolCall";
+  tool: string;
+  argument: string;
+  argumentName?: string;
+  description?: string;
+  result?: ToolResult | "Running";
+}
+
+interface WrittenLine {
+  line: TranscriptText;
+  raw: RawLine;
+  outcome?: Required<CompactToolOutcome>;
+}
+
+const writtenPart = (part: Part, lineSeq: number): Pick<TranscriptText, "parts"> & Pick<WrittenLine, "outcome"> => {
+  if (part.kind !== "ToolCall" || part.result === undefined) return { parts: [part] };
+  const { result, ...call } = part;
+  const callId = `call_${lineSeq}`;
+  const parts = [{ ...call, callId }];
+  if (result === "Running") return { parts };
+  const { text = "", failed = false, isCut = false } = result;
+  return { parts, outcome: { callId, lineSeq: lineSeq + 1, failed, text, isCut } };
+};
 export const says = (text: string): Part => ({ kind: "Text", text });
 export const calls = (tool: string, argument: string): Part => ({ kind: "ToolCall", tool, argument });
 export const costs = (costMicroUsd: number): Part => ({ kind: "Report", text: "[result]", usage: { costMicroUsd } });
@@ -62,17 +95,15 @@ const rawOf = (part: Part): string => {
   return JSON.stringify({ type: "assistant", message: { content: [content] } });
 };
 
-const linesFrom = (
-  firstLine: number,
-  parts: Part[],
-  writtenAgo: (index: number) => number,
-): { line: TranscriptText; raw: RawLine }[] =>
+const linesFrom = (firstLine: number, parts: Part[], writtenAgo: (index: number) => number): WrittenLine[] =>
   parts.map((part, index) => {
-    const lineSeq = firstLine + index;
+    const lineSeq = firstLine + index * 2;
+    const written = writtenPart(part, lineSeq);
     const text = part.kind === "ToolCall" ? `[${part.tool}] ${part.argument}` : part.text;
     return {
-      line: { lineSeq, text, parts: [part], createdAt: at(writtenAgo(index)) },
+      line: { lineSeq, text, parts: written.parts, createdAt: at(writtenAgo(index)) },
       raw: { lineSeq, text: rawOf(part) },
+      outcome: written.outcome,
     };
   });
 
@@ -94,7 +125,7 @@ export const turn = (
   }: { end?: TurnEnd; steers?: { prompt: string; ago: number }[]; sender?: Turn["sender"] } = {},
 ): TurnTranscript => {
   const turnId = `trn_${sessionId}_${index}`;
-  const firstLine = index * 1000;
+  const firstLine = index * 1000 + 1;
   const lines = linesFrom(firstLine, parts, (index) => startedAgo - (minutes * index) / parts.length);
   const reports = parts.flatMap((part) => (part.kind === "Report" ? [part.usage.costMicroUsd] : []));
   const base = {
@@ -121,6 +152,7 @@ export const turn = (
       createdAt: at(ago),
     })),
     lines: lines.map(({ line }) => line),
+    outcomes: lines.flatMap(({ outcome }) => (outcome === undefined ? [] : [outcome])),
     raw: lines.map(({ raw }) => raw),
   };
 };
@@ -131,7 +163,12 @@ type SessionFields = {
   repo: string;
   ago: number;
   startedAgo: number;
-} & Partial<Pick<Session, "name" | "origin" | "personaId" | "tags" | "spineItem" | "startedBy">>;
+} & Partial<
+  Pick<
+    Session,
+    "name" | "title" | "origin" | "harness" | "harnessVersion" | "personaId" | "tags" | "spineItem" | "startedBy"
+  >
+>;
 
 export const designed = (
   { repo, ago, startedAgo, ...fields }: SessionFields,
@@ -164,7 +201,7 @@ export const designed = (
       ...fields,
     },
     transcript,
-    upcoming: linesFrom(transcript.length * 1000 + 500, upcoming, (index) => -1 - index),
+    upcoming: linesFrom(transcript.length * 1000 + 501, upcoming, (index) => -1 - index),
     details: { ...detailsOf(transcript), ...details },
   };
 };

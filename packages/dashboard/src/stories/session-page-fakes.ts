@@ -1,10 +1,12 @@
 import type {
+  CompactToolOutcome,
   EventListener,
   MetricTurnPoint,
   Session,
   SessionListQuery,
   SessionSummary,
   Steer,
+  TranscriptText,
   TumpelApi,
   Turn,
 } from "../api/port";
@@ -44,6 +46,26 @@ const phasePoints = ({ turnId, sessionId, createdAt }: Turn): MetricTurnPoint[] 
   });
 };
 
+const lastLineOf = ({ lines, outcomes }: TurnTranscript): number =>
+  Math.max(0, ...[...lines, ...outcomes].map(({ lineSeq }) => lineSeq));
+
+const shortOutcome = ({ text, ...outcome }: Required<CompactToolOutcome>): CompactToolOutcome => {
+  if (!outcome.failed || text === "") return { ...outcome, isCut: outcome.isCut || text !== "" };
+  return { ...outcome, text: text.slice(0, 200), isCut: outcome.isCut || text.length > 200 };
+};
+
+const fullOutcome = ({ text, ...outcome }: Required<CompactToolOutcome>): CompactToolOutcome =>
+  text === "" ? outcome : { ...outcome, text };
+
+const fullLine = ({ parts = [], ...line }: TranscriptText): TranscriptText => ({
+  ...line,
+  parts: parts.map((part) => {
+    if (part.kind !== "ToolCall") return part;
+    const { argumentName = "argument", argument, description } = part;
+    return { ...part, input: JSON.stringify({ [argumentName]: argument, description }) };
+  }),
+});
+
 export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi> = {}): TumpelApi => {
   const sessions = new Map(designs.map((design) => [design.session.sessionId, structuredClone(design)]));
   const base = fakeApi();
@@ -71,15 +93,17 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
       if (current === undefined || next === undefined) continue;
       const { sessionId, state: sessionState } = session;
       const { turnId } = current.turn;
-      const after = current.lines.at(-1)?.lineSeq ?? 0;
-      const cursor = next.line.lineSeq;
+      const after = lastLineOf(current);
+      const outcomes = next.outcome === undefined ? [] : [next.outcome];
+      const cursor = next.outcome?.lineSeq ?? next.line.lineSeq;
       current.lines.push(next.line);
+      current.outcomes.push(...outcomes);
       current.raw.push(next.raw);
       current.steers = current.steers.map((steer): Steer => ({ ...steer, state: "Delivered" }));
       const frame = { event: "TranscriptAppended", tenantId: TENANT_ID, sessionId, turnId, after } as const;
       const lines = [{ ...next.raw, sessionId, tenantId: TENANT_ID, turnId, createdAt: NOW }];
       listener?.onTranscript({ ...frame, page: { form: "Raw", sessionState, lines, cursor, finished: false } });
-      const turns = [{ turnId, lines: [next.line] }];
+      const turns = [{ turnId, lines: [next.line], outcomes: outcomes.map(shortOutcome) }];
       listener?.onTranscript({
         ...frame,
         page: { form: "Compact", sessionId, sessionState, turns, cursor, finished: false },
@@ -127,22 +151,24 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
         tenantId: TENANT_ID,
         sessionId,
         boxId: `box_${sessionId}`,
+        sender: { kind: "Person", principalId: "prn_placeholder01" },
         prompt,
         state: session.state === "Queued" ? "Offered" : "Running",
         lineCount: 0,
         createdAt: NOW,
         updatedAt: NOW,
       };
-      transcript.push({ turn, steers: [], lines: [], raw: [] });
+      transcript.push({ turn, steers: [], lines: [], outcomes: [], raw: [] });
       if (session.state !== "Queued")
         Object.assign(session, { state: "Running", lastTurn: turn, lastTurnState: "Running", updatedAt: NOW });
       return turn;
     },
-    readTranscript: async (sessionId, { turnId = "", compact, after = 0 }) => {
-      const { lines, raw, turn } = findTurn(turnId);
+    readTranscript: async (sessionId, { turnId = "", compact, full, after = 0 }) => {
+      const found = findTurn(turnId);
+      const { lines, outcomes, raw, turn } = found;
       const sessionState = find(sessionId).session.state;
       const finished = turn.state === "Completed" || turn.state === "Failed";
-      const cursor = lines.at(-1)?.lineSeq ?? after;
+      const cursor = Math.max(after, lastLineOf(found));
       if (compact !== true) {
         const texts = raw.filter(({ lineSeq }) => lineSeq > after);
         return {
@@ -153,8 +179,10 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
           finished,
         };
       }
-      const texts = lines.filter(({ lineSeq }) => lineSeq > after);
-      const turns = texts.length === 0 ? [] : [{ turnId, lines: texts }];
+      const isAsked = ({ lineSeq }: { lineSeq: number }) => (full ? lineSeq === after + 1 : lineSeq > after);
+      const texts = lines.filter(isAsked).map((line) => (full ? fullLine(line) : line));
+      const ended = outcomes.filter(isAsked).map(full ? fullOutcome : shortOutcome);
+      const turns = texts.length + ended.length === 0 ? [] : [{ turnId, lines: texts, outcomes: ended }];
       return { form: "Compact", sessionId, sessionState, turns, cursor, finished };
     },
     listSnapshots: async (sessionId) => find(sessionId).details.snapshots,

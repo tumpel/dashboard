@@ -30,7 +30,7 @@ export const followLiveQueries = (
   const enqueueResets = (filters: InvalidateQueryFilters): void => {
     if (!focusManager.isFocused()) return;
     for (const query of client.getQueryCache().findAll({ ...filters, type: "active" })) {
-      if (!pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
+      if (!query.isStatic() && !pendingResets.includes(query.queryKey)) pendingResets.push(query.queryKey);
     }
     drainPendingResets();
   };

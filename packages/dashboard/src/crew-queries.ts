@@ -25,7 +25,7 @@ export type WorkFilter = Exclude<SubscriptionState, "Unrecognised">;
 
 export const crewKeys = {
   crews: (tenantId: string) => [tenantId, "crews"] as const,
-  crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
+  crew: (tenantId: string, crewId: string | undefined) => [tenantId, "crews", crewId] as const,
   found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
   work: (tenantId: string) => [tenantId, "work"] as const,
   crewWork: (tenantId: string, crewId: string | undefined) => [tenantId, "work", "crew", crewId] as const,
@@ -48,9 +48,12 @@ export const useCrews = (tenantId: string, search: string) => {
   });
 };
 
-export const useCrew = (tenantId: string, crewId: string) => {
+export const useCrew = (tenantId: string, crewId: string | undefined) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: crewKeys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
+  return useQuery({
+    queryKey: crewKeys.crew(tenantId, crewId),
+    queryFn: crewId === undefined ? skipToken : () => api.getCrew(crewId),
+  });
 };
 
 export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter, enabled = true) => {

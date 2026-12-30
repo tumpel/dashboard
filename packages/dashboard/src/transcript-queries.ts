@@ -1,6 +1,6 @@
 import { type QueryKey, queryOptions } from "@tanstack/react-query";
-import type { TumpelApi } from "./api/port.ts";
-import { drainTranscript, TRANSCRIPT_PAGE_BYTES } from "./transcript.ts";
+import type { TranscriptQuery, TumpelApi } from "./api/port.ts";
+import { drainTranscript, TRANSCRIPT_PAGE_BYTES, type TranscriptView } from "./transcript.ts";
 
 export const turnTranscriptsKey = (tenantId: string, sessionId: string, turnId: string) =>
   [tenantId, "sessions", sessionId, "transcript", turnId] as const;
@@ -11,8 +11,16 @@ export const transcriptKey = (tenantId: string, sessionId: string, turnId: strin
 export const isTranscriptKey = (queryKey: QueryKey): queryKey is ReturnType<typeof transcriptKey> =>
   queryKey[1] === "sessions" && queryKey[3] === "transcript" && queryKey.length === 6;
 
+export const isTurnTranscriptKey = (queryKey: QueryKey): boolean =>
+  queryKey[1] === "sessions" && queryKey[3] === "transcript";
+
+const neverStaleOnceFinished = ({ state }: { state: { data: TranscriptView | undefined } }): "static" | 0 =>
+  state.data?.finished === true ? "static" : 0;
+
+type TranscriptApi = Pick<TumpelApi, "readTranscript">;
+
 export const transcriptOptions = (
-  api: Pick<TumpelApi, "readTranscript">,
+  api: TranscriptApi,
   tenantId: string,
   sessionId: string,
   turnId: string,
@@ -27,7 +35,47 @@ export const transcriptOptions = (
         signal,
       ),
     ),
+    staleTime: neverStaleOnceFinished,
     gcTime: 0,
+  });
+
+export const answerOptions = (
+  api: TranscriptApi,
+  tenantId: string,
+  sessionId: string,
+  turnId: string,
+  answerLineSeq: number,
+) =>
+  queryOptions({
+    queryKey: [...turnTranscriptsKey(tenantId, sessionId, turnId), "answer", answerLineSeq],
+    queryFn: drainTranscript(
+      (after, signal) =>
+        api.readTranscript(sessionId, { turnId, compact: true, after, maxBytes: TRANSCRIPT_PAGE_BYTES }, signal),
+      answerLineSeq,
+    ),
+    staleTime: neverStaleOnceFinished,
+    gcTime: 0,
+  });
+
+export const fullLineOptions = (
+  api: TranscriptApi,
+  tenantId: string,
+  sessionId: string,
+  turnId: string,
+  lineSeq: number,
+) =>
+  queryOptions({
+    queryKey: [tenantId, "transcriptLines", sessionId, turnId, lineSeq],
+    queryFn: async ({ signal }) => {
+      const query: TranscriptQuery = { turnId, compact: true, full: true, after: lineSeq - 1 };
+      const page = await api.readTranscript(sessionId, query, signal);
+      const turns = page.form === "Compact" ? page.turns : [];
+      return {
+        parts: turns.flatMap(({ lines }) => lines).flatMap(({ parts = [] }) => parts),
+        outcomes: turns.flatMap(({ outcomes = [] }) => outcomes),
+      };
+    },
+    staleTime: "static",
   });
 
 export const turnKey = (tenantId: string, turnId: string) => [tenantId, "turns", turnId] as const;

@@ -26,6 +26,7 @@ const SessionActionDialog = ({
   title,
   body,
   actionLabel,
+  cancelLabel = "Cancel",
   pendingLabel,
   run,
   queued,
@@ -37,6 +38,7 @@ const SessionActionDialog = ({
   title: string;
   body: ReactNode;
   actionLabel: string;
+  cancelLabel?: string;
   pendingLabel: string;
   run: () => Promise<Session>;
   queued: boolean;
@@ -63,7 +65,7 @@ const SessionActionDialog = ({
       onClose={onClose}
       title={title}
       description={queued ? <p>{QUEUED_BODY}</p> : body}
-      cancelLabel="Cancel"
+      cancelLabel={cancelLabel}
       confirmLabel={actionLabel}
       pendingLabel={pendingLabel}
       destructive
@@ -104,13 +106,14 @@ export const SessionActionDialogs = ({
           <>
             <p>
               {running
-                ? "The turn stops at once and fails as cancelled. Tumpel snapshots what the box holds, then removes it."
+                ? "The turn stops at once. Tumpel snapshots what the box holds, then removes it."
                 : "Tumpel snapshots the session now, then removes its box."}
             </p>
             <p>The next prompt boots a fresh box from that snapshot. A stopped session can be archived.</p>
           </>
         }
         actionLabel={running ? "Cancel turn and stop" : "Stop session"}
+        cancelLabel={running ? "Keep running" : "Cancel"}
         pendingLabel="Stopping..."
         run={() => api.stopSession(sessionId, running)}
         queued={queued}
