@@ -33,7 +33,7 @@ import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
-import { answeredAt, type PausedWork } from "./crew-work.ts";
+import { type PausedWork, readPause } from "./crew-work.ts";
 import { followLiveQueries } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -45,7 +45,7 @@ import {
   sessionListOptions,
   sessionOptions,
 } from "./session-list.ts";
-import { addOlderTurns, mayNeverHaveRun, readTurnsSince, sessionViewOptions, turnsSinceKey } from "./session-view.ts";
+import { addOlderTurns, mayNeverHaveRun, pauseKey, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
 import {
@@ -302,38 +302,13 @@ export const useSessionEvents = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const useQuestions = (
-  tenantId: string,
-  { sessionId, subscriptionId, pausedAt, cursorEventId }: PausedWork,
-  enabled: boolean,
-) => {
+export const usePause = (tenantId: string, work: PausedWork, onScreen: boolean) => {
   const api = useTenantApi(tenantId);
+  const { sessionId, subscriptionId, pausedAt, reason } = work;
   return useQuery({
-    queryKey: [...sessionKey(tenantId, sessionId), "questions", subscriptionId, pausedAt],
-    enabled,
-    queryFn: () => readKeptEvents(api.listEvents, ["QuestionAsked"], { sessionId }, cursorEventId),
+    queryKey: [...pauseKey(tenantId, sessionId), subscriptionId, pausedAt],
+    queryFn: reason.kind === "ByRequest" && onScreen ? () => readPause(api, work, reason.message) : skipToken,
   });
-};
-
-export const useAnsweredAt = (tenantId: string, work: PausedWork, enabled: boolean) => {
-  const api = useTenantApi(tenantId);
-  const { sessionId, pausedAt } = work;
-  const turns = useQuery({
-    queryKey: [...turnsSinceKey(tenantId, sessionId), pausedAt],
-    enabled,
-    queryFn: () => readTurnsSince(api, sessionId, Date.parse(pausedAt)),
-  });
-  const steers = useQueries({
-    queries: (turns.data ?? []).map(({ turnId }) => steersOptions(api, tenantId, turnId)),
-  });
-  return {
-    isPending: turns.isPending || steers.some((read) => read.isPending),
-    at: answeredAt(
-      work,
-      turns.data ?? [],
-      steers.flatMap((read) => read.data ?? []),
-    ),
-  };
 };
 
 export const useSnapshots = (tenantId: string, { session, snapshots }: SessionView) =>

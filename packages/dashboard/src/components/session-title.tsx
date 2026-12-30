@@ -12,18 +12,20 @@ import { Input } from "./ui/input";
 
 export const SESSION_TITLE_LIMIT = 120;
 
+type Draft = { text: string };
+
 export const SessionTitleSection = ({ tenantId, session }: { tenantId: string; session: SessionSummary }) => {
   const id = useId();
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { sessionId, name } = session;
   const title = sessionLabel(session);
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState<Draft>();
   const save = useMutation({
     scope: { id: `title ${sessionId}` },
-    mutationFn: (next: string) => api.setSessionTitle(sessionId, next),
+    mutationFn: ({ text }: Draft) => api.setSessionTitle(sessionId, text.trim()),
     onSuccess: (changed, sent) => {
-      setDraft((current) => (current?.trim() === sent ? undefined : current));
+      setDraft((current) => (current === sent ? undefined : current));
       showChangedSession(queryClient, tenantId, changed);
       void queryClient.invalidateQueries({ queryKey: sessionKey(tenantId, sessionId) });
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
@@ -43,15 +45,13 @@ export const SessionTitleSection = ({ tenantId, session }: { tenantId: string; s
       >
         <Input
           id={id}
-          value={draft ?? title}
+          value={draft?.text ?? title}
           maxLength={SESSION_TITLE_LIMIT}
-          onChange={({ target }) => setDraft(target.value)}
+          onChange={({ target }) => setDraft({ text: target.value })}
           onKeyDown={({ key, currentTarget }) => key === "Enter" && currentTarget.blur()}
           onBlur={() => {
-            const next = draft?.trim();
-            if (next === undefined || (save.isPending && next === save.variables)) return;
-            if (next === "" || (!save.isPending && next === title)) setDraft(undefined);
-            else save.mutate(next);
+            if (draft?.text.trim()) save.mutate(draft);
+            else setDraft(undefined);
           }}
         />
       </Field>

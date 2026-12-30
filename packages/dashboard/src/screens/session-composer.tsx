@@ -10,7 +10,7 @@ import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
 import { useDraft } from "../drafts";
 import { BUSY, takesPrompts } from "../fleet";
-import { showTurn } from "../session-view";
+import { pauseKey, showTurn } from "../session-view";
 import { steersKey, turnOptions } from "../transcript-queries";
 
 const FRAME =
@@ -96,6 +96,7 @@ export const Composer = ({
       api.steerTurn(turnId, prompt),
     onSuccess: ({ turnId }, { revision }) => {
       void queryClient.invalidateQueries({ queryKey: steersKey(tenantId, turnId) });
+      void queryClient.invalidateQueries({ queryKey: pauseKey(tenantId, session.sessionId) });
       showSent(revision);
     },
   });

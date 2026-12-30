@@ -127,7 +127,7 @@ test("ten handshake failures end the run in Failed", async (t) => {
 });
 
 test("the tenth attempt is accepted and delivers replay before live frames", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const replay = [
     JSON.stringify({
       event: "TurnStarted",
@@ -141,7 +141,7 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
   ];
   const live = JSON.stringify({ event: "FutureEvent", eventId: 6, tenantId: "tenant-a", createdAt: 2 });
   const urls: URL[] = [];
-  const accepted = new TestSocket();
+  const accepted = Object.assign(new TestSocket(), { send: () => undefined });
   const resumed = new TestSocket();
   t.mock.method(globalThis, "WebSocket", function open(url: URL) {
     urls.push(url);
@@ -178,6 +178,7 @@ test("the tenth attempt is accepted and delivers replay before live frames", asy
   accepted.dispatchEvent(new MessageEvent("message", { data: live }));
   assert.deepEqual(received, [...replay, live]);
 
+  t.mock.timers.tick(15_000);
   accepted.dispatchEvent(new MessageEvent("message", { data: "pong" }));
   accepted.close();
   await setImmediate();
@@ -262,6 +263,8 @@ test("an answered ping keeps the socket, and a ping without an answer in ten sec
   assert.equal(frames.length, 1);
 
   t.mock.timers.tick(1);
+  const event = JSON.stringify({ event: "FutureEvent", eventId: 6, tenantId: "tenant-a", createdAt: 2 });
+  sockets[0]?.dispatchEvent(new MessageEvent("message", { data: event }));
   t.mock.timers.tick(10_000);
   await setImmediate();
   assert.deepEqual(sent, ["ping", "ping"]);
@@ -282,7 +285,10 @@ test("ten sockets in a row that close before they answer a ping end the run in F
     queueMicrotask(() => {
       const data = JSON.stringify({ event: "EventsReady", lastEventId: 5 });
       socket.dispatchEvent(new MessageEvent("message", { data }));
-      globalThis.setImmediate(() => socket.close());
+      globalThis.setImmediate(() => {
+        socket.dispatchEvent(new MessageEvent("message", { data: "pong" }));
+        socket.close();
+      });
     });
     return socket;
   });
