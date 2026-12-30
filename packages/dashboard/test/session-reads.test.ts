@@ -463,7 +463,7 @@ const command = (callId: string, argument: string, description?: string) => ({
 const workedLines = [
   { lineSeq: 1, text: "", parts: [{ kind: "Text", text: "I look first." }] },
   { lineSeq: 2, text: "", parts: [command("call_a", "npm run check", "Run the checks")] },
-  { lineSeq: 4, text: "", parts: [command("call_b", "ls")] },
+  { lineSeq: 4, text: "", parts: [command("call_b", "ls"), command("call_c", "pwd")] },
   { lineSeq: 5, text: "", parts: [{ kind: "Text", text: "The shop is mended." }] },
 ];
 const workedOutcomes = [
@@ -534,6 +534,8 @@ test("a finished turn reads only its answer, its steps once they open, and a cal
   fireEvent.click(screen.getByRole("button", { name: /^Bash ?ls$/ }));
   await screen.findByText("The result is not available here.");
   assert.deepEqual(transcriptQueries.slice(4), ["trn_worked after 3 full"]);
+  fireEvent.click(screen.getByRole("button", { name: /^Bash ?pwd$/ }));
+  await screen.findByText("No result was reported.");
 
   fireEvent.click(steps);
   await waitFor(() => assert.equal(screen.queryAllByText("I look first.").length, 0));

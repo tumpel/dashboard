@@ -226,7 +226,8 @@ const useFullLine = ({ tenantId, sessionId, turnId }: TurnSummary, lineSeq: numb
 const CallResult = ({ turn, call }: { turn: TurnSummary; call: ToolCall }) => {
   const { callId, outcome } = call;
   const read = useFullLine(turn, outcome?.lineSeq);
-  if (outcome === undefined) return null;
+  if (outcome === undefined)
+    return turn.state === "Running" ? null : <p className="text-faint">No result was reported.</p>;
   if (read.isPending) return <Skeleton className="h-8 w-full" />;
   if (read.isError) return <ProblemBlock error={read.error} onRetry={() => void read.refetch()} />;
   const { text, isCut } = read.data.outcomes.find((full) => full.callId === callId) ?? outcome;
