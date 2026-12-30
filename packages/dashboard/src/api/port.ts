@@ -95,11 +95,18 @@ export type TranscriptFrame =
   | Decoded<"TranscriptAppendedSchema">
   | Decoded<"TranscriptStoredSchema">;
 
+export interface LiveStatus {
+  state: "Live" | "Reconnecting" | "Stopped";
+  reconnect?: () => void;
+}
+export const LIVE: LiveStatus = { state: "Live" };
+
 export interface EventListener {
   onEvent(event: TenantEvent): void;
   onGap(): void;
   onReady(): void;
   onReset(): void;
+  onLost(): void;
   onFailed(reconnect?: () => void): void;
   onTranscript(frame: TranscriptFrame): void;
   onTranscriptReconnect(): void;
@@ -143,11 +150,15 @@ export type GitHubIssue = Decoded<"GitHubIssueSchema">;
 export type Turn = Decoded<"TurnSchema">;
 export type TurnSummary = Decoded<"TurnSummarySchema">;
 export type TurnPage = Decoded<"TurnPageSchema">;
+export type TurnWork = Decoded<"TurnWorkSchema">;
 export const TURN_PAGE_SIZE = 5;
 export type Steer = Decoded<"SteerSchema">;
 export type Subscription = Decoded<"SubscriptionSchema">;
 export type SubscriptionPage = Decoded<"SubscriptionPageSchema">;
 export type SubscriptionSummary = SubscriptionPage["items"][number];
+export type WorkReport = Decoded<"SubscriptionReportSchema">;
+export type WorkTask = WorkReport["tasks"][number];
+export type WorkProgress = Decoded<"SubscriptionProgressSchema">;
 export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
 export type SubscriptionPauseReason = Decoded<"SubscriptionPauseReasonSchema">;
 export type SubscriptionEndReason = Decoded<"SubscriptionEndReasonSchema">;
@@ -157,6 +168,7 @@ export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
 export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
 export type TranscriptPage = Decoded<"TranscriptPageSchema">;
 export type TranscriptText = Decoded<"CompactTranscriptLineSchema">;
+export type CompactToolOutcome = Decoded<"CompactToolOutcomeSchema">;
 export type Snapshot = Decoded<"SnapshotSchema">;
 export type CredentialHandover = Decoded<"CredentialHandoverSchema">;
 export type StopFailure = Decoded<"StopFailureSchema">;
@@ -301,12 +313,13 @@ export interface TumpelApi {
   getSessionView(sessionId: string): Promise<SessionView>;
   startSession(body: SessionStart): Promise<StartedSession>;
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
+  setSessionTitle(sessionId: string, title: string): Promise<Session>;
   patchSession(sessionId: string, patch: SessionPatch): Promise<Session>;
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;
   archiveSessions(sessionIds: readonly string[], cancelled: AbortSignal): Promise<BulkSessionEditOutcome[]>;
   listTurns(sessionId: string, after?: string): Promise<TurnSummary[]>;
-  listOlderTurns(sessionId: string, after: string): Promise<TurnPage>;
+  listOlderTurns(sessionId: string, after?: string): Promise<TurnPage>;
   getTurn(turnId: string): Promise<Turn>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;

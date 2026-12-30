@@ -16,7 +16,7 @@ import type {
   SubscriptionSummary,
 } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
-import { sessionOptions } from "./session-list.ts";
+import { sessionKey } from "./session-list.ts";
 
 const CREW_PAGE_SIZE = 20;
 const WORK_PAGE_SIZE = 10;
@@ -92,19 +92,15 @@ export const useWorkSessions = (tenantId: string, { crewTags, sessionId }: Subsc
   });
 };
 
-export const useForeman = (tenantId: string, sessionId: string) => {
-  const api = useTenantApi(tenantId);
-  return useQuery(sessionOptions(api, tenantId, sessionId));
-};
-
-const useWorkChange = <T>(tenantId: string, change: (input: T) => Promise<Subscription>, onChanged: () => void) => {
+const useWorkChange = <T>(tenantId: string, change: (input: T) => Promise<Subscription>, onChanged?: () => void) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
     onSuccess: (changed) => {
       queryClient.setQueryData(crewKeys.workItem(tenantId, changed.subscriptionId), changed);
       void queryClient.invalidateQueries({ queryKey: crewKeys.crewWork(tenantId, changed.crewId) });
-      onChanged();
+      void queryClient.invalidateQueries({ queryKey: sessionKey(tenantId, changed.sessionId) });
+      onChanged?.();
     },
   });
 };
@@ -114,7 +110,7 @@ export const usePauseWork = (tenantId: string, subscriptionId: string, onPaused:
   return useWorkChange(tenantId, (message: string) => api.pauseSubscription(subscriptionId, message), onPaused);
 };
 
-export const useResumeWork = (tenantId: string, subscriptionId: string, onResumed: () => void) => {
+export const useResumeWork = (tenantId: string, subscriptionId: string) => {
   const api = useTenantApi(tenantId);
-  return useWorkChange(tenantId, () => api.resumeSubscription(subscriptionId), onResumed);
+  return useWorkChange(tenantId, () => api.resumeSubscription(subscriptionId));
 };

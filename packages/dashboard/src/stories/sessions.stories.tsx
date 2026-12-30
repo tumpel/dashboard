@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
+import type { SessionSummary } from "../api/port";
+import { sessionLabel } from "../fleet";
 import { fakeApi, never, problem, SESSIONS, StoryApp, tenantPath } from "./harness";
 import { QUEUED, QUEUED_FAILED } from "./session-fixtures";
 
@@ -104,6 +106,48 @@ export const Queued390Px: Story = {
   },
   globals: MOBILE,
 };
+
+const [FIRST = QUEUED] = SESSIONS;
+const failed = (
+  sessionId: string,
+  title: string,
+  reason: "TurnTimedOut" | "HarnessOutOfMemory" | "HarnessFailed",
+): SessionSummary =>
+  Object.assign({}, FIRST, {
+    sessionId,
+    title,
+    state: "Idle",
+    lastTurnState: "Failed",
+    lastTurn: { ...QUEUED_FAILED.lastTurn, reason },
+  });
+const FAILED = [
+  failed("ses_time", "Export last year's orders for the accountant", "TurnTimedOut"),
+  failed("ses_memory", "Update the guide for taxes", "HarnessOutOfMemory"),
+  failed("ses_other", "Shrink the home page images", "HarnessFailed"),
+];
+
+export const FailedAndWhy: Story = {
+  args: {
+    path: tenantPath("/sessions?state=Failed"),
+    api: fakeApi({
+      listSessions: async (query) => ({ items: query.failed === true ? FAILED : SESSIONS, nextCursor: null }),
+    }),
+  },
+};
+export const FailedAndWhy390Px: Story = { args: FailedAndWhy.args, globals: MOBILE };
+
+export const FoundByTitle: Story = {
+  args: {
+    path: tenantPath("/sessions?q=retry"),
+    api: fakeApi({
+      listSessions: async ({ search = "" }) => ({
+        items: SESSIONS.filter((session) => sessionLabel(session).toLowerCase().includes(search)),
+        nextCursor: null,
+      }),
+    }),
+  },
+};
+export const FoundByTitle390Px: Story = { args: FoundByTitle.args, globals: MOBILE };
 
 const TAGGED = SESSIONS.map((session, index) =>
   index === 0

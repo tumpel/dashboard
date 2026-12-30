@@ -8,6 +8,7 @@ import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
 import { ReadSection } from "../components/read-section";
 import { HarnessLink, HostLink, PersonaLink, RepositoryLink, TEXT_LINK, TriggerLink } from "../components/references";
+import { SessionTitleSection } from "../components/session-title";
 import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
@@ -246,6 +247,7 @@ export const SessionPanel = ({
       <ReadSection title="Status" description="What the session is doing and where it runs.">
         <StatusFacts tenantId={tenantId} session={session} now={now} />
       </ReadSection>
+      <SessionTitleSection tenantId={tenantId} session={session} />
       {smartSubscription !== undefined && (
         <ConditionsSection tenantId={tenantId} subscription={smartSubscription} events={events} turnLink={turnLink} />
       )}

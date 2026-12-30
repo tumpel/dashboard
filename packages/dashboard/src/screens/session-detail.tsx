@@ -1,18 +1,20 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { BotIcon, CircleDotIcon, CodeXmlIcon, PanelRightOpenIcon, SquareKanbanIcon } from "lucide-react";
+import { BotIcon, CodeXmlIcon, PanelRightOpenIcon } from "lucide-react";
 import { useState } from "react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
 import { ranOutAt } from "../box-memory";
 import { DismissibleAlert } from "../components/dismissible-alert";
+import { BackLink, ItemHeader } from "../components/item-header";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLink, RepositoryLink } from "../components/references";
-import { StateLabel } from "../components/state-label";
+import { SessionState } from "../components/session-lines";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
 import { MessageScrollerProvider } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLink, workItemsOf } from "../components/work-item";
 import { queuedStartFailed, sessionLabel, takesPrompts } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useHarnessCatalog, useSessions, useSessionView } from "../queries";
@@ -40,24 +42,6 @@ export const PickSession = ({ tenantId }: { tenantId: string }) => {
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
-  );
-};
-
-const OriginLinks = ({ session: { origin, spineItem } }: { session: SessionSummary }) => {
-  if (origin.kind !== "Issue" && spineItem === undefined) return null;
-  return (
-    <p className="flex flex-wrap items-center gap-x-4 text-sm">
-      {origin.kind === "Issue" && (
-        <a href={origin.htmlUrl} target="_blank" rel="noreferrer" className="inline-flex gap-1.5 text-primary">
-          <CircleDotIcon className="size-4 self-center" aria-hidden /> Issue {origin.issueNumber}
-        </a>
-      )}
-      {spineItem !== undefined && (
-        <a href={spineItem} target="_blank" rel="noreferrer" className="inline-flex gap-1.5 text-primary">
-          <SquareKanbanIcon className="size-4 self-center" aria-hidden /> Work item
-        </a>
-      )}
-    </p>
   );
 };
 
@@ -150,37 +134,46 @@ const OpenSession = ({
   const toList = () => void navigate({ to: LIST_ROUTE, params: { tenantId }, search: filters });
   return (
     <MessageScrollerProvider key={turnId} autoScroll defaultScrollPosition="end">
-      <div className="flex min-h-0 flex-1 flex-col">
-        <header className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-2 md:px-8 md:pt-6">
-          <div className="flex items-start gap-1">
-            <h1 className="min-w-0 flex-1 text-lg font-title wrap-anywhere md:text-xl">{sessionLabel(session)}</h1>
-            {compactable && (
-              <Button
-                variant={compact ? "ghost" : "secondary"}
-                aria-pressed={!compact}
-                onClick={() =>
-                  void navigate({
-                    to: ".",
-                    search: (current) => ({ ...current, compact: compact ? ["0"] : [] }),
-                    replace: true,
-                  })
-                }
-              >
-                <CodeXmlIcon aria-hidden /> <span className="max-md:sr-only">Raw lines</span>
-              </Button>
-            )}
-            <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
-              <PanelRightOpenIcon aria-hidden /> Details<span className="hidden md:inline"> and actions</span>
-            </Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            <StateLabel state={session.state} />
-            <RepositoryLink repository={session.repository} />
-            <span>
-              Persona <PersonaLink tenantId={tenantId} personaId={session.personaId} />
-            </span>
-          </div>
-          <OriginLinks session={session} />
+      <div data-item="reading" className="flex min-h-0 flex-1 flex-col">
+        <header className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-1.5 md:pt-4 desktop:px-8 desktop:pt-6">
+          <ItemHeader
+            title={sessionLabel(session)}
+            back="Sessions"
+            backLink={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
+            actions={
+              <>
+                {compactable && (
+                  <Button
+                    variant={compact ? "ghost" : "secondary"}
+                    aria-pressed={!compact}
+                    onClick={() =>
+                      void navigate({
+                        to: ".",
+                        search: (current) => ({ ...current, compact: compact ? ["0"] : [] }),
+                        replace: true,
+                      })
+                    }
+                  >
+                    <CodeXmlIcon aria-hidden /> <span className="max-md:sr-only">Raw lines</span>
+                  </Button>
+                )}
+                <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
+                  <PanelRightOpenIcon aria-hidden /> Details<span className="hidden md:inline"> and actions</span>
+                </Button>
+              </>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <SessionState session={session} />
+              <RepositoryLink repository={session.repository} />
+              <span>
+                Persona <PersonaLink tenantId={tenantId} personaId={session.personaId} />
+              </span>
+              {workItemsOf(session).map((item) => (
+                <WorkItemLink key={item} address={item} />
+              ))}
+            </div>
+          </ItemHeader>
           {refresh.error !== null && <ProblemBlock error={refresh.error} onRetry={() => void refresh.refetch()} />}
           <FailureAlert session={session} />
           {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
@@ -229,10 +222,12 @@ export const SessionDetailScreen = ({
   const view = useSessionView(tenantId, sessionId);
   const catalog = useHarnessCatalog(tenantId, Number.POSITIVE_INFINITY);
   const filters = useSearch({ from: LIST_ROUTE });
+  const back = <BackLink back="Sessions" link={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />} />;
   const failed = [view, catalog].find((read) => read.isError && read.data === undefined);
   if (failed !== undefined) {
     return (
-      <div className="px-4 pt-3 md:px-8 md:pt-6">
+      <div className="grid gap-3 px-4 pt-3 md:px-8 md:pt-6">
+        {back}
         <ProblemBlock
           error={failed.error}
           onRetry={() => void failed.refetch()}
@@ -240,6 +235,7 @@ export const SessionDetailScreen = ({
             <Button
               size="sm"
               variant="outline"
+              className="hidden desktop:inline-flex"
               nativeButton={false}
               render={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
             >
@@ -253,6 +249,7 @@ export const SessionDetailScreen = ({
   if (view.data === undefined || catalog.data === undefined) {
     return (
       <div aria-busy className="grid gap-3 px-4 pt-2 md:px-8 md:pt-6">
+        {back}
         <Skeleton className="h-8 w-1/2" />
         <Skeleton className="h-5 w-2/3" />
         <Skeleton className="h-64 max-w-4xl" />

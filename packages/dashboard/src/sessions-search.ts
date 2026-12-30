@@ -19,4 +19,6 @@ export const SessionViewSearchSchema = z.object({
     .array(z.enum(["details"]))
     .catch([])
     .default([]),
+  crew: z.array(z.string()).catch([]).default([]),
+  crewWork: z.array(z.string()).catch([]).default([]),
 });

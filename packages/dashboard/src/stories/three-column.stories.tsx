@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { BotIcon } from "lucide-react";
 import { useState } from "react";
+import { ItemHeader } from "../components/item-header";
 import { ListRow } from "../components/list-row";
 import { type LabelledState, StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
@@ -26,9 +27,8 @@ const SessionColumns = ({ initial }: { initial: string | null }) => {
   return (
     <div className="h-svh">
       <ThreeColumn
-        selected={selected !== undefined}
-        back="Sessions"
-        onBack={() => setSelectedId(null)}
+        listTitle="Sessions"
+        name="story-sessions"
         list={
           <ul className="grid gap-1">
             {ROWS.map((row) => (
@@ -46,22 +46,29 @@ const SessionColumns = ({ initial }: { initial: string | null }) => {
           </ul>
         }
         item={
-          selected === undefined ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <BotIcon />
-                </EmptyMedia>
-                <EmptyTitle>Pick a session</EmptyTitle>
-                <EmptyDescription>Its transcript shows here.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="grid justify-items-start gap-3 overflow-y-auto px-4 pt-3 pb-24 md:px-8 md:pt-6">
-              <h1 className="text-xl font-title">{selected.name}</h1>
-              <StateLabel state={selected.state} />
+          selected === undefined ? null : (
+            <div className="px-4 pt-3 desktop:px-8 desktop:pt-6">
+              <ItemHeader
+                title={selected.name}
+                back="Sessions"
+                backLink={<button type="button" onClick={() => setSelectedId(null)} />}
+                actions={null}
+              >
+                <StateLabel state={selected.state} />
+              </ItemHeader>
             </div>
           )
+        }
+        empty={
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <BotIcon />
+              </EmptyMedia>
+              <EmptyTitle>Pick a session</EmptyTitle>
+              <EmptyDescription>Its transcript shows here.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         }
       />
     </div>

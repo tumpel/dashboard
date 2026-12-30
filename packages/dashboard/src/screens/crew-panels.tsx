@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { Arbiter, Crew, CrewPicker } from "../api/port";
 import { UNRECOGNISED_EDIT, type Wording } from "../api/wording";
-import { ForemanLink, PausedNote, WorkItemLink } from "../components/crew-work";
+import { ForemanLink, PausedNote } from "../components/crew-work";
 import { Facts } from "../components/facts";
 import { Field } from "../components/field";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
@@ -14,6 +14,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLink } from "../components/work-item";
 import { useTenantApi } from "../context";
 import { crewKeys, usePauseWork, useWorkItem } from "../crew-queries";
 
@@ -94,8 +95,8 @@ export const WorkPanel = ({
             [work.state === "Ended" ? "Ended" : "Ends"]: exactTime(
               Date.parse(work.state === "Ended" ? work.endedAt : work.expiresAt),
             ),
-            "Work item": <WorkItemLink work={work} />,
-            Foreman: <ForemanLink tenantId={tenantId} sessionId={work.sessionId} />,
+            "Work item": work.spineItem === undefined ? "None" : <WorkItemLink address={work.spineItem} />,
+            Foreman: <ForemanLink tenantId={tenantId} sessionId={work.sessionId} subscriptionId={subscriptionId} />,
           }}
         />
       </ReadSection>

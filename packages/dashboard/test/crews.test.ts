@@ -68,6 +68,23 @@ const open = async (t: TestContext, path: string, answers: Answers): Promise<str
 
 after(() => unregisterDom());
 
+let inView = true;
+const reports = new Set<() => void>();
+globalThis.IntersectionObserver = class extends IntersectionObserver {
+  readonly #report: () => void;
+  constructor(report: IntersectionObserverCallback) {
+    super(report);
+    this.#report = () => report([{ isIntersecting: inView } as IntersectionObserverEntry], this);
+  }
+  override observe(): void {
+    reports.add(this.#report);
+    queueMicrotask(this.#report);
+  }
+  override disconnect(): void {
+    reports.delete(this.#report);
+  }
+};
+
 test("an old crew link opens the crew's work, and a pause moves the work to Paused", async (t) => {
   const goal = "Every release issue is closed.";
   let stored: Record<string, unknown> = { ...work, goal };
@@ -170,4 +187,59 @@ test("choosing who picks keeps a roster that changed after the page loaded", asy
     () => assert.deepEqual(sent, { name, foremanPersonaId, members, picker: { kind: "Arbiter", arbiterId: "arb_a" } }),
     WAIT,
   );
+});
+
+test("a crew that fails to load keeps the way back to the filtered list", async (t) => {
+  await open(t, "/t/tnt_a/crews/crw_a?search=release", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/crews/crw_a": () => [500, { code: "Unexpected", title: "The crew did not load", detail: "", fix: "" }],
+  });
+
+  await screen.findByRole("button", { name: "Retry" }, WAIT);
+  const back = screen.getByRole("button", { name: "Crews" });
+  assert.equal(back.getAttribute("href"), "/t/tnt_a/crews?search=release");
+});
+
+test("a paused note reads once it is on screen, and a failed read offers a retry and claims no missing answer", async (t) => {
+  inView = false;
+  t.after(() => {
+    inView = true;
+  });
+  const question = "Which issue goes first?";
+  const pausedAt = "2026-12-01T12:00:00Z";
+  const ids = { tenantId: "tnt_a", sessionId: "ses_a" };
+  const asked = { ...ids, event: "QuestionAsked", eventId: 7, createdAt: 1, subscriptionId: "sub_a", question };
+  const turn = {
+    ...ids,
+    turnId: "trn_a",
+    boxId: "box_a",
+    state: "Completed",
+    lineCount: 0,
+    createdAt: 1,
+    updatedAt: 2,
+  };
+  const paused = { ...work, state: "Paused", reason: { kind: "ByRequest", message: question }, pausedAt };
+  const answers: Answers = {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [200, page([paused])],
+    "GET /v1/events": () => [200, { events: [asked], lastEventId: 7 }],
+    "GET /v1/turns/trn_a/steers": () => [200, page([])],
+  };
+  const failedRead = { name: "GET /v1/sessions/ses_a/turns" };
+  const requests = await open(t, "/t/tnt_a/crews/crw_a?work=Paused", answers);
+
+  await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
+  assert.equal(requests.includes("GET /v1/events"), false);
+  inView = true;
+  for (const report of reports) report();
+  await screen.findByRole("heading", failedRead, WAIT);
+  screen.getByText(question);
+  screen.getByRole("button", { name: "Resume" });
+  assert.equal(screen.queryByRole("button", { name: "Resume without an answer" }), null);
+
+  answers["GET /v1/sessions/ses_a/turns"] = () => [200, page([turn])];
+  const failed = screen.getByRole("heading", failedRead).closest<HTMLElement>("[role=alert]");
+  fireEvent.click(within(failed ?? assert.fail("no error shown")).getByRole("button", { name: "Retry" }));
+  await screen.findByRole("button", { name: "Resume without an answer" }, WAIT);
+  assert.equal(screen.queryByRole("heading", failedRead), null);
 });

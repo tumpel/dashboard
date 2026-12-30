@@ -6,8 +6,8 @@ import { Field } from "../components/field";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
 import { SearchBox } from "../components/search-box";
+import { SessionLines } from "../components/session-lines";
 import { StartSessionLink } from "../components/start-session-link";
-import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
@@ -16,15 +16,7 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
-import {
-  hostName,
-  lastTurnFailed,
-  personaName,
-  relativeTime,
-  repositoryLabel,
-  SESSION_STATES,
-  sessionLabel,
-} from "../fleet";
+import { hostName, personaName, SESSION_STATES, sessionLabel } from "../fleet";
 import { useHosts, usePersonas, useSessions, useSharedHosts, useSharedPersonas, useTriggers } from "../queries";
 import { appliedTags, type SessionListState, tagFilterCorrection } from "../session-list";
 import { ARCHIVABLE, ArchiveSessionsDialog } from "./session-actions";
@@ -192,20 +184,6 @@ const TriggerChip = ({ tenantId, id, onRemove }: NamedChipProps) => (
   <Chip onRemove={onRemove}>{useTriggers(tenantId).data?.find((trigger) => trigger.triggerId === id)?.name ?? id}</Chip>
 );
 
-const SessionSummaryLines = ({ session, now }: { session: SessionSummary; now: number }) => (
-  <>
-    <span className="flex w-full min-w-0 items-center gap-2">
-      <span className="min-w-0 flex-1 truncate font-label">{sessionLabel(session)}</span>
-      <span className="shrink-0 text-xs text-faint">{relativeTime(session.updatedAt, now)}</span>
-    </span>
-    <span className="flex w-full min-w-0 items-center gap-2">
-      <StateLabel state={session.state} />
-      {lastTurnFailed(session) && <span className="shrink-0 text-xs text-destructive">Turn failed</span>}
-      <span className="truncate text-xs text-muted-foreground">{repositoryLabel(session.repository)}</span>
-    </span>
-  </>
-);
-
 const SelectableRow = ({
   session,
   now,
@@ -234,7 +212,7 @@ const SelectableRow = ({
           onChange={({ target }) => onCheck(target.checked)}
         />
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-1">
-          <SessionSummaryLines session={session} now={now} />
+          <SessionLines session={session} now={now} />
         </span>
       </label>
     </li>
@@ -373,7 +351,7 @@ const SessionList = ({
                 />
               }
             >
-              <SessionSummaryLines session={session} now={now} />
+              <SessionLines session={session} now={now} />
             </ListRow>
           ) : (
             <SelectableRow
@@ -397,6 +375,7 @@ const SessionList = ({
       <div className="flex items-center gap-1">
         <SearchBox
           hint="Search sessions"
+          placeholder="Search"
           className="min-w-0 flex-1"
           search={search}
           onSearch={(q) => onChange({ q: q === "" ? [] : [q] }, true)}
@@ -422,7 +401,7 @@ const SessionList = ({
         </StartSessionLink>
       </div>
       {picked === null ? (
-        <fieldset className="flex shrink-0 gap-1 overflow-x-auto">
+        <fieldset className="flex min-w-0 shrink-0 overflow-x-auto">
           <legend className="sr-only">Filter by state</legend>
           {[undefined, ...QUICK_STATES].map((quick) => (
             <Button
@@ -489,9 +468,8 @@ export const SessionsScreen = () => {
   return (
     <div data-fill className="h-full">
       <ThreeColumn
-        selected={sessionId !== undefined}
-        back="Sessions"
-        onBack={() => void navigate({ to: ROUTE, params: { tenantId }, search: filters })}
+        listTitle="Sessions"
+        name="sessions"
         list={
           <SessionList
             key={tenantId}
@@ -503,7 +481,8 @@ export const SessionsScreen = () => {
             }
           />
         }
-        item={<Outlet />}
+        item={sessionId === undefined ? null : <Outlet />}
+        empty={<Outlet />}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useReducer, useSyncExternalStore } from "react";
-import { type DashboardPorts, isSignedOut, type TumpelApi } from "./api/port.ts";
+import { type DashboardPorts, isSignedOut, LIVE, type LiveStatus, type TumpelApi } from "./api/port.ts";
 
 export interface SignedOutStore {
   get(): boolean;
@@ -61,6 +61,10 @@ export const useDashboard = (): DashboardContextValue => {
   if (value === null) throw new Error("useDashboard needs a DashboardProvider above it; wrap the app in one");
   return value;
 };
+
+const LiveContext = createContext(LIVE);
+export const LiveProvider = LiveContext.Provider;
+export const useLiveStatus = (): LiveStatus => useContext(LiveContext);
 
 export const useClock = (): (() => number) => useDashboard().ports.now;
 

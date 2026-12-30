@@ -28,16 +28,24 @@ import type {
   TriggerSummary,
   TurnSummary,
 } from "./api/port.ts";
+import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
-import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
+import { type PausedWork, readPause } from "./crew-work.ts";
+import { followLiveQueries } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { type SessionListFilterInput, sessionKey, sessionListKey, sessionListOptions } from "./session-list.ts";
-import { addOlderTurns, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
+import {
+  type SessionListFilterInput,
+  sessionKey,
+  sessionListKey,
+  sessionListOptions,
+  sessionOptions,
+} from "./session-list.ts";
+import { addOlderTurns, mayNeverHaveRun, pauseKey, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
 import {
@@ -195,6 +203,11 @@ export const useSessionView = (tenantId: string, sessionId: string) => {
   return useQuery(sessionViewOptions(api, tenantId, sessionId));
 };
 
+export const useSession = (tenantId: string, sessionId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery(sessionOptions(api, tenantId, sessionId));
+};
+
 export const useOlderTurns = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   const client = useQueryClient();
@@ -286,6 +299,15 @@ export const useSessionEvents = (tenantId: string, sessionId: string) => {
   return useQuery({
     queryKey: [...sessionKey(tenantId, sessionId), "events"],
     queryFn: () => readKeptEvents(api.listEvents, SESSION_EVENTS, { sessionId }),
+  });
+};
+
+export const usePause = (tenantId: string, work: PausedWork, onScreen: boolean) => {
+  const api = useTenantApi(tenantId);
+  const { sessionId, subscriptionId, pausedAt, reason } = work;
+  return useQuery({
+    queryKey: [...pauseKey(tenantId, sessionId), subscriptionId, pausedAt],
+    queryFn: reason.kind === "ByRequest" && onScreen ? () => readPause(api, work, reason.message) : skipToken,
   });
 };
 
@@ -575,20 +597,20 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   return [];
 };
 
-export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
+export const useLiveEvents = (tenantId: string): LiveStatus => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
-  const [failure, setFailure] = useState<LiveEventsFailure | null>(null);
+  const [status, setStatus] = useState(LIVE);
   useEffect(() => {
-    setFailure(null);
+    setStatus(LIVE);
     return followLiveQueries(
       queryClient,
       tenantId,
       (listener) => api.followEvents(listener),
       (event) => staleQueriesOf(tenantId, event),
       { queryKey: [tenantId] },
-      setFailure,
+      setStatus,
     );
   }, [api, queryClient, tenantId]);
-  return failure;
+  return status;
 };

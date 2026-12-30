@@ -5,6 +5,8 @@ import pTimeout from "p-timeout";
 
 export const TOKEN_TIMEOUT_MS = 5_000;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
+const PING_EVERY_MS = 15_000;
+const PONG_WITHIN_MS = 10_000;
 const BEARER_SUBPROTOCOL = "tumpel.bearer";
 
 type SocketMessage = MessageEvent<unknown>;
@@ -42,6 +44,30 @@ export const connectEvents = async (
   return { socket, frames };
 };
 
+const untilLost = async (socket: WebSocket, signal: AbortSignal): Promise<{ answeredPing: boolean }> => {
+  const silent = Promise.withResolvers<void>();
+  let answeredPing = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const pings = setInterval(() => {
+    socket.send("ping");
+    deadline = setTimeout(silent.resolve, PONG_WITHIN_MS);
+  }, PING_EVERY_MS);
+  socket.addEventListener("message", ({ data }: SocketMessage) => {
+    if (data !== "pong" || deadline === undefined) return;
+    clearTimeout(deadline);
+    deadline = undefined;
+    answeredPing = true;
+  });
+  try {
+    await Promise.race([silent.promise, pEvent(socket, "close", { rejectionEvents: [], signal })]);
+    return { answeredPing };
+  } finally {
+    clearInterval(pings);
+    clearTimeout(deadline);
+    socket.close();
+  }
+};
+
 type FrameDecode = ReturnType<typeof decode<"EventFrameSchema">>;
 
 export const runEvents = async (
@@ -49,7 +75,7 @@ export const runEvents = async (
   provideToken: () => Promise<string | null>,
   signal: AbortSignal,
   onFrame: (text: string, decoded: FrameDecode | null) => void,
-  onClose: () => void,
+  onLost: () => void,
   onOpen?: (socket: WebSocket) => void,
 ): Promise<never> => {
   let afterEventId: number | undefined;
@@ -70,23 +96,26 @@ export const runEvents = async (
     onFrame(text, decoded);
   };
 
+  const follow = async (): Promise<void> => {
+    const { socket, frames } = await connectEvents(apiOrigin, provideToken, { signal, afterEventId });
+    frames.forEach(deliver);
+    socket.addEventListener("message", ({ data }: SocketMessage) => {
+      if (typeof data === "string" && data !== "pong") deliver(data);
+    });
+    onOpen?.(socket);
+    const { answeredPing } = await untilLost(socket, signal);
+    if (!answeredPing) throw new Error("The live events connection was lost before it answered a ping.");
+  };
+
   for (;;) {
-    const { socket, frames } = await pRetry(() => connectEvents(apiOrigin, provideToken, { signal, afterEventId }), {
+    await pRetry(follow, {
       retries: 9,
       factor: 2,
       minTimeout: 1000,
       maxTimeout: 30000,
       signal,
+      onFailedAttempt: onLost,
     });
-    frames.forEach(deliver);
-    socket.addEventListener("message", ({ data }: SocketMessage) => {
-      if (typeof data === "string") deliver(data);
-    });
-    onOpen?.(socket);
-    await pEvent(socket, "close", { rejectionEvents: [], signal }).catch((cause: unknown) => {
-      socket.close();
-      throw cause;
-    });
-    onClose();
+    onLost();
   }
 };

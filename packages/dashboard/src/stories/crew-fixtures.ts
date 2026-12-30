@@ -87,6 +87,8 @@ const work = (subscriptionId: string, crewId: string, goal: string, prompt: stri
   updatedAt: NOW - age,
 });
 
+const QUESTION = "Two guides describe a page that no longer exists. Do we delete them or send readers to the new page?";
+
 const WORK: Subscription[] = [
   {
     ...work(
@@ -119,7 +121,7 @@ const WORK: Subscription[] = [
     state: "Paused",
     reason: {
       kind: "ByRequest",
-      message: "Two guides describe a page that no longer exists. Do we delete them or send readers to the new page?",
+      message: QUESTION,
     },
     pausedAt: inTime(-20 * MINUTE),
   },
@@ -163,11 +165,29 @@ const WORK: Subscription[] = [
 
 const session = (
   sessionId: string,
-  name: string,
+  title: string,
   state: "Queued" | "Running" | "Idle" | "Suspended" | "Stopped" | "Failed" | "Archived",
   age: number,
   repository = "https://github.com/owner/repo-name",
-): PlacedSession => ({ ...SESSION, sessionId, name, state, repository, updatedAt: NOW - age });
+): PlacedSession => ({
+  ...SESSION,
+  sessionId,
+  title,
+  state,
+  repository,
+  spineItem: undefined,
+  updatedAt: NOW - age,
+});
+
+const ASKED = {
+  event: "QuestionAsked" as const,
+  eventId: 7,
+  tenantId: TENANT_ID,
+  createdAt: NOW - 20 * MINUTE,
+  subscriptionId: "sub_guides",
+  sessionId: "ses_foreman_sub_guides",
+  question: QUESTION,
+};
 
 const FOREMEN: PlacedSession[] = [
   session("ses_foreman_sub_release", "Release version 4", "Idle", 4 * MINUTE),
@@ -197,6 +217,29 @@ const CREW_SESSIONS: Record<string, PlacedSession[]> = {
   "crew:sub-checkout": [session("ses_checkout", "Fix the flaky checkout test", "Archived", 3 * DAY)],
   "crew:sub-images": [session("ses_images", "Shrink the home page images", "Archived", 13 * DAY)],
 };
+
+const foremanTurn = (sessionId: string, turnId: string, createdAt: number) => ({
+  ...SESSION.lastTurn,
+  turnId,
+  sessionId,
+  createdAt,
+  updatedAt: createdAt,
+});
+
+const askingTurns: TumpelApi["listOlderTurns"] = async (sessionId) => ({
+  items: [foremanTurn(sessionId, "trn_asking", NOW - 25 * MINUTE)],
+  nextCursor: null,
+});
+
+export const answeredTurns: TumpelApi["listOlderTurns"] = async (sessionId) => ({
+  items: [
+    {
+      ...foremanTurn(sessionId, "trn_answer", NOW - 2 * MINUTE),
+      sender: { kind: "Person" as const, principalId: "prn_placeholder01" },
+    },
+  ],
+  nextCursor: null,
+});
 
 export const crewApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => {
   let crews = CREWS;
@@ -239,6 +282,12 @@ export const crewApi = (overrides: Partial<TumpelApi> = {}): TumpelApi => {
       nextCursor: null,
     }),
     getSubscription: async (subscriptionId) => workOf(subscriptionId),
+    listEvents: async ({ sessionId, afterEventId = 0 }) => ({
+      events: sessionId === ASKED.sessionId && afterEventId < ASKED.eventId ? [ASKED] : [],
+      lastEventId: ASKED.eventId,
+    }),
+    listOlderTurns: askingTurns,
+    listSteers: async () => [],
     pauseSubscription: async (subscriptionId, message) =>
       store({
         ...workOf(subscriptionId),

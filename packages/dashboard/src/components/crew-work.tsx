@@ -1,71 +1,123 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ExternalLinkIcon, PlayIcon } from "lucide-react";
-import { problemCode, type SubscriptionSummary } from "../api/port";
+import { Link } from "@tanstack/react-router";
+import { PlayIcon } from "lucide-react";
+import { useCallback, useState } from "react";
+import { problemCode } from "../api/port";
 import { useClock } from "../context";
-import { useForeman, useResumeWork } from "../crew-queries";
-import { pauseWording } from "../crew-work";
-import { relativeTime, sessionLabel } from "../fleet";
+import { useResumeWork } from "../crew-queries";
+import { ANSWER_HASH, useCrewTrail } from "../crew-trail";
+import { type PausedWork, pauseWording } from "../crew-work";
+import { relativeTime } from "../fleet";
+import { cn } from "../lib";
+import { usePause, useSession } from "../queries";
 import { ProblemBlock } from "./problem-block";
-import { TEXT_LINK } from "./references";
+import { SessionLink } from "./session-link";
 import { StateLabel } from "./state-label";
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 
-export const WorkItemLink = ({ work }: { work: SubscriptionSummary }) =>
-  work.spineItem === undefined ? (
-    "None"
-  ) : (
-    <a
-      href={work.spineItem}
-      target="_blank"
-      rel="noreferrer"
-      className={`inline-flex max-w-full items-center gap-1.5 ${TEXT_LINK}`}
-    >
-      <span className="min-w-0 truncate">{work.spineItem.replace("https://", "")}</span>
-      <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
-    </a>
-  );
-
-export const ForemanLink = ({ tenantId, sessionId }: { tenantId: string; sessionId: string }) => {
-  const foreman = useForeman(tenantId, sessionId);
-  if (foreman.isPending) return <Skeleton className="h-5 w-40" />;
-  if (problemCode(foreman.error) === "NotFound") return "Deleted session";
-  if (foreman.data === undefined) return <ProblemBlock error={foreman.error} onRetry={() => void foreman.refetch()} />;
+export const ForemanLink = ({
+  tenantId,
+  sessionId,
+  subscriptionId,
+}: {
+  tenantId: string;
+  sessionId: string;
+  subscriptionId?: string;
+}) => {
+  const foreman = useSession(tenantId, sessionId);
+  if (foreman.isError && foreman.data === undefined && problemCode(foreman.error) !== "NotFound")
+    return <ProblemBlock error={foreman.error} onRetry={() => void foreman.refetch()} />;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
-      <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} className={TEXT_LINK}>
-        {sessionLabel(foreman.data)}
-      </Link>
-      <StateLabel state={foreman.data.state} />
+      <SessionLink tenantId={tenantId} sessionId={sessionId} subscriptionId={subscriptionId} />
+      {foreman.data !== undefined && <StateLabel state={foreman.data.state} />}
     </span>
   );
+};
+
+const useOnScreen = () => {
+  const [onScreen, setOnScreen] = useState(false);
+  const watch = useCallback((element: HTMLElement | null) => {
+    if (element === null) return;
+    const observer = new IntersectionObserver((entries) => setOnScreen(entries.at(-1)?.isIntersecting === true));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { onScreen, watch };
+};
+
+const QUESTION_WORDING = {
+  Unanswered: { title: "The crew waits for you", resume: "Resume without an answer" },
+  Unknown: { title: "The crew asked you a question", resume: "Resume" },
 };
 
 export const PausedNote = ({
   tenantId,
   work,
+  className,
 }: {
   tenantId: string;
-  work: Extract<SubscriptionSummary, { state: "Paused" }>;
+  work: PausedWork;
+  className?: string;
 }) => {
   const now = useClock();
-  const navigate = useNavigate();
-  const resume = useResumeWork(
-    tenantId,
-    work.subscriptionId,
-    () => void navigate({ to: ".", search: (search) => ({ ...search, work: ["Active"] }), hash: true }),
-  );
+  const trail = useCrewTrail(work.subscriptionId);
+  const resume = useResumeWork(tenantId, work.subscriptionId);
+  const { onScreen, watch } = useOnScreen();
+  const pause = usePause(tenantId, work, onScreen);
+  if (work.reason.kind === "ByRequest" && pause.isPending)
+    return <Skeleton ref={watch} className={cn("h-32 w-full", className)} />;
+  const read = pause.isError ? undefined : pause.data;
+  const answered = read?.kind === "Answered" ? read : undefined;
+  const question = read?.kind === "Unanswered" || read?.kind === "Unknown" ? QUESTION_WORDING[read.kind] : undefined;
   const { title, detail } = pauseWording(work.reason);
   return (
-    <Alert className="gap-1.5 bg-transparent px-3 py-3">
+    <Alert
+      ref={watch}
+      className={cn(
+        "gap-1 border-transparent bg-[color-mix(in_srgb,var(--fabric-warn)_10%,var(--fabric-surface))] px-3.5 py-3",
+        className,
+      )}
+    >
       <AlertTitle>
-        {title} <span className="font-normal text-faint">{relativeTime(Date.parse(work.pausedAt), now())}</span>
+        {answered ? "Answered" : (question?.title ?? title)}{" "}
+        <span className="font-normal text-muted-foreground">
+          {relativeTime(answered?.at ?? Date.parse(work.pausedAt), now())}
+        </span>
       </AlertTitle>
-      <AlertDescription className="wrap-anywhere">{detail}</AlertDescription>
-      <Button className="mt-1.5 justify-self-start" disabled={resume.isPending} onClick={() => resume.mutate()}>
-        <PlayIcon aria-hidden /> {resume.isPending ? "Resuming..." : "Resume"}
-      </Button>
+      <AlertDescription className={cn("text-pretty wrap-anywhere", answered === undefined && "text-foreground")}>
+        {detail}
+      </AlertDescription>
+      {answered !== undefined && (
+        <p className="text-pretty">The answer went to the foreman. The work goes on when you resume it.</p>
+      )}
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        {question !== undefined && (
+          <Button
+            nativeButton={false}
+            render={
+              <Link
+                to="/t/$tenantId/sessions/$sessionId"
+                params={{ tenantId, sessionId: work.sessionId }}
+                search={trail}
+                hash={ANSWER_HASH}
+              />
+            }
+          >
+            Answer
+          </Button>
+        )}
+        <Button
+          variant={question === undefined ? "default" : "secondary"}
+          disabled={resume.isPending}
+          onClick={() => resume.mutate()}
+        >
+          {question === undefined && <PlayIcon aria-hidden />}{" "}
+          {resume.isPending ? "Resuming..." : (question?.resume ?? "Resume")}
+        </Button>
+      </div>
+      {pause.isError && <ProblemBlock className="mt-1.5" error={pause.error} onRetry={() => void pause.refetch()} />}
       {resume.isError && <ProblemBlock className="mt-1.5" error={resume.error} />}
     </Alert>
   );

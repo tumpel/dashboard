@@ -51,6 +51,19 @@ export const Unreachable: Story = {
   },
 };
 
+export const LostConnection: Story = {
+  args: {
+    path: tenantPath("/sessions"),
+    api: fakeApi({
+      followEvents: (listener) => {
+        const timer = setTimeout(() => listener.onLost(), 0);
+        return { setTranscriptFollows: () => undefined, stop: () => clearTimeout(timer) };
+      },
+    }),
+  },
+};
+export const LostConnection390Px: Story = { args: LostConnection.args, globals: MOBILE };
+
 export const PhoneMoreSheet: Story = {
   args: { path: tenantPath("/overview#more") },
   globals: MOBILE,

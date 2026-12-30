@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { crewApi } from "./crew-fixtures";
+import { answeredTurns, crewApi } from "./crew-fixtures";
 import { problem, StoryApp, tenantPath } from "./harness";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
@@ -26,6 +26,22 @@ export const ActiveWork390Px: Story = { args: ActiveWork.args, globals: MOBILE }
 
 export const PausedWork: Story = { args: { path: tenantPath("/crews/crw_docs?work=Paused") } };
 export const PausedWork390Px: Story = { args: PausedWork.args, globals: MOBILE };
+
+export const AnsweredWork: Story = {
+  args: { path: tenantPath("/crews/crw_docs?work=Paused"), api: crewApi({ listOlderTurns: answeredTurns }) },
+};
+export const AnsweredWork390Px: Story = { args: AnsweredWork.args, globals: MOBILE };
+
+export const UnreadPause: Story = {
+  args: {
+    path: tenantPath("/crews/crw_docs?work=Paused"),
+    api: crewApi({
+      listOlderTurns: () =>
+        Promise.reject(problem(429, "RateLimited", "Too many requests", "Wait a minute.", "Try again")),
+    }),
+  },
+};
+export const UnreadPause390Px: Story = { args: UnreadPause.args, globals: MOBILE };
 
 export const EndedWork: Story = { args: { path: tenantPath("/crews/crw_release?work=Ended") } };
 export const EndedWork390Px: Story = { args: EndedWork.args, globals: MOBILE };

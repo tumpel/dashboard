@@ -5,6 +5,7 @@ import {
   ApiFailure,
   type Connector,
   type EventPage,
+  type EventQuery,
   type ScheduleTriggerSource,
   type SessionSummary,
   type TenantEvent,
@@ -160,6 +161,14 @@ const cursorKeptAfter = (error: unknown, afterEventId: number): number => {
 
 export type EventOf<K extends TenantEvent["event"]> = Extract<TenantEvent, { event: K }>;
 
+export const readKeptPage = (
+  listEvents: TumpelApi["listEvents"],
+  query: EventQuery & { afterEventId: number },
+): Promise<EventPage> =>
+  listEvents(query).catch((error: unknown) =>
+    listEvents({ ...query, afterEventId: cursorKeptAfter(error, query.afterEventId) }),
+  );
+
 export const readKeptEvents = async <K extends TenantEvent["event"]>(
   listEvents: TumpelApi["listEvents"],
   kinds: readonly K[],
@@ -170,13 +179,7 @@ export const readKeptEvents = async <K extends TenantEvent["event"]>(
   const kept: EventOf<K>[] = [];
   let afterEventId = 0;
   for (;;) {
-    const page = await listEvents({ afterEventId, event: [...kinds], ...about }).catch((error: unknown) =>
-      cursorKeptAfter(error, afterEventId),
-    );
-    if (typeof page === "number") {
-      afterEventId = page;
-      continue;
-    }
+    const page = await readKeptPage(listEvents, { afterEventId, event: [...kinds], ...about });
     if (page.events.length === 0) return kept;
     kept.push(...page.events.filter(isWanted));
     afterEventId = page.lastEventId;

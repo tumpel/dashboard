@@ -14,6 +14,8 @@ import { turnKey } from "./transcript-queries.ts";
 export const sessionViewKey = (tenantId: string, sessionId: string) =>
   [...sessionKey(tenantId, sessionId), "view"] as const;
 
+export const pauseKey = (tenantId: string, sessionId: string) => [...sessionKey(tenantId, sessionId), "pause"] as const;
+
 export const isUnfinished = ({ state }: TurnSummary): boolean =>
   state === "Offered" || state === "Running" || state === "Unknown";
 
@@ -97,5 +99,6 @@ export const showChangedSession = (client: QueryClient, tenantId: string, sessio
 
 export const showTurn = (client: QueryClient, tenantId: string, turn: Turn): Promise<void> => {
   client.setQueryData(turnKey(tenantId, turn.turnId), turn);
+  void client.invalidateQueries({ queryKey: pauseKey(tenantId, turn.sessionId) });
   return client.invalidateQueries({ queryKey: sessionViewKey(tenantId, turn.sessionId), exact: true });
 };
