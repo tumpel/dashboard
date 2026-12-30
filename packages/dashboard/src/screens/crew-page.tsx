@@ -489,7 +489,7 @@ const CrewWork = ({ tenantId, crewId, filter }: CrewWorkProps) => {
           <Button
             key={state}
             size="sm"
-            variant={state === filter ? "secondary" : "ghost"}
+            variant={state === filter ? "default" : "ghost"}
             aria-pressed={state === filter}
             onClick={() => void navigate({ to: ".", search: (search) => ({ ...search, work: [state] }) })}
           >
