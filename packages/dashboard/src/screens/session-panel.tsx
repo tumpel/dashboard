@@ -20,6 +20,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink, workItemsOf } from "../components/work-item";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
+import { useCrewTrail } from "../crew-trail";
 import { formatMib, relativeTime, sessionHostId, sessionLabel, takesPrompts } from "../fleet";
 import {
   useCredentialHandovers,
@@ -106,12 +107,13 @@ const StatusFromSession = ({ startedBy, ...status }: StatusProps & { startedBy: 
 const WaitingNote = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId" | "sessionId">) => {
   const navigate = useNavigate();
   const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const trail = useCrewTrail();
   const { scrollToEnd } = useMessageScroller();
   const showPrompt = () => {
     void navigate({
       to: "/t/$tenantId/sessions/$sessionId",
       params: { tenantId, sessionId },
-      search: ({ compact }) => ({ ...filters, compact, panel: [] }),
+      search: ({ compact }) => ({ ...filters, ...trail, compact, panel: [] }),
     });
     scrollToEnd();
   };
@@ -247,13 +249,14 @@ export const SessionPanel = ({
   const handovers = useCredentialHandovers(tenantId, view);
   const stopFailures = useStopFailures(tenantId, view);
   const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const trail = useCrewTrail();
   const turnLink = (turnId: string): ReactNode => {
     const newer = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
     return (
       <Link
         to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
         params={{ tenantId, sessionId: session.sessionId, turnId }}
-        search={({ compact }) => ({ ...filters, compact, panel: [] })}
+        search={({ compact }) => ({ ...filters, ...trail, compact, panel: [] })}
         className={TEXT_LINK}
       >
         {turns.data === undefined || newer === -1 ? "Turn" : `Turn ${turns.data.length - newer}`}

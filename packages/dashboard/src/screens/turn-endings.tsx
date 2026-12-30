@@ -46,7 +46,7 @@ const LastTurnFailed = ({
   );
 };
 
-const CancelledRetry = ({ session }: { session: SessionSummary }) => {
+const RetryCancelled = ({ session }: { session: SessionSummary }) => {
   const retry = useRetryTurn(session);
   return (
     <div className="grid gap-2 px-3">
@@ -56,12 +56,18 @@ const CancelledRetry = ({ session }: { session: SessionSummary }) => {
   );
 };
 
+export const CancelledRetry = ({ session, turnId }: { session: SessionSummary; turnId: string }) => {
+  const { lastTurn } = session;
+  const wasCancelled = lastTurn.state === "Failed" && lastTurn.reason === "Cancelled";
+  if (lastTurn.turnId !== turnId || !wasCancelled || lastTurn.foldedInto !== undefined) return null;
+  return takesPrompts(session) && <RetryCancelled session={session} />;
+};
+
 export const LastTurnEnding = ({ session }: { session: SessionSummary }) => {
   const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
   const { lastTurn, state } = session;
   if (lastTurn.state !== "Failed" || state === "Archived" || dismissedTurnId === lastTurn.turnId) return null;
-  if (lastTurn.reason === "Cancelled")
-    return lastTurn.foldedInto === undefined && takesPrompts(session) && <CancelledRetry session={session} />;
+  if (lastTurn.reason === "Cancelled") return null;
   const dismiss = () => setDismissedTurnId(lastTurn.turnId);
   const ranOutMib = ranOutAt(lastTurn);
   if (ranOutMib !== undefined && takesPrompts(session))

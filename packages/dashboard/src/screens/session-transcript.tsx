@@ -25,13 +25,12 @@ import {
   senderOf,
   type TranscriptBlock,
   type TranscriptView,
-  timeSpent,
   turnParts,
   workText,
 } from "../transcript";
 import { answerOptions, steersOptions, transcriptOptions, turnOptions } from "../transcript-queries";
 import { MessageBlock } from "./transcript-messages";
-import { EarlierEnding } from "./turn-endings";
+import { CancelledRetry, EarlierEnding } from "./turn-endings";
 import { WaitingPrompt } from "./waiting-prompt";
 
 const ACTIVITY: Partial<Record<SessionSummary["state"], string>> = {
@@ -105,9 +104,10 @@ const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnS
   });
   const transcriptOf = (turn: TurnSummary, index: number): { transcript: TranscriptRead | undefined; all: boolean } => {
     const transcript = wholes[index];
-    if (!compact || turn.work === undefined || transcript?.isError || transcript?.data?.drained)
-      return { transcript, all: true };
-    return { transcript: turn.work.answerLineSeq === undefined ? NOTHING_TO_READ : answers[index], all: false };
+    if (!compact || turn.work === undefined || transcript?.data?.drained) return { transcript, all: true };
+    const answer = turn.work.answerLineSeq === undefined ? NOTHING_TO_READ : answers[index];
+    if (!transcript?.isError) return { transcript: answer, all: false };
+    return { transcript: { data: answer?.data, error: transcript.error, refetch: transcript.refetch }, all: false };
   };
   const reads = turns.flatMap((turn, index) => {
     const prompt = prompts[index];
@@ -190,7 +190,7 @@ const TurnMessages = ({
           block={block}
           turn={turn}
           sender={senderOf(turn.sender, { principalId, sessionId })}
-          now={now}
+          age={"at" in block && block.at !== undefined ? relativeTime(Math.min(block.at, now), now) : undefined}
           live={live && block === blocks.at(-1)}
         />
       </MessageScrollerItem>
@@ -207,7 +207,7 @@ const TurnMessages = ({
           )}
         </MessageScrollerItem>
       )}
-      {open && !all && (
+      {open && !all && transcript.error === null && (
         <MessageScrollerItem>
           <div role="status" className="grid max-w-2xl gap-3">
             <span className="sr-only">Loading the steps...</span>
@@ -365,7 +365,7 @@ const LOST: Record<Exclude<LiveStatus["state"], "Live">, string> = {
   Stopped: "Live updates stopped",
 };
 
-const Activity = ({ session, turn, now }: { session: SessionSummary; turn: TurnSummary | undefined; now: number }) => {
+const Activity = ({ session }: { session: SessionSummary }) => {
   const { state } = useLiveStatus();
   const activity = ACTIVITY[session.state];
   if (activity === undefined) return null;
@@ -376,12 +376,7 @@ const Activity = ({ session, turn, now }: { session: SessionSummary; turn: TurnS
         className={cn("size-2 rounded-full", live ? "bg-live motion-safe:animate-pulse" : "bg-faint")}
         aria-hidden
       />
-      <span>
-        {live || session.state !== "Running" ? activity : LOST[state]}
-        {live && turn !== undefined && (
-          <span className="text-faint tabular-nums"> {timeSpent(Math.max(0, now - turn.createdAt))}</span>
-        )}
-      </span>
+      {live || session.state !== "Running" ? activity : LOST[state]}
     </p>
   );
 };
@@ -435,9 +430,8 @@ const OneTurn = ({
           endingNoted={isEndingNoted(turn, session)}
           onOpenSteps={() => readWhole([turn.turnId])}
         />
-        {(turn.state === "Running" || session.state !== "Running") && (
-          <Activity session={session} turn={turn.state === "Running" ? turn : undefined} now={now} />
-        )}
+        {(turn.state === "Running" || session.state !== "Running") && <Activity session={session} />}
+        <CancelledRetry session={session} turnId={turn.turnId} />
         {ending}
       </MessageScrollerContent>
       <OpenAtMessage messageId={ONE_TURN_NOTE} live={false} />
@@ -567,11 +561,12 @@ const SessionTurns = ({
               endingNoted={isEndingNoted(turn, session)}
               onOpenSteps={() => readWhole([turn.turnId])}
             >
-              {turn.turnId === running?.turnId && <Activity session={session} turn={turn} now={now} />}
+              {turn.turnId === running?.turnId && <Activity session={session} />}
+              <CancelledRetry session={session} turnId={turn.turnId} />
             </TurnItems>
           );
         })}
-        {running === undefined && <Activity session={session} turn={undefined} now={now} />}
+        {running === undefined && <Activity session={session} />}
         {ending}
       </MessageScrollerContent>
       {target !== undefined && (

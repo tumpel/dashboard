@@ -21,7 +21,7 @@ import { Message, MessageContent, MessageFooter, MessageHeader } from "../compon
 import { Skeleton } from "../components/ui/skeleton";
 import { useTenantApi } from "../context";
 import { type DeliveredEvent, type EventTone, eventText, eventTone } from "../delivered-events";
-import { formatTime, relativeTime } from "../fleet";
+import { formatTime } from "../fleet";
 import { cn } from "../lib";
 import { argumentsOf, isPathCall, type Sender, type ToolCall, type TranscriptBlock, toolLabel } from "../transcript";
 import { fullLineOptions } from "../transcript-queries";
@@ -59,12 +59,12 @@ const SenderLink = ({ turn: { tenantId, sender: sentBy }, sender }: { turn: Turn
   );
 };
 
-const Header = ({ from, at, now }: { from: ReactNode; at: number | undefined; now: number }) => (
+const Header = ({ from, at, age }: { from: ReactNode; at: number | undefined; age: string | undefined }) => (
   <MessageHeader className={cn("gap-2", TIGHT_LINKS)}>
     {from}
     {at !== undefined && (
       <time dateTime={new Date(at).toISOString()} title={formatTime(at)} className="shrink-0 font-normal text-faint">
-        {relativeTime(Math.min(at, now), now)}
+        {age}
       </time>
     )}
   </MessageHeader>
@@ -74,14 +74,14 @@ const SentMessage = ({
   sender,
   from = sender,
   at,
-  now,
+  age,
   text,
   note,
 }: {
   sender: Sender;
   from?: ReactNode;
   at: number;
-  now: number;
+  age: string | undefined;
   text: string;
   note?: string;
 }) => {
@@ -89,7 +89,7 @@ const SentMessage = ({
   return (
     <Message align={own ? "end" : "start"}>
       <MessageContent className="gap-1.5">
-        <Header from={from} at={at} now={now} />
+        <Header from={from} at={at} age={age} />
         <Bubble variant={own ? "default" : "tinted"} className="max-w-[90%] md:max-w-[80%]">
           <BubbleContent>
             <Fold lines={sender === "Subscription" ? REPEATED_PROMPT_LINES : PROMPT_LINES} more="Show the whole prompt">
@@ -144,13 +144,13 @@ const WokenMessage = ({
   turn,
   events,
   at,
-  now,
+  age,
   text,
 }: {
   turn: TurnSummary;
   events: DeliveredEvent[];
   at: number;
-  now: number;
+  age: string | undefined;
   text: string;
 }) => {
   const [all, setAll] = useState(false);
@@ -159,7 +159,7 @@ const WokenMessage = ({
   return (
     <Message>
       <MessageContent className="gap-1.5">
-        <Header from={<SenderLink turn={turn} sender="Subscription" />} at={at} now={now} />
+        <Header from={<SenderLink turn={turn} sender="Subscription" />} at={at} age={age} />
         <Bubble variant="tinted" className={cn("max-w-full md:max-w-[80%]", promptOpen && "w-full")}>
           <BubbleContent className="grid w-full grid-cols-[minmax(0,1fr)] py-1.5">
             <ul className="grid grid-cols-[minmax(0,1fr)]">
@@ -324,29 +324,29 @@ export const MessageBlock = memo(
     block,
     turn,
     sender,
-    now,
+    age,
     live,
   }: {
     block: TranscriptBlock;
     turn: TurnSummary;
     sender: Sender;
-    now: number;
+    age: string | undefined;
     live: boolean;
   }) => {
     if (block.kind === "Note") return <p className="px-3 text-xs text-faint wrap-anywhere">{block.text}</p>;
     if (block.kind === "Prompt") {
       const events = turn.sender?.kind === "Subscription" ? (turn.sender.events ?? []) : [];
       if (events.length > 0)
-        return <WokenMessage turn={turn} events={events} at={block.at} now={now} text={block.text} />;
+        return <WokenMessage turn={turn} events={events} at={block.at} age={age} text={block.text} />;
       const from = <SenderLink turn={turn} sender={sender} />;
-      return <SentMessage sender={sender} from={from} at={block.at} now={now} text={block.text} />;
+      return <SentMessage sender={sender} from={from} at={block.at} age={age} text={block.text} />;
     }
     if (block.kind === "Steer")
-      return <SentMessage sender="Steer" at={block.at} now={now} text={block.text} note={STEER_NOTES[block.state]} />;
+      return <SentMessage sender="Steer" at={block.at} age={age} text={block.text} note={STEER_NOTES[block.state]} />;
     return (
       <Message>
         <MessageContent className="gap-1.5">
-          <Header from={block.kind} at={block.at} now={now} />
+          <Header from={block.kind} at={block.at} age={age} />
           {block.kind === "Agent" ? (
             <BubbleGroup>
               {block.texts.map(({ id, text }) => (

@@ -11,6 +11,11 @@ export const transcriptKey = (tenantId: string, sessionId: string, turnId: strin
 export const isTranscriptKey = (queryKey: QueryKey): queryKey is ReturnType<typeof transcriptKey> =>
   queryKey[1] === "sessions" && queryKey[3] === "transcript" && queryKey.length === 6;
 
+export const isTurnTranscriptKey = (queryKey: QueryKey): boolean =>
+  queryKey[1] === "sessions" && queryKey[3] === "transcript";
+
+export const isTranscriptLineKey = (queryKey: QueryKey): boolean => queryKey[1] === "transcriptLines";
+
 type TranscriptApi = Pick<TumpelApi, "readTranscript">;
 
 export const transcriptOptions = (

@@ -45,7 +45,13 @@ import {
 } from "./session-list.ts";
 import { addOlderTurns, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
-import { isTranscriptKey, steersKey, steersOptions, turnOptions, turnTranscriptsKey } from "./transcript-queries.ts";
+import {
+  isTurnTranscriptKey,
+  steersKey,
+  steersOptions,
+  turnOptions,
+  turnTranscriptsKey,
+} from "./transcript-queries.ts";
 import { isRefusal, readKeptEvents } from "./triggers.ts";
 
 export const keys = {
@@ -527,7 +533,7 @@ export const useSessionPoints = (
 
 const staleSession = (tenantId: string, sessionId: string): InvalidateQueryFilters => ({
   queryKey: keys.session(tenantId, sessionId),
-  predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
+  predicate: ({ queryKey }) => !isTurnTranscriptKey(queryKey),
 });
 
 const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
