@@ -143,6 +143,28 @@ const evictedSession = failedSession(
   "Evicted",
   "The control plane evicted this session's box on host-a while the turn ran. The host had 212 MiB of memory free.",
 );
+const archivedSession = {
+  ...failedSession("ses_archived", "mild otter", "CreditExhausted", "Credit balance is too low."),
+  state: "Archived",
+};
+const archivedWork = {
+  subscriptionId: "sub_a",
+  tenantId: "tnt_a",
+  sessionId: "ses_archived",
+  crewTags: [],
+  events: ["QuestionAsked"],
+  crewFailuresInARow: 0,
+  deliveryFailuresInARow: 0,
+  expiresAt: "2027-12-01T12:00:00Z",
+  goal: "The notes are written.",
+  prompt: "Write the notes.",
+  state: "Paused",
+  reason: { kind: "ByRequest", message: "Which notes first?" },
+  pausedAt: "2026-12-01T12:00:00Z",
+  cursorEventId: 1,
+  createdAt: 1,
+  updatedAt: 1,
+};
 const buildSession = {
   ...session("ses_build", "calm heron", "Idle", 4),
   harness: "Codex",
@@ -301,6 +323,19 @@ before(async () => {
     if (url.pathname === "/v1/members") return reply(200, page([whoami.principal]));
     if (url.pathname === "/v1/triggers") return reply(200, page([]));
     if (url.pathname === "/v1/harnesses") return reply(200, page([compactHarness]));
+    if (url.pathname === "/v1/sessions/ses_archived") return reply(200, archivedSession);
+    if (url.pathname === "/v1/sessions/ses_archived/turns") {
+      return reply(200, page([withoutPrompt(archivedSession.lastTurn)]));
+    }
+    if (url.pathname === "/v1/subscriptions") {
+      return reply(200, page(url.searchParams.get("sessionId") === "ses_archived" ? [archivedWork] : []));
+    }
+    if (url.pathname === "/v1/subscriptions/sub_a") return reply(200, archivedWork);
+    if (url.pathname === "/v1/events") {
+      const question = { subscriptionId: "sub_a", sessionId: "ses_archived", question: "Which notes first?" };
+      const asked = { event: "QuestionAsked", eventId: 2, tenantId: "tnt_a", createdAt: 1, ...question };
+      return reply(200, { events: url.searchParams.get("afterEventId") === "1" ? [asked] : [], lastEventId: 2 });
+    }
     if (url.pathname === "/v1/metrics") return reply(200, { metrics: [] });
     if (url.pathname === "/v1/sessions") {
       const start = Number(url.searchParams.get("after")?.split(":")[1] ?? 0);
@@ -338,7 +373,8 @@ before(async () => {
     }
     if (
       url.pathname === "/v1/sessions/ses_reason/transcript" ||
-      url.pathname === "/v1/sessions/ses_evicted/transcript"
+      url.pathname === "/v1/sessions/ses_evicted/transcript" ||
+      url.pathname === "/v1/sessions/ses_archived/transcript"
     ) {
       return reply(200, { form: "Raw", sessionState: "Idle", lines: [], cursor: 0, finished: true });
     }
@@ -371,6 +407,7 @@ before(async () => {
       unknownReasonSession.lastTurn,
       evictedSession.lastTurn,
       buildSession.lastTurn,
+      archivedSession.lastTurn,
     ];
     const viewed = [
       suspendedSession,
@@ -379,6 +416,7 @@ before(async () => {
       unknownReasonSession,
       evictedSession,
       buildSession,
+      archivedSession,
     ].find(({ sessionId }) => url.pathname === `/v1/sessions/${sessionId}/view`);
     if (viewed !== undefined) {
       const latest = withoutPrompt(viewed.lastTurn);
@@ -663,6 +701,27 @@ test("a turn that failed for an unknown reason shows the update message while th
   await screen.findByText("The last turn stopped: the host ran short of memory", undefined, { timeout: 10_000 });
 });
 
+test("an archived session takes prompts again, and its paused work resumes without an answer", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  listedSessions = [archivedSession];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_archived");
+
+  await screen.findByText("The last turn stopped: the provider account has no credit left", undefined, {
+    timeout: 10_000,
+  });
+  within(screen.getByRole("link", { name: /mild otter/ })).getByText("No credit left");
+  screen.getByText("Add credit to the provider account, then try the same prompt again.");
+  screen.getByRole("button", { name: "Try again" });
+  screen.getByRole("textbox", { name: "Send the next prompt" });
+  screen.getByText(/^This session is archived\. The next prompt starts it on a fresh box/);
+
+  await screen.findByRole("button", { name: "Resume without an answer" }, { timeout: 10_000 });
+  screen.getByText(/^The foreman is archived and no longer knows this question\./);
+  assert.equal(screen.queryByRole("link", { name: "Answer" }), null);
+});
+
 test("a failed prompt read says so and leaves Try again ready, on a link to another turn", async () => {
   root?.unmount();
   document.body.innerHTML = "";
@@ -836,7 +895,7 @@ test("an earlier failed turn says in plain words what happened, then the detail"
   });
   const older = { ...olderSuspendedTurn, state: "Failed", detail: "It says why.", failedAt: "2026-12-01T12:00:00Z" };
   for (const { reason, text } of [
-    { reason: "HarnessExited", text: "This turn failed. It says why." },
+    { reason: "HarnessExited", text: "This turn ended early: the agent stopped. It says why." },
     { reason: "TurnTimedOut", text: "This turn ran out of time. It says why." },
     { reason: "HarnessOutOfMemory", text: "This turn ran out of memory. It says why." },
   ]) {
@@ -896,7 +955,11 @@ test("stop and archive follow the response when a queued start began before conf
   queuedArchiveState = "Archived";
   for (const { action, confirm, shown } of [
     { action: "stop", confirm: "Stop session", shown: "Saving the files, then stopping..." },
-    { action: "archive", confirm: "Archive", shown: "This session is archived, so it takes no more prompts." },
+    {
+      action: "archive",
+      confirm: "Archive",
+      shown: /^This session is archived\. The next prompt starts it on a fresh box/,
+    },
   ] as const) {
     root?.unmount();
     document.body.innerHTML = "";

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
-import type { TumpelApi } from "../api/port";
+import type { Session, TumpelApi } from "../api/port";
 import { StoryApp, tenantPath } from "./harness";
 import { designApi } from "./session-page-fakes";
 import { PAID_ASKED, SHOP_SESSIONS } from "./session-turns-fixtures";
@@ -17,6 +17,10 @@ const shopApi = (overrides: Partial<TumpelApi>): TumpelApi => {
     ...overrides,
   };
 };
+
+const archivedApi = designApi(
+  SHOP_SESSIONS.map((designed) => ({ ...designed, session: { ...designed.session, state: "Archived" } as Session })),
+);
 
 const Page = ({ open, api = {} }: { open: string; api?: Partial<TumpelApi> }) => (
   <StoryApp path={tenantPath(`/sessions/${open}`)} api={shopApi(api)} />
@@ -52,6 +56,12 @@ export const OpenEvents: Story = { ...Foreman, play: () => press(/^Show the full
 export const Details: Story = { args: { open: "ses_dates?panel=details" } };
 export const PausedForeman: Story = { args: { open: "ses_foreman_paid" } };
 export const PausedDetails: Story = { args: { open: "ses_foreman_paid?panel=details" } };
+export const ArchivedPausedForeman: Story = {
+  args: {
+    open: "ses_foreman_paid",
+    api: { getSession: archivedApi.getSession, getSessionView: archivedApi.getSessionView },
+  },
+};
 export const AnswerTheForeman: Story = {
   args: { open: "ses_foreman_paid?crew=crw_shop&crewWork=sub_paid#answer" },
 };

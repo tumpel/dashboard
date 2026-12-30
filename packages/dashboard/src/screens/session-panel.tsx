@@ -136,7 +136,8 @@ const Actions = ({
   waiting: boolean;
   onAsk: (action: SessionAction) => void;
 }) => {
-  if (session.state === "Archived") return <Nothing>This session is archived. Its transcript stays readable.</Nothing>;
+  if (session.state === "Archived")
+    return <Nothing>This session is archived. A new prompt starts it on a fresh box.</Nothing>;
   if (session.state === "Unrecognised") return <Nothing>Reload the page to update the dashboard.</Nothing>;
   const running = session.state === "Running";
   return (
@@ -279,7 +280,7 @@ export const SessionPanel = ({
       {smartSubscription !== undefined && (
         <ConditionsSection tenantId={tenantId} subscription={smartSubscription} events={events} turnLink={turnLink} />
       )}
-      <ReadSection title="Actions" description="Stop frees the box. Archive ends the session for good.">
+      <ReadSection title="Actions" description="Stop frees the box. Archive also deletes the saved files.">
         <Actions
           session={session}
           waiting={session.state === "Idle" && view.turns.items.some(({ state }) => state === "Offered")}
