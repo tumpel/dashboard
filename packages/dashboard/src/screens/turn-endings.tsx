@@ -41,7 +41,7 @@ const LastTurnFailed = ({
           </Fold>
         </AlertDescription>
         <p className="text-foreground">
-          {open ? failureAdvice(lastTurn, session.state) : "Fix what it names, then start a new session."}
+          {open ? failureAdvice(lastTurn) : "Fix what it names, then start a new session."}
         </p>
         {open && (
           <div className="mt-2">

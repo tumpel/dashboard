@@ -20,10 +20,10 @@ import { useOlderTurns, useTurn, useWhoami } from "../queries";
 import { isUnfinished, mayNeverHaveRun } from "../session-view";
 import {
   blocksOf,
+  countBefore,
   EMPTY_TRANSCRIPT,
   earlierText,
   endBlocksOf,
-  holdsMessage,
   lastWorkOf,
   senderOf,
   type TranscriptBlock,
@@ -179,7 +179,7 @@ const TurnMessages = ({
   const { turnId, sessionId, createdAt, state, work } = turn;
   const { prompt, steers, transcript, part } = read;
   const startMissing = lacksStart(turn, read);
-  const { lines = EMPTY_TRANSCRIPT.lines, outcomes = EMPTY_TRANSCRIPT.outcomes } = transcript.data ?? {};
+  const { lines = EMPTY_TRANSCRIPT.lines, outcomes = EMPTY_TRANSCRIPT.outcomes, endFrom } = transcript.data ?? {};
   const connected = useLiveStatus().state === "Live";
   const parts = useMemo(
     () =>
@@ -191,22 +191,17 @@ const TurnMessages = ({
           steers: steers?.data ?? [],
           lines,
           outcomes,
+          endFrom,
         }),
         work,
       ),
-    [turnId, createdAt, work, prompt.data, steers?.data, lines, outcomes, part],
+    [turnId, createdAt, work, prompt.data, steers?.data, lines, outcomes, endFrom, part],
   );
   const [opensAt] = useState(() => {
     if (state !== "Running") return undefined;
     return (parts.steps.at(-BLOCKS_SHOWN_WHILE_RUNNING) ?? (part === "End" ? parts.steps[0] : undefined))?.id;
   });
-  const earlier =
-    opensAt === undefined
-      ? 0
-      : Math.max(
-          0,
-          parts.steps.findIndex((block) => holdsMessage(block, opensAt)),
-        );
+  const earlier = countBefore(parts.steps, opensAt);
   const hasEarlier = earlier > 0 || (part === "End" && !startMissing);
   const [choice, setChoice] = useState<"Open" | "Folded" | undefined>(work === undefined ? undefined : "Folded");
   const open = choice === "Open" || (choice === undefined && !hasEarlier);

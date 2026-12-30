@@ -4,6 +4,7 @@ import type { Steer } from "../src/api/port.ts";
 import {
   argumentsOf,
   blocksOf,
+  countBefore,
   EMPTY_TRANSCRIPT,
   endBlocksOf,
   lastWorkOf,
@@ -233,20 +234,43 @@ test("a steer after a running command leaves the command as the last work", () =
   assert.equal(lastWorkOf(blocks)?.id, "trn_1-1-0");
 });
 
-test("the end of a turn leaves out the message and the steers that began before it", () => {
-  const blocks = endBlocksOf({
+test("the end of a turn stays as it was once its beginning arrives, also inside a run of calls", () => {
+  const turn = {
     turnId: "trn_1",
     prompt: "Fix it",
     promptedAt: 1,
-    steers: [steer("Early", "Delivered", 20), steer("Late", "Delivered", 525)],
-    lines: [...calls(51, 52), { lineSeq: 53, createdAt: 530, text: "Done." }],
+    steers: [steer("Early", "Delivered", 495), steer("Late", "Delivered", 525)],
+    outcomes: [],
+  };
+  const end = [...calls(51, 52), { lineSeq: 53, createdAt: 530, text: "Done." }];
+  const [prompt, ...shown] = endBlocksOf({ ...turn, lines: end });
+  const whole = blocksOf({ ...turn, lines: [...calls(49, 50), ...end], endFrom: 51 });
+
+  assert.equal(prompt?.kind, "Prompt");
+  assert.deepEqual(
+    shown.map(({ id }) => id),
+    ["trn_1-51-0", "Late", "trn_1-53-0"],
+  );
+  assert.deepEqual(whole.slice(-shown.length), shown);
+  assert.deepEqual(
+    whole.slice(0, -shown.length).map(({ id }) => id),
+    ["trn_1", "trn_1-49-0", "Early", "trn_1-50-0"],
+  );
+});
+
+test("the steps stay folded when the step that a running turn opened at became its answer", () => {
+  const steps = blocksOf({
+    turnId: "trn_1",
+    prompt: undefined,
+    promptedAt: 1,
+    steers: [steer("Also the docs", "Delivered", 15)],
+    lines: calls(1, 2),
     outcomes: [],
   });
 
-  assert.deepEqual(
-    blocks.map(({ id }) => id),
-    ["trn_1", "Late", "trn_1-53-0"],
-  );
+  assert.equal(countBefore(steps, "trn_1-2-0"), 2);
+  assert.equal(countBefore(steps, "trn_1-3-0"), 3);
+  assert.equal(countBefore(steps, undefined), 0);
 });
 
 test("only the signed-in person's prompt reads You, and a turn without a known sender stays neutral", () => {

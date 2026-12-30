@@ -11,6 +11,7 @@ export interface TranscriptView {
   unrecognised: boolean;
   drained: boolean;
   beginning?: TranscriptView;
+  endFrom?: number;
 }
 
 type Part = NonNullable<TranscriptText["parts"]>[number];
@@ -102,7 +103,8 @@ export const drainTranscript =
       client.getQueryData<TranscriptView>(queryKey) ?? { ...EMPTY_TRANSCRIPT, cursor: firstLineSeq - 1 };
     if (readEnd !== undefined && client.getQueryData(queryKey) === undefined) {
       const end = await readEnd(signal);
-      if (end.lines.length > 0) client.setQueryData(queryKey, { ...end, beginning: EMPTY_TRANSCRIPT });
+      const endFrom = end.lines[0]?.lineSeq;
+      if (endFrom !== undefined) client.setQueryData(queryKey, { ...end, endFrom, beginning: EMPTY_TRANSCRIPT });
     }
     for (;;) {
       const { beginning, cursor } = cachedView();
@@ -147,6 +149,7 @@ export const blocksOf = ({
   steers,
   lines,
   outcomes,
+  endFrom,
 }: {
   turnId: string;
   prompt: string | undefined;
@@ -154,11 +157,13 @@ export const blocksOf = ({
   steers: readonly Steer[];
   lines: readonly TranscriptText[];
   outcomes: readonly CompactToolOutcome[];
+  endFrom?: number | undefined;
 }): TranscriptBlock[] => {
   const blocks: TranscriptBlock[] =
     prompt === undefined ? [] : [{ kind: "Prompt", id: turnId, text: prompt, at: promptedAt }];
   const callsById = new Map<string, ToolCall[]>();
   let placed = 0;
+  let endStart = 0;
   for (const line of lines) {
     const { createdAt: at, lineSeq } = line;
     for (
@@ -169,8 +174,9 @@ export const blocksOf = ({
       blocks.push(steerBlock(next));
       placed += 1;
     }
+    if (lineSeq === endFrom) endStart = blocks.length;
     for (const [position, part] of partsOf(line).entries()) {
-      const last = blocks.at(-1);
+      const last = blocks.length > endStart ? blocks.at(-1) : undefined;
       const id = `${turnId}-${lineSeq}-${position}`;
       if (part.kind === "Report" && part.usage === undefined) blocks.push({ kind: "Note", id, text: part.text });
       if (part.kind === "Text") {
@@ -196,14 +202,13 @@ export const blocksOf = ({
 
 export const endBlocksOf = (turn: Parameters<typeof blocksOf>[0]): TranscriptBlock[] => {
   const from = turn.lines[0]?.createdAt ?? turn.promptedAt;
-  const steers = turn.steers.filter(({ createdAt }) => createdAt >= from);
-  const { prompt, steps } = turnParts(blocksOf({ ...turn, steers }), undefined);
-  return [...prompt, ...(steps.length > 1 ? steps.slice(1) : steps)];
+  return blocksOf({ ...turn, steers: turn.steers.filter(({ createdAt }) => createdAt >= from) });
 };
 
-export const holdsMessage = (block: TranscriptBlock, messageId: string): boolean => {
-  const parts = block.kind === "Tool" ? block.calls : block.kind === "Agent" ? block.texts : [];
-  return block.id === messageId || parts.some(({ id }) => id === messageId);
+export const countBefore = (steps: readonly TranscriptBlock[], opensAt: string | undefined): number => {
+  if (opensAt === undefined) return 0;
+  const position = steps.findIndex(({ id }) => id === opensAt);
+  return position === -1 ? steps.length : position;
 };
 
 export const lastWorkOf = (blocks: readonly TranscriptBlock[]): TranscriptBlock | undefined =>

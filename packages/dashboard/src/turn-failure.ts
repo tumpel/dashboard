@@ -6,12 +6,12 @@ interface Failure {
   label: string;
   outcome: string;
   advice: string;
-  adviceWithFiles?: string;
 }
 
 const TRY_AGAIN = "Try the same prompt again.";
+const TRY_AGAIN_OR_START_NEW = "Try the same prompt again. If it fails again, start a new session.";
 const TRY_WHEN_HOST_ONLINE = "Try the same prompt again once a host is online.";
-const FIX_THEN_TRY = "Fix what it names, then try the same prompt again.";
+const FIX_THEN_TRY = "If it names a problem, fix that first. Then try the same prompt again.";
 
 const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   CreditExhausted: {
@@ -25,9 +25,9 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
     advice: "Wait until the limit resets, then try the same prompt again.",
   },
   NoFirstOutput: {
-    label: "Agent did not start",
-    outcome: "stopped: the agent did not start in time",
-    advice: "Try the same prompt again. If it fails again, start a new session.",
+    label: "No output in time",
+    outcome: "stopped: the agent gave no output in time",
+    advice: TRY_AGAIN_OR_START_NEW,
   },
   HarnessReportedError: {
     label: "Agent reported an error",
@@ -37,7 +37,7 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   HarnessExited: {
     label: "Agent stopped early",
     outcome: "ended early: the agent stopped",
-    advice: "If it names a problem, fix that first. Then try the same prompt again.",
+    advice: FIX_THEN_TRY,
   },
   HarnessExitedWithoutResult: {
     label: "Agent gave no result",
@@ -48,7 +48,6 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
     label: "Ran out of time",
     outcome: "ran out of time",
     advice: "Ask for a smaller step, or try the same prompt again.",
-    adviceWithFiles: "Its files are saved. Ask for a smaller step, or try the same prompt again.",
   },
   HarnessOutOfMemory: {
     label: "Ran out of memory",
@@ -64,23 +63,22 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
     label: "Host ran short of memory",
     outcome: "stopped: the host ran short of memory",
     advice: TRY_AGAIN,
-    adviceWithFiles: "Its files are saved. Send the next prompt to go on from them, or try the same prompt again.",
   },
   BoxDiskFull: {
     label: "Disk full",
-    outcome: "ran out of disk space",
-    advice: "Ask for a step that writes less to disk, then try again.",
+    outcome: "stopped: a disk was full",
+    advice:
+      "If the disk of the box was full, ask for a step that writes less. If it was the disk of the host, free some space there first.",
   },
   PoolExhausted: {
     label: "No room on the host",
     outcome: "did not start: the host had no room for its box",
-    advice: "Try the same prompt again later, or give the next box less memory in the details.",
+    advice: "Try the same prompt again later.",
   },
   SnapshotUnreadable: {
-    label: "Saved files unreadable",
-    outcome: "did not start: its saved files could not be read",
-    advice: TRY_AGAIN,
-    adviceWithFiles: "Archive this session, then try the same prompt again on a fresh box. The saved files are lost.",
+    label: "Files not restored",
+    outcome: "did not start: its saved files could not be restored",
+    advice: TRY_AGAIN_OR_START_NEW,
   },
   SnapshotNotStored: {
     label: "Files not saved",
@@ -88,9 +86,9 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
     advice: TRY_AGAIN,
   },
   CredentialRefused: {
-    label: "Credential refused",
-    outcome: "stopped: its credential was refused",
-    advice: "Fix the credential in the persona's secret set, then try the same prompt again.",
+    label: "Credential problem",
+    outcome: "stopped: it could not use the credentials of its persona",
+    advice: "Fix the credentials in the persona's secret sets, then try the same prompt again.",
   },
   CredentialExpired: {
     label: "Credential expired",
@@ -104,12 +102,12 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   },
   RepositoryCloneFailed: {
     label: "Clone failed",
-    outcome: "did not start: the repository could not be cloned",
+    outcome: "did not start: the repository could not be cloned or updated",
     advice: FIX_THEN_TRY,
   },
   RepositoryUnreachable: {
     label: "Repository unreachable",
-    outcome: "did not start: the repository could not be reached",
+    outcome: "did not start: the repository did not answer in time",
     advice: TRY_AGAIN,
   },
   RepositoryTokenRefused: {
@@ -125,7 +123,7 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   PersonaFileUnreadable: {
     label: "Persona file unreadable",
     outcome: "did not start: a file of its persona could not be read",
-    advice: "Upload the file to the persona again, then try the same prompt again.",
+    advice: "Try the same prompt again. If it fails again, upload the file to the persona again.",
   },
   BaseImageGone: {
     label: "Prebuild out of date",
@@ -154,12 +152,12 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   },
   BoxLost: {
     label: "Box lost",
-    outcome: "stopped: its box was lost, with the work of this turn",
+    outcome: "stopped: its box was lost, with the work that was not saved yet",
     advice: TRY_AGAIN,
   },
   HostOffline: {
     label: "Host offline",
-    outcome: "stopped: its host went offline",
+    outcome: "failed: its host went offline",
     advice: TRY_WHEN_HOST_ONLINE,
   },
   Undelivered: {
@@ -169,17 +167,17 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   },
   HostRevoked: {
     label: "Host removed",
-    outcome: "stopped: its host was removed",
+    outcome: "failed: its host was removed",
     advice: TRY_WHEN_HOST_ONLINE,
   },
   HostDegraded: {
     label: "Host in trouble",
-    outcome: "stopped: its host was in trouble",
+    outcome: "failed: its host was in trouble",
     advice: TRY_AGAIN,
   },
   HostDropped: {
     label: "Lost by its host",
-    outcome: "stopped: its host lost it",
+    outcome: "failed: its host lost it",
     advice: TRY_AGAIN,
   },
   RateLimited: {
@@ -189,12 +187,12 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   },
   ImageFetchFailed: {
     label: "Download failed",
-    outcome: "did not start: its host could not download what the box needs",
+    outcome: "did not start: its host could not get what the box needs",
     advice: TRY_AGAIN,
   },
   ImageFetchTimedOut: {
-    label: "Download too slow",
-    outcome: "did not start: its host took too long to download what the box needs",
+    label: "Host too slow",
+    outcome: "did not start: its host was not ready in time",
     advice: TRY_AGAIN,
   },
   StorageFailed: {
@@ -204,17 +202,14 @@ const FAILURES: Partial<Record<FailedTurn["reason"], Failure>> = {
   },
   TranscriptGap: {
     label: "Transcript incomplete",
-    outcome: "stopped: a part of its transcript was lost",
+    outcome: "failed: a part of its transcript was lost",
     advice: TRY_AGAIN,
   },
 };
 
 export const turnOutcome = ({ reason }: FailedTurn): string => FAILURES[reason]?.outcome ?? "failed";
 
-export const failureAdvice = ({ reason }: FailedTurn, state: SessionSummary["state"]): string => {
-  const { advice = FIX_THEN_TRY, adviceWithFiles = advice } = FAILURES[reason] ?? {};
-  return state === "Archived" ? advice : adviceWithFiles;
-};
+export const failureAdvice = ({ reason }: FailedTurn): string => FAILURES[reason]?.advice ?? FIX_THEN_TRY;
 
 export const failureLabel = ({ lastTurn, state }: SessionSummary): string | undefined => {
   if (lastTurn.state !== "Failed" || lastTurn.reason === "Cancelled") return undefined;
