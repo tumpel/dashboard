@@ -1,14 +1,5 @@
-import type {
-  Arbiter,
-  Crew,
-  Session,
-  SessionSummary,
-  Subscription,
-  SubscriptionSummary,
-  TumpelApi,
-  WorkReport,
-  WorkTask,
-} from "../api/port";
+import type { Arbiter, Crew, Session, SessionSummary, Subscription, TumpelApi, WorkTask } from "../api/port";
+import { workSummaryOf } from "../crew-work";
 import { failureLabel } from "../turn-failure";
 import { fakeApi, NOW, PERSONAS, problem, SESSIONS, TENANT_ID } from "./harness";
 
@@ -526,23 +517,6 @@ const ASKED = {
   question: PAID_QUESTION,
 };
 
-const progressOf = (report: WorkReport | undefined): SubscriptionSummary["progress"] => {
-  if (report === undefined) return undefined;
-  const count = (state: WorkTask["state"]) => report.tasks.filter((item) => item.state === state).length;
-  return {
-    title: report.title,
-    reportedAt: report.reportedAt,
-    total: report.tasks.length,
-    done: count("Done"),
-    blocked: count("Blocked"),
-  };
-};
-
-const summaryOf = ({ report, ...work }: Subscription): SubscriptionSummary => {
-  const progress = progressOf(report);
-  return progress === undefined ? work : { ...work, progress };
-};
-
 export const answeredTurns: TumpelApi["listOlderTurns"] = async (sessionId) => {
   const at = NOW - 2 * MINUTE;
   const sender = { kind: "Person" as const, principalId: "prn_placeholder01" };
@@ -618,14 +592,10 @@ export const crewApi = ({
             (sessionId === undefined || item.sessionId === sessionId) &&
             (state === undefined || item.state === state),
         )
-        .map(summaryOf),
+        .map(workSummaryOf),
       nextCursor: null,
     }),
-    getSubscription: async (subscriptionId) => {
-      const item = findWork(subscriptionId);
-      const progress = progressOf(item.report);
-      return progress === undefined ? item : { ...item, progress };
-    },
+    getSubscription: async (subscriptionId) => findWork(subscriptionId),
     listEvents: async ({ sessionId, afterEventId = 0 }) =>
       sessionId === ASKED.sessionId && afterEventId < ASKED.eventId
         ? { events: [ASKED], lastEventId: ASKED.eventId }

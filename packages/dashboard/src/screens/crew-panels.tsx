@@ -18,7 +18,8 @@ import { NativeSelect } from "../components/ui/native-select";
 import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink } from "../components/work-item";
 import { useTenantApi } from "../context";
-import { crewKeys, usePauseWork, useWorkItem } from "../crew-queries";
+import { usePauseWork, useWorkItem } from "../crew-queries";
+import { crewKeys } from "../crew-work";
 
 const PAUSE_MESSAGE_LIMIT = 500;
 

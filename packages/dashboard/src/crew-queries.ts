@@ -9,13 +9,11 @@ import {
 } from "@tanstack/react-query";
 import type { CrewPage, Subscription, SubscriptionPage } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
-import { crewKeys, orderOpenWork, staleWorkOf, type WorkState } from "./crew-work.ts";
+import { crewKeys, orderOpenWork, type WorkState } from "./crew-work.ts";
 import { sessionKey } from "./session-list.ts";
 
 const CREW_PAGE_SIZE = 20;
 const WORK_PAGE_SIZE = 10;
-
-export { crewKeys, staleWorkOf };
 
 export const useCrews = (tenantId: string, search: string) => {
   const api = useTenantApi(tenantId);
@@ -62,12 +60,11 @@ export const useOpenWork = (tenantId: string, crewId: string, enabled = true) =>
   };
 };
 
-export const useWorkItem = (tenantId: string, subscriptionId: string, enabled = true) => {
+export const useWorkItem = (tenantId: string, subscriptionId: string | undefined) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: crewKeys.workItem(tenantId, subscriptionId),
-    enabled: enabled && subscriptionId !== "",
-    queryFn: () => api.getSubscription(subscriptionId),
+    queryFn: subscriptionId === undefined ? skipToken : () => api.getSubscription(subscriptionId),
   });
 };
 

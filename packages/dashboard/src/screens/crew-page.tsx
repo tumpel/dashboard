@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, CircleXIcon, PanelRightOpenIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type Ref, useId, useRef, useState } from "react";
 import type { SessionSummary, SubscriptionSummary } from "../api/port";
 import type { Wording } from "../api/wording";
 import { PausedNote } from "../components/crew-work";
@@ -25,7 +25,7 @@ import {
   useWorkItem,
   useWorkSessions,
 } from "../crew-queries";
-import { useCrewTrail } from "../crew-trail";
+import { ANSWER_HASH, useCrewTrail } from "../crew-trail";
 import {
   cannotListByCrew,
   END_REASONS,
@@ -52,7 +52,7 @@ const MORE_HASH = "more";
 const WORK_HASH = "work-";
 
 const linkedWorkId = (hash: string): string | undefined =>
-  hash === "" || hash === ROSTER_HASH || hash === MORE_HASH || hash.startsWith(WORK_HASH) ? undefined : hash;
+  ["", ROSTER_HASH, MORE_HASH, ANSWER_HASH].includes(hash) || hash.startsWith(WORK_HASH) ? undefined : hash;
 
 const NO_CREW_WORK: Wording = {
   title: "Your control plane cannot list a crew's work yet",
@@ -268,40 +268,27 @@ const EndedWorkBody = ({
 };
 
 const WorkCard = ({
+  ref,
   tenantId,
   work,
-  landed,
+  open,
+  onToggle,
   matchedFailed,
 }: {
+  ref?: Ref<HTMLElement>;
   tenantId: string;
   work: SubscriptionSummary;
-  landed: boolean;
+  open: boolean;
+  onToggle: () => void;
   matchedFailed: SessionSummary[];
 }) => {
   const now = useClock();
   const titleId = useId();
-  const card = useRef<HTMLElement>(null);
-  const landedOnce = useRef(false);
   const { subscriptionId, progress } = work;
-  const [choice, setChoice] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (landed) setChoice(null);
-  }, [landed]);
-  useEffect(() => {
-    if (!landed) {
-      landedOnce.current = false;
-      return;
-    }
-    if (landedOnce.current) return;
-    landedOnce.current = true;
-    card.current?.scrollIntoView?.();
-  }, [landed]);
-  const open = choice ?? workStandsOpen(work, landed, matchedFailed.length);
   const title = workTitle(work, now());
   return (
     <article
-      id={subscriptionId}
-      ref={card}
+      ref={ref}
       aria-labelledby={titleId}
       className="relative grid max-w-4xl scroll-mt-2 grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border bg-card p-4 shadow-soft md:p-5 dark:bg-muted/40"
     >
@@ -329,7 +316,7 @@ const WorkCard = ({
             )}
             aria-expanded={open}
             aria-label={`${open ? "Fold" : "Unfold"} ${title}`}
-            onClick={() => setChoice(!open)}
+            onClick={onToggle}
           >
             <ChevronDownIcon className={cn(open && "rotate-180")} aria-hidden />
           </Button>
@@ -381,69 +368,89 @@ const NoWork = ({ tenantId, filter }: { tenantId: string; filter: WorkFilter }) 
   />
 );
 
-const CrewWork = ({ tenantId, crewId, filter }: { tenantId: string; crewId: string; filter: WorkFilter }) => {
-  const navigate = useNavigate();
-  const linkedId = linkedWorkId(useHashDialog().hash);
+interface CrewWorkProps {
+  tenantId: string;
+  crewId: string;
+  filter: WorkFilter;
+}
+
+const WorkCards = ({ tenantId, crewId, filter }: CrewWorkProps) => {
+  const addressedId = linkedWorkId(useHashDialog().hash);
+  const [linkedId, setLinkedId] = useState(addressedId);
+  const [choices, setChoices] = useState<Record<string, boolean>>(
+    addressedId === undefined ? {} : { [addressedId]: true },
+  );
+  if (addressedId !== undefined && addressedId !== linkedId) {
+    setLinkedId(addressedId);
+    setChoices({ ...choices, [addressedId]: true });
+  }
+  const landedId = useRef<string>(undefined);
+  const land = (card: HTMLElement | null) => {
+    if (card === null || landedId.current === linkedId) return;
+    landedId.current = linkedId;
+    card.scrollIntoView();
+  };
   const open = useOpenWork(tenantId, crewId, filter === "Open");
   const ended = useCrewWork(tenantId, crewId, "Ended", filter === "Ended");
   const lists = filter === "Open" ? open.lists : [ended];
   const listKeys = filter === "Open" ? ["Paused", "Active"] : ["Ended"];
   const failed = lists.find((list) => list.isError && list.data === undefined);
   const data = filter === "Open" ? open.data : ended.data;
-  const needsFailedSummary =
-    filter === "Open" && data !== undefined && data.some((item) => item.state === "Active" && item.crewTags.length > 0);
-  const failedSummary = useOpenFailedSessions(tenantId, needsFailedSummary);
-  const listed = linkedId !== undefined && data?.some((item) => item.subscriptionId === linkedId) === true;
-  const fetchLinked = linkedId !== undefined && data !== undefined && !listed;
-  const linked = useWorkItem(tenantId, linkedId ?? "", fetchLinked);
-  const linkedItem =
-    fetchLinked && linked.data !== undefined && linked.data.crewId === crewId ? workSummaryOf(linked.data) : undefined;
-  const otherCrewLink = fetchLinked && linked.data !== undefined && linked.data.crewId !== crewId;
-  const items = data === undefined ? undefined : linkedItem === undefined ? data : [linkedItem, ...data];
-  const body = () => {
-    if (failed !== undefined) {
-      const retry = () => void failed.refetch();
-      if (cannotListByCrew(failed.error)) return <ProblemCard wording={NO_CREW_WORK} onRetry={retry} />;
-      return <ProblemBlock error={failed.error} onRetry={retry} />;
-    }
-    if (items === undefined || (needsFailedSummary && failedSummary.isPending) || (fetchLinked && linked.isPending)) {
-      return <Skeleton className="h-64 w-full" />;
-    }
-    const failedSessions = failedSummary.data?.items ?? [];
-    return (
-      <>
-        {needsFailedSummary && failedSummary.isError && (
-          <ProblemBlock
-            className="max-w-4xl"
-            error={failedSummary.error}
-            onRetry={() => void failedSummary.refetch()}
-          />
-        )}
-        {fetchLinked && linked.isError && (
-          <ProblemBlock className="max-w-4xl" error={linked.error} onRetry={() => void linked.refetch()} />
-        )}
-        {otherCrewLink && <ProblemCard className="max-w-4xl" wording={OTHER_CREW_WORK} />}
-        {items.length === 0 ? (
-          <NoWork tenantId={tenantId} filter={filter} />
-        ) : (
-          <>
-            {items.map((item) => (
+  const failedSummary = useOpenFailedSessions(tenantId, filter === "Open");
+  const linked = useWorkItem(tenantId, linkedId);
+  if (failed !== undefined) {
+    const retry = () => void failed.refetch();
+    if (cannotListByCrew(failed.error)) return <ProblemCard wording={NO_CREW_WORK} onRetry={retry} />;
+    return <ProblemBlock error={failed.error} onRetry={retry} />;
+  }
+  const absent = linkedId !== undefined && data?.some((item) => item.subscriptionId === linkedId) === false;
+  if (data === undefined || (filter === "Open" && !failedSummary.isFetched) || (absent && !linked.isFetched)) {
+    return <Skeleton className="h-64 w-full" />;
+  }
+  const found = absent ? linked.data : undefined;
+  const items = found?.crewId === crewId ? [workSummaryOf(found), ...data] : data;
+  const failedSessions = failedSummary.data?.items ?? [];
+  return (
+    <>
+      {filter === "Open" && failedSummary.isError && (
+        <ProblemBlock className="max-w-4xl" error={failedSummary.error} onRetry={() => void failedSummary.refetch()} />
+      )}
+      {absent && linked.isError && (
+        <ProblemBlock className="max-w-4xl" error={linked.error} onRetry={() => void linked.refetch()} />
+      )}
+      {found !== undefined && found.crewId !== crewId && (
+        <ProblemCard className="max-w-4xl" wording={OTHER_CREW_WORK} />
+      )}
+      {items.length === 0 ? (
+        <NoWork tenantId={tenantId} filter={filter} />
+      ) : (
+        <>
+          {items.map((item) => {
+            const matchedFailed = failedSessionsOf(item, failedSessions);
+            const standsOpen = choices[item.subscriptionId] ?? workStandsOpen(item, matchedFailed.length);
+            return (
               <WorkCard
                 key={item.subscriptionId}
+                ref={item.subscriptionId === linkedId ? land : undefined}
                 tenantId={tenantId}
                 work={item}
-                landed={item.subscriptionId === linkedId}
-                matchedFailed={failedSessionsOf(item, failedSessions)}
+                open={standsOpen}
+                onToggle={() => setChoices({ ...choices, [item.subscriptionId]: !standsOpen })}
+                matchedFailed={matchedFailed}
               />
-            ))}
-            {lists.map((list, index) => (
-              <ListPagination key={listKeys[index]} list={list} />
-            ))}
-          </>
-        )}
-      </>
-    );
-  };
+            );
+          })}
+          {lists.map((list, index) => (
+            <ListPagination key={listKeys[index]} list={list} />
+          ))}
+        </>
+      )}
+    </>
+  );
+};
+
+const CrewWork = ({ tenantId, crewId, filter }: CrewWorkProps) => {
+  const navigate = useNavigate();
   return (
     <>
       <fieldset aria-label="Filter work by state" className="-ml-2.5 flex gap-1 desktop:ml-0">
@@ -459,7 +466,7 @@ const CrewWork = ({ tenantId, crewId, filter }: { tenantId: string; crewId: stri
           </Button>
         ))}
       </fieldset>
-      {body()}
+      <WorkCards key={`${crewId} ${filter}`} tenantId={tenantId} crewId={crewId} filter={filter} />
     </>
   );
 };

@@ -28,13 +28,11 @@ test("orderOpenWork puts paused work first and drops duplicates from active", ()
   );
 });
 
-test("workStandsOpen opens paused work, work with failed sessions, and landed work", () => {
-  assert.equal(workStandsOpen({ state: "Paused" }, false, 0), true);
-  assert.equal(workStandsOpen({ state: "Active" }, false, 1), true);
-  assert.equal(workStandsOpen({ state: "Active" }, true, 0), true);
-  assert.equal(workStandsOpen({ state: "Ended" }, true, 0), true);
-  assert.equal(workStandsOpen({ state: "Active" }, false, 0), false);
-  assert.equal(workStandsOpen({ state: "Ended" }, false, 0), false);
+test("workStandsOpen opens paused work and work with failed sessions", () => {
+  assert.equal(workStandsOpen({ state: "Paused" }, 0), true);
+  assert.equal(workStandsOpen({ state: "Active" }, 1), true);
+  assert.equal(workStandsOpen({ state: "Active" }, 0), false);
+  assert.equal(workStandsOpen({ state: "Ended" }, 0), false);
 });
 
 test("failedSessionsOf matches open work by every crew tag and skips ended or untagged work", () => {

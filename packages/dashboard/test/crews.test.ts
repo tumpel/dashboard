@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, type TestContext, test } from "node:test";
+import type { RouterHistory } from "@tanstack/react-router";
 import type { EventListener, TumpelApi } from "../src/api/port.ts";
 import { fireEvent, renderAppWithClient, screen, unregisterDom, waitFor, within } from "./app.ts";
 import { page } from "./page.ts";
@@ -97,7 +98,7 @@ const open = async (
   path: string,
   answers: Answers,
   live: Partial<Pick<TumpelApi, "followEvents">> = {},
-): Promise<string[]> => {
+): Promise<{ requests: string[]; history: RouterHistory }> => {
   const requests: string[] = [];
   const controlPlane = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -113,7 +114,7 @@ const open = async (
     response.end(JSON.stringify(body));
   });
   await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
-  const { root, client } = renderAppWithClient(
+  const { root, client, history } = renderAppWithClient(
     `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`,
     path,
     undefined,
@@ -126,7 +127,7 @@ const open = async (
     controlPlane.closeAllConnections();
     await new Promise<void>((resolve) => controlPlane.close(() => resolve()));
   });
-  return requests;
+  return { requests, history };
 };
 
 after(() => unregisterDom());
@@ -163,20 +164,23 @@ test("an old crew link opens Open work, and pausing keeps the work on Open work"
   }, WAIT);
 });
 
-test("work without crew tags lists no sessions", async (t) => {
-  const withoutTags = await open(t, "/t/tnt_a/crews/crw_a", {
+test("work without crew tags lists no sessions of its own", async (t) => {
+  const { requests } = await open(t, "/t/tnt_a/crews/crw_a", {
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => [
       200,
       page(url.searchParams.get("state") === "Active" ? [{ ...work, crewTags: [] }] : []),
     ],
+    "GET /v1/sessions": () => [200, page([])],
   });
 
-  await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
-  assert.equal(
-    withoutTags.some((request) => request.startsWith("GET /v1/sessions")),
-    false,
-  );
+  const name = "Work started 3 hr. ago";
+  const article = await screen.findByRole("article", { name }, WAIT);
+  fireEvent.click(within(article).getByRole("button", { name: `Unfold ${name}` }));
+  await within(article).findByRole("button", { name: "Details" }, WAIT);
+  const sessionReads = requests.filter((request) => request.startsWith("GET /v1/sessions?"));
+  assert.equal(sessionReads.length, 1);
+  assert.match(sessionReads[0] ?? "", /failed=true/);
 });
 
 test("one tenant failed read decides open cards, cards read sessions only when open, and ended work shows no cached sessions", async (t) => {
@@ -203,7 +207,7 @@ test("one tenant failed read decides open cards, cards read sessions only when o
     reason: "GoalMet",
     endedAt: "2026-12-30T10:00:00Z",
   };
-  const requests = await open(t, "/t/tnt_a/crews/crw_a", {
+  const { requests } = await open(t, "/t/tnt_a/crews/crw_a", {
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => {
       const state = url.searchParams.get("state");
@@ -262,7 +266,7 @@ test("one tenant failed read decides open cards, cards read sessions only when o
   assert.equal(sessionCalls().length, callsBeforeEnded);
 });
 
-test("when the page failed-sessions read fails, one error with Retry shows above the cards and retrying opens matching work", async (t) => {
+test("when the page failed-sessions read fails, one error with Retry shows above the cards and retrying opens matching work in place", async (t) => {
   const reportedAt = new Date().toISOString();
   const failedWorker = workerSession("ses_fail", "Timed out worker", ["crew:a"], true);
   let failSummary = true;
@@ -317,11 +321,9 @@ test("when the page failed-sessions read fails, one error with Retry shows above
   fireEvent.click(within(alert ?? assert.fail("no alert")).getByRole("button", { name: "Retry" }));
   await waitFor(() => {
     assert.equal(screen.queryByRole("heading", { name: "Failed sessions did not load" }) === null, true);
-    within(screen.getByRole("article", { name: "First work" })).getByRole("button", {
-      name: "Fold First work",
-      expanded: true,
-    });
+    within(firstCard).getByRole("button", { name: "Fold First work", expanded: true });
   }, WAIT);
+  assert.equal(firstCard.isConnected, true);
 });
 
 test("a linked card not on the loaded page is read by id and shown open, including when it has ended", async (t) => {
@@ -356,10 +358,149 @@ test("a linked card not on the loaded page is read by id and shown open, includi
   });
 
   const article = await screen.findByRole("article", { name: "Ended linked work" }, WAIT);
-  assert.equal(article.id, "sub_ended_link");
   within(article).getByRole("button", { name: "Fold Ended linked work", expanded: true });
   within(article).getByText("The goal was met.");
   await within(article).findByText("Shipped task", undefined, WAIT);
+  assert.equal(scrolls, 1);
+});
+
+test("resuming a linked paused card keeps the page in place and the folds of the reader", async (t) => {
+  const paused = { state: "Paused", reason: { kind: "CrewFailing" }, pausedAt: "2026-12-30T10:00:00Z" };
+  const other = { ...work, ...paused, subscriptionId: "sub_b", goal: "Other work", crewTags: ["crew:b"] };
+  let linked: Record<string, unknown> = { ...work, ...paused, goal: "Linked work" };
+  let scrolls = 0;
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {
+    scrolls += 1;
+  };
+  t.after(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+  await open(t, "/t/tnt_a/crews/crw_a#sub_a", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": (url) => [
+      200,
+      page([linked, other].filter(({ state }) => state === url.searchParams.get("state"))),
+    ],
+    "GET /v1/subscriptions/sub_a": () => [200, { ...linked, prompt: "Plan" }],
+    "GET /v1/subscriptions/sub_b": () => [200, { ...other, prompt: "Plan" }],
+    "GET /v1/sessions": () => [200, page([])],
+    "POST /v1/subscriptions/sub_a/resume": () => {
+      linked = { ...work, goal: "Linked work" };
+      return [200, { ...linked, prompt: "Plan" }];
+    },
+  });
+
+  const name = "Work started 3 hr. ago";
+  const linkedCard = (await screen.findByText("Linked work", { selector: "article *" }, WAIT)).closest("article");
+  assert.ok(linkedCard);
+  assert.equal(scrolls, 1);
+  const otherCard = screen.getByText("Other work", { selector: "article *" }).closest("article");
+  assert.ok(otherCard);
+  fireEvent.click(within(otherCard).getByRole("button", { name: "Fold Other work" }));
+
+  fireEvent.click(within(linkedCard).getByRole("button", { name: "Resume" }));
+  await within(linkedCard).findByText("Active", undefined, WAIT);
+  assert.equal(linkedCard.isConnected, true);
+  within(linkedCard).getByRole("heading", { name });
+  within(linkedCard).getByRole("button", { name: "Fold Linked work", expanded: true });
+  within(otherCard).getByRole("button", { name: "Unfold Other work", expanded: false });
+  assert.equal(scrolls, 1);
+
+  fireEvent.click(screen.getByRole("link", { name: /Other work/ }));
+  await within(otherCard).findByRole("button", { name: "Fold Other work", expanded: true }, WAIT);
+  assert.equal(scrolls, 2);
+});
+
+test("a linked card read by id stays in place while Details, Roster and the menu open and close", async (t) => {
+  const ended = { state: "Ended", reason: "GoalMet", endedAt: "2026-12-30T10:00:00Z" };
+  let scrolls = 0;
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {
+    scrolls += 1;
+  };
+  t.after(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+  const { history } = await open(t, "/t/tnt_a/crews/crw_a#sub_a", {
+    "GET /v1/crews/crw_a": () => [200, crew],
+    "GET /v1/subscriptions": () => [200, page([])],
+    "GET /v1/subscriptions/sub_a": () => [200, { ...work, ...ended, goal: "Linked work", prompt: "Plan" }],
+    "GET /v1/sessions": () => [200, page([])],
+  });
+
+  const card = (await screen.findByText("The goal was met.", undefined, WAIT)).closest("article");
+  assert.ok(card);
+  fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+  const details = await screen.findByRole("dialog", { name: "Work" }, WAIT);
+  assert.equal(card.isConnected, true);
+  fireEvent.click(within(details).getByRole("button", { name: "Close" }));
+  await waitFor(() => assert.equal(screen.queryByRole("dialog") === null, true), WAIT);
+  assert.equal(history.location.hash, "");
+  assert.equal(card.isConnected, true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Roster" }));
+  await screen.findByRole("dialog", { name: "Roster" }, WAIT);
+  assert.equal(card.isConnected, true);
+  history.go(-3);
+  await waitFor(() => {
+    assert.equal(screen.queryByRole("dialog") === null, true);
+    assert.equal(history.location.hash, "#sub_a");
+  }, WAIT);
+
+  fireEvent.click(screen.getByRole("link", { name: "More" }));
+  await waitFor(() => assert.equal(history.location.hash, "#more"), WAIT);
+  assert.equal(card.isConnected, true);
+  history.back();
+  await waitFor(() => assert.equal(history.location.hash, "#sub_a"), WAIT);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(card.isConnected, true);
+  assert.equal(scrolls, 1);
+});
+
+test("a linked card without a report stays in place when its work ends", async (t) => {
+  let linked: Record<string, unknown> = { ...work, goal: "Linked work" };
+  let scrolls = 0;
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {
+    scrolls += 1;
+  };
+  t.after(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+  const listener = Promise.withResolvers<EventListener>();
+  await open(
+    t,
+    "/t/tnt_a/crews/crw_a#sub_a",
+    {
+      "GET /v1/crews/crw_a": () => [200, crew],
+      "GET /v1/subscriptions": (url) => [200, page(linked.state === url.searchParams.get("state") ? [linked] : [])],
+      "GET /v1/subscriptions/sub_a": () => [200, { ...linked, prompt: "Plan" }],
+      "GET /v1/sessions": () => [200, page([])],
+    },
+    {
+      followEvents: (events) => {
+        listener.resolve(events);
+        return { setTranscriptFollows: () => undefined, stop: () => undefined };
+      },
+    },
+  );
+
+  const card = await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
+  linked = { ...linked, state: "Ended", reason: "GoalMet", endedAt: "2026-12-30T10:00:00Z" };
+  (await listener.promise).onEvent({
+    event: "SubscriptionEnded",
+    eventId: 1,
+    tenantId: "tnt_a",
+    subscriptionId: "sub_a",
+    sessionId: "ses_a",
+    reason: "GoalMet",
+    createdAt: 1,
+  });
+
+  await within(card).findByText("The goal was met.", undefined, WAIT);
+  assert.equal(card.isConnected, true);
   assert.equal(scrolls, 1);
 });
 
@@ -620,7 +761,7 @@ test("a paused note whose read failed offers a retry and claims no missing answe
     "GET /v1/turns/trn_a/steers": () => [200, page([])],
   };
   const failedRead = { name: "GET /v1/sessions/ses_a/turns" };
-  await open(t, "/t/tnt_a/crews/crw_a?work=Paused", answers);
+  const { requests } = await open(t, "/t/tnt_a/crews/crw_a?work=Paused", answers);
 
   await screen.findByRole("heading", failedRead, WAIT);
   screen.getByText(question);
@@ -632,4 +773,8 @@ test("a paused note whose read failed offers a retry and claims no missing answe
   fireEvent.click(within(failed ?? assert.fail("no error shown")).getByRole("button", { name: "Retry" }));
   await screen.findByRole("button", { name: "Resume without an answer" }, WAIT);
   assert.equal(screen.queryByRole("heading", failedRead), null);
+
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+  await waitFor(() => assert.ok(requests.includes("GET /v1/sessions/ses_a/view")), WAIT);
+  assert.equal(requests.includes("GET /v1/subscriptions/answer"), false);
 });

@@ -11,7 +11,6 @@ import {
   type SubscriptionSummary,
   type TumpelApi,
   type WorkProgress,
-  type WorkReport,
   type WorkTask,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
@@ -32,7 +31,8 @@ export const crewKeys = {
   crewWork: (tenantId: string, crewId: string | undefined) => [tenantId, "work", "crew", crewId] as const,
   workOf: (tenantId: string, crewId: string, state: WorkState) => [tenantId, "work", "crew", crewId, state] as const,
   workItems: (tenantId: string) => [tenantId, "work", "item"] as const,
-  workItem: (tenantId: string, subscriptionId: string) => [tenantId, "work", "item", subscriptionId] as const,
+  workItem: (tenantId: string, subscriptionId: string | undefined) =>
+    [tenantId, "work", "item", subscriptionId] as const,
   workSessions: (tenantId: string) => [tenantId, "workSessions"] as const,
   openFailedSessions: (tenantId: string) => [tenantId, "workSessions", "openFailed"] as const,
   workSessionsOf: (tenantId: string, crewTags: readonly string[]) =>
@@ -73,11 +73,8 @@ export const orderOpenWork = <T extends Pick<SubscriptionSummary, "subscriptionI
   return [...paused, ...active.filter(({ subscriptionId }) => !seen.has(subscriptionId))];
 };
 
-export const workStandsOpen = (
-  work: Pick<SubscriptionSummary, "state">,
-  landed: boolean,
-  failedCount: number,
-): boolean => landed || work.state === "Paused" || failedCount > 0;
+export const workStandsOpen = (work: Pick<SubscriptionSummary, "state">, failedCount: number): boolean =>
+  work.state === "Paused" || failedCount > 0;
 
 export const failedSessionsOf = <T extends Pick<SessionSummary, "tags">>(
   work: Pick<SubscriptionSummary, "state" | "crewTags">,
@@ -87,16 +84,15 @@ export const failedSessionsOf = <T extends Pick<SessionSummary, "tags">>(
   return failedSessions.filter((session) => work.crewTags.every((tag) => session.tags.includes(tag)));
 };
 
-export const progressOfReport = (report: WorkReport): WorkProgress => ({
-  title: report.title,
-  reportedAt: report.reportedAt,
-  total: report.tasks.length,
-  done: report.tasks.filter(({ state }) => state === "Done").length,
-  blocked: report.tasks.filter(({ state }) => state === "Blocked").length,
-});
-
-export const workSummaryOf = (work: Subscription): SubscriptionSummary =>
-  work.report === undefined ? work : { ...work, progress: progressOfReport(work.report) };
+export const workSummaryOf = (work: Subscription): SubscriptionSummary => {
+  if (work.report === undefined) return work;
+  const { title, reportedAt, tasks } = work.report;
+  const count = (state: WorkTask["state"]) => tasks.filter((task) => task.state === state).length;
+  return {
+    ...work,
+    progress: { title, reportedAt, total: tasks.length, done: count("Done"), blocked: count("Blocked") },
+  };
+};
 
 export const foremanLabel =
   (workTitleText: string | undefined) =>
