@@ -1,6 +1,7 @@
 import {
   type InvalidateQueryFilters,
   keepPreviousData,
+  type QueryClient,
   type QueryKey,
   type StaleTimeFunction,
   skipToken,
@@ -31,8 +32,7 @@ import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
 import { useTenantApi } from "./context.tsx";
-import { crewKeys } from "./crew-queries.ts";
-import { type PausedWork, readPause } from "./crew-work.ts";
+import { crewKeys, type PausedWork, readPause, staleWorkOf } from "./crew-work.ts";
 import { followLiveQueries } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
@@ -534,7 +534,7 @@ const staleSession = (tenantId: string, sessionId: string): InvalidateQueryFilte
   predicate: ({ queryKey }) => !isTurnTranscriptKey(queryKey),
 });
 
-const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
+const staleQueriesOf = (queryClient: QueryClient, tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {
   if (isRefusal(event)) {
     return [
       { queryKey: [tenantId, "refusedStarts"] },
@@ -551,6 +551,9 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   if ("sessionId" in event) {
     return [
       { queryKey: crewKeys.workSessions(tenantId) },
+      ...(event.event === "TurnCompleted" || event.event === "TurnFailed"
+        ? staleWorkOf(queryClient, tenantId, event.sessionId)
+        : []),
       staleSession(tenantId, event.sessionId),
       ...("turnId" in event
         ? [
@@ -574,7 +577,7 @@ export const useLiveEvents = (tenantId: string): LiveStatus => {
       queryClient,
       tenantId,
       (listener) => api.followEvents(listener),
-      (event) => staleQueriesOf(tenantId, event),
+      (event) => staleQueriesOf(queryClient, tenantId, event),
       { queryKey: [tenantId] },
       setStatus,
     );

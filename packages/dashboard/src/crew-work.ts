@@ -1,29 +1,135 @@
-import { SubscriptionStateSchema } from "@tumpel/schemas";
+import type { InfiniteData, InvalidateQueryFilters, QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   ApiFailure,
+  type SessionSummary,
+  type Subscription,
   type SubscriptionEndReason,
+  type SubscriptionPage,
   type SubscriptionPauseReason,
+  type SubscriptionState,
   type SubscriptionSummary,
   type TumpelApi,
+  type WorkProgress,
+  type WorkTask,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
-import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
 import { readKeptPage } from "./triggers.ts";
 
-export const WORK_FILTERS = SubscriptionStateSchema.options;
+export const WORK_FILTERS = ["Open", "Ended"] as const;
+export type WorkFilter = (typeof WORK_FILTERS)[number];
+
+export type WorkState = Exclude<SubscriptionState, "Unrecognised">;
+
+export const crewKeys = {
+  crews: (tenantId: string) => [tenantId, "crews"] as const,
+  crew: (tenantId: string, crewId: string | undefined) => [tenantId, "crews", crewId] as const,
+  found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
+  work: (tenantId: string) => [tenantId, "work"] as const,
+  workLists: (tenantId: string) => [tenantId, "work", "crew"] as const,
+  crewWork: (tenantId: string, crewId: string | undefined) => [tenantId, "work", "crew", crewId] as const,
+  workOf: (tenantId: string, crewId: string, state: WorkState) => [tenantId, "work", "crew", crewId, state] as const,
+  workItems: (tenantId: string) => [tenantId, "work", "item"] as const,
+  workItem: (tenantId: string, subscriptionId: string | undefined) =>
+    [tenantId, "work", "item", subscriptionId] as const,
+  workSessions: (tenantId: string) => [tenantId, "workSessions"] as const,
+  openFailedSessions: (tenantId: string) => [tenantId, "workSessions", "openFailed"] as const,
+  workSessionsOf: (tenantId: string, crewTags: readonly string[]) =>
+    [tenantId, "workSessions", "of", crewTags] as const,
+};
+
+export const staleWorkOf = (
+  queryClient: QueryClient,
+  tenantId: string,
+  sessionId: string,
+): InvalidateQueryFilters[] => [
+  ...queryClient
+    .getQueriesData<InfiniteData<SubscriptionPage>>({ queryKey: crewKeys.workLists(tenantId) })
+    .filter(
+      ([, data]) =>
+        data === undefined || data.pages.some((page) => page.items.some((item) => item.sessionId === sessionId)),
+    )
+    .map(([queryKey]): InvalidateQueryFilters => ({ queryKey, exact: true })),
+  ...queryClient
+    .getQueriesData<Subscription>({ queryKey: crewKeys.workItems(tenantId) })
+    .filter(([, data]) => data === undefined || data.sessionId === sessionId)
+    .map(([queryKey]): InvalidateQueryFilters => ({ queryKey, exact: true })),
+];
 
 export const CrewsSearchSchema = z.object({
   search: z.array(z.string()).catch([]).default([]),
-  work: z.array(SubscriptionStateSchema).catch([]).default([]),
+  work: z.array(z.enum(WORK_FILTERS)).catch([]).default([]),
 });
 
-export const workFilterOf = ({ state }: SubscriptionSummary): WorkFilter =>
-  state === "Unrecognised" ? "Active" : state;
+export const workTitle = (work: Pick<SubscriptionSummary, "progress" | "goal" | "createdAt">, now: number): string =>
+  work.progress?.title ?? work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
 
-export const workTitle = (work: SubscriptionSummary, now: number): string =>
-  work.goal ?? `Work started ${relativeTime(work.createdAt, now)}`;
+export const orderOpenWork = <T extends Pick<SubscriptionSummary, "subscriptionId">>(
+  paused: readonly T[],
+  active: readonly T[],
+): T[] => {
+  const seen = new Set(paused.map(({ subscriptionId }) => subscriptionId));
+  return [...paused, ...active.filter(({ subscriptionId }) => !seen.has(subscriptionId))];
+};
+
+export const workStandsOpen = (work: Pick<SubscriptionSummary, "state">, failedCount: number): boolean =>
+  work.state === "Paused" || failedCount > 0;
+
+export const failedSessionsOf = <T extends Pick<SessionSummary, "tags">>(
+  work: Pick<SubscriptionSummary, "state" | "crewTags">,
+  failedSessions: readonly T[],
+): T[] => {
+  if (work.state === "Ended" || work.crewTags.length === 0) return [];
+  return failedSessions.filter((session) => work.crewTags.every((tag) => session.tags.includes(tag)));
+};
+
+export const workSummaryOf = (work: Subscription): SubscriptionSummary => {
+  if (work.report === undefined) return work;
+  const { title, reportedAt, tasks } = work.report;
+  const count = (state: WorkTask["state"]) => tasks.filter((task) => task.state === state).length;
+  return {
+    ...work,
+    progress: { title, reportedAt, total: tasks.length, done: count("Done"), blocked: count("Blocked") },
+  };
+};
+
+export const foremanLabel =
+  (workTitleText: string | undefined) =>
+  (title: string): string => {
+    if (workTitleText === undefined) return `Foreman: ${title}`;
+    const [own, work] = [title.toLowerCase(), workTitleText.toLowerCase()];
+    return work !== "" && (own.includes(work) || work.includes(own)) ? "Open foreman" : `Foreman: ${title}`;
+  };
+
+export const progressParts = ({
+  done,
+  total,
+  blocked,
+}: Pick<WorkProgress, "done" | "total" | "blocked">): { done: string; blocked?: string } => {
+  if (total === 0) return { done: "No tasks yet" };
+  return { done: `${done} of ${total} done`, ...(blocked > 0 && { blocked: `, ${blocked} blocked` }) };
+};
+
+export const progressText = (progress: Pick<WorkProgress, "done" | "total" | "blocked">): string => {
+  const { done, blocked } = progressParts(progress);
+  return blocked === undefined ? done : `${done}${blocked}`;
+};
+
+const TASK_ORDER: readonly WorkTask["state"][] = ["Blocked", "Open", "Unrecognised", "Done"];
+const SHOWN_WITHOUT_FOLD = 5;
+const DONE_SHOWN = 2;
+
+export const orderTasks = (tasks: readonly WorkTask[]): WorkTask[] =>
+  TASK_ORDER.flatMap((state) => tasks.filter((task) => task.state === state));
+
+export const visibleTasks = (tasks: readonly WorkTask[], ended: boolean): { shown: WorkTask[]; hidden: number } => {
+  const waiting = tasks.filter(({ state }) => state !== "Done").length;
+  const folds = tasks.length > SHOWN_WITHOUT_FOLD && tasks.length > waiting + DONE_SHOWN;
+  if (!folds) return { shown: [...tasks], hidden: 0 };
+  const limit = ended ? 0 : waiting + DONE_SHOWN;
+  return { shown: tasks.slice(0, limit), hidden: tasks.length - limit };
+};
 
 export const cannotListByCrew = (error: unknown): boolean => {
   if (!(error instanceof ApiFailure) || error.failure.kind !== "Problem") return false;

@@ -7,33 +7,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type {
-  CrewPage,
-  SessionPage,
-  Subscription,
-  SubscriptionPage,
-  SubscriptionState,
-  SubscriptionSummary,
-} from "./api/port.ts";
+import type { CrewPage, Subscription, SubscriptionPage } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
+import { crewKeys, orderOpenWork, type WorkState } from "./crew-work.ts";
 import { sessionKey } from "./session-list.ts";
 
 const CREW_PAGE_SIZE = 20;
 const WORK_PAGE_SIZE = 10;
-
-export type WorkFilter = Exclude<SubscriptionState, "Unrecognised">;
-
-export const crewKeys = {
-  crews: (tenantId: string) => [tenantId, "crews"] as const,
-  crew: (tenantId: string, crewId: string | undefined) => [tenantId, "crews", crewId] as const,
-  found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
-  work: (tenantId: string) => [tenantId, "work"] as const,
-  crewWork: (tenantId: string, crewId: string | undefined) => [tenantId, "work", "crew", crewId] as const,
-  workOf: (tenantId: string, crewId: string, state: WorkFilter) => [tenantId, "work", "crew", crewId, state] as const,
-  workItem: (tenantId: string, subscriptionId: string) => [tenantId, "work", "item", subscriptionId] as const,
-  workSessions: (tenantId: string) => [tenantId, "workSessions"] as const,
-  workSessionsOf: (tenantId: string, crewTags: readonly string[]) => [tenantId, "workSessions", crewTags] as const,
-};
 
 export const useCrews = (tenantId: string, search: string) => {
   const api = useTenantApi(tenantId);
@@ -56,7 +36,7 @@ export const useCrew = (tenantId: string, crewId: string | undefined) => {
   });
 };
 
-export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter, enabled = true) => {
+export const useCrewWork = (tenantId: string, crewId: string, state: WorkState, enabled = true) => {
   const api = useTenantApi(tenantId);
   return useInfiniteQuery({
     queryKey: crewKeys.workOf(tenantId, crewId, state),
@@ -68,30 +48,40 @@ export const useCrewWork = (tenantId: string, crewId: string, state: WorkFilter,
   });
 };
 
-export const useOpenWork = (tenantId: string, crewId: string) => {
-  const active = useCrewWork(tenantId, crewId, "Active");
-  const noneActive = active.data?.length === 0;
-  const paused = useCrewWork(tenantId, crewId, "Paused", noneActive);
-  return noneActive ? paused : active;
+export const useOpenWork = (tenantId: string, crewId: string, enabled = true) => {
+  const paused = useCrewWork(tenantId, crewId, "Paused", enabled);
+  const active = useCrewWork(tenantId, crewId, "Active", enabled);
+  const lists = [paused, active];
+  return {
+    lists,
+    failed: lists.find((list) => list.isError && list.data === undefined),
+    data: paused.data === undefined || active.data === undefined ? undefined : orderOpenWork(paused.data, active.data),
+    more: lists.some((list) => list.hasNextPage),
+  };
 };
 
-export const useWorkItem = (tenantId: string, subscriptionId: string) => {
+export const useWorkItem = (tenantId: string, subscriptionId: string | undefined) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: crewKeys.workItem(tenantId, subscriptionId),
-    queryFn: () => api.getSubscription(subscriptionId),
+    queryFn: subscriptionId === undefined ? skipToken : () => api.getSubscription(subscriptionId),
   });
 };
 
-export const useWorkSessions = (tenantId: string, { crewTags, sessionId }: SubscriptionSummary) => {
+export const useOpenFailedSessions = (tenantId: string, enabled: boolean) => {
   const api = useTenantApi(tenantId);
-  return useInfiniteQuery({
-    queryKey: crewKeys.workSessionsOf(tenantId, crewTags),
-    initialPageParam: undefined as string | undefined,
-    queryFn: crewTags.length === 0 ? skipToken : ({ pageParam: after }) => api.listSessions({ tag: crewTags, after }),
-    getNextPageParam: (page) => page.nextCursor,
-    select: (data: InfiniteData<SessionPage>) =>
-      data.pages.flatMap((page) => page.items).filter((session) => session.sessionId !== sessionId),
+  return useQuery({
+    queryKey: crewKeys.openFailedSessions(tenantId),
+    enabled,
+    queryFn: () => api.listSessions({ archived: false, failed: true }),
+  });
+};
+
+export const useWorkSessions = (tenantId: string, crewTags: readonly string[], failed: boolean) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({
+    queryKey: [...crewKeys.workSessionsOf(tenantId, crewTags), failed],
+    queryFn: crewTags.length > 0 ? () => api.listSessions({ tag: [...crewTags], archived: false, failed }) : skipToken,
   });
 };
 
