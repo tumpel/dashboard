@@ -484,12 +484,12 @@ const CrewWork = ({ tenantId, crewId, filter }: CrewWorkProps) => {
   const navigate = useNavigate();
   return (
     <>
-      <fieldset aria-label="Filter work by state" className="-ml-2.5 flex gap-1 desktop:ml-0">
+      <fieldset aria-label="Filter work by state" className="flex gap-1">
         {WORK_FILTERS.map((state) => (
           <Button
             key={state}
             size="sm"
-            variant={state === filter ? "secondary" : "ghost"}
+            variant={state === filter ? "selected" : "ghost"}
             aria-pressed={state === filter}
             onClick={() => void navigate({ to: ".", search: (search) => ({ ...search, work: [state] }) })}
           >
