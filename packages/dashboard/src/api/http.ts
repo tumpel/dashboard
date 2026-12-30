@@ -6,6 +6,7 @@ import type { ZodError } from "zod";
 import type { TokenLookup } from "../auth/oauth";
 import { answerWithin, REQUEST_LIMIT_MS } from "./answer-within.ts";
 import { followEvents } from "./event-tab.ts";
+import type { NextPaths } from "./next-contract.ts";
 import {
   ApiFailure,
   type BulkSessionEditOutcome,
@@ -229,7 +230,7 @@ export const createHttpApi = (
   notify: (unrecognised: unknown[]) => void,
 ): TumpelApi => {
   const { settle, settlePage, settlePages, settleEmpty } = settling(notify);
-  const client = createClient<paths>({
+  const client = createClient<paths & NextPaths>({
     baseUrl: apiOrigin,
     fetch: limitedFetch(REQUEST_LIMIT_MS),
   });
@@ -305,6 +306,12 @@ export const createHttpApi = (
         "Sessions_startFromIssue",
         "StartedSessionFromIssueSchema",
         client.POST("/v1/sessions/from-issue", { body }),
+      ),
+    setSessionTitle: (sessionId, title) =>
+      settle(
+        "Sessions_setTitle",
+        "SessionSchema",
+        client.PUT("/v1/sessions/{sessionId}/title", { params: { path: { sessionId } }, body: { title } }),
       ),
     patchSession: (sessionId, body) =>
       settle(

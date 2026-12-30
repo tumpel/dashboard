@@ -1,5 +1,17 @@
 export type Titled<T> = T & { title?: string };
 
+export type TitledTrigger<T> = T & { sessionTitle?: string };
+
+export interface NextPaths {
+  "/v1/sessions/{sessionId}/title": {
+    put: {
+      parameters: { path: { sessionId: string } };
+      requestBody: { content: { "application/json": { title: string } } };
+      responses: { 200: { content: { "application/json": unknown } } };
+    };
+  };
+}
+
 export interface TurnWork {
   startedAt: string;
   endedAt: string;

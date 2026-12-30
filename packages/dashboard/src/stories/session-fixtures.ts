@@ -19,6 +19,7 @@ type SessionApi = Pick<
   TumpelApi,
   | "getSession"
   | "patchSession"
+  | "setSessionTitle"
   | "startSession"
   | "startSessionFromIssue"
   | "stopSession"
@@ -223,6 +224,7 @@ export const sessionFakes = (sessions: PlacedSession[], personas: Persona[], now
   return {
     getSession: async (sessionId) => find(sessionId),
     patchSession: async (sessionId, { boxMemoryMib }) => ({ ...find(sessionId), boxMemoryMib }),
+    setSessionTitle: async (sessionId, title) => ({ ...find(sessionId), title }),
     startSession: async (body) => {
       const base = sessions[0];
       if (base === undefined) throw notFound("session", "ses_new");

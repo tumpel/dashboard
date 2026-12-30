@@ -61,7 +61,15 @@ import type {
   TriggerTestSchema,
 } from "@tumpel/schemas";
 import type { z } from "zod";
-import type { DetailedLine, DetailedPage, Titled, Worked, WorkProgress, WorkReport } from "./next-contract.ts";
+import type {
+  DetailedLine,
+  DetailedPage,
+  Titled,
+  TitledTrigger,
+  Worked,
+  WorkProgress,
+  WorkReport,
+} from "./next-contract.ts";
 
 export type { CompactToolOutcome, TurnWork, WorkProgress, WorkReport, WorkTask } from "./next-contract.ts";
 
@@ -79,10 +87,10 @@ export type HostPatch = z.infer<typeof HostPatchSchema>;
 export type TenantEvent = Exclude<Decoded<"TenantEventSchema">, { event: "Unrecognised" }>;
 export type EventQuery = z.infer<typeof EventQuerySchema>;
 export type EventPage = Decoded<"EventPageSchema">;
-export type Trigger = Decoded<"TriggerSchema">;
+export type Trigger = TitledTrigger<Decoded<"TriggerSchema">>;
 export type TriggerSummary = Decoded<"TriggerSummarySchema">;
-export type TriggerCreate = z.infer<typeof TriggerCreateSchema>;
-export type TriggerPatch = z.infer<typeof TriggerPatchSchema>;
+export type TriggerCreate = TitledTrigger<z.infer<typeof TriggerCreateSchema>>;
+export type TriggerPatch = TitledTrigger<z.infer<typeof TriggerPatchSchema>>;
 export type TriggerSource = Extract<TriggerCreate["source"], { kind: "GitHub" | "Connector" }>;
 export type ConnectorTriggerSource = Extract<TriggerSource, { kind: "Connector" }>;
 export type TriggerEvent = Extract<TriggerSource, { kind: "GitHub" }>["event"];
@@ -315,6 +323,7 @@ export interface TumpelApi {
   getSessionView(sessionId: string): Promise<SessionView>;
   startSession(body: SessionStart): Promise<StartedSession>;
   startSessionFromIssue(body: SessionStartFromIssue): Promise<StartedSessionFromIssue>;
+  setSessionTitle(sessionId: string, title: string): Promise<Session>;
   patchSession(sessionId: string, patch: SessionPatch): Promise<Session>;
   stopSession(sessionId: string, cancelTurn: boolean): Promise<Session>;
   archiveSession(sessionId: string): Promise<Session>;

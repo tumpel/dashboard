@@ -531,10 +531,9 @@ test("a tab attaching after the worker fails hears the failure", async (t) => {
   const lateFailure = Promise.withResolvers<() => void>();
   const ready = Promise.withResolvers<void>();
   const client = new QueryClient();
-  tabs.watchQueries(client, (failure) => {
-    if (failure === null) return ready.resolve();
-    assert.ok(failure.reconnect);
-    lateFailure.resolve(failure.reconnect);
+  tabs.watchQueries(client, ({ state, reconnect }) => {
+    if (state === "Live") ready.resolve();
+    if (reconnect !== undefined) lateFailure.resolve(reconnect);
   });
   const reconnect = await lateFailure.promise;
   assert.equal(tabs.sockets.length, 10);
