@@ -165,11 +165,19 @@ const WORK: Subscription[] = [
 
 const session = (
   sessionId: string,
-  name: string,
+  title: string,
   state: "Queued" | "Running" | "Idle" | "Suspended" | "Stopped" | "Failed" | "Archived",
   age: number,
   repository = "https://github.com/owner/repo-name",
-): PlacedSession => ({ ...SESSION, sessionId, name, state, repository, updatedAt: NOW - age });
+): PlacedSession => ({
+  ...SESSION,
+  sessionId,
+  title,
+  state,
+  repository,
+  spineItem: undefined,
+  updatedAt: NOW - age,
+});
 
 const ASKED = {
   event: "QuestionAsked" as const,

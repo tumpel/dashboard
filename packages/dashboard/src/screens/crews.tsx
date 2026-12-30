@@ -84,8 +84,8 @@ const CrewsList = ({
   const navigate = useNavigate();
   return (
     <>
-      <div className="flex items-center gap-2">
-        <h1 className="flex-1 text-xl font-title">Crews</h1>
+      <div className="flex items-center justify-end gap-2">
+        <h1 className="flex-1 text-xl font-title desktop:hidden">Crews</h1>
         <Button
           variant="secondary"
           nativeButton={false}
