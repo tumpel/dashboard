@@ -164,11 +164,12 @@ export const readKeptEvents = async <K extends TenantEvent["event"]>(
   listEvents: TumpelApi["listEvents"],
   kinds: readonly K[],
   about: { triggerId?: string; sessionId?: string },
+  after = 0,
 ): Promise<EventOf<K>[]> => {
   const isWanted = (event: EventPage["events"][number]): event is EventOf<K> =>
     kinds.some((kind) => kind === event.event);
   const kept: EventOf<K>[] = [];
-  let afterEventId = 0;
+  let afterEventId = after;
   for (;;) {
     const page = await listEvents({ afterEventId, event: [...kinds], ...about }).catch((error: unknown) =>
       cursorKeptAfter(error, afterEventId),

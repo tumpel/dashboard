@@ -319,7 +319,7 @@ export interface TumpelApi {
   archiveSession(sessionId: string): Promise<Session>;
   archiveSessions(sessionIds: readonly string[], cancelled: AbortSignal): Promise<BulkSessionEditOutcome[]>;
   listTurns(sessionId: string, after?: string): Promise<TurnSummary[]>;
-  listOlderTurns(sessionId: string, after: string): Promise<TurnPage>;
+  listOlderTurns(sessionId: string, after?: string): Promise<TurnPage>;
   getTurn(turnId: string): Promise<Turn>;
   sendTurn(sessionId: string, prompt: string): Promise<Turn>;
   steerTurn(turnId: string, prompt: string): Promise<Steer>;

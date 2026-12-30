@@ -1,60 +1,62 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answeredAt, isQuestion, type PausedWork } from "../src/crew-work.ts";
-
-const paused = (reason: PausedWork["reason"]): PausedWork => ({
-  subscriptionId: "sub_a",
-  tenantId: "tnt_a",
-  sessionId: "ses_a",
-  events: ["TurnCompleted"],
-  crewTags: [],
-  expiresAt: "2026-12-31T00:00:00Z",
-  cursorEventId: 0,
-  crewFailuresInARow: 0,
-  deliveryFailuresInARow: 0,
-  createdAt: 0,
-  updatedAt: 0,
-  state: "Paused",
-  reason,
-  pausedAt: new Date(1000).toISOString(),
-});
-const asked = paused({ kind: "ByRequest", message: "Which one stays?" });
-const event = {
-  event: "QuestionAsked" as const,
-  eventId: 1,
-  tenantId: "tnt_a",
-  createdAt: 1000,
-  subscriptionId: "sub_a",
-  sessionId: "ses_a",
-  question: "Which one stays?",
-};
+import type { TurnSummary } from "../src/api/port.ts";
+import { answeredAt, isQuestion } from "../src/crew-work.ts";
+import { readTurnsSince } from "../src/session-view.ts";
 
 test("a pause is a question only when the session itself asked it", () => {
+  const asked = { subscriptionId: "sub_a", reason: { kind: "ByRequest", message: "Which one stays?" } } as const;
+  const event = { subscriptionId: "sub_a", question: "Which one stays?" };
   assert.equal(isQuestion(asked, [event]), true);
   assert.equal(isQuestion(asked, []), false);
   assert.equal(isQuestion(asked, [{ ...event, subscriptionId: "sub_b" }]), false);
-  assert.equal(isQuestion(paused({ kind: "ByRequest", message: "Back on Monday" }), [event]), false);
-  assert.equal(isQuestion(paused({ kind: "CrewFailing" }), [event]), false);
+  assert.equal(isQuestion({ ...asked, reason: { kind: "ByRequest", message: "Back on Monday" } }, [event]), false);
+  assert.equal(isQuestion({ ...asked, reason: { kind: "CrewFailing" } }, [event]), false);
 });
 
-test("a reply counts from a person's turn or a steer after the pause", () => {
-  const turn = (createdAt: number, kind: "Person" | "Subscription") => ({
-    lastTurn: {
-      turnId: "trn_a",
-      tenantId: "tnt_a",
-      sessionId: "ses_a",
-      boxId: "box_a",
-      lineCount: 0,
-      createdAt,
-      updatedAt: createdAt,
-      state: "Running" as const,
-      sender: kind === "Person" ? { kind, principalId: "prn_a" } : { kind, subscriptionId: "sub_a" },
+test("a reply counts from a person's turn or a steer after the pause, also once a later turn runs", () => {
+  const paused = { pausedAt: new Date(1000).toISOString() };
+  const person = { sender: { kind: "Person", principalId: "prn_a" } } as const;
+  const crew = { sender: { kind: "Subscription", subscriptionId: "sub_a" } } as const;
+  assert.equal(answeredAt(paused, [{ ...person, createdAt: 500 }], []), undefined);
+  assert.equal(answeredAt(paused, [{ ...crew, createdAt: 2000 }], []), undefined);
+  assert.equal(answeredAt(paused, [{ ...person, createdAt: 2000 }], []), 2000);
+  assert.equal(
+    answeredAt(
+      paused,
+      [
+        { ...crew, createdAt: 3000 },
+        { ...person, createdAt: 2000 },
+      ],
+      [],
+    ),
+    2000,
+  );
+  assert.equal(answeredAt(paused, [], [{ state: "Pending", createdAt: 3000 }]), 3000);
+  assert.equal(answeredAt(paused, [], [{ state: "TurnEnded", createdAt: 3000 }]), undefined);
+});
+
+test("the turns since a pause include the one that ran through it and read no page before it", async () => {
+  const turn = (turnId: string, createdAt: number, updatedAt: number) =>
+    ({ turnId, createdAt, updatedAt }) as TurnSummary;
+  const pages = [
+    { items: [turn("trn_5", 5000, 5500), turn("trn_4", 4000, 4500)], nextCursor: "4" },
+    { items: [turn("trn_3", 500, 1500), turn("trn_2", 200, 400)], nextCursor: "2" },
+  ];
+  const asked: (string | undefined)[] = [];
+  const turns = await readTurnsSince(
+    {
+      listOlderTurns: async (_sessionId, after) => {
+        asked.push(after);
+        return pages.shift() ?? assert.fail("read a page before the pause");
+      },
     },
-  });
-  const steer = { steerId: "str_a", turnId: "trn_a", prompt: "Yes", createdAt: 3000 };
-  assert.equal(answeredAt(asked, turn(500, "Person"), []), undefined);
-  assert.equal(answeredAt(asked, turn(2000, "Subscription"), []), undefined);
-  assert.equal(answeredAt(asked, turn(2000, "Person"), []), 2000);
-  assert.equal(answeredAt(asked, turn(500, "Subscription"), [{ ...steer, state: "Pending" }]), 3000);
-  assert.equal(answeredAt(asked, turn(500, "Subscription"), [{ ...steer, state: "TurnEnded" }]), undefined);
+    "ses_a",
+    1000,
+  );
+  assert.deepEqual(
+    turns.map(({ turnId }) => turnId),
+    ["trn_5", "trn_4", "trn_3"],
+  );
+  assert.deepEqual(asked, [undefined, "4"]);
 });

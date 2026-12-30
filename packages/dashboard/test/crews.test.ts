@@ -171,3 +171,14 @@ test("choosing who picks keeps a roster that changed after the page loaded", asy
     WAIT,
   );
 });
+
+test("a crew that fails to load keeps the way back to the filtered list", async (t) => {
+  await open(t, "/t/tnt_a/crews/crw_a?search=release", {
+    "GET /v1/crews": () => [200, page([crew])],
+    "GET /v1/crews/crw_a": () => [500, { code: "Unexpected", title: "The crew did not load", detail: "", fix: "" }],
+  });
+
+  await screen.findByRole("button", { name: "Retry" }, WAIT);
+  const back = screen.getByRole("button", { name: "Crews" });
+  assert.equal(back.getAttribute("href"), "/t/tnt_a/crews?search=release");
+});

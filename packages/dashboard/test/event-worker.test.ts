@@ -82,6 +82,10 @@ class Socket extends EventTarget {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
   }
 
+  answerPing(): void {
+    this.dispatchEvent(new MessageEvent("message", { data: "pong" }));
+  }
+
   send(text: string): void {
     const { sessions } = TranscriptFollowSchema.parse(JSON.parse(text));
     this.follows.emit("follow", sessions);
@@ -353,6 +357,7 @@ test("a late token reply is discarded and its tab remains attached", async (t) =
   tabs.attach(slowAuth, { onEvent: (event) => slowTabEvent.resolve(event.eventId), onLost: () => undefined });
   await setImmediate();
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  firstSocket.answerPing();
   firstSocket.close();
   await slow.started.promise;
   t.mock.timers.tick(5_000);
@@ -433,6 +438,7 @@ test("the worker retries on the remaining tab when the token tab closes", async 
   await setImmediate();
 
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  first.answerPing();
   first.close();
   await slow.started.promise;
   tokenTab.dispatchEvent(new Event("pagehide"));

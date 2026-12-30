@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { answeredForeman, crewApi } from "./crew-fixtures";
+import { answeredTurns, crewApi } from "./crew-fixtures";
 import { problem, StoryApp, tenantPath } from "./harness";
 
 const MOBILE = { viewport: { value: "390-844", isRotated: false } };
@@ -28,7 +28,7 @@ export const PausedWork: Story = { args: { path: tenantPath("/crews/crw_docs?wor
 export const PausedWork390Px: Story = { args: PausedWork.args, globals: MOBILE };
 
 export const AnsweredWork: Story = {
-  args: { path: tenantPath("/crews/crw_docs?work=Paused"), api: crewApi({ getSession: answeredForeman }) },
+  args: { path: tenantPath("/crews/crw_docs?work=Paused"), api: crewApi({ listOlderTurns: answeredTurns }) },
 };
 export const AnsweredWork390Px: Story = { args: AnsweredWork.args, globals: MOBILE };
 

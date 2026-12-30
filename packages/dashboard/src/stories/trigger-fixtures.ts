@@ -101,7 +101,7 @@ export const TRIGGERS: Trigger[] = [
       "prs_placeholder01",
       "Checks finished on {{check_suite.head_sha}}. Read the pull request and carry on.",
     ),
-    sessionId: "ses_placeholder01",
+    sessionId: "ses_1",
   },
   connectorTrigger(
     "trg_placeholder05",
@@ -127,7 +127,7 @@ export const TRIGGERS: Trigger[] = [
       },
       "Your question {{data.questionId}} has an answer. Read it and carry on.",
     ),
-    sessionId: "ses_placeholder01",
+    sessionId: "ses_1",
   },
 ];
 
@@ -164,7 +164,7 @@ export const SCHEDULES: Trigger[] = [
       },
       "Check the release pipeline and report anything stuck.",
     ),
-    sessionId: "ses_placeholder01",
+    sessionId: "ses_1",
   },
   {
     ...schedule(
@@ -179,7 +179,7 @@ export const SCHEDULES: Trigger[] = [
       },
       "Take over the release follow-up. Read the linked transcript, then continue the open work.",
     ),
-    handover: { sessionId: "ses_placeholder01" },
+    handover: { sessionId: "ses_1" },
   },
 ];
 

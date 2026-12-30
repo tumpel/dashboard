@@ -58,6 +58,41 @@ const wakeUp = {
   },
 };
 
+const session = {
+  sessionId: "ses_a",
+  tenantId: "tnt_a",
+  boxId: "box_a",
+  title: "Wake the stalled sessions",
+  principalId: "prn_a",
+  hostId: "hst_a",
+  personaId: "prs_a",
+  repository: "https://github.com/owner/repo",
+  origin: { kind: "Prompt" },
+  startedBy: { kind: "Person", principalId: "prn_a" },
+  tags: [],
+  harness: "ClaudeCode",
+  harnessVersion: "2.1.4",
+  state: "Idle",
+  lastTurnId: "trn_a",
+  lastTurnState: "Completed",
+  lastTurnAt: "2026-12-01T12:00:00Z",
+  lastTurn: {
+    turnId: "trn_a",
+    tenantId: "tnt_a",
+    sessionId: "ses_a",
+    boxId: "box_a",
+    prompt: "Restart the stalled sessions.",
+    state: "Completed",
+    lineCount: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  },
+  boxRetention: "Auto",
+  boxMemoryMib: 4096,
+  createdAt: 1,
+  updatedAt: 1,
+};
+
 const refusedWakeUp = {
   event: "TriggerStartRefused",
   eventId: 7,
@@ -90,6 +125,7 @@ before(async () => {
     }
     if (route === "GET /v1/triggers") return reply(200, page([ARMED, wakeUp].map(withoutPrompt)));
     if (route === "GET /v1/triggers/trg_wake") return reply(200, wakeUp);
+    if (route === "GET /v1/sessions/ses_a") return reply(200, session);
     const next = responses[route]?.shift();
     if (next !== undefined) return reply(200, next);
     reply(500, {
@@ -118,6 +154,7 @@ test("a schedules-only list shows next run and last run without loading the data
   root = renderApp(apiOrigin(), "/t/tnt_a/triggers");
 
   assert.equal((await screen.findAllByText("Deleted persona")).length, 2);
+  await screen.findByRole("link", { name: "Wake the stalled sessions" });
   const rowText = (name: string): string | null | undefined =>
     screen.getByRole("link", { name }).closest("tr")?.textContent;
   assert.match(
@@ -126,11 +163,11 @@ test("a schedules-only list shows next run and last run without loading the data
   );
   assert.match(
     rowText("usage-reset-wake-up") ?? "",
-    /0 7 \* \* \*UTCDeleted personaSends a turn to ses_a2026-12-13 07:002026-12-12 07:00/,
+    /0 7 \* \* \*UTCDeleted personaSends a turn to Wake the stalled sessions2026-12-13 07:002026-12-12 07:00/,
   );
   assert.deepEqual(
     requests.filter((request) => /connectors|sessions|events/.test(request)),
-    [],
+    ["GET /v1/sessions/ses_a"],
   );
   root.unmount();
 });

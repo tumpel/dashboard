@@ -2,16 +2,16 @@ import { SubscriptionStateSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import {
   ApiFailure,
-  type SessionSummary,
   type Steer,
   type SubscriptionEndReason,
   type SubscriptionPauseReason,
   type SubscriptionSummary,
+  type TurnSummary,
 } from "./api/port.ts";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
-import type { SessionEvent } from "./smart-subscriptions.ts";
+import type { EventOf } from "./triggers.ts";
 
 export const WORK_FILTERS = SubscriptionStateSchema.options;
 
@@ -50,19 +50,19 @@ const PAUSE_REASONS: Record<Exclude<SubscriptionPauseReason["kind"], "ByRequest"
 
 export type PausedWork = Extract<SubscriptionSummary, { state: "Paused" }>;
 
-export const isQuestion = ({ subscriptionId, reason }: PausedWork, events: readonly SessionEvent[]): boolean =>
+export const isQuestion = (
+  { subscriptionId, reason }: Pick<PausedWork, "subscriptionId" | "reason">,
+  asked: readonly Pick<EventOf<"QuestionAsked">, "subscriptionId" | "question">[],
+): boolean =>
   reason.kind === "ByRequest" &&
-  events.some(
-    (event) =>
-      event.event === "QuestionAsked" && event.subscriptionId === subscriptionId && event.question === reason.message,
-  );
+  asked.some((event) => event.subscriptionId === subscriptionId && event.question === reason.message);
 
 export const answeredAt = (
-  { pausedAt }: PausedWork,
-  { lastTurn }: Pick<SessionSummary, "lastTurn">,
-  steers: readonly Steer[],
+  { pausedAt }: Pick<PausedWork, "pausedAt">,
+  turns: readonly { sender?: TurnSummary["sender"]; createdAt: number }[],
+  steers: readonly Pick<Steer, "state" | "createdAt">[],
 ): number | undefined =>
-  [...(lastTurn.sender?.kind === "Person" ? [lastTurn] : []), ...steers.filter(({ state }) => state !== "TurnEnded")]
+  [...turns.filter(({ sender }) => sender?.kind === "Person"), ...steers.filter(({ state }) => state !== "TurnEnded")]
     .map(({ createdAt }) => createdAt)
     .filter((createdAt) => createdAt > Date.parse(pausedAt))
     .toSorted((left, right) => right - left)[0];

@@ -585,3 +585,85 @@ test("a session opened from a crew leads back to it, and an answer starts in the
   const box = screen.getByRole("textbox", { name: "Send the next prompt" });
   await waitFor(() => assert.equal(document.activeElement, box));
 });
+
+test("a live event and a reconnect read no finished answer and no opened call again", async (t) => {
+  const older = { ...worked, turnId: "trn_older", prompt: "Look at the shop" };
+  const running = { ...turns[0], turnId: "trn_live", prompt: "Paint the shop" };
+  openWorked(t);
+  [older, running].forEach(answerTurn);
+  answers["/v1/sessions/ses_a/view"] = viewOf([running, worked, older], null, {
+    lastTurnId: "trn_live",
+    lastTurn: withoutPrompt(running),
+  });
+  answerTranscript = (query) =>
+    query.get("turnId") === "trn_live" ? transcriptOf("trn_live", Number(query.get("after"))) : readWorked(query);
+  const scrollTo = scrollToTop(t);
+  open("/t/tnt_a/sessions/ses_a");
+  await scrollTo("Look at the shop");
+  await waitFor(() => assert.equal(screen.getAllByText("The shop is mended.").length, 2), { timeout: 10_000 });
+  fireEvent.click(screen.getAllByRole("button", { name: /^Worked/ })[1] as HTMLElement);
+  fireEvent.click(await screen.findByRole("button", { name: /Run the checks/ }));
+  await screen.findByText("error: the first and all that follows");
+
+  const readAgain = async (happen: () => void) => {
+    requests.length = 0;
+    transcriptQueries = [];
+    happen();
+    await waitFor(() => assert.ok(requests.includes("/v1/sessions/ses_a/view")), { timeout: 8_000 });
+    for (let seen = 0; seen !== requests.length; ) {
+      seen = requests.length;
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    return transcriptQueries.filter((read) => !read.startsWith("trn_live"));
+  };
+  assert.deepEqual(
+    await readAgain(() => listener?.onEvent({ event: "TurnStarted", ...eventOf, turnId: "trn_live" })),
+    [],
+  );
+  assert.deepEqual(await readAgain(() => listener?.onReady()), []);
+});
+
+test("an answer stays on the page when its steps cannot be read, and Retry reads them", async (t) => {
+  openWorked(t);
+  await screen.findByText("The shop is mended.", undefined, { timeout: 20_000 });
+  let refuse = true;
+  answerTranscript = (query) => (refuse && query.get("after") === "0" ? { form: 1 } : readWorked(query));
+
+  fireEvent.click(screen.getByRole("button", { name: /^Worked/ }));
+  const retry = await screen.findByRole("button", { name: "Retry" }, { timeout: 10_000 });
+  screen.getByText("The shop is mended.");
+
+  refuse = false;
+  fireEvent.click(retry);
+  await screen.findByText("I look first.", undefined, { timeout: 10_000 });
+  screen.getByText("The shop is mended.");
+});
+
+test("a link to one turn offers no second try of the cancelled turn after it", async (t) => {
+  const last = {
+    ...worked,
+    turnId: "trn_stopped",
+    state: "Failed",
+    reason: "Cancelled",
+    detail: "Stopped.",
+    failedAt: "2026-12-01T12:00:00Z",
+  };
+  openWorked(t);
+  answerTurn(last);
+  answers["/v1/sessions/ses_a/view"] = viewOf([last, ...turns.slice(1)], "before trn_1", {
+    state: "Idle",
+    lastTurnId: "trn_stopped",
+    lastTurn: withoutPrompt(last),
+  });
+  open("/t/tnt_a/sessions/ses_a/turns/trn_worked");
+  await screen.findByText("The shop is mended.", undefined, { timeout: 20_000 });
+  screen.getByText("This is one turn of the session.");
+  assert.equal(screen.queryAllByRole("button", { name: "Try again" }).length, 0);
+});
+
+test("a turn link in the details keeps the way back to the crew", async (t) => {
+  openWorked(t, "?panel=details&crew=crw_a&crewWork=sub_a");
+  const links = await screen.findAllByRole("link", { name: /^Turn 1$/ }, { timeout: 20_000 });
+  const { searchParams } = new URL(links[0]?.getAttribute("href") ?? "", "http://127.0.0.1");
+  assert.deepEqual([searchParams.get("crew"), searchParams.get("crewWork")], ["crw_a", "sub_a"]);
+});
