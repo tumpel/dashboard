@@ -18,10 +18,6 @@ const FAILURES: Partial<Record<FailedTurn["reason"], { outcome: string; advice: 
     advice: "Its files are saved. Send the next prompt to go on from them, or try the same prompt again.",
     label: "Host ran short of memory",
   },
-  Cancelled: {
-    outcome: "was cancelled",
-    advice: "Send the next prompt, or try the same prompt again.",
-  },
 };
 const OTHER_FAILURE = { outcome: "failed", advice: "Fix what it names, then try the same prompt again." };
 

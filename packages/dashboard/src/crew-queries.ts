@@ -30,9 +30,12 @@ export const useCrews = (tenantId: string, search: string) => {
   });
 };
 
-export const useCrew = (tenantId: string, crewId: string) => {
+export const useCrew = (tenantId: string, crewId: string | undefined) => {
   const api = useTenantApi(tenantId);
-  return useQuery({ queryKey: crewKeys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
+  return useQuery({
+    queryKey: crewKeys.crew(tenantId, crewId),
+    queryFn: crewId === undefined ? skipToken : () => api.getCrew(crewId),
+  });
 };
 
 export const useCrewWork = (tenantId: string, crewId: string, state: WorkState, enabled = true) => {

@@ -27,7 +27,6 @@ import type {
   SessionView,
   TenantEvent,
   TriggerSummary,
-  TurnSummary,
 } from "./api/port.ts";
 import { LIVE, type LiveStatus } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
@@ -46,17 +45,9 @@ import {
   sessionListOptions,
   sessionOptions,
 } from "./session-list.ts";
-import { addOlderTurns, mayNeverHaveRun, pauseKey, sessionViewOptions } from "./session-view.ts";
+import { addOlderTurns, pauseKey, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
-import { EMPTY_TRANSCRIPT } from "./transcript.ts";
-import {
-  isTranscriptKey,
-  steersKey,
-  steersOptions,
-  transcriptOptions,
-  turnOptions,
-  turnTranscriptsKey,
-} from "./transcript-queries.ts";
+import { isTurnTranscriptKey, steersKey, turnOptions, turnTranscriptsKey } from "./transcript-queries.ts";
 import { isRefusal, readKeptEvents } from "./triggers.ts";
 
 export const keys = {
@@ -255,30 +246,6 @@ const useWholeList = <T>(
   return { data: rest.isError ? undefined : whole.current, error: rest.error, refetch: rest.refetch };
 };
 
-export const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
-  const api = useTenantApi(tenantId);
-  const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });
-  const steers = useQueries({
-    queries: compact
-      ? turns.map((turn) => ({
-          ...steersOptions(api, tenantId, turn.turnId),
-          ...(turn.state === "Offered" && { enabled: false, initialData: [] }),
-        }))
-      : [],
-  });
-  const transcripts = useQueries({
-    queries: turns.map((turn) => ({
-      ...transcriptOptions(api, tenantId, sessionId, turn.turnId, compact),
-      ...(mayNeverHaveRun(turn) && { enabled: false, initialData: { ...EMPTY_TRANSCRIPT, drained: true } }),
-    })),
-  });
-  return turns.flatMap((_, index) => {
-    const [prompt, transcript] = [prompts[index], transcripts[index]];
-    if (prompt === undefined || transcript === undefined) return [];
-    return [{ prompt, steers: steers[index], transcript }];
-  });
-};
-
 export const useTurn = (tenantId: string, turnId: string) => {
   const api = useTenantApi(tenantId);
   return useQuery({ ...turnOptions(api, tenantId, turnId), staleTime: 0 });
@@ -303,12 +270,12 @@ export const useSessionEvents = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const usePause = (tenantId: string, work: PausedWork, onScreen: boolean) => {
+export const usePause = (tenantId: string, work: PausedWork) => {
   const api = useTenantApi(tenantId);
   const { sessionId, subscriptionId, pausedAt, reason } = work;
   return useQuery({
     queryKey: [...pauseKey(tenantId, sessionId), subscriptionId, pausedAt],
-    queryFn: reason.kind === "ByRequest" && onScreen ? () => readPause(api, work, reason.message) : skipToken,
+    queryFn: reason.kind === "ByRequest" ? () => readPause(api, work, reason.message) : skipToken,
   });
 };
 
@@ -565,7 +532,7 @@ export const useSessionPoints = (
 
 const staleSession = (tenantId: string, sessionId: string): InvalidateQueryFilters => ({
   queryKey: keys.session(tenantId, sessionId),
-  predicate: ({ queryKey }) => !isTranscriptKey(queryKey),
+  predicate: ({ queryKey }) => !isTurnTranscriptKey(queryKey),
 });
 
 const staleQueriesOf = (queryClient: QueryClient, tenantId: string, event: TenantEvent): InvalidateQueryFilters[] => {

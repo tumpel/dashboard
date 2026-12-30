@@ -83,9 +83,12 @@ const transcriptOf = (turnId: string | null, after: number) => ({
   sessionId: "ses_a",
   sessionState: "Running",
   turns: hasOutput && after === 0 ? [{ turnId, lines: [{ lineSeq: 1, text: `Output of ${turnId}` }] }] : [],
-  cursor: hasOutput ? 1 : 0,
+  cursor: hasOutput ? Math.max(1, after) : after,
   finished: (answers[`/v1/turns/${turnId}`] as { state: string }).state === "Completed",
 });
+
+let transcriptQueries: string[] = [];
+let answerTranscript: ((query: URLSearchParams) => object) | undefined;
 
 let controlPlane: Server;
 let root: Root | undefined;
@@ -104,8 +107,13 @@ before(async () => {
       .filter(Boolean)
       .join(" ");
     requests.push(read);
-    const answer = pathname.endsWith("/transcript")
-      ? transcriptOf(turnId, Number(searchParams.get("after")))
+    const isTranscript = pathname.endsWith("/transcript");
+    if (isTranscript) {
+      const full = searchParams.has("full") ? " full" : "";
+      transcriptQueries.push(`${turnId} after ${searchParams.get("after")}${full}`);
+    }
+    const answer = isTranscript
+      ? (answerTranscript?.(searchParams) ?? transcriptOf(turnId, Number(searchParams.get("after"))))
       : await answers[read];
     response.writeHead(answer === undefined ? 404 : 200, { "content-type": "application/json" });
     response.end(JSON.stringify(answer ?? {}));
@@ -136,7 +144,7 @@ const open = (path: string) => {
   return rendered.client;
 };
 
-test("opening a session whose turn just started reads the page's six answers once", async () => {
+test("opening a session whose turn just started reads the page's seven answers once", async () => {
   open("/t/tnt_a/sessions/ses_a");
 
   await screen.findByText("Prompt 20", undefined, { timeout: 20_000 });
@@ -145,6 +153,7 @@ test("opening a session whose turn just started reads the page's six answers onc
     "/v1/personas",
     "/v1/sessions/ses_a/transcript trn_20",
     "/v1/sessions/ses_a/view",
+    "/v1/subscriptions",
     "/v1/turns/trn_20",
     "/v1/turns/trn_20/steers CreatedAscending",
   ]);
@@ -177,13 +186,12 @@ test("the session header links its persona and repository, and shows a deleted p
 
   const persona = await screen.findByRole("link", { name: "foreman" }, { timeout: 20_000 });
   assert.equal(persona.getAttribute("href"), "/t/tnt_a/personas/prs_a");
-  assert.equal(persona.parentElement?.textContent, "Persona foreman");
   const repository = screen.getByRole("link", { name: "owner/repo-name" });
   assert.equal(repository.getAttribute("href"), "https://github.com/owner/repo-name");
 
   answers["/v1/personas"] = page([]);
   open("/t/tnt_a/sessions/ses_a");
-  await screen.findByText("Persona Deleted persona", undefined, { timeout: 20_000 });
+  await screen.findByText("Deleted persona", undefined, { timeout: 20_000 });
 });
 
 const viewOf = (items: object[], nextCursor: string | null, changes: object = {}) => ({
@@ -229,6 +237,7 @@ test("a running turn shows above a full page of waiting and cancelled prompts", 
       "/v1/harnesses",
       "/v1/personas",
       "/v1/sessions/ses_a/view",
+      "/v1/subscriptions",
       "/v1/sessions/ses_a/turns CreatedDescending before trn_21",
       ...turnReads("trn_20"),
       "/v1/sessions/ses_a/transcript trn_20",
@@ -247,7 +256,8 @@ test("a session whose last turn was cancelled without output opens at the turn b
     prompt: "Folded prompt",
     state: "Failed",
     reason: "Cancelled",
-    detail: "Folded into the turn above.",
+    detail: "This prompt joined another turn.",
+    foldedInto: "trn_ran",
     failedAt: "2026-12-01T12:00:00Z",
   };
   const ran = { ...turns[0], turnId: "trn_ran", prompt: "Prompt that ran", state: "Completed" };
@@ -265,13 +275,15 @@ test("a session whose last turn was cancelled without output opens at the turn b
   await screen.findByText("Output of trn_ran", undefined, { timeout: 20_000 });
   await screen.findByText("Folded prompt");
   screen.getByText("Early steer");
-  screen.getByText(/Folded into the turn above/);
+  const joined = screen.getByRole("link", { name: "the turn above" });
+  assert.equal(joined.getAttribute("href"), "/t/tnt_a/sessions/ses_a/turns/trn_ran");
   assert.deepEqual(
     pageRequests(),
     [
       "/v1/harnesses",
       "/v1/personas",
       "/v1/sessions/ses_a/view",
+      "/v1/subscriptions",
       ...turnReads("trn_ran"),
       "/v1/turns/trn_folded",
       "/v1/turns/trn_folded/steers CreatedAscending",
@@ -460,4 +472,237 @@ test("a title typed while earlier ones save stays in the field, also when it rep
   await screen.findByRole("heading", { name: "Third title", level: 1, hidden: true });
   assert.equal(field.isConnected, true);
   assert.equal(field.value, "Second title");
+});
+
+const worked = {
+  ...turns[1],
+  turnId: "trn_worked",
+  prompt: "Mend the shop",
+  work: {
+    startedAt: "2026-12-01T10:00:00Z",
+    endedAt: "2026-12-01T11:55:00Z",
+    toolCalls: 2,
+    failedToolCalls: 1,
+    answerLineSeq: 5,
+  },
+};
+const command = (callId: string, argument: string, description?: string) => ({
+  kind: "ToolCall",
+  tool: "Bash",
+  argument,
+  argumentName: "command",
+  callId,
+  ...(description !== undefined && { description }),
+});
+const workedLines = [
+  { lineSeq: 1, text: "", parts: [{ kind: "Text", text: "I look first." }] },
+  { lineSeq: 2, text: "", parts: [command("call_a", "npm run check", "Run the checks")] },
+  { lineSeq: 4, text: "", parts: [command("call_b", "ls"), command("call_c", "pwd")] },
+  { lineSeq: 5, text: "", parts: [{ kind: "Text", text: "The shop is mended." }] },
+];
+const workedOutcomes = [
+  { callId: "call_a", lineSeq: 3, failed: true, isCut: true, text: "error: the first" },
+  { callId: "call_b", lineSeq: 4, failed: false, isCut: true },
+];
+const fullParts: Record<number, object> = {
+  2: { ...command("call_a", "npm run check", "Run the checks"), input: '{"command":"npm run check\\nnpm test"}' },
+  4: { ...command("call_b", "ls"), input: '{"command":"ls"}' },
+};
+const fullTexts: Record<number, object> = {
+  3: { text: "error: the first and all that follows", isCut: false },
+};
+const readWorked = (query: URLSearchParams) => {
+  const cursor = Number(query.get("after"));
+  const only = query.has("full") ? cursor + 1 : undefined;
+  const isRead = ({ lineSeq }: { lineSeq: number }) => (only === undefined ? lineSeq > cursor : lineSeq === only);
+  const lines = workedLines.filter(isRead).map((line) => {
+    const full = only === undefined ? undefined : fullParts[line.lineSeq];
+    return full === undefined ? line : { ...line, parts: [full] };
+  });
+  const outcomes = workedOutcomes.filter(isRead).map((outcome) => ({
+    ...outcome,
+    ...(only !== undefined && fullTexts[outcome.lineSeq]),
+  }));
+  return {
+    form: "Compact",
+    sessionId: "ses_a",
+    sessionState: "Idle",
+    turns: [{ turnId: "trn_worked", lines, outcomes }],
+    cursor: only ?? 5,
+    finished: only === undefined,
+  };
+};
+const openWorked = (t: TestContext, path = "") => {
+  t.after(() => {
+    answerTranscript = undefined;
+  });
+  answerTranscript = readWorked;
+  transcriptQueries = [];
+  answerTurn(worked);
+  answers["/v1/sessions/ses_a/view"] = viewOf([worked], null, {
+    state: "Idle",
+    lastTurnId: "trn_worked",
+    lastTurn: withoutPrompt(worked),
+  });
+  return open(`/t/tnt_a/sessions/ses_a${path}`);
+};
+
+test("a finished turn reads only its answer, its steps once they open, and a call in full once that opens", async (t) => {
+  openWorked(t);
+  await screen.findByText("The shop is mended.", undefined, { timeout: 20_000 });
+  assert.equal(screen.queryAllByText("I look first.").length, 0);
+  assert.deepEqual(transcriptQueries, ["trn_worked after 4"]);
+
+  const steps = screen.getByRole("button", { name: "Worked 1 h 55 min, 2 tool calls, 1 failed" });
+  fireEvent.click(steps);
+  await screen.findByText("I look first.");
+  screen.getByText("The shop is mended.");
+  screen.getByText("error: the first");
+  assert.deepEqual(transcriptQueries.slice(1), ["trn_worked after 0"]);
+
+  fireEvent.click(screen.getByRole("button", { name: /Run the checks/ }));
+  await screen.findByText("error: the first and all that follows");
+  await screen.findByText(/npm run check\s+npm test/);
+  assert.deepEqual(transcriptQueries.slice(2).sort(), ["trn_worked after 1 full", "trn_worked after 2 full"]);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Bash ?ls$/ }));
+  await screen.findByText("The result is not available here.");
+  assert.deepEqual(transcriptQueries.slice(4), ["trn_worked after 3 full"]);
+  fireEvent.click(screen.getByRole("button", { name: /^Bash ?pwd$/ }));
+  await screen.findByText("No result was reported.");
+
+  fireEvent.click(steps);
+  await waitFor(() => assert.equal(screen.queryAllByText("I look first.").length, 0));
+});
+
+test("a cancelled turn says who stopped it, and says so plainly when nobody is recorded", async () => {
+  const cancelled = { ...worked, state: "Failed", reason: "Cancelled", detail: "By user@example.com." };
+  for (const { cancelledBy, line } of [
+    { cancelledBy: { kind: "Person", principalId: "prn_b" }, line: "Another member stopped this turn" },
+    { cancelledBy: { kind: "Turn", sessionId: "ses_b", turnId: "trn_b" }, line: "swift heron stopped this turn" },
+    { cancelledBy: undefined, line: "This turn was stopped" },
+  ]) {
+    const last = { ...cancelled, failedAt: "2026-12-01T12:00:00Z", cancelledBy };
+    answerTurn(last);
+    answers["/v1/sessions/ses_b"] = { ...session, sessionId: "ses_b", name: "swift heron", lastTurn: turns[0] };
+    answers["/v1/sessions/ses_a/view"] = viewOf([last], null, {
+      state: "Idle",
+      lastTurnId: "trn_worked",
+      lastTurn: withoutPrompt(last),
+    });
+    open("/t/tnt_a/sessions/ses_a");
+
+    await screen.findByText((_, element) => element?.tagName === "SPAN" && element.textContent === line, undefined, {
+      timeout: 20_000,
+    });
+    screen.getByRole("button", { name: "Try again" });
+    assert.equal(screen.queryAllByRole("alert").length, 0);
+    assert.equal(document.body.textContent.includes("user@example.com"), false);
+  }
+});
+
+test("a session opened from a crew leads back to it, and an answer starts in the message box", async (t) => {
+  answers["/v1/crews/crw_a"] = {
+    crewId: "crw_a",
+    tenantId: "tnt_a",
+    name: "Shop crew",
+    foremanPersonaId: "prs_a",
+    members: [{ personaId: "prs_b", description: "Builds" }],
+    picker: { kind: "Foreman" },
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  openWorked(t, "?crew=crw_a&crewWork=sub_a#answer");
+
+  const back = await screen.findByRole("button", { name: "Shop crew" }, { timeout: 20_000 });
+  assert.equal(back.getAttribute("href"), "/t/tnt_a/crews/crw_a#sub_a");
+  const box = screen.getByRole("textbox", { name: "Send the next prompt" });
+  await waitFor(() => assert.equal(document.activeElement, box));
+});
+
+test("a live event, a reconnect and a changed title read no finished answer and no opened call again", async (t) => {
+  const older = { ...worked, turnId: "trn_older", prompt: "Look at the shop" };
+  const running = { ...turns[0], turnId: "trn_live", prompt: "Paint the shop" };
+  openWorked(t);
+  [older, running].forEach(answerTurn);
+  answers["/v1/sessions/ses_a/view"] = viewOf([running, worked, older], null, {
+    lastTurnId: "trn_live",
+    lastTurn: withoutPrompt(running),
+  });
+  answerTranscript = (query) =>
+    query.get("turnId") === "trn_live" ? transcriptOf("trn_live", Number(query.get("after"))) : readWorked(query);
+  const scrollTo = scrollToTop(t);
+  const client = open("/t/tnt_a/sessions/ses_a");
+  await scrollTo("Look at the shop");
+  await waitFor(() => assert.equal(screen.getAllByText("The shop is mended.").length, 2), { timeout: 10_000 });
+  fireEvent.click(screen.getAllByRole("button", { name: /^Worked/ })[1] as HTMLElement);
+  fireEvent.click(await screen.findByRole("button", { name: /Run the checks/ }));
+  await screen.findByText("error: the first and all that follows");
+
+  const readAgain = async (happen: () => void) => {
+    requests.length = 0;
+    transcriptQueries = [];
+    happen();
+    await waitFor(() => assert.ok(requests.includes("/v1/sessions/ses_a/view")), { timeout: 8_000 });
+    for (let seen = 0; seen !== requests.length; ) {
+      seen = requests.length;
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    return transcriptQueries.filter((read) => !read.startsWith("trn_live"));
+  };
+  assert.deepEqual(
+    await readAgain(() => listener?.onEvent({ event: "TurnStarted", ...eventOf, turnId: "trn_live" })),
+    [],
+  );
+  assert.deepEqual(await readAgain(() => listener?.onReady()), []);
+  assert.deepEqual(
+    await readAgain(() => void client.invalidateQueries({ queryKey: sessionKey("tnt_a", "ses_a") })),
+    [],
+  );
+});
+
+test("an answer stays on the page when its steps cannot be read, and Retry reads them", async (t) => {
+  openWorked(t);
+  await screen.findByText("The shop is mended.", undefined, { timeout: 20_000 });
+  let refuse = true;
+  answerTranscript = (query) => (refuse && query.get("after") === "0" ? { form: 1 } : readWorked(query));
+
+  fireEvent.click(screen.getByRole("button", { name: /^Worked/ }));
+  const retry = await screen.findByRole("button", { name: "Retry" }, { timeout: 10_000 });
+  screen.getByText("The shop is mended.");
+
+  refuse = false;
+  fireEvent.click(retry);
+  await screen.findByText("I look first.", undefined, { timeout: 10_000 });
+  screen.getByText("The shop is mended.");
+});
+
+test("a link to one turn offers no second try of the cancelled turn after it", async (t) => {
+  const last = {
+    ...worked,
+    turnId: "trn_stopped",
+    state: "Failed",
+    reason: "Cancelled",
+    detail: "Stopped.",
+    failedAt: "2026-12-01T12:00:00Z",
+  };
+  openWorked(t);
+  answerTurn(last);
+  answers["/v1/sessions/ses_a/view"] = viewOf([last, ...turns.slice(1)], "before trn_1", {
+    state: "Idle",
+    lastTurnId: "trn_stopped",
+    lastTurn: withoutPrompt(last),
+  });
+  open("/t/tnt_a/sessions/ses_a/turns/trn_worked");
+  await screen.findByText("The shop is mended.", undefined, { timeout: 20_000 });
+  screen.getByText("This is one turn of the session.");
+  assert.equal(screen.queryAllByRole("button", { name: "Try again" }).length, 0);
+});
+
+test("a turn link in the details keeps the way back to the crew", async (t) => {
+  const client = openWorked(t, "?panel=details&crew=crw_a&crewWork=sub_a");
+  const links = await screen.findAllByRole("link", { name: /^Turn 1$/ }, { timeout: 20_000 });
+  const { searchParams } = new URL(links[0]?.getAttribute("href") ?? "", "http://127.0.0.1");
+  assert.deepEqual([searchParams.get("crew"), searchParams.get("crewWork")], ["crw_a", "sub_a"]);
+  await waitFor(() => assert.equal(client.isFetching(), 0), { timeout: 10_000 });
 });

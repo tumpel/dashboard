@@ -169,11 +169,8 @@ const compactHarness = {
   goals: false,
 };
 
-const pricedSession = { ...session("ses_priced", "keen finch", "Idle", 7), harness: "Codex" };
-
 let controlPlane: Server;
 let heldTranscript: { turnId: string; until: Promise<void> } | undefined;
-let pricedTranscript: { lines: { lineSeq: number; costMicroUsd: number }[]; finished: boolean };
 let root: Root | undefined;
 let listedSessions = [suspendedSession];
 let queuedArchiveState = "Archived";
@@ -311,24 +308,6 @@ before(async () => {
       const nextCursor = end < listedSessions.length ? `1:${end}` : null;
       return reply(200, { items: listedSessions.slice(start, end), nextCursor });
     }
-    if (url.pathname === "/v1/sessions/ses_priced/transcript") {
-      const after = Number(url.searchParams.get("after"));
-      const lines = pricedTranscript.lines
-        .filter(({ lineSeq }) => lineSeq > after)
-        .map(({ lineSeq, costMicroUsd }) => ({
-          lineSeq,
-          text: "[result]",
-          parts: [{ kind: "Report", text: "[result]", usage: { costMicroUsd } }],
-        }));
-      return reply(200, {
-        form: "Compact",
-        sessionId: "ses_priced",
-        sessionState: "Idle",
-        turns: lines.length === 0 ? [] : [{ turnId: "trn_ses_priced", lines }],
-        cursor: lines.at(-1)?.lineSeq ?? after,
-        finished: pricedTranscript.finished,
-      });
-    }
     if (url.pathname === "/v1/sessions/ses_build/transcript") {
       if (url.searchParams.has("compact")) {
         return reply(422, {
@@ -392,7 +371,6 @@ before(async () => {
       unknownReasonSession.lastTurn,
       evictedSession.lastTurn,
       buildSession.lastTurn,
-      pricedSession.lastTurn,
     ];
     const viewed = [
       suspendedSession,
@@ -401,7 +379,6 @@ before(async () => {
       unknownReasonSession,
       evictedSession,
       buildSession,
-      pricedSession,
     ].find(({ sessionId }) => url.pathname === `/v1/sessions/${sessionId}/view`);
     if (viewed !== undefined) {
       const latest = withoutPrompt(viewed.lastTurn);
@@ -912,34 +889,6 @@ test("a link to an older turn keeps loading while only the newest turn is ready"
 
   release.resolve();
   await screen.findByText("Read this prompt from the turn.", undefined, { timeout: 10_000 });
-});
-
-test("a completed turn shows only its time until the last read of its transcript, then its whole cost", async () => {
-  root?.unmount();
-  document.body.innerHTML = "";
-  pricedTranscript = { lines: [{ lineSeq: 1, costMicroUsd: 300_000 }], finished: false };
-  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/sessions/ses_priced");
-  root = rendered.root;
-  const transcript = turnTranscriptsKey("tnt_a", "ses_priced", "trn_ses_priced");
-  await waitFor(
-    () => {
-      const [read] = rendered.client.getQueriesData<TranscriptView>({ queryKey: transcript });
-      assert.equal(read?.[1]?.drained, true);
-    },
-    { timeout: 10_000 },
-  );
-  await screen.findByText("Turn 1 finished in 0 s.", undefined, { timeout: 10_000 });
-
-  pricedTranscript = {
-    lines: [
-      { lineSeq: 1, costMicroUsd: 300_000 },
-      { lineSeq: 2, costMicroUsd: 120_000 },
-    ],
-    finished: true,
-  };
-  await rendered.client.invalidateQueries({ queryKey: transcript });
-  await screen.findByText("Turn 1 finished in 0 s. $0.42", undefined, { timeout: 10_000 });
 });
 
 test("stop and archive follow the response when a queued start began before confirmation", async () => {

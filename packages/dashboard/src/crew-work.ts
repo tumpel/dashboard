@@ -25,7 +25,7 @@ export type WorkState = Exclude<SubscriptionState, "Unrecognised">;
 
 export const crewKeys = {
   crews: (tenantId: string) => [tenantId, "crews"] as const,
-  crew: (tenantId: string, crewId: string) => [tenantId, "crews", crewId] as const,
+  crew: (tenantId: string, crewId: string | undefined) => [tenantId, "crews", crewId] as const,
   found: (tenantId: string, search: string) => [tenantId, "crews", "search", search] as const,
   work: (tenantId: string) => [tenantId, "work"] as const,
   workLists: (tenantId: string) => [tenantId, "work", "crew"] as const,

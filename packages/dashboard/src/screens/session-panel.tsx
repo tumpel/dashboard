@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { SessionSummary, SessionView, Subscription, TriggerSummary } from "../api/port";
 import { UNRECOGNISED_LABEL } from "../api/wording";
 import { HARNESS_LABELS } from "../catalog";
+import { PausedNote } from "../components/crew-work";
 import { Facts } from "../components/facts";
 import { Nothing, Row, Rows } from "../components/panel-rows";
 import { ProblemBlock } from "../components/problem-block";
@@ -12,12 +13,15 @@ import { SessionTitleSection } from "../components/session-title";
 import { StartedBy } from "../components/started-by";
 import { StateLabel } from "../components/state-label";
 import { SnapshotOutcomeBadge } from "../components/status-badge";
+import { TIGHT_LINKS } from "../components/tight-links";
 import { Button } from "../components/ui/button";
 import { useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLink, workItemsOf } from "../components/work-item";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
-import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
+import { useCrewTrail } from "../crew-trail";
+import { formatMib, relativeTime, sessionHostId, sessionLabel, takesPrompts } from "../fleet";
 import {
   useCredentialHandovers,
   useSessionEvents,
@@ -54,17 +58,28 @@ const imageText = (image: NonNullable<SessionSummary["lastTurnImage"]>): string 
   return `Base image ${shortDigest(image.baseImageDigest)} with harness layer ${shortDigest(image.harnessLayerDigest)}`;
 };
 
-const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: SessionSummary; now: number }) => {
+interface StatusProps {
+  tenantId: string;
+  session: SessionSummary;
+  now: number;
+}
+
+const StatusFacts = ({ tenantId, session, now, crewId }: StatusProps & { crewId?: string }) => {
+  const items = workItemsOf(session);
   const hostId = sessionHostId(session);
   const { harness, harnessVersion, lastTurnImage, prebuildLayer } = session;
   return (
-    <>
+    <div className={TIGHT_LINKS}>
       <Facts
         facts={{
           State: <StateLabel state={session.state} />,
+          ...(items.length > 0 && {
+            "Work item": items.map((address) => <WorkItemLink key={address} address={address} />),
+          }),
           "Last activity": relativeTime(session.updatedAt, now),
           Started: relativeTime(session.createdAt, now),
           "Started by": <StartedBy tenantId={tenantId} startedBy={session.startedBy} />,
+          ...(crewId !== undefined && { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
           Repository: <RepositoryLink repository={session.repository} />,
           Persona: <PersonaLink tenantId={tenantId} personaId={session.personaId} />,
           Harness: (
@@ -81,19 +96,24 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
       {prebuildLayer !== undefined && (
         <SessionPrebuildNote tenantId={tenantId} repository={session.repository} layer={prebuildLayer} />
       )}
-    </>
+    </div>
   );
 };
+
+const StatusFromSession = ({ startedBy, ...status }: StatusProps & { startedBy: string }) => (
+  <StatusFacts {...status} crewId={useSessionSubscription(status.tenantId, startedBy).data?.crewId} />
+);
 
 const WaitingNote = ({ tenantId, sessionId }: Pick<SessionSummary, "tenantId" | "sessionId">) => {
   const navigate = useNavigate();
   const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const trail = useCrewTrail();
   const { scrollToEnd } = useMessageScroller();
   const showPrompt = () => {
     void navigate({
       to: "/t/$tenantId/sessions/$sessionId",
       params: { tenantId, sessionId },
-      search: ({ compact }) => ({ ...filters, compact, panel: [] }),
+      search: ({ compact }) => ({ ...filters, ...trail, compact, panel: [] }),
     });
     scrollToEnd();
   };
@@ -229,13 +249,14 @@ export const SessionPanel = ({
   const handovers = useCredentialHandovers(tenantId, view);
   const stopFailures = useStopFailures(tenantId, view);
   const filters = useSearch({ from: "/t/$tenantId/sessions" });
+  const trail = useCrewTrail();
   const turnLink = (turnId: string): ReactNode => {
     const newer = turns.data?.findIndex((turn) => turn.turnId === turnId) ?? -1;
     return (
       <Link
         to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
         params={{ tenantId, sessionId: session.sessionId, turnId }}
-        search={({ compact }) => ({ ...filters, compact, panel: [] })}
+        search={({ compact }) => ({ ...filters, ...trail, compact, panel: [] })}
         className={TEXT_LINK}
       >
         {turns.data === undefined || newer === -1 ? "Turn" : `Turn ${turns.data.length - newer}`}
@@ -244,8 +265,15 @@ export const SessionPanel = ({
   };
   return (
     <RightPanel title={sessionLabel(session)} onClose={onClose}>
+      {subscription.data?.state === "Paused" && takesPrompts(session) && (
+        <PausedNote className="mt-2" tenantId={tenantId} work={subscription.data} />
+      )}
       <ReadSection title="Status" description="What the session is doing and where it runs.">
-        <StatusFacts tenantId={tenantId} session={session} now={now} />
+        {session.startedBy.kind === "Turn" ? (
+          <StatusFromSession tenantId={tenantId} session={session} now={now} startedBy={session.startedBy.sessionId} />
+        ) : (
+          <StatusFacts tenantId={tenantId} session={session} now={now} />
+        )}
       </ReadSection>
       <SessionTitleSection tenantId={tenantId} session={session} />
       {smartSubscription !== undefined && (

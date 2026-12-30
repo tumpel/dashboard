@@ -131,23 +131,6 @@ const open = async (
 
 after(() => unregisterDom());
 
-let inView = true;
-const reports = new Set<() => void>();
-globalThis.IntersectionObserver = class extends IntersectionObserver {
-  readonly #report: () => void;
-  constructor(report: IntersectionObserverCallback) {
-    super(report);
-    this.#report = () => report([{ isIntersecting: inView } as IntersectionObserverEntry], this);
-  }
-  override observe(): void {
-    reports.add(this.#report);
-    queueMicrotask(this.#report);
-  }
-  override disconnect(): void {
-    reports.delete(this.#report);
-  }
-};
-
 test("an old crew link opens Open work, and pausing keeps the work on Open work", async (t) => {
   const goal = "Every release issue is closed.";
   let stored: Record<string, unknown> = { ...work, goal };
@@ -615,11 +598,7 @@ test("a crew that fails to load keeps the way back to the filtered list", async 
   assert.equal(back.getAttribute("href"), "/t/tnt_a/crews?search=release");
 });
 
-test("a paused note reads once it is on screen, and a failed read offers a retry and claims no missing answer", async (t) => {
-  inView = false;
-  t.after(() => {
-    inView = true;
-  });
+test("a paused note whose read failed offers a retry and claims no missing answer", async (t) => {
   const question = "Which issue goes first?";
   const pausedAt = "2026-12-01T12:00:00Z";
   const ids = { tenantId: "tnt_a", sessionId: "ses_a" };
@@ -641,12 +620,8 @@ test("a paused note reads once it is on screen, and a failed read offers a retry
     "GET /v1/turns/trn_a/steers": () => [200, page([])],
   };
   const failedRead = { name: "GET /v1/sessions/ses_a/turns" };
-  const requests = await open(t, "/t/tnt_a/crews/crw_a?work=Paused", answers);
+  await open(t, "/t/tnt_a/crews/crw_a?work=Paused", answers);
 
-  await screen.findByRole("article", { name: "Work started 3 hr. ago" }, WAIT);
-  assert.equal(requests.includes("GET /v1/events"), false);
-  inView = true;
-  for (const report of reports) report();
   await screen.findByRole("heading", failedRead, WAIT);
   screen.getByText(question);
   screen.getByRole("button", { name: "Resume" });

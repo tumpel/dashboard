@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { PlayIcon } from "lucide-react";
-import { useCallback, useState } from "react";
 import { problemCode } from "../api/port";
 import { useClock } from "../context";
 import { useResumeWork } from "../crew-queries";
@@ -36,17 +35,6 @@ export const ForemanLink = ({
   );
 };
 
-const useOnScreen = () => {
-  const [onScreen, setOnScreen] = useState(false);
-  const watch = useCallback((element: HTMLElement | null) => {
-    if (element === null) return;
-    const observer = new IntersectionObserver((entries) => setOnScreen(entries.at(-1)?.isIntersecting === true));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return { onScreen, watch };
-};
-
 const QUESTION_WORDING = {
   Unanswered: { title: "The crew waits for you", resume: "Resume without an answer" },
   Unknown: { title: "The crew asked you a question", resume: "Resume" },
@@ -64,17 +52,14 @@ export const PausedNote = ({
   const now = useClock();
   const trail = useCrewTrail(work.subscriptionId);
   const resume = useResumeWork(tenantId, work.subscriptionId);
-  const { onScreen, watch } = useOnScreen();
-  const pause = usePause(tenantId, work, onScreen);
-  if (work.reason.kind === "ByRequest" && pause.isPending)
-    return <Skeleton ref={watch} className={cn("h-32 w-full", className)} />;
+  const pause = usePause(tenantId, work);
+  if (work.reason.kind === "ByRequest" && pause.isPending) return <Skeleton className={cn("h-32 w-full", className)} />;
   const read = pause.isError ? undefined : pause.data;
   const answered = read?.kind === "Answered" ? read : undefined;
   const question = read?.kind === "Unanswered" || read?.kind === "Unknown" ? QUESTION_WORDING[read.kind] : undefined;
   const { title, detail } = pauseWording(work.reason);
   return (
     <Alert
-      ref={watch}
       className={cn(
         "gap-1 border-transparent bg-[color-mix(in_srgb,var(--fabric-warn)_10%,var(--fabric-surface))] px-3.5 py-3",
         className,
