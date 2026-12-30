@@ -28,6 +28,7 @@ const SessionActionDialog = ({
   title,
   body,
   actionLabel,
+  cancelLabel = "Cancel",
   pendingLabel,
   run,
   toast,
@@ -40,6 +41,7 @@ const SessionActionDialog = ({
   title: string;
   body: ReactNode;
   actionLabel: string;
+  cancelLabel?: string;
   pendingLabel: string;
   run: () => Promise<Session>;
   toast: string;
@@ -68,7 +70,7 @@ const SessionActionDialog = ({
       onClose={onClose}
       title={title}
       description={queued ? <p>{QUEUED_BODY}</p> : body}
-      cancelLabel="Cancel"
+      cancelLabel={cancelLabel}
       confirmLabel={actionLabel}
       pendingLabel={pendingLabel}
       destructive
@@ -116,6 +118,7 @@ export const SessionActionDialogs = ({
           </>
         }
         actionLabel={running ? "Cancel turn and stop" : "Stop session"}
+        cancelLabel={running ? "Keep running" : "Cancel"}
         pendingLabel="Stopping..."
         run={() => api.stopSession(sessionId, running)}
         toast="Stopping. Tumpel takes the last snapshot, then removes the box."

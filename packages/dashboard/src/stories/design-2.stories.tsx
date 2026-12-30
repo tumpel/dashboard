@@ -37,11 +37,18 @@ export const OldSession = page("/sessions/ses_old");
 export const WeakTitle = page("/sessions/ses_weak");
 export const LostConnection = page("/sessions/ses_dates", { overrides: { followEvents: loseConnection(1_000) } });
 export const Details = page("/sessions/ses_dates?panel=details");
+export const PausedForeman = page("/sessions/ses_foreman_paid");
+export const AnswerTheForeman = page("/sessions/ses_foreman_paid?crew=crw_shop&crewWork=sub_paid#answer");
+export const FromACrew = page("/sessions/ses_dates?crew=crw_shop&crewWork=sub_release");
+export const OnlyCommands = page("/sessions/ses_slips/turns/trn_ses_slips_0");
+export const FoldedPrompt = page("/sessions/ses_slips");
+export const OutOfMemory = page("/sessions/ses_guide_a");
 export const PausedDetails = page("/sessions/ses_foreman_paid?panel=details");
 export const Crews = page("/crews");
 export const BusyCrew = page("/crews/crw_shop");
 export const BusyCrewWithoutReports = page("/crews/crw_shop", { withReports: false });
 export const CrewsWithoutReports = page("/crews", { withReports: false });
+export const OneWork = page("/crews/crw_shop#sub_sizes");
 export const FailingCrew = page("/crews/crw_docs");
 export const CrewWithoutWork = page("/crews/crw_deps");
 export const EndedWork = page("/crews/crw_shop?work=Ended");
@@ -51,6 +58,17 @@ export const WorkDetails = page("/crews/crw_shop#work-sub_release");
 export const LongBrief = page("/sessions/ses_coupon/turns/trn_ses_coupon_0");
 
 const open = async (name: RegExp) => userEvent.click(await within(document.body).findByRole("button", { name }));
+
+export const OpenCommands: Story = { ...OnlyCommands, play: () => open(/^Worked 16 min/) };
+
+export const Answered: Story = {
+  ...AnswerTheForeman,
+  play: async () => {
+    const page = within(document.body);
+    await userEvent.type(await page.findByLabelText(/prompt$/), "Show me the list first.");
+    await open(/^Send$/);
+  },
+};
 
 export const OpenSteps: Story = { ...LongBrief, play: () => open(/^Worked .* 3 failed/) };
 

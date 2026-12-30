@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { CircleXIcon, PanelRightOpenIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { ChevronDownIcon, CircleXIcon, PanelRightOpenIcon } from "lucide-react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { SessionSummary, SubscriptionSummary } from "../api/port";
 import type { Wording } from "../api/wording";
 import { PausedNote } from "../components/crew-work";
@@ -18,6 +18,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink } from "../components/work-item";
 import { useClock } from "../context";
 import { useCrew, useCrewWork, useOpenWork, useWorkSessions } from "../crew-queries";
+import { useCrewTrail } from "../crew-trail";
 import { cannotListByCrew, END_REASONS, WORK_FILTERS, type WorkFilter, workTitle } from "../crew-work";
 import { failureLabel, relativeTime, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
@@ -52,8 +53,15 @@ const endLabel = (work: SubscriptionSummary, now: number): string =>
     : `Ends ${relativeTime(Date.parse(work.expiresAt), now)}`;
 
 const SESSIONS_SHOWN = 5;
+const MOVES = ["pointerdown", "wheel", "touchmove", "keydown"] as const;
 
-const FailedSessions = ({ tenantId, sessions }: { tenantId: string; sessions: SessionSummary[] }) => {
+interface SessionsOfWork {
+  tenantId: string;
+  subscriptionId: string;
+  sessions: SessionSummary[];
+}
+
+const FailedSessions = ({ tenantId, subscriptionId, sessions }: SessionsOfWork) => {
   const now = useClock();
   return (
     <ul className="grid grid-cols-[minmax(0,1fr)] gap-1 rounded-md bg-destructive/6 px-3 py-2 text-sm">
@@ -61,7 +69,7 @@ const FailedSessions = ({ tenantId, sessions }: { tenantId: string; sessions: Se
         <li key={session.sessionId} className="flex min-w-0 gap-2">
           <CircleXIcon className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
           <span className="min-w-0 text-pretty wrap-anywhere max-sm:[&_a]:-my-3">
-            <SessionNameLink tenantId={tenantId} sessionId={session.sessionId} />{" "}
+            <SessionNameLink tenantId={tenantId} sessionId={session.sessionId} subscriptionId={subscriptionId} />{" "}
             <span className="text-destructive">{failureLabel(session).toLowerCase()}</span>{" "}
             <span className="text-xs text-faint">{relativeTime(session.updatedAt, now())}</span>
           </span>
@@ -71,8 +79,9 @@ const FailedSessions = ({ tenantId, sessions }: { tenantId: string; sessions: Se
   );
 };
 
-const OpenSessions = ({ tenantId, sessions }: { tenantId: string; sessions: SessionSummary[] }) => {
+const OpenSessions = ({ tenantId, subscriptionId, sessions }: SessionsOfWork) => {
   const now = useClock();
+  const trail = useCrewTrail(subscriptionId);
   return (
     <section className="grid grid-cols-[minmax(0,1fr)]">
       <h4 className="text-xs font-medium text-muted-foreground">Open sessions</h4>
@@ -82,6 +91,7 @@ const OpenSessions = ({ tenantId, sessions }: { tenantId: string; sessions: Sess
             <Link
               to="/t/$tenantId/sessions/$sessionId"
               params={{ tenantId, sessionId: session.sessionId }}
+              search={trail}
               className="flex w-full items-center gap-3 rounded-md px-2.5 py-1.5 text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring max-sm:flex!"
             >
               <span className="line-clamp-2 min-w-0 flex-1 leading-snug wrap-anywhere">{sessionLabel(session)}</span>
@@ -152,53 +162,123 @@ const Goal = ({ goal, folded }: { goal: string; folded: boolean }) => {
   );
 };
 
-const WorkCard = ({ tenantId, work }: { tenantId: string; work: SubscriptionSummary }) => {
-  const now = useClock();
-  const titleId = useId();
+const Landing = ({ card }: { card: RefObject<HTMLElement | null> }) => {
+  useEffect(() => {
+    const list = card.current?.parentElement;
+    if (list == null) return;
+    const land = new ResizeObserver(() => card.current?.scrollIntoView());
+    const stop = () => land.disconnect();
+    for (const child of list.children) land.observe(child);
+    for (const move of MOVES) list.addEventListener(move, stop, { once: true, passive: true });
+    return () => {
+      stop();
+      for (const move of MOVES) list.removeEventListener(move, stop);
+    };
+  }, [card]);
+  return null;
+};
+
+const WorkBody = ({
+  tenantId,
+  work,
+  failed,
+}: {
+  tenantId: string;
+  work: SubscriptionSummary;
+  failed: SessionSummary[];
+}) => {
+  const { subscriptionId } = work;
   const progress = progressOf(work);
-  const open = work.state !== "Ended";
-  const failed = useWorkSessions(tenantId, work.crewTags, true, open).data?.items ?? [];
-  const sessions = (useWorkSessions(tenantId, work.crewTags, false, open).data?.items ?? []).filter(
+  const sessions = (useWorkSessions(tenantId, work.crewTags, false, work.state !== "Ended").data?.items ?? []).filter(
     ({ sessionId }) => sessionId !== work.sessionId,
   );
   return (
-    <article
-      aria-labelledby={titleId}
-      className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border bg-card p-4 shadow-soft md:p-5 dark:bg-muted/40"
-    >
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-        <div className="flex items-center gap-2">
-          <StateLabel state={work.state} />
-          <span className="min-w-0 flex-1 text-xs text-faint">{endLabel(work, now())}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-my-2 -mr-2 text-muted-foreground"
-            nativeButton={false}
-            render={<Link to="." search={(search) => search} hash={`${WORK_HASH}${work.subscriptionId}`} />}
-          >
-            <PanelRightOpenIcon aria-hidden /> Details
-          </Button>
-        </div>
-        <Heading id={titleId} work={work} />
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground max-sm:[&_a]:-my-3">
-          {progress !== undefined && work.spineItem !== undefined && <WorkItemLink address={work.spineItem} />}
-          <span className="min-w-0">
-            Foreman: <SessionNameLink tenantId={tenantId} sessionId={work.sessionId} />
-          </span>
-        </div>
-      </div>
+    <>
       {work.state === "Paused" && <PausedNote tenantId={tenantId} work={work} />}
       {work.state === "Ended" && <p className="text-sm text-muted-foreground">{END_REASONS[work.reason]}</p>}
-      {failed.length > 0 && <FailedSessions tenantId={tenantId} sessions={failed} />}
+      {failed.length > 0 && <FailedSessions tenantId={tenantId} subscriptionId={subscriptionId} sessions={failed} />}
       {progress === undefined && work.goal !== undefined && <Goal goal={work.goal} folded={false} />}
       {progress !== undefined && <Progress progress={progress} />}
       {progress !== undefined && <ReportedTasks tenantId={tenantId} work={work} />}
-      {sessions.length > 0 && <OpenSessions tenantId={tenantId} sessions={sessions} />}
+      {sessions.length > 0 && <OpenSessions tenantId={tenantId} subscriptionId={subscriptionId} sessions={sessions} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <AllSessionsLink tenantId={tenantId} work={work} />
         {progress !== undefined && work.goal !== undefined && <Goal goal={work.goal} folded />}
       </div>
+    </>
+  );
+};
+
+const WorkCard = ({ tenantId, work }: { tenantId: string; work: SubscriptionSummary }) => {
+  const now = useClock();
+  const titleId = useId();
+  const card = useRef<HTMLElement>(null);
+  const { subscriptionId } = work;
+  const landed = useHashDialog().isOpen(subscriptionId);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const failures = useWorkSessions(tenantId, work.crewTags, true, work.state !== "Ended");
+  if (failures.isLoading) return <Skeleton className="h-36 max-w-4xl" />;
+  const failed = failures.data?.items ?? [];
+  const open = choice ?? (landed || work.state === "Paused" || failed.length > 0);
+  const progress = progressOf(work);
+  const title = workTitle(work, now());
+  return (
+    <article
+      ref={card}
+      aria-labelledby={titleId}
+      className="relative grid max-w-4xl scroll-mt-2 grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border bg-card p-4 shadow-soft md:p-5 dark:bg-muted/40"
+    >
+      {landed && <Landing card={card} />}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+        <div className="flex items-center gap-2">
+          <StateLabel state={work.state} />
+          <span className="min-w-0 flex-1 text-xs text-faint">{endLabel(work, now())}</span>
+          {open && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-my-2 text-muted-foreground"
+              nativeButton={false}
+              render={<Link to="." search={(search) => search} hash={`${WORK_HASH}${subscriptionId}`} />}
+            >
+              <PanelRightOpenIcon aria-hidden /> Details
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(
+              "-my-2 -mr-2 text-muted-foreground aria-expanded:not-hover:bg-transparent",
+              !open && "static! translate-none! after:absolute after:inset-0",
+            )}
+            aria-expanded={open}
+            aria-label={`${open ? "Fold" : "Unfold"} ${title}`}
+            onClick={() => setChoice(!open)}
+          >
+            <ChevronDownIcon className={cn(open && "rotate-180")} aria-hidden />
+          </Button>
+        </div>
+        {open ? (
+          <Heading id={titleId} work={work} />
+        ) : (
+          <h3 id={titleId} className="line-clamp-2 max-w-3xl leading-snug font-label text-pretty wrap-anywhere">
+            {title}
+          </h3>
+        )}
+        {open && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground max-sm:[&_a]:-my-3">
+            {progress !== undefined && work.spineItem !== undefined && <WorkItemLink address={work.spineItem} />}
+            <SessionNameLink
+              tenantId={tenantId}
+              sessionId={work.sessionId}
+              subscriptionId={subscriptionId}
+              foremanOf={progress?.title ?? ""}
+            />
+          </div>
+        )}
+      </div>
+      {open && <WorkBody tenantId={tenantId} work={work} failed={failed} />}
+      {!open && progress !== undefined && <Progress progress={progress} />}
     </article>
   );
 };

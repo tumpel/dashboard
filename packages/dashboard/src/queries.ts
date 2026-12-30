@@ -251,6 +251,11 @@ const useWholeList = <T>(
   return { data: rest.isError ? undefined : whole.current, error: rest.error, refetch: rest.refetch };
 };
 
+export const useSteers = (tenantId: string, turnId: string | undefined) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ ...steersOptions(api, tenantId, turnId ?? ""), enabled: turnId !== undefined });
+};
+
 export const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
   const api = useTenantApi(tenantId);
   const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });

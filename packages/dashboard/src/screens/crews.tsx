@@ -3,7 +3,6 @@ import { PlusIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Crew, SubscriptionSummary } from "../api/port";
 import { ListPagination } from "../components/list-pagination";
-import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
 import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
@@ -15,6 +14,7 @@ import { WorkItemLabel } from "../components/work-item";
 import { useClock } from "../context";
 import { useCrews, useOpenWork } from "../crew-queries";
 import { workTitle } from "../crew-work";
+import { cn } from "../lib";
 import { progressOf } from "../preview-contract";
 
 const SEARCH_LIMIT = 200;
@@ -39,56 +39,88 @@ export const RowsSkeleton = () => (
 
 const WORK_SHOWN = 3;
 
-const OpenWorkLines = ({ work, now }: { work: SubscriptionSummary; now: number }) => {
+const CrewPageLink = ({
+  tenantId,
+  crewId,
+  selected = false,
+  hash,
+  className,
+  children,
+}: {
+  tenantId: string;
+  crewId: string;
+  selected?: boolean;
+  hash?: string;
+  className: string;
+  children: ReactNode;
+}) => (
+  <Link
+    to="/t/$tenantId/crews/$crewId"
+    params={{ tenantId, crewId }}
+    search={(search) => ({ search: search.search, work: [] })}
+    hash={hash}
+    aria-current={selected ? "true" : undefined}
+    className={cn(
+      "rounded-md px-3 py-2 outline-none hover:bg-card/70 focus-visible:ring-2 focus-visible:ring-ring",
+      className,
+    )}
+  >
+    {children}
+  </Link>
+);
+
+const OpenWorkLink = ({ tenantId, crewId, work }: { tenantId: string; crewId: string; work: SubscriptionSummary }) => {
+  const now = useClock();
   const progress = progressOf(work);
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <span className="line-clamp-2 leading-snug text-pretty wrap-anywhere">{workTitle(work, now)}</span>
-      <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <StateLabel state={work.state} />
-        {progress !== undefined && (
-          <span className="truncate tabular-nums">
-            {progress.done} of {progress.total} done
-            {progress.blocked > 0 && <span className="text-destructive">, {progress.blocked} blocked</span>}
-          </span>
-        )}
-        {progress === undefined && work.spineItem !== undefined && <WorkItemLabel address={work.spineItem} />}
-      </span>
+    <li>
+      <CrewPageLink
+        tenantId={tenantId}
+        crewId={crewId}
+        hash={work.subscriptionId}
+        className="grid grid-cols-[minmax(0,1fr)] gap-1"
+      >
+        <span className="line-clamp-2 leading-snug text-pretty wrap-anywhere">{workTitle(work, now())}</span>
+        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <StateLabel state={work.state} />
+          {progress !== undefined && (
+            <span className="truncate tabular-nums">
+              {progress.done} of {progress.total} done
+              {progress.blocked > 0 && <span className="text-destructive">, {progress.blocked} blocked</span>}
+            </span>
+          )}
+          {progress === undefined && work.spineItem !== undefined && <WorkItemLabel address={work.spineItem} />}
+        </span>
+      </CrewPageLink>
     </li>
   );
 };
 
 const CrewRow = ({ tenantId, crew, selected }: { tenantId: string; crew: Crew; selected: boolean }) => {
-  const now = useClock();
   const work = useOpenWork(tenantId, crew.crewId);
+  const shown = work.data?.slice(0, WORK_SHOWN) ?? [];
   const hidden = (work.data?.length ?? 0) - WORK_SHOWN;
   return (
-    <ListRow
-      selected={selected}
-      className="gap-2 py-3"
-      render={
-        <Link
-          to="/t/$tenantId/crews/$crewId"
-          params={{ tenantId, crewId: crew.crewId }}
-          search={(search) => ({ search: search.search, work: [] })}
-        />
-      }
-    >
-      <span className="flex w-full items-baseline gap-2">
+    <li className={cn("grid grid-cols-[minmax(0,1fr)] rounded-lg py-1 text-sm", selected && "bg-card shadow-soft")}>
+      <CrewPageLink tenantId={tenantId} crewId={crew.crewId} selected={selected} className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 font-label wrap-anywhere">{crew.name}</span>
         {work.data?.length === 0 && <span className="shrink-0 text-xs text-faint">No open work</span>}
         {work.failed !== undefined && <span className="text-xs text-faint">Its work could not be read</span>}
-      </span>
-      {work.data === undefined && work.failed === undefined && <Skeleton className="h-4 w-32" />}
-      {work.data !== undefined && work.data.length > 0 && (
-        <ul className="grid w-full grid-cols-[minmax(0,1fr)] gap-3">
-          {work.data.slice(0, WORK_SHOWN).map((item) => (
-            <OpenWorkLines key={item.subscriptionId} work={item} now={now()} />
+      </CrewPageLink>
+      {work.data === undefined && work.failed === undefined && <Skeleton className="mx-3 my-2 h-4 w-32" />}
+      {shown.length > 0 && (
+        <ul className="grid grid-cols-[minmax(0,1fr)]">
+          {shown.map((item) => (
+            <OpenWorkLink key={item.subscriptionId} tenantId={tenantId} crewId={crew.crewId} work={item} />
           ))}
         </ul>
       )}
-      {hidden > 0 && <span className="text-xs text-faint">{work.more ? "and more" : `and ${hidden} more`}</span>}
-    </ListRow>
+      {hidden > 0 && (
+        <CrewPageLink tenantId={tenantId} crewId={crew.crewId} className="text-xs text-faint">
+          {work.more ? "and more" : `and ${hidden} more`}
+        </CrewPageLink>
+      )}
+    </li>
   );
 };
 

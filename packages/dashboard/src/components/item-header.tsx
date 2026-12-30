@@ -1,5 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { cn } from "../lib";
 import { Button } from "./ui/button";
 
 export const ItemHeader = ({
@@ -15,22 +16,31 @@ export const ItemHeader = ({
   actions: ReactNode;
   children?: ReactNode;
 }) => (
-  <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-    <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 desktop:flex-nowrap desktop:items-start desktop:gap-x-3">
+  <div className="@container">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 desktop:items-start">
       <Button
         variant="ghost"
         size="sm"
-        className="-ml-2.5 text-muted-foreground desktop:hidden"
+        className="-ml-2.5 max-w-full min-w-0 justify-self-start text-muted-foreground desktop:hidden"
         nativeButton={false}
         render={backLink}
       >
-        <ArrowLeftIcon aria-hidden /> {back}
+        <ArrowLeftIcon aria-hidden /> <span className="truncate">{back}</span>
       </Button>
-      <h1 className="order-last w-full text-lg leading-snug font-title text-pretty wrap-anywhere desktop:order-none desktop:w-auto desktop:min-w-0 desktop:flex-1 desktop:text-xl">
+      <h1
+        className={cn(
+          "order-1 col-span-full line-clamp-2 text-lg leading-snug font-title text-pretty wrap-anywhere desktop:order-none desktop:text-xl",
+          children === undefined && "desktop:col-span-1",
+        )}
+      >
         {title}
       </h1>
-      <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
+      {children !== undefined && (
+        <div className="order-1 col-span-full min-w-0 desktop:order-none desktop:col-span-1 desktop:self-center">
+          {children}
+        </div>
+      )}
+      <div className="flex items-center gap-1">{actions}</div>
     </div>
-    {children}
   </div>
 );

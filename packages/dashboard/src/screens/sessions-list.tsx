@@ -375,6 +375,7 @@ const SessionList = ({
       <div className="flex items-center gap-1">
         <SearchBox
           hint="Search sessions"
+          placeholder="Search"
           className="min-w-0 flex-1"
           search={search}
           onSearch={(q) => onChange({ q: q === "" ? [] : [q] }, true)}
@@ -400,7 +401,7 @@ const SessionList = ({
         </StartSessionLink>
       </div>
       {picked === null ? (
-        <fieldset className="flex shrink-0 gap-1 overflow-x-auto">
+        <fieldset className="flex shrink-0 gap-0.5 overflow-x-auto">
           <legend className="sr-only">Filter by state</legend>
           {[undefined, ...QUICK_STATES].map((quick) => (
             <Button

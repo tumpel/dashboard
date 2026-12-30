@@ -46,6 +46,11 @@ const grep = (pattern: string, text: string): Part => call("Grep", pattern, { ar
 const tumpel = (tool: string, argument: string, text: string): Part =>
   call(`mcp__tumpel__tumpel_${tool}`, argument, { argumentName: "title" }, { text });
 
+const raw = (command: string, text = "", ended: Ended = {}): Part =>
+  call("command", `/bin/bash -lc ${JSON.stringify(command)}`, {}, { text, ...ended });
+const changed = (...paths: string[]): Part =>
+  call("file_change", paths.map((path) => `update ${path}`).join(", "), {}, { text: "" });
+
 const answerOf = (parts: Part[], first: number): number | undefined => {
   const last = parts.findLastIndex(({ kind }) => kind === "ToolCall");
   const answer = parts.findIndex(({ kind }, index) => index > last && kind === "Text");
@@ -75,6 +80,18 @@ const cancelled = (built: TurnTranscript, by: Caller | undefined): TurnTranscrip
     state: "Failed",
     reason: "Cancelled",
     detail: "A person cancelled this turn.",
+    failedAt: new Date(built.turn.updatedAt).toISOString(),
+  },
+});
+
+const folded = (built: TurnTranscript, foldedInto: string): TurnTranscript => ({
+  ...built,
+  turn: {
+    ...built.turn,
+    ...{ foldedInto },
+    state: "Failed",
+    reason: "Cancelled",
+    detail: `This prompt was folded into turn ${foldedInto}, which runs it with the prompts queued beside it.`,
     failedAt: new Date(built.turn.updatedAt).toISOString(),
   },
 });
@@ -516,6 +533,9 @@ export const RELEASE_WORK: Subscription = {
   state: "Active",
 };
 
+export const PAID_QUESTION =
+  "I found 17 orders that were paid twice, for 1,204 euro in total. Do I pay all of them back now, or do you want to see the list first?";
+
 export const PAID_WORK: Subscription = {
   ...workOf(
     "sub_paid",
@@ -530,8 +550,7 @@ export const PAID_WORK: Subscription = {
   state: "Paused",
   reason: {
     kind: "ByRequest",
-    message:
-      "I found 17 orders that were paid twice, for 1,204 euro in total. Do I pay all of them back now, or do you want to see the list first?",
+    message: PAID_QUESTION,
   },
   pausedAt: isoAt(35),
 };
@@ -844,6 +863,67 @@ const IMAGES = titled(
   ),
 );
 
+const SLIPS_PRINT = "packages/printing/src/packing-slip.tsx";
+const SLIPS = titled(
+  "Print the packing slips in two columns",
+  designed(
+    {
+      sessionId: "ses_slips",
+      name: "Tidy Walnut",
+      state: "Idle",
+      repo: SHOP,
+      ago: 18,
+      startedAgo: 3 * HOUR,
+      harness: "Codex",
+      harnessVersion: "0.48.0",
+      spineItem: ISSUE(384),
+    },
+    [
+      done("ses_slips", 0, "Print the packing slips in two columns, so a long order fits on one page.", 3 * HOUR, 16, [
+        says("I look for the code that draws the slip, then I see how many lines fit on one page."),
+        raw(
+          `cd /root/workspace && rg -n --hidden -g '!**/dist/**' -g '!**/*.snap' "PackingSlip|packing-slip|slipLines" packages apps | sort | head -80`,
+          `${SLIPS_PRINT}:14\n${SLIPS_PRINT}:88\napps/web/src/orders/print.tsx:41`,
+        ),
+        raw(`sed -n '1,220p' ${SLIPS_PRINT}`, "export const PackingSlip = ..."),
+        raw(
+          `python3 - <<'PY'\nimport json, pathlib\norders = [json.loads(p.read_text()) for p in pathlib.Path('fixtures/orders').glob('*.json')]\nprint(max(len(o['lines']) for o in orders))\nPY`,
+          "46",
+        ),
+        changed(SLIPS_PRINT, "packages/printing/src/packing-slip.css"),
+        raw(
+          "cd /root/workspace && CI=1 NODE_OPTIONS=--max-old-space-size=3072 npm test --workspace packages/printing -- --reporter=dot --no-file-parallelism 2>&1 | tail -n 40",
+          "1 failed\n  packing-slip.test.tsx: 46 lines fit on one page\n    expected 1 page, got 2",
+          { failed: true },
+        ),
+        changed("packages/printing/src/packing-slip.css"),
+        raw(
+          "cd /root/workspace && CI=1 NODE_OPTIONS=--max-old-space-size=3072 npm test --workspace packages/printing -- --reporter=dot --no-file-parallelism 2>&1 | tail -n 40",
+          "27 passed",
+        ),
+        raw("git -C /root/workspace diff --stat && git -C /root/workspace status --short", "2 files changed"),
+        says("The slip has two columns now. An order of 46 products, the longest we have, fits on one page."),
+      ]),
+      done("ses_slips", 1, "Put the same two columns on the return label.", 40, 22, [
+        says("The label is smaller, so I check first how wide a product name may be."),
+        raw(
+          `cd /root/workspace && rg -n "ReturnLabel" packages apps -g '*.tsx' | head -20`,
+          "packages/printing/src/return-label.tsx:9",
+        ),
+        changed("packages/printing/src/return-label.tsx"),
+        raw(
+          "cd /root/workspace && npm test --workspace packages/printing -- --reporter=dot 2>&1 | tail -n 40",
+          "31 passed",
+        ),
+        says(
+          "The return label has two columns too, and both print the order number in bold. A product name of more than 28 letters goes on a second line.",
+        ),
+      ]),
+      folded(turn("ses_slips", 2, "And print the order number in bold on both.", 36, 1, []), "trn_ses_slips_1"),
+    ],
+  ),
+);
+
 type Brief = {
   id: string;
   title?: string;
@@ -910,6 +990,7 @@ export const DESIGN_2_SESSIONS: DesignSession[] = [
   COUPON,
   PAGES,
   IMAGES,
+  SLIPS,
   PAID_FOREMAN,
   brief({
     id: "ses_weak",

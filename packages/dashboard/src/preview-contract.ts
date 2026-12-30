@@ -34,6 +34,9 @@ export type Caller = z.infer<typeof CallerSchema>;
 export const cancelledByOf = (turn: TurnSummary): Caller | undefined =>
   z.object({ cancelledBy: CallerSchema }).safeParse(turn).data?.cancelledBy;
 
+export const foldedIntoOf = (turn: TurnSummary): string | undefined =>
+  z.object({ foldedInto: z.string() }).safeParse(turn).data?.foldedInto;
+
 const WorkTaskSchema = z.object({
   title: z.string(),
   state: z.enum(["Open", "Blocked", "Done"]),

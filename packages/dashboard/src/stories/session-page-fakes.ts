@@ -127,6 +127,7 @@ export const designApi = (designs: DesignSession[], overrides: Partial<TumpelApi
         tenantId: TENANT_ID,
         sessionId,
         boxId: `box_${sessionId}`,
+        sender: { kind: "Person", principalId: "prn_placeholder01" },
         prompt,
         state: session.state === "Queued" ? "Offered" : "Running",
         lineCount: 0,

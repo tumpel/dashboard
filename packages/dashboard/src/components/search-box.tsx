@@ -8,11 +8,13 @@ const SEARCH_LIMIT = 200;
 
 export const SearchBox = ({
   hint,
+  placeholder = hint,
   search,
   onSearch,
   className,
 }: {
   hint: string;
+  placeholder?: string;
   search: string;
   onSearch: (search: string) => void;
   className: string;
@@ -38,7 +40,7 @@ export const SearchBox = ({
       <Input
         type="search"
         aria-label={hint}
-        placeholder={hint}
+        placeholder={placeholder}
         className="bg-card pr-1 pl-9"
         maxLength={SEARCH_LIMIT}
         value={draft}

@@ -7,6 +7,7 @@ import {
   GUIDES_WORK,
   HOUR,
   ISSUE,
+  PAID_QUESTION,
   PAID_WORK,
   PULL,
   RELEASE_WORK,
@@ -184,6 +185,16 @@ const CREWS: Crew[] = [
   crew("crw_deps", "Dependency crew", [BUILDER], 6 * DAY),
 ];
 
+const ASKED = {
+  event: "QuestionAsked" as const,
+  eventId: 7100,
+  tenantId: TENANT_ID,
+  createdAt: at(35),
+  subscriptionId: PAID_WORK.subscriptionId,
+  sessionId: PAID_WORK.sessionId,
+  question: PAID_QUESTION,
+};
+
 const NAMES = { prs_foreman: "Foreman", prs_builder: "Builder", prs_reviewer: "Reviewer", prs_writer: "Writer" };
 const PEOPLE = PERSONAS.slice(0, 1).flatMap((persona) =>
   Object.entries(NAMES).map(([personaId, name]) => ({ ...persona, personaId, name, files: [] })),
@@ -271,6 +282,10 @@ export const design2Api = ({
         .map(summaryOf),
       nextCursor: null,
     }),
+    listEvents: async ({ sessionId, afterEventId = 0 }) =>
+      sessionId === ASKED.sessionId && afterEventId < ASKED.eventId
+        ? { events: [ASKED], lastEventId: ASKED.eventId }
+        : { events: [], lastEventId: afterEventId },
     getSubscription: async (subscriptionId) => summaryOfFull(find(subscriptionId)),
     pauseSubscription: async (subscriptionId, message) =>
       store({ ...find(subscriptionId), state: "Paused", reason: { kind: "ByRequest", message }, pausedAt: isoAt(0) }),

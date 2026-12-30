@@ -45,6 +45,16 @@ export const useCrew = (tenantId: string, crewId: string) => {
   return useQuery({ queryKey: crewKeys.crew(tenantId, crewId), queryFn: () => api.getCrew(crewId) });
 };
 
+export const useCrewName = (tenantId: string, crewId: string | undefined): string | undefined => {
+  const api = useTenantApi(tenantId);
+  const crew = useQuery({
+    queryKey: crewKeys.crew(tenantId, crewId ?? ""),
+    queryFn: () => api.getCrew(crewId ?? ""),
+    enabled: crewId !== undefined,
+  });
+  return crew.data?.name;
+};
+
 export const useCrewWork = (tenantId: string, crewId: string, state: WorkState, enabled = true) => {
   const api = useTenantApi(tenantId);
   return useInfiniteQuery({

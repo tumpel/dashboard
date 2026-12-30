@@ -15,6 +15,7 @@ import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
 import { Fold } from "../components/ui/fold";
 import { Markdown } from "../components/ui/markdown";
 import { Message, MessageContent, MessageFooter, MessageHeader } from "../components/ui/message";
+import { useCrewTrail } from "../crew-trail";
 import { type DeliveredEvent, deliveredEvents, type EventTone, eventText, eventTone } from "../delivered-events";
 import { formatTime, relativeTime } from "../fleet";
 import { cn } from "../lib";
@@ -114,20 +115,19 @@ const EVENT_ICONS: Record<EventTone, { icon: typeof CircleCheckIcon; color: stri
 };
 
 const DeliveredRow = ({ tenantId, delivered }: { tenantId: string; delivered: DeliveredEvent }) => {
+  const trail = useCrewTrail();
   const { icon: Icon, color } = EVENT_ICONS[eventTone(delivered)];
   const { sessionId, turnId } = delivered;
   const text = (
     <>
       <Icon className={cn("mt-1 size-4 shrink-0", color)} aria-hidden />
       <span className="grid min-w-0">
-        <span className={cn(sessionId !== undefined && "text-primary group-hover/event:underline underline-offset-4")}>
-          {eventText(delivered)}
-        </span>
         {sessionId !== undefined && (
-          <span className="text-xs text-pretty text-muted-foreground wrap-anywhere">
+          <span className="text-pretty text-primary underline-offset-4 wrap-anywhere group-hover/event:underline">
             <AboutSession tenantId={tenantId} sessionId={sessionId} />
           </span>
         )}
+        <span className={cn(sessionId !== undefined && "text-xs text-muted-foreground")}>{eventText(delivered)}</span>
       </span>
     </>
   );
@@ -135,12 +135,17 @@ const DeliveredRow = ({ tenantId, delivered }: { tenantId: string; delivered: De
   if (sessionId === undefined) return <span className={row}>{text}</span>;
   if (turnId === undefined)
     return (
-      <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} className={row}>
+      <Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId }} search={trail} className={row}>
         {text}
       </Link>
     );
   return (
-    <Link to="/t/$tenantId/sessions/$sessionId/turns/$turnId" params={{ tenantId, sessionId, turnId }} className={row}>
+    <Link
+      to="/t/$tenantId/sessions/$sessionId/turns/$turnId"
+      params={{ tenantId, sessionId, turnId }}
+      search={trail}
+      className={row}
+    >
       {text}
     </Link>
   );
@@ -230,7 +235,7 @@ const CallText = ({ call }: { call: ToolCall }) => {
         <bdi>{call.argument}</bdi>
       </span>
     );
-  return <span className="line-clamp-2 min-w-0 flex-1 font-mono break-all">{call.argument}</span>;
+  return <span className="line-clamp-3 min-w-0 flex-1 font-mono break-all">{call.argument}</span>;
 };
 
 const Printed = ({ children, failed = false }: { children: string; failed?: boolean }) => (

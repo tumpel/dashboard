@@ -5,7 +5,7 @@ import { resizable, storeCollapsed, storedCollapsed, storedWidth } from "../shel
 import { Button } from "./ui/button";
 
 const DEFAULT_WIDTH = 320;
-const MIN_WIDTH = 256;
+const MIN_WIDTH = 288;
 
 export const ThreeColumn = ({
   listTitle,

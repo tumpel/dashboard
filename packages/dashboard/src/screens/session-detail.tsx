@@ -2,6 +2,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { BotIcon, CodeXmlIcon, PanelRightOpenIcon } from "lucide-react";
 import type { z } from "zod";
 import type { SessionSummary, SessionView } from "../api/port";
+import { PausedNote } from "../components/crew-work";
 import { ItemHeader } from "../components/item-header";
 import { ProblemBlock } from "../components/problem-block";
 import { PersonaLink, RepositoryLink } from "../components/references";
@@ -11,9 +12,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "..
 import { MessageScrollerProvider } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { WorkItemLink, workItemText } from "../components/work-item";
+import { useCrewName } from "../crew-queries";
 import { queuedStartFailed, repositoryLabel, sessionLabel } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
-import { useHarnessCatalog, useSessions, useSessionView } from "../queries";
+import { useHarnessCatalog, useSessionSubscription, useSessions, useSessionView } from "../queries";
 import type { SessionViewSearchSchema } from "../sessions-search";
 import { SessionActionDialogs } from "./session-actions";
 import { Composer } from "./session-composer";
@@ -50,10 +52,10 @@ const MetaLine = ({ tenantId, session }: { tenantId: string; session: SessionSum
     return item.kind === "GitHub" && item.repository === repositoryLabel(repository);
   });
   return (
-    <div className="flex min-w-0 items-center gap-x-3 text-sm whitespace-nowrap text-muted-foreground max-sm:text-xs max-sm:[&_a]:-my-3 desktop:flex-wrap">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm whitespace-nowrap text-muted-foreground max-sm:text-xs max-sm:[&_a]:-my-3">
       <SessionState session={session} />
       {!coversRepository && (
-        <span className="min-w-0 truncate max-sm:only-of-type:block">
+        <span className="max-w-full truncate">
           <RepositoryLink repository={repository} />
         </span>
       )}
@@ -86,6 +88,12 @@ const OpenSession = ({
   const filters = useSearch({ from: LIST_ROUTE });
   const dialog = useHashDialog();
   const { session, turns } = view;
+  const {
+    crew: [crewId],
+    crewWork: [crewWork = ""],
+  } = search;
+  const crewName = useCrewName(tenantId, crewId);
+  const work = useSessionSubscription(tenantId, session.sessionId).data;
   const compact = compactable && search.compact[0] !== "0";
   const showPanel = (open: boolean) =>
     void navigate({ to: ".", search: (current) => ({ ...current, panel: open ? ["details"] : [] }) });
@@ -102,8 +110,14 @@ const OpenSession = ({
         <header className="px-4 pt-1.5 md:pt-4 desktop:px-8 desktop:pt-6">
           <ItemHeader
             title={sessionLabel(session)}
-            back="Sessions"
-            backLink={<Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />}
+            back={crewId === undefined ? "Sessions" : (crewName ?? "Crew")}
+            backLink={
+              crewId === undefined ? (
+                <Link to={LIST_ROUTE} params={{ tenantId }} search={filters} />
+              ) : (
+                <Link to="/t/$tenantId/crews/$crewId" params={{ tenantId, crewId }} hash={crewWork} />
+              )
+            }
             actions={
               <>
                 {compactable && (
@@ -118,12 +132,12 @@ const OpenSession = ({
                       })
                     }
                   >
-                    <CodeXmlIcon aria-hidden /> <span className="sr-only desktop:not-sr-only">Raw lines</span>
+                    <CodeXmlIcon aria-hidden /> <span className="sr-only @3xl:not-sr-only">Raw lines</span>
                   </Button>
                 )}
                 <Button variant="secondary" aria-expanded={search.panel.length > 0} onClick={() => showPanel(true)}>
                   <PanelRightOpenIcon aria-hidden /> Details
-                  <span className="hidden desktop:inline"> and actions</span>
+                  <span className="hidden @3xl:inline">and actions</span>
                 </Button>
               </>
             }
@@ -142,6 +156,7 @@ const OpenSession = ({
           ending={
             <>
               <FailureAlert session={session} />
+              {work?.state === "Paused" && <PausedNote tenantId={tenantId} work={work} />}
               {session.state === "Queued" && !queuedStartFailed(session) && <QueuedAlert tenantId={tenantId} />}
             </>
           }
