@@ -116,9 +116,7 @@ export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
 export type Session = Titled<Decoded<"SessionSchema">>;
 export type BulkSessionEditOutcome = Decoded<"BulkSessionEditResultSchema">["results"][number];
 type DecodedSummary = Decoded<"SessionPageSchema">["items"][number];
-export type SessionSummary = Titled<Omit<DecodedSummary, "lastTurn">> & {
-  lastTurn: Worked<DecodedSummary["lastTurn"]>;
-};
+export type SessionSummary = Titled<DecodedSummary> & { lastTurn: Worked<DecodedSummary["lastTurn"]> };
 export type SessionPage = Omit<Decoded<"SessionPageSchema">, "items"> & { items: SessionSummary[] };
 export type SessionView = Omit<Decoded<"SessionViewSchema">, "session" | "turns"> & {
   session: SessionSummary;
