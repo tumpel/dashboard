@@ -1,9 +1,8 @@
 import { Link, Outlet, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { PlusIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Crew } from "../api/port";
+import type { Crew, SubscriptionSummary } from "../api/port";
 import { ListPagination } from "../components/list-pagination";
-import { ListRow } from "../components/list-row";
 import { ProblemBlock } from "../components/problem-block";
 import { StateLabel } from "../components/state-label";
 import { ThreeColumn } from "../components/three-column";
@@ -11,12 +10,15 @@ import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../components/ui/empty";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLabel } from "../components/work-item";
 import { useClock } from "../context";
 import { useCrews, useOpenWork } from "../crew-queries";
-import { workFilterOf, workTitle } from "../crew-work";
+import { workTitle } from "../crew-work";
 import { cn } from "../lib";
+import { ProgressCounts } from "./work-report";
 
 const SEARCH_LIMIT = 200;
+const WORK_SHOWN = 3;
 
 export const LeftEmpty = ({ title, detail, action }: { title: string; detail: string; action?: ReactNode }) => (
   <Empty className="items-start rounded-lg bg-card/60 text-left">
@@ -36,37 +38,83 @@ export const RowsSkeleton = () => (
   </div>
 );
 
-const CrewRow = ({ tenantId, crew, selected }: { tenantId: string; crew: Crew; selected: boolean }) => {
+const CrewPageLink = ({
+  tenantId,
+  crewId,
+  selected = false,
+  hash,
+  className,
+  children,
+}: {
+  tenantId: string;
+  crewId: string;
+  selected?: boolean;
+  hash?: string;
+  className: string;
+  children: ReactNode;
+}) => (
+  <Link
+    to="/t/$tenantId/crews/$crewId"
+    params={{ tenantId, crewId }}
+    search={(search) => ({ search: search.search, work: [] })}
+    hash={hash}
+    aria-current={selected ? "true" : undefined}
+    className={cn(
+      "rounded-md px-3 py-2 outline-none hover:bg-card/70 focus-visible:ring-2 focus-visible:ring-ring",
+      className,
+    )}
+  >
+    {children}
+  </Link>
+);
+
+const OpenWorkLink = ({ tenantId, crewId, work }: { tenantId: string; crewId: string; work: SubscriptionSummary }) => {
   const now = useClock();
-  const work = useOpenWork(tenantId, crew.crewId);
-  const open = work.data?.[0];
+  const { progress } = work;
   return (
-    <ListRow
-      selected={selected}
-      render={
-        <Link
-          to="/t/$tenantId/crews/$crewId"
-          params={{ tenantId, crewId: crew.crewId }}
-          search={(search) => ({ search: search.search, work: open === undefined ? [] : [workFilterOf(open)] })}
-        />
-      }
-    >
-      <span className="flex min-h-6 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-label">{crew.name}</span>
-        {open !== undefined && <StateLabel state={open.state} />}
-      </span>
-      {work.data === undefined ? (
-        work.isError ? (
-          <span className="text-xs text-faint">Its work could not be read</span>
-        ) : (
-          <Skeleton className="h-4 w-32" />
-        )
-      ) : (
-        <span className={cn("truncate text-xs", open === undefined ? "text-faint" : "text-muted-foreground")}>
-          {open === undefined ? "No work" : workTitle(open, now())}
+    <li>
+      <CrewPageLink
+        tenantId={tenantId}
+        crewId={crewId}
+        hash={work.subscriptionId}
+        className="grid grid-cols-[minmax(0,1fr)] gap-1"
+      >
+        <span className="line-clamp-2 leading-snug text-pretty wrap-anywhere">{workTitle(work, now())}</span>
+        <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <StateLabel state={work.state} />
+          {progress !== undefined && <ProgressCounts progress={progress} className="truncate tabular-nums" />}
+          {progress === undefined && work.spineItem !== undefined && <WorkItemLabel address={work.spineItem} />}
         </span>
+      </CrewPageLink>
+    </li>
+  );
+};
+
+const CrewRow = ({ tenantId, crew, selected }: { tenantId: string; crew: Crew; selected: boolean }) => {
+  const work = useOpenWork(tenantId, crew.crewId);
+  const shown = work.data?.slice(0, WORK_SHOWN) ?? [];
+  const hidden = (work.data?.length ?? 0) - WORK_SHOWN;
+  return (
+    <li className={cn("grid grid-cols-[minmax(0,1fr)] rounded-lg py-1 text-sm", selected && "bg-card shadow-soft")}>
+      <CrewPageLink tenantId={tenantId} crewId={crew.crewId} selected={selected} className="flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 font-label wrap-anywhere">{crew.name}</span>
+        {work.data?.length === 0 && <span className="shrink-0 text-xs text-faint">No open work</span>}
+        {work.failed !== undefined && <span className="text-xs text-faint">Its work could not be read</span>}
+      </CrewPageLink>
+      {work.data === undefined && work.failed === undefined && <Skeleton className="mx-3 my-2 h-4 w-32" />}
+      {shown.length > 0 && (
+        <ul className="grid grid-cols-[minmax(0,1fr)]">
+          {shown.map((item) => (
+            <OpenWorkLink key={item.subscriptionId} tenantId={tenantId} crewId={crew.crewId} work={item} />
+          ))}
+        </ul>
       )}
-    </ListRow>
+      {(hidden > 0 || work.more) && (
+        <CrewPageLink tenantId={tenantId} crewId={crew.crewId} className="text-xs text-faint">
+          {work.more ? "and more" : `and ${hidden} more`}
+        </CrewPageLink>
+      )}
+    </li>
   );
 };
 
@@ -84,31 +132,33 @@ const CrewsList = ({
   const navigate = useNavigate();
   return (
     <>
-      <div className="flex items-center justify-end gap-2">
-        <h1 className="flex-1 text-xl font-title desktop:hidden">Crews</h1>
+      <h1 className="text-xl font-title desktop:hidden">Crews</h1>
+      <div className="flex items-center gap-1">
+        <Input
+          type="search"
+          aria-label="Search crews"
+          placeholder="Search crews"
+          className="min-w-0 flex-1 bg-card"
+          maxLength={SEARCH_LIMIT}
+          value={search}
+          onChange={(event) =>
+            void navigate({
+              to: ".",
+              search: (current) => ({ ...current, search: event.target.value === "" ? [] : [event.target.value] }),
+              replace: true,
+            })
+          }
+        />
         <Button
-          variant="secondary"
+          variant="ghost"
+          size="icon"
+          aria-label="New crew"
           nativeButton={false}
           render={<Link to="/t/$tenantId/crews/new" params={{ tenantId }} />}
         >
-          <PlusIcon aria-hidden /> New crew
+          <PlusIcon />
         </Button>
       </div>
-      <Input
-        type="search"
-        aria-label="Search crews"
-        placeholder="Search crews"
-        className="shrink-0 bg-card"
-        maxLength={SEARCH_LIMIT}
-        value={search}
-        onChange={(event) =>
-          void navigate({
-            to: ".",
-            search: (current) => ({ ...current, search: event.target.value === "" ? [] : [event.target.value] }),
-            replace: true,
-          })
-        }
-      />
       {crews.isPending && <RowsSkeleton />}
       {crews.isError && crews.data === undefined && (
         <ProblemBlock error={crews.error} onRetry={() => void crews.refetch()} />

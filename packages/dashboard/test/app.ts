@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { QueryClient } from "@tanstack/react-query";
+import type { RouterHistory } from "@tanstack/react-router";
 import type { Root } from "react-dom/client";
 import { createServer as createViteServer } from "vite";
 import type { DashboardPorts, TumpelApi } from "../src/api/port";
@@ -57,6 +58,7 @@ export { notifyManager, notifyUpdate };
 export interface RenderedApp {
   root: Root;
   client: QueryClient;
+  history: RouterHistory;
 }
 
 const portsOf = (api: ReturnType<typeof createHttpApi>, apiOrigin: string): DashboardPorts => ({
@@ -82,6 +84,7 @@ export const renderAppWithClient = (
   const api = { ...createHttpApi(apiOrigin, "tnt_a", token, onUnrecognised), ...live };
   const signedOut = createSignedOutStore();
   const client = createQueryClient(signedOut);
+  const history = createMemoryHistory({ initialEntries: [path] });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -91,12 +94,12 @@ export const renderAppWithClient = (
       children: createElement(QueryClientProvider, {
         client,
         children: createElement(RouterProvider, {
-          router: createDashboardRouter(createMemoryHistory({ initialEntries: [path] })),
+          router: createDashboardRouter(history),
         }),
       }),
     }),
   );
-  return { root, client };
+  return { root, client, history };
 };
 
 export const renderApp = (
