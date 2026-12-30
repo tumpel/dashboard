@@ -1,16 +1,20 @@
 import {
+  hashKey,
   type InfiniteData,
   keepPreviousData,
+  queryOptions,
   skipToken,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { CrewPage, Subscription, SubscriptionPage } from "./api/port.ts";
+import type { CrewPage, Subscription, SubscriptionPage, SubscriptionSummary, TumpelApi } from "./api/port.ts";
 import { useTenantApi } from "./context.tsx";
 import { crewKeys, orderOpenWork, type WorkState } from "./crew-work.ts";
-import { sessionKey } from "./session-list.ts";
+import { pauseOptions } from "./queries.ts";
+import { sessionKey, sessionOptions } from "./session-list.ts";
 
 const CREW_PAGE_SIZE = 20;
 const WORK_PAGE_SIZE = 10;
@@ -60,13 +64,14 @@ export const useOpenWork = (tenantId: string, crewId: string, enabled = true) =>
   };
 };
 
-export const useWorkItem = (tenantId: string, subscriptionId: string | undefined) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
+const workItemOptions = (api: TumpelApi, tenantId: string, subscriptionId: string | undefined) =>
+  queryOptions({
     queryKey: crewKeys.workItem(tenantId, subscriptionId),
     queryFn: subscriptionId === undefined ? skipToken : () => api.getSubscription(subscriptionId),
   });
-};
+
+export const useWorkItem = (tenantId: string, subscriptionId: string | undefined) =>
+  useQuery(workItemOptions(useTenantApi(tenantId), tenantId, subscriptionId));
 
 export const useOpenFailedSessions = (tenantId: string, enabled: boolean) => {
   const api = useTenantApi(tenantId);
@@ -77,11 +82,28 @@ export const useOpenFailedSessions = (tenantId: string, enabled: boolean) => {
   });
 };
 
-export const useWorkSessions = (tenantId: string, crewTags: readonly string[], failed: boolean) => {
-  const api = useTenantApi(tenantId);
-  return useQuery({
+const workSessionsOptions = (api: TumpelApi, tenantId: string, crewTags: readonly string[], failed: boolean) =>
+  queryOptions({
     queryKey: [...crewKeys.workSessionsOf(tenantId, crewTags), failed],
     queryFn: crewTags.length > 0 ? () => api.listSessions({ tag: [...crewTags], archived: false, failed }) : skipToken,
+  });
+
+export const useWorkSessions = (tenantId: string, crewTags: readonly string[], failed: boolean) =>
+  useQuery(workSessionsOptions(useTenantApi(tenantId), tenantId, crewTags, failed));
+
+export const useOpenCardsLoaded = (tenantId: string, openCards: readonly SubscriptionSummary[]): boolean => {
+  const api = useTenantApi(tenantId);
+  const reads = openCards.flatMap((work) => [
+    sessionOptions(api, tenantId, work.sessionId),
+    ...(work.progress === undefined ? [] : [workItemOptions(api, tenantId, work.subscriptionId)]),
+    ...(work.state === "Ended"
+      ? []
+      : [true, false].map((failed) => workSessionsOptions(api, tenantId, work.crewTags, failed))),
+    ...(work.state === "Paused" ? [pauseOptions(api, tenantId, work)] : []),
+  ]);
+  return useQueries({
+    queries: [...new Map(reads.map((read) => [hashKey(read.queryKey), read])).values()],
+    combine: (results) => !results.some(({ isLoading }) => isLoading),
   });
 };
 

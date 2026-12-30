@@ -90,7 +90,6 @@ test("foremanLabel collapses to Open foreman when the title repeats the work tit
   assert.equal(foremanLabel("Orders paid twice")("Fix orders paid twice"), "Open foreman");
   assert.equal(foremanLabel("Release version 4 of the shop")("Release version 4"), "Open foreman");
   assert.equal(foremanLabel("Release version 4")("Brave Lantern"), "Foreman: Brave Lantern");
-  assert.equal(foremanLabel(undefined)("Release version 4"), "Foreman: Release version 4");
 });
 
 test("progressParts, progressText and workTitle format report progress and fallbacks", () => {

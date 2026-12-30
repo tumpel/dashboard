@@ -438,7 +438,7 @@ const ALL_SESSIONS: FixtureSession[] = [
   }),
   session({
     sessionId: "ses_pages",
-    title: "Load the product list in pages",
+    title: "Load the product list in pages, with the search index in two parts",
     name: "Gentle Anvil",
     state: "Idle",
     age: 13 * MINUTE,

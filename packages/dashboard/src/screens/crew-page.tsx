@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, CircleXIcon, PanelRightOpenIcon } from "lucide-react";
-import { type Ref, useId, useRef, useState } from "react";
+import { type Ref, useId, useLayoutEffect, useRef, useState } from "react";
 import type { SessionSummary, SubscriptionSummary } from "../api/port";
 import type { Wording } from "../api/wording";
 import { PausedNote } from "../components/crew-work";
@@ -11,15 +11,17 @@ import { TEXT_LINK } from "../components/references";
 import { SessionState } from "../components/session-lines";
 import { SessionLink } from "../components/session-link";
 import { StateLabel } from "../components/state-label";
+import { TIGHT_LINKS } from "../components/tight-links";
 import { Button } from "../components/ui/button";
 import { Fold } from "../components/ui/fold";
 import { Markdown } from "../components/ui/markdown";
 import { Skeleton } from "../components/ui/skeleton";
-import { WorkItemLabel, WorkItemLink } from "../components/work-item";
+import { WorkItemLink } from "../components/work-item";
 import { useClock } from "../context";
 import {
   useCrew,
   useCrewWork,
+  useOpenCardsLoaded,
   useOpenFailedSessions,
   useOpenWork,
   useWorkItem,
@@ -95,7 +97,7 @@ const FailedSessions = ({ tenantId, subscriptionId, sessions }: SessionsOfWork) 
       {sessions.map((session) => (
         <li key={session.sessionId} className="flex min-w-0 gap-2">
           <CircleXIcon className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-          <span className="min-w-0 text-pretty wrap-anywhere max-sm:[&_a]:-my-3">
+          <span className={cn("min-w-0 text-pretty wrap-anywhere", TIGHT_LINKS)}>
             <Link
               to="/t/$tenantId/sessions/$sessionId"
               params={{ tenantId, sessionId: session.sessionId }}
@@ -154,34 +156,6 @@ const AllSessionsLink = ({ tenantId, work }: { tenantId: string; work: Subscript
       All sessions of this work
     </Link>
   );
-
-const Heading = ({ id, work }: { id: string; work: SubscriptionSummary }) => {
-  const now = useClock();
-  const { spineItem, progress } = work;
-  const text = () => {
-    if (progress !== undefined) return progress.title;
-    return spineItem === undefined ? (
-      workTitle({ ...work, goal: undefined }, now())
-    ) : (
-      <WorkItemLink address={spineItem} />
-    );
-  };
-  return (
-    <h3 id={id} className="max-w-3xl text-base leading-snug font-label text-pretty wrap-anywhere max-sm:[&_a]:-my-3">
-      {text()}
-    </h3>
-  );
-};
-
-const FoldedHeading = ({ id, work, title }: { id: string; work: SubscriptionSummary; title: string }) => (
-  <h3 id={id} className="line-clamp-2 max-w-3xl leading-snug font-label text-pretty wrap-anywhere">
-    {work.progress === undefined && work.goal === undefined && work.spineItem !== undefined ? (
-      <WorkItemLabel address={work.spineItem} />
-    ) : (
-      title
-    )}
-  </h3>
-);
 
 const Goal = ({ goal, folded }: { goal: string; folded: boolean }) => {
   const [open, setOpen] = useState(!folded);
@@ -271,6 +245,7 @@ const WorkCard = ({
   ref,
   tenantId,
   work,
+  linked,
   open,
   onToggle,
   matchedFailed,
@@ -278,6 +253,7 @@ const WorkCard = ({
   ref?: Ref<HTMLElement>;
   tenantId: string;
   work: SubscriptionSummary;
+  linked: boolean;
   open: boolean;
   onToggle: () => void;
   matchedFailed: SessionSummary[];
@@ -290,7 +266,8 @@ const WorkCard = ({
     <article
       ref={ref}
       aria-labelledby={titleId}
-      className="relative grid max-w-4xl scroll-mt-2 grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border bg-card p-4 shadow-soft md:p-5 dark:bg-muted/40"
+      aria-current={linked ? "true" : undefined}
+      className="relative grid max-w-4xl scroll-mt-2 grid-cols-[minmax(0,1fr)] gap-4 rounded-lg border bg-card p-4 shadow-soft aria-[current]:border-primary aria-[current]:ring-1 aria-[current]:ring-primary md:p-5 dark:bg-muted/40"
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
         <div className="flex items-center gap-2">
@@ -321,15 +298,29 @@ const WorkCard = ({
             <ChevronDownIcon className={cn(open && "rotate-180")} aria-hidden />
           </Button>
         </div>
-        {open ? <Heading id={titleId} work={work} /> : <FoldedHeading id={titleId} work={work} title={title} />}
+        <h3
+          id={titleId}
+          className={cn(
+            open && "text-base",
+            "max-w-3xl leading-snug font-label text-pretty wrap-anywhere",
+            (!open || progress === undefined) && "line-clamp-2",
+          )}
+        >
+          {title}
+        </h3>
         {open && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground max-sm:[&_a]:-my-3">
-            {progress !== undefined && work.spineItem !== undefined && <WorkItemLink address={work.spineItem} />}
+          <div
+            className={cn(
+              "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-muted-foreground",
+              TIGHT_LINKS,
+            )}
+          >
+            {work.spineItem !== undefined && <WorkItemLink address={work.spineItem} />}
             <SessionLink
               tenantId={tenantId}
               sessionId={work.sessionId}
               subscriptionId={subscriptionId}
-              label={foremanLabel(progress?.title)}
+              label={foremanLabel(title)}
             />
           </div>
         )}
@@ -374,6 +365,59 @@ interface CrewWorkProps {
   filter: WorkFilter;
 }
 
+const LinkedCards = ({
+  tenantId,
+  items,
+  linkedId,
+  failedSessions,
+  choices,
+  onChoose,
+}: {
+  tenantId: string;
+  items: SubscriptionSummary[];
+  linkedId: string | undefined;
+  failedSessions: SessionSummary[];
+  choices: Record<string, boolean>;
+  onChoose: (choices: Record<string, boolean>) => void;
+}) => {
+  const linkedCard = useRef<HTMLElement>(null);
+  const [landedId, setLandedId] = useState<string>();
+  const cards = items.map((work) => {
+    const matchedFailed = failedSessionsOf(work, failedSessions);
+    return { work, matchedFailed, open: choices[work.subscriptionId] ?? workStandsOpen(work, matchedFailed.length) };
+  });
+  const landing = linkedId !== landedId && items.some(({ subscriptionId }) => subscriptionId === linkedId);
+  const openWork = cards.filter(({ open }) => open).map(({ work }) => work);
+  const loaded = useOpenCardsLoaded(tenantId, landing ? openWork : []);
+  useLayoutEffect(() => {
+    if (landing && loaded) setLandedId(linkedId);
+  }, [landing, loaded, linkedId]);
+  useLayoutEffect(() => {
+    if (landedId !== undefined) linkedCard.current?.scrollIntoView();
+  }, [landedId]);
+  return (
+    <div className={cn("relative grid grid-cols-[minmax(0,1fr)] gap-3 desktop:gap-4", landing && "invisible")}>
+      {landing && <Skeleton className="visible absolute inset-x-0 top-0 h-64" />}
+      {cards.map(({ work, matchedFailed, open }) => {
+        const { subscriptionId } = work;
+        const linked = subscriptionId === linkedId;
+        return (
+          <WorkCard
+            key={subscriptionId}
+            ref={linked ? linkedCard : undefined}
+            tenantId={tenantId}
+            work={work}
+            linked={linked}
+            open={open}
+            onToggle={() => onChoose({ ...choices, [subscriptionId]: !open })}
+            matchedFailed={matchedFailed}
+          />
+        );
+      })}
+    </div>
+  );
+};
+
 const WorkCards = ({ tenantId, crewId, filter }: CrewWorkProps) => {
   const addressedId = linkedWorkId(useHashDialog().hash);
   const [linkedId, setLinkedId] = useState(addressedId);
@@ -384,12 +428,6 @@ const WorkCards = ({ tenantId, crewId, filter }: CrewWorkProps) => {
     setLinkedId(addressedId);
     setChoices({ ...choices, [addressedId]: true });
   }
-  const landedId = useRef<string>(undefined);
-  const land = (card: HTMLElement | null) => {
-    if (card === null || landedId.current === linkedId) return;
-    landedId.current = linkedId;
-    card.scrollIntoView();
-  };
   const open = useOpenWork(tenantId, crewId, filter === "Open");
   const ended = useCrewWork(tenantId, crewId, "Ended", filter === "Ended");
   const lists = filter === "Open" ? open.lists : [ended];
@@ -425,21 +463,14 @@ const WorkCards = ({ tenantId, crewId, filter }: CrewWorkProps) => {
         <NoWork tenantId={tenantId} filter={filter} />
       ) : (
         <>
-          {items.map((item) => {
-            const matchedFailed = failedSessionsOf(item, failedSessions);
-            const standsOpen = choices[item.subscriptionId] ?? workStandsOpen(item, matchedFailed.length);
-            return (
-              <WorkCard
-                key={item.subscriptionId}
-                ref={item.subscriptionId === linkedId ? land : undefined}
-                tenantId={tenantId}
-                work={item}
-                open={standsOpen}
-                onToggle={() => setChoices({ ...choices, [item.subscriptionId]: !standsOpen })}
-                matchedFailed={matchedFailed}
-              />
-            );
-          })}
+          <LinkedCards
+            tenantId={tenantId}
+            items={items}
+            linkedId={linkedId}
+            failedSessions={failedSessions}
+            choices={choices}
+            onChoose={setChoices}
+          />
           {lists.map((list, index) => (
             <ListPagination key={listKeys[index]} list={list} />
           ))}
