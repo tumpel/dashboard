@@ -212,9 +212,7 @@ for (const viewport of viewports) {
       }
       await page.getByRole("button", { name: "Stop the session" }).click();
       await page.getByRole("button", { name: "Stop session", exact: true }).click();
-      await page
-        .getByText("Stopping. Tumpel takes the last snapshot, then removes the box.", { exact: true })
-        .waitFor();
+      await page.getByText("Saving the files, then stopping...", { exact: true }).waitFor();
     }
     const widths = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,

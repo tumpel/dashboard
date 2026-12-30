@@ -13,7 +13,6 @@ import type {
   SecretSet,
   Session,
   SessionSummary,
-  TurnSummary,
 } from "./api/port";
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import { HARNESS_LABELS } from "./catalog.ts";
@@ -75,12 +74,6 @@ export const usageByHost = (usage: readonly ReportedHostUsage[]): Map<string, Re
 export const hostName = (hosts: readonly Host[], hostId: string): string =>
   hosts.find((host) => host.hostId === hostId)?.name ?? hostId;
 
-export const turnStateLabel = (state: TurnSummary["state"]): string =>
-  state === "Unrecognised" ? UNRECOGNISED_LABEL : state;
-
-export const turnListLabel = (turn: TurnSummary): string =>
-  turn.state === "Failed" && turn.reason === "Evicted" ? "Evicted" : turnStateLabel(turn.state);
-
 export const sessionHostId = (session: SessionSummary): string | undefined =>
   "hostId" in session && typeof session.hostId === "string" ? session.hostId : undefined;
 
@@ -93,6 +86,8 @@ export const relativeTime = (epochMs: number, now: number): string => {
   if (Math.abs(minutes) < 24 * 60) return RELATIVE_TIME.format(Math.round(minutes / 60), "hour");
   return RELATIVE_TIME.format(Math.round(minutes / (24 * 60)), "day");
 };
+
+export const timeAgo = (epochMs: number, now: number): string => relativeTime(Math.min(epochMs, now), now);
 
 export const formatTime = (epochMs: number): string => {
   const date = new Date(epochMs);

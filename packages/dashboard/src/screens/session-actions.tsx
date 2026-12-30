@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { toast as notify } from "sonner";
 import type { Session, SessionSummary } from "../api/port";
 import { ConfirmDialog } from "../components/confirm-dialog";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
@@ -19,7 +18,6 @@ export const ARCHIVABLE: ReadonlySet<Session["state"]> = new Set(["Queued", "Idl
 export type SessionAction = "stop" | "archive";
 
 const QUEUED_BODY = "Tumpel deletes this queued start. Its prompt never runs, and the session cannot be opened again.";
-const QUEUED_TOAST = "Deleted the queued start.";
 
 const SessionActionDialog = ({
   tenantId,
@@ -30,7 +28,6 @@ const SessionActionDialog = ({
   actionLabel,
   pendingLabel,
   run,
-  toast,
   queued,
   onDeleted,
 }: {
@@ -42,7 +39,6 @@ const SessionActionDialog = ({
   actionLabel: string;
   pendingLabel: string;
   run: () => Promise<Session>;
-  toast: string;
   queued: boolean;
   onDeleted: () => void;
 }) => {
@@ -52,7 +48,6 @@ const SessionActionDialog = ({
     onSuccess: (session) => {
       const deleted = session.state === "Queued";
       void queryClient.invalidateQueries({ queryKey: sessionListKey(tenantId) });
-      notify(deleted ? QUEUED_TOAST : toast);
       action.reset();
       if (deleted) {
         onDeleted();
@@ -118,7 +113,6 @@ export const SessionActionDialogs = ({
         actionLabel={running ? "Cancel turn and stop" : "Stop session"}
         pendingLabel="Stopping..."
         run={() => api.stopSession(sessionId, running)}
-        toast="Stopping. Tumpel takes the last snapshot, then removes the box."
         queued={queued}
         onDeleted={onDeleted}
       />
@@ -135,7 +129,6 @@ export const SessionActionDialogs = ({
         actionLabel="Archive"
         pendingLabel="Archiving..."
         run={() => api.archiveSession(sessionId)}
-        toast="Archived. The transcript stays readable."
         queued={queued}
         onDeleted={onDeleted}
       />

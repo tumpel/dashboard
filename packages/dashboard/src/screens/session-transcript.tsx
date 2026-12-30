@@ -1,7 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type SessionSummary, TURN_PAGE_SIZE, type TurnPage, type TurnSummary } from "../api/port";
-import { UNRECOGNISED_LABEL } from "../api/wording";
 import { ProblemBlock } from "../components/problem-block";
 import { TEXT_LINK, TriggerLink } from "../components/references";
 import { Bubble, BubbleContent, BubbleGroup } from "../components/ui/bubble";
@@ -17,10 +16,11 @@ import {
 } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
-import { relativeTime } from "../fleet";
+import { timeAgo } from "../fleet";
 import { useOlderTurns, useTurn, useTurnReads, useWhoami } from "../queries";
 import { isUnfinished } from "../session-view";
 import { blocksOf, type Sender, senderOf, type TranscriptBlock, type TranscriptView } from "../transcript";
+import { turnFailure } from "../turn-failure";
 import { WaitingPrompt } from "./waiting-prompt";
 
 const OWN: ReadonlySet<Sender> = new Set(["You", "Prompt", "Steer"]);
@@ -113,18 +113,13 @@ const MessageBlock = memo(
         <SentMessage
           sender={sender}
           from={<SenderLink tenantId={turn.tenantId} sentBy={turn.sender} sender={sender} />}
-          at={relativeTime(block.at, now)}
+          at={timeAgo(block.at, now)}
           text={block.text}
         />
       );
     if (block.kind === "Steer") {
       return (
-        <SentMessage
-          sender="Steer"
-          at={relativeTime(block.at, now)}
-          text={block.text}
-          note={STEER_NOTES[block.state]}
-        />
+        <SentMessage sender="Steer" at={timeAgo(block.at, now)} text={block.text} note={STEER_NOTES[block.state]} />
       );
     }
     return (
@@ -187,7 +182,7 @@ type Reads = ReturnType<typeof useTurnReads>;
 const isSettled = ({ prompt, steers, transcript }: Reads[number]): boolean =>
   !prompt.isPending && steers?.isPending !== true && (transcript.isError || transcript.data?.drained === true);
 
-const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
+const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${timeAgo(createdAt, now)}`;
 
 const TurnItems = ({
   turn,
@@ -257,7 +252,7 @@ const TurnItems = ({
       {turn.state === "Failed" && failureNoted && (
         <MessageScrollerItem>
           <p className="px-3 text-xs text-destructive">
-            This turn failed: {turn.reason === "Unrecognised" ? UNRECOGNISED_LABEL : turn.reason}. {turn.detail}
+            This turn {turnFailure(turn).outcome}. {turn.detail}
           </p>
         </MessageScrollerItem>
       )}

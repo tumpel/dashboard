@@ -703,6 +703,58 @@ test("a failed prompt read says so and leaves Try again ready, on a link to anot
   assert.equal(screen.queryByText("The prompt read failed"), null);
 });
 
+test("a draft is there again on a turn link, after another session and after a reload, until it is sent", async () => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  sentPrompts.length = 0;
+  listedSessions = [suspendedSession, evictedSession];
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  const box = () =>
+    screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Send the next prompt" }, { timeout: 10_000 });
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
+  const typedIn = await box();
+  fireEvent.change(typedIn, { target: { value: "Half a thought" } });
+
+  fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+  const panel = within(await screen.findByRole("dialog", { name: "wise owl" }));
+  fireEvent.click((await panel.findAllByRole("link", { name: /^Turn \d+$/ }, { timeout: 10_000 }))[0] as HTMLElement);
+  await waitFor(() => assert.equal(typedIn.isConnected, false), { timeout: 10_000 });
+  assert.equal((await box()).value, "Half a thought");
+
+  fireEvent.click(screen.getByRole("link", { name: /calm egret/ }));
+  await screen.findByRole("heading", { name: "calm egret" }, { timeout: 10_000 });
+  assert.equal((await box()).value, "");
+
+  root.unmount();
+  document.body.innerHTML = "";
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
+  assert.equal((await box()).value, "Half a thought");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(async () => assert.equal((await box()).value, ""), { timeout: 10_000 });
+  assert.deepEqual(sentPrompts, ["Half a thought"]);
+});
+
+test("an earlier failed turn says in plain words what happened, then the detail", async (t) => {
+  t.after(() => {
+    suspendedTurns = undefined;
+  });
+  const older = { ...olderSuspendedTurn, state: "Failed", detail: "It says why.", failedAt: "2026-12-01T12:00:00Z" };
+  for (const { reason, text } of [
+    { reason: "HarnessExited", text: "This turn failed. It says why." },
+    { reason: "TurnTimedOut", text: "This turn ran out of time. It says why." },
+  ]) {
+    root?.unmount();
+    document.body.innerHTML = "";
+    suspendedTurns = {
+      items: [suspendedSession.lastTurn, { ...older, reason }].map((turn) => withoutPrompt(turn)),
+      nextCursor: null,
+    };
+    const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+    root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_suspended/turns/trn_ses_suspended_older");
+    await screen.findByText(text, undefined, { timeout: 10_000 });
+  }
+});
+
 test("a session that builds a prebuild shows its plain log instead of the compact transcript", async () => {
   root?.unmount();
   document.body.innerHTML = "";
@@ -773,13 +825,9 @@ test("a completed turn shows only its time until the last read of its transcript
 test("stop and archive follow the response when a queued start began before confirmation", async () => {
   listedSessions = [queuedSession, stoppedSession];
   queuedArchiveState = "Archived";
-  for (const { action, confirm, toast } of [
-    {
-      action: "stop",
-      confirm: "Stop session",
-      toast: "Stopping. Tumpel takes the last snapshot, then removes the box.",
-    },
-    { action: "archive", confirm: "Archive", toast: "Archived. The transcript stays readable." },
+  for (const { action, confirm, shown } of [
+    { action: "stop", confirm: "Stop session", shown: "Saving the files, then stopping..." },
+    { action: "archive", confirm: "Archive", shown: "This session is archived, so it takes no more prompts." },
   ] as const) {
     root?.unmount();
     document.body.innerHTML = "";
@@ -788,10 +836,14 @@ test("stop and archive follow the response when a queued start began before conf
 
     const dialog = await screen.findByRole("dialog", undefined, { timeout: 60_000 });
     fireEvent.click(within(dialog).getByRole("button", { name: confirm }));
-    await screen.findByText(toast, undefined, { timeout: 10_000 });
+    await screen.findByText(shown, undefined, { timeout: 10_000 });
     await waitFor(() => assert.equal(screen.queryByRole("dialog"), null));
     screen.getByRole("heading", { name: "queued start" });
-    assert.equal(screen.queryByText("Deleted the queued start."), null);
+    const messages = [...document.querySelectorAll("[data-sonner-toast]")].map(({ textContent }) => textContent);
+    assert.deepEqual(
+      messages.filter((text) => !text.startsWith("This dashboard may need an update")),
+      [],
+    );
   }
 });
 

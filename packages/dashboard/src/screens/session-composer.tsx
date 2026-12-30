@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeftIcon, PlusIcon, RotateCwIcon, SendIcon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import type { FormEvent } from "react";
 import { problemCode, type SessionSummary, type TurnSummary } from "../api/port";
 import { ProblemBlock } from "../components/problem-block";
 import { StartSessionLink } from "../components/start-session-link";
@@ -8,6 +8,7 @@ import { Button } from "../components/ui/button";
 import { useMessageScroller } from "../components/ui/message-scroller";
 import { Textarea } from "../components/ui/textarea";
 import { useTenantApi } from "../context";
+import { clearSentDraft, keepDraft, useDraft } from "../draft";
 import { BUSY, takesPrompts } from "../fleet";
 import { showTurn } from "../session-view";
 import { steersKey, turnOptions } from "../transcript-queries";
@@ -36,13 +37,16 @@ const Closed = ({ tenantId, session }: { tenantId: string; session: SessionSumma
   </div>
 );
 
-export const useSendTurn = (tenantId: string, sessionId: string, onSent: () => void) => {
+export const useSendTurn = (tenantId: string, sessionId: string, onSent: (prompt: string) => void) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (readPrompt: () => string | Promise<string>) => api.sendTurn(sessionId, await readPrompt()),
-    onSuccess: (turn) => {
-      onSent();
+    mutationFn: async (readPrompt: () => string | Promise<string>) => {
+      const prompt = await readPrompt();
+      return { prompt, turn: await api.sendTurn(sessionId, prompt) };
+    },
+    onSuccess: ({ prompt, turn }) => {
+      onSent(prompt);
       return showTurn(queryClient, tenantId, turn);
     },
   });
@@ -52,7 +56,7 @@ export const useRetryTurn = ({ tenantId, sessionId, lastTurnId }: SessionSummary
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { scrollToEnd } = useMessageScroller();
-  const { mutate, isPending, isError, error } = useSendTurn(tenantId, sessionId, scrollToEnd);
+  const { mutate, isPending, isError, error } = useSendTurn(tenantId, sessionId, () => scrollToEnd());
   const readPrompt = async () => (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurnId))).prompt;
   return { send: () => mutate(readPrompt), isPending, isError, error };
 };
@@ -77,18 +81,18 @@ export const Composer = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { scrollToEnd } = useMessageScroller();
-  const [draft, setDraft] = useState("");
-  const showSent = () => {
-    setDraft("");
+  const draft = useDraft(session.sessionId);
+  const showSent = (sent: string) => {
+    clearSentDraft(session.sessionId, sent);
     onSent();
     scrollToEnd();
   };
   const send = useSendTurn(tenantId, session.sessionId, showSent);
   const steer = useMutation({
     mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string }) => api.steerTurn(turnId, prompt),
-    onSuccess: ({ turnId }) => {
+    onSuccess: (_steer, { turnId, prompt }) => {
       void queryClient.invalidateQueries({ queryKey: steersKey(tenantId, turnId) });
-      showSent();
+      showSent(prompt);
     },
   });
   if (!takesPrompts(session)) return <Closed tenantId={tenantId} session={session} />;
@@ -139,7 +143,7 @@ export const Composer = ({
           onChange={({ target }) => {
             send.reset();
             steer.reset();
-            setDraft(target.value);
+            keepDraft(session.sessionId, target.value);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;

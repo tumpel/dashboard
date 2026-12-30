@@ -16,7 +16,7 @@ import { useMessageScroller } from "../components/ui/message-scroller";
 import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../context";
 import { useCrew } from "../crew-queries";
-import { formatMib, relativeTime, sessionHostId, sessionLabel } from "../fleet";
+import { formatMib, relativeTime, sessionHostId, sessionLabel, timeAgo } from "../fleet";
 import {
   useCredentialHandovers,
   useSessionEvents,
@@ -61,8 +61,8 @@ const StatusFacts = ({ tenantId, session, now }: { tenantId: string; session: Se
       <Facts
         facts={{
           State: <StateLabel state={session.state} />,
-          "Last activity": relativeTime(session.updatedAt, now),
-          Started: relativeTime(session.createdAt, now),
+          "Last activity": timeAgo(session.updatedAt, now),
+          Started: timeAgo(session.createdAt, now),
           "Started by": <StartedBy tenantId={tenantId} startedBy={session.startedBy} />,
           Repository: <RepositoryLink repository={session.repository} />,
           Persona: <PersonaLink tenantId={tenantId} personaId={session.personaId} />,
@@ -192,7 +192,10 @@ const SubscriptionFacts = ({
   now: number;
 }) => {
   const { state, goal, events, crewId } = subscription;
-  const ends = Date.parse(subscription.state === "Ended" ? subscription.endedAt : subscription.expiresAt);
+  const ends =
+    subscription.state === "Ended"
+      ? timeAgo(Date.parse(subscription.endedAt), now)
+      : relativeTime(Date.parse(subscription.expiresAt), now);
   return (
     <Facts
       facts={{
@@ -202,7 +205,7 @@ const SubscriptionFacts = ({
           "Wakes up when": <Lines lines={wakeLines(events)} />,
           "And always when": <Lines lines={ALWAYS_WAKES.map(({ label }) => label)} />,
         }),
-        [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{relativeTime(ends, now)}</Capitalised>,
+        [state === "Ended" ? "Ended" : "Ends"]: <Capitalised>{ends}</Capitalised>,
         ...(crewId === undefined ? {} : { Crew: <CrewLink tenantId={tenantId} crewId={crewId} /> }),
       }}
     />
@@ -292,7 +295,7 @@ export const SessionPanel = ({
                       title={turnLink(turnId)}
                       aside={
                         <span className="flex items-center gap-2">
-                          {relativeTime(createdAt, now)} <SnapshotOutcomeBadge state={outcome.state} />
+                          {timeAgo(createdAt, now)} <SnapshotOutcomeBadge state={outcome.state} />
                         </span>
                       }
                     >
@@ -315,7 +318,7 @@ export const SessionPanel = ({
             ) : (
               <Rows>
                 {found.map(({ credentialHandoverId, turnId, variableNames, createdAt }) => (
-                  <Row key={credentialHandoverId} title={turnLink(turnId)} aside={relativeTime(createdAt, now)}>
+                  <Row key={credentialHandoverId} title={turnLink(turnId)} aside={timeAgo(createdAt, now)}>
                     <span className="font-mono text-xs wrap-anywhere text-muted-foreground">
                       {variableNames.join(", ")}
                     </span>
@@ -337,7 +340,7 @@ export const SessionPanel = ({
                   <Row
                     key={stopFailureId}
                     title={reason === "NotAnswered" ? "The host did not answer" : "The stop failed"}
-                    aside={relativeTime(createdAt, now)}
+                    aside={timeAgo(createdAt, now)}
                   >
                     <span className="text-xs text-muted-foreground">{detail}</span>
                   </Row>
