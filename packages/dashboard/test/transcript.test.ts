@@ -5,6 +5,8 @@ import {
   argumentsOf,
   blocksOf,
   EMPTY_TRANSCRIPT,
+  endBlocksOf,
+  lastWorkOf,
   mergePage,
   senderOf,
   type TranscriptBlock,
@@ -206,6 +208,44 @@ test("steers follow the lines of a control plane that sends no line times", () =
   assert.deepEqual(
     blocks.map(({ id }) => id),
     ["trn_1", "trn_1-1-0", "early", "late"],
+  );
+});
+
+const calls = (...lineSeqs: number[]) =>
+  lineSeqs.map((lineSeq) => ({
+    lineSeq,
+    createdAt: lineSeq * 10,
+    text: "",
+    parts: [{ kind: "ToolCall" as const, tool: "Bash", argument: `step ${lineSeq}` }],
+  }));
+
+test("a steer after a running command leaves the command as the last work", () => {
+  const blocks = blocksOf({
+    turnId: "trn_1",
+    prompt: "Fix it",
+    promptedAt: 1,
+    steers: [steer("Also the docs", "Pending", 25)],
+    lines: calls(1, 2),
+    outcomes: [],
+  });
+
+  assert.equal(blocks.at(-1)?.kind, "Steer");
+  assert.equal(lastWorkOf(blocks)?.id, "trn_1-1-0");
+});
+
+test("the end of a turn leaves out the message and the steers that began before it", () => {
+  const blocks = endBlocksOf({
+    turnId: "trn_1",
+    prompt: "Fix it",
+    promptedAt: 1,
+    steers: [steer("Early", "Delivered", 20), steer("Late", "Delivered", 525)],
+    lines: [...calls(51, 52), { lineSeq: 53, createdAt: 530, text: "Done." }],
+    outcomes: [],
+  });
+
+  assert.deepEqual(
+    blocks.map(({ id }) => id),
+    ["trn_1", "Late", "trn_1-53-0"],
   );
 });
 

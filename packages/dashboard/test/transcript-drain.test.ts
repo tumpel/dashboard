@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createHttpApi } from "../src/api/http.ts";
+import type { TranscriptPage, TranscriptQuery } from "../src/api/port.ts";
 import { drainTranscript, EMPTY_TRANSCRIPT, type TranscriptView } from "../src/transcript.ts";
+import { transcriptOptions } from "../src/transcript-queries.ts";
 
 const runningPage = { form: "Compact", sessionId: "ses_1", sessionState: "Running", finished: false } as const;
 
@@ -89,4 +91,54 @@ test("the last observer leaving aborts the transcript HTTP read", async (t) => {
   unsubscribe();
 
   assert.equal(signal.aborted, true);
+});
+
+test("a long turn shows its end first, and the rest joins before it", async () => {
+  const client = new QueryClient();
+  const firstLine = 1001;
+  let stored = 1200;
+  const requests: TranscriptQuery[] = [];
+  const readTranscript = async (_sessionId: string, query: TranscriptQuery): Promise<TranscriptPage> => {
+    requests.push(query);
+    const { after = 0, limit = 90 } = query;
+    const from = Math.max(after + 1, firstLine);
+    const cursor = Math.min(from + limit - 1, stored);
+    const lines = Array.from({ length: cursor - from + 1 }, (_, index) => ({
+      lineSeq: from + index,
+      text: `line ${from + index}`,
+    }));
+    if (query.compact !== true) {
+      const raw = lines.map((line) => ({
+        ...line,
+        sessionId: "ses_1",
+        tenantId: "tenant-a",
+        turnId: "trn_1",
+        createdAt: 1,
+      }));
+      return { form: "Raw", sessionState: "Running", lines: raw, cursor, finished: false };
+    }
+    stored = after === 1090 ? 1201 : stored;
+    return { ...runningPage, cursor: Math.max(cursor, after), turns: [{ turnId: "trn_1", lines }] };
+  };
+  const options = transcriptOptions({ readTranscript }, "tenant-a", "ses_1", "trn_1", true, 200);
+  const shown: string[] = [];
+  const unsubscribe = client.getQueryCache().subscribe(() => {
+    const view = client.getQueryData<TranscriptView>(options.queryKey);
+    const lines = view?.lines ?? [];
+    const state = view?.beginning === undefined ? `drained ${view?.drained}` : "beginning";
+    const now = `${lines[0]?.lineSeq}-${lines.at(-1)?.lineSeq} ${state}`;
+    if (view !== undefined && shown.at(-1) !== now) shown.push(now);
+  });
+  const result = await client.fetchQuery(options);
+  unsubscribe();
+
+  assert.deepEqual(
+    requests.map(({ after, limit }) => after ?? `first ${limit}`),
+    ["first 1", 1160, 0, 1090, 1200, 1201],
+  );
+  assert.deepEqual(shown, ["1161-1200 beginning", "1001-1200 drained true", "1001-1201 drained true"]);
+  assert.deepEqual(
+    result.lines.map(({ lineSeq }) => lineSeq),
+    Array.from({ length: 201 }, (_, index) => firstLine + index),
+  );
 });

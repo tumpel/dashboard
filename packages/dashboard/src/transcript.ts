@@ -10,6 +10,7 @@ export interface TranscriptView {
   finished: boolean;
   unrecognised: boolean;
   drained: boolean;
+  beginning?: TranscriptView;
 }
 
 type Part = NonNullable<TranscriptText["parts"]>[number];
@@ -72,19 +73,49 @@ export const mergePage = (view: TranscriptView, page: TranscriptPage): Transcrip
   };
 };
 
+const joinBeginning = ({ beginning = EMPTY_TRANSCRIPT, ...end }: TranscriptView): TranscriptView => {
+  const isNew = ({ lineSeq }: { lineSeq: number }): boolean => lineSeq > beginning.cursor;
+  return {
+    ...end,
+    lines: [...beginning.lines, ...end.lines.filter(isNew)],
+    outcomes: [...beginning.outcomes, ...end.outcomes.filter(isNew)],
+    cursor: Math.max(beginning.cursor, end.cursor),
+  };
+};
+
+const mergeBeginning = (view: TranscriptView, known: TranscriptView, page: TranscriptPage): TranscriptView => {
+  const beginning = mergePage(known, page);
+  const [firstOfEnd] = view.lines;
+  const isWhole =
+    firstOfEnd === undefined || beginning.cursor <= known.cursor || beginning.cursor >= firstOfEnd.lineSeq - 1;
+  return isWhole ? { ...joinBeginning({ ...view, beginning }), drained: true } : { ...view, beginning };
+};
+
 export const drainTranscript =
   (
     readPage: (after: number, signal: AbortSignal) => Promise<TranscriptPage>,
     firstLineSeq = 1,
+    readEnd?: (signal: AbortSignal) => Promise<TranscriptView>,
   ): QueryFunction<TranscriptView> =>
   async ({ client, queryKey, signal }) => {
     const cachedView = (): TranscriptView =>
       client.getQueryData<TranscriptView>(queryKey) ?? { ...EMPTY_TRANSCRIPT, cursor: firstLineSeq - 1 };
+    if (readEnd !== undefined && client.getQueryData(queryKey) === undefined) {
+      const end = await readEnd(signal);
+      if (end.lines.length > 0) client.setQueryData(queryKey, { ...end, beginning: EMPTY_TRANSCRIPT });
+    }
     for (;;) {
-      const after = cachedView().cursor;
+      const { beginning, cursor } = cachedView();
+      const after = beginning?.cursor ?? cursor;
       const page = await readPage(after, signal);
+      if (beginning !== undefined && page.form !== "Unrecognised") {
+        client.setQueryData(queryKey, mergeBeginning(cachedView(), beginning, page));
+        continue;
+      }
       const view = mergePage(cachedView(), page);
-      if (page.form === "Unrecognised" || page.finished || page.cursor <= after) return { ...view, drained: true };
+      if (page.form === "Unrecognised" || page.finished || page.cursor <= after) {
+        return { ...joinBeginning(view), drained: true };
+      }
       client.setQueryData(queryKey, view);
     }
   };
@@ -162,6 +193,21 @@ export const blocksOf = ({
   blocks.push(...steers.slice(placed).map(steerBlock));
   return blocks;
 };
+
+export const endBlocksOf = (turn: Parameters<typeof blocksOf>[0]): TranscriptBlock[] => {
+  const from = turn.lines[0]?.createdAt ?? turn.promptedAt;
+  const steers = turn.steers.filter(({ createdAt }) => createdAt >= from);
+  const { prompt, steps } = turnParts(blocksOf({ ...turn, steers }), undefined);
+  return [...prompt, ...(steps.length > 1 ? steps.slice(1) : steps)];
+};
+
+export const holdsMessage = (block: TranscriptBlock, messageId: string): boolean => {
+  const parts = block.kind === "Tool" ? block.calls : block.kind === "Agent" ? block.texts : [];
+  return block.id === messageId || parts.some(({ id }) => id === messageId);
+};
+
+export const lastWorkOf = (blocks: readonly TranscriptBlock[]): TranscriptBlock | undefined =>
+  blocks.findLast(({ kind }) => kind !== "Steer");
 
 const workDone = (first: string, toolCalls = 0, failedToolCalls = 0): string =>
   [

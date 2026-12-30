@@ -22,6 +22,9 @@ import {
   blocksOf,
   EMPTY_TRANSCRIPT,
   earlierText,
+  endBlocksOf,
+  holdsMessage,
+  lastWorkOf,
   senderOf,
   type TranscriptBlock,
   type TranscriptView,
@@ -74,6 +77,8 @@ const NOTHING_TO_READ: TranscriptRead = {
   refetch: () => undefined,
 };
 
+type TurnPart = "Whole" | "End" | "Answer";
+
 const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
   const api = useTenantApi(tenantId);
   const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
@@ -91,7 +96,14 @@ const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnS
   });
   const wholes = useQueries({
     queries: turns.map((turn) => ({
-      ...transcriptOptions(api, tenantId, sessionId, turn.turnId, compact),
+      ...transcriptOptions(
+        api,
+        tenantId,
+        sessionId,
+        turn.turnId,
+        compact,
+        compact && turn.work === undefined ? turn.lineCount : 0,
+      ),
       enabled: !compact || turn.work === undefined || whole.has(turn.turnId),
       ...(mayNeverHaveRun(turn) && { enabled: false, initialData: { ...EMPTY_TRANSCRIPT, drained: true } }),
     })),
@@ -102,29 +114,38 @@ const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnS
       enabled: compact && work?.answerLineSeq !== undefined && !whole.has(turnId),
     })),
   });
-  const transcriptOf = (turn: TurnSummary, index: number): { transcript: TranscriptRead | undefined; all: boolean } => {
+  const transcriptOf = (
+    turn: TurnSummary,
+    index: number,
+  ): { transcript: TranscriptRead | undefined; part: TurnPart } => {
     const transcript = wholes[index];
-    if (!compact || turn.work === undefined || transcript?.data?.drained) return { transcript, all: true };
+    if (transcript?.data?.beginning !== undefined) return { transcript, part: "End" };
+    if (!compact || turn.work === undefined || transcript?.data?.drained) return { transcript, part: "Whole" };
     const answer = turn.work.answerLineSeq === undefined ? NOTHING_TO_READ : answers[index];
-    if (!transcript?.isError) return { transcript: answer, all: false };
-    return { transcript: { data: answer?.data, error: transcript.error, refetch: transcript.refetch }, all: false };
+    if (!transcript?.isError) return { transcript: answer, part: "Answer" };
+    const { error, refetch } = transcript;
+    return { transcript: { data: answer?.data, error, refetch }, part: "Answer" };
   };
   const reads = turns.flatMap((turn, index) => {
     const prompt = prompts[index];
-    const { transcript, all } = transcriptOf(turn, index);
+    const { transcript, part } = transcriptOf(turn, index);
     if (prompt === undefined || transcript === undefined) return [];
-    return [{ prompt, steers: steers[index], transcript, all }];
+    return [{ prompt, steers: steers[index], transcript, part }];
   });
   return { reads, readWhole };
 };
 
 type TurnRead = ReturnType<typeof useTurnReads>["reads"][number];
 
-const isSettled = ({ prompt, steers, transcript }: TurnRead): boolean =>
-  !prompt.isPending && steers?.isPending !== true && (transcript.error !== null || transcript.data?.drained === true);
+const isReadable = ({ prompt, steers, transcript, part }: TurnRead): boolean =>
+  !prompt.isPending &&
+  steers?.isPending !== true &&
+  (transcript.error !== null || transcript.data?.drained === true || part === "End");
 
-const isEndingNoted = ({ turnId }: TurnSummary, { lastTurn, state }: SessionSummary): boolean =>
-  turnId !== lastTurn.turnId || state === "Archived";
+const lacksStart = ({ work, state }: TurnSummary, read: TurnRead | undefined): boolean =>
+  read?.part === "End" && work === undefined && state !== "Running";
+
+const isEndingNoted = ({ turnId }: TurnSummary, { lastTurn }: SessionSummary): boolean => turnId !== lastTurn.turnId;
 
 const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
 
@@ -144,7 +165,7 @@ const BLOCKS_SHOWN_WHILE_RUNNING = 6;
 
 const TurnMessages = ({
   turn,
-  read: { prompt, steers, transcript, all },
+  read,
   principalId,
   now,
   onOpenSteps,
@@ -156,12 +177,14 @@ const TurnMessages = ({
   onOpenSteps: () => void;
 }) => {
   const { turnId, sessionId, createdAt, state, work } = turn;
+  const { prompt, steers, transcript, part } = read;
+  const startMissing = lacksStart(turn, read);
   const { lines = EMPTY_TRANSCRIPT.lines, outcomes = EMPTY_TRANSCRIPT.outcomes } = transcript.data ?? {};
   const connected = useLiveStatus().state === "Live";
   const parts = useMemo(
     () =>
       turnParts(
-        blocksOf({
+        (part === "End" ? endBlocksOf : blocksOf)({
           turnId,
           prompt: prompt.data?.prompt,
           promptedAt: createdAt,
@@ -171,19 +194,33 @@ const TurnMessages = ({
         }),
         work,
       ),
-    [turnId, createdAt, work, prompt.data, steers?.data, lines, outcomes],
+    [turnId, createdAt, work, prompt.data, steers?.data, lines, outcomes, part],
   );
-  const [earlier] = useState(state === "Running" ? Math.max(0, parts.steps.length - BLOCKS_SHOWN_WHILE_RUNNING) : 0);
+  const [opensAt] = useState(() => {
+    if (state !== "Running") return undefined;
+    return (parts.steps.at(-BLOCKS_SHOWN_WHILE_RUNNING) ?? (part === "End" ? parts.steps[0] : undefined))?.id;
+  });
+  const earlier =
+    opensAt === undefined
+      ? 0
+      : Math.max(
+          0,
+          parts.steps.findIndex((block) => holdsMessage(block, opensAt)),
+        );
+  const hasEarlier = earlier > 0 || (part === "End" && !startMissing);
   const [choice, setChoice] = useState<"Open" | "Folded" | undefined>(work === undefined ? undefined : "Folded");
-  const open = choice === "Open" || (choice === undefined && earlier === 0);
+  const open = choice === "Open" || (choice === undefined && !hasEarlier);
   const shown = choice === "Folded" ? [] : parts.steps.slice(open ? 0 : earlier);
-  const hasSteps = all ? parts.steps.length > 0 : (work?.toolCalls ?? 0) > 0 || (steers?.data ?? []).length > 0;
-  const summary = work === undefined ? earlierText(parts.steps.slice(0, earlier)) : workText(work);
+  const hasSteps =
+    part === "Answer" ? (work?.toolCalls ?? 0) > 0 || (steers?.data ?? []).length > 0 : parts.steps.length > 0;
+  const summary =
+    work === undefined ? earlierText(part === "End" ? [] : parts.steps.slice(0, earlier)) : workText(work);
+  const running = state === "Running" && connected ? lastWorkOf(shown) : undefined;
   const toggle = () => {
     setChoice(open ? "Folded" : "Open");
     if (!open) onOpenSteps();
   };
-  const show = (blocks: TranscriptBlock[], live = false) =>
+  const show = (blocks: TranscriptBlock[]) =>
     blocks.map((block) => (
       <MessageScrollerItem key={block.id} messageId={block.id}>
         <MessageBlock
@@ -191,14 +228,14 @@ const TurnMessages = ({
           turn={turn}
           sender={senderOf(turn.sender, { principalId, sessionId })}
           age={"at" in block && block.at !== undefined ? relativeTime(Math.min(block.at, now), now) : undefined}
-          live={live && block === blocks.at(-1)}
+          live={block === running}
         />
       </MessageScrollerItem>
     ));
   return (
     <>
-      {show(parts.prompt)}
-      {(work !== undefined || earlier > 0) && (
+      {!startMissing && show(parts.prompt)}
+      {(work !== undefined || hasEarlier) && (
         <MessageScrollerItem messageId={`${turnId}-work`}>
           {hasSteps ? (
             <WorkLine open={open} text={summary} onToggle={toggle} />
@@ -207,7 +244,7 @@ const TurnMessages = ({
           )}
         </MessageScrollerItem>
       )}
-      {open && !all && transcript.error === null && (
+      {open && part !== "Whole" && !startMissing && transcript.error === null && (
         <MessageScrollerItem>
           <div role="status" className="grid max-w-2xl gap-3">
             <span className="sr-only">Loading the steps...</span>
@@ -216,7 +253,7 @@ const TurnMessages = ({
           </div>
         </MessageScrollerItem>
       )}
-      {show(shown, state === "Running" && connected)}
+      {show(shown)}
       {show(parts.answer)}
     </>
   );
@@ -290,6 +327,12 @@ const LoadingTurns = ({ label }: { label: string }) => (
   </div>
 );
 
+const LoadingStart = () => (
+  <div className="flex min-h-[calc(100%-4rem)] flex-col justify-end">
+    <LoadingTurns label="Loading the earlier steps..." />
+  </div>
+);
+
 const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void }) => {
   const loader = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -319,14 +362,22 @@ const EarlierTurns = ({ ready, onSeen }: { ready: boolean; onSeen: () => void })
   );
 };
 
-const OpenAtMessage = ({ messageId, live }: { messageId: string; live: boolean }) => {
+const OpenAtMessage = ({
+  messageId,
+  align = "start",
+  live,
+}: {
+  messageId: string;
+  align?: "start" | "end";
+  live: boolean;
+}) => {
   const { scrollToMessage } = useMessageScroller();
-  const [follows] = useState(live);
+  const [opening] = useState({ messageId, align, live });
   useEffect(() => {
-    if (follows) return;
-    const frame = requestAnimationFrame(() => scrollToMessage(messageId));
+    if (opening.live) return;
+    const frame = requestAnimationFrame(() => scrollToMessage(opening.messageId, { align: opening.align }));
     return () => cancelAnimationFrame(frame);
-  }, [follows, scrollToMessage, messageId]);
+  }, [opening, scrollToMessage]);
   return null;
 };
 
@@ -413,13 +464,17 @@ const OneTurn = ({
     reads: [read],
     readWhole,
   } = useTurnReads(tenantId, turn.sessionId, [turn], compact);
-  if (read === undefined || !isSettled(read)) return <LoadingTranscript />;
+  if (read === undefined || !isReadable(read)) return <LoadingTranscript />;
+  const startMissing = lacksStart(turn, read);
   return (
     <Frame>
+      {startMissing && read.transcript.error === null && <LoadingStart />}
       <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
-        <MessageScrollerItem messageId={ONE_TURN_NOTE}>
-          <TurnNote onWhole={onWhole}>This is one turn of the session.</TurnNote>
-        </MessageScrollerItem>
+        {!startMissing && (
+          <MessageScrollerItem messageId={ONE_TURN_NOTE}>
+            <TurnNote onWhole={onWhole}>This is one turn of the session.</TurnNote>
+          </MessageScrollerItem>
+        )}
         <TurnItems
           turn={turn}
           read={read}
@@ -434,7 +489,7 @@ const OneTurn = ({
         <CancelledRetry session={session} turnId={turn.turnId} />
         {ending}
       </MessageScrollerContent>
-      <OpenAtMessage messageId={ONE_TURN_NOTE} live={false} />
+      <OpenAtMessage messageId={ONE_TURN_NOTE} live={startMissing} />
     </Frame>
   );
 };
@@ -516,11 +571,16 @@ const SessionTurns = ({
   const newest = listed.at(-1);
   const running = listed.find(({ state }) => state === "Running");
   const { reads, readWhole } = useTurnReads(tenantId, session.sessionId, listed.slice(first), compact);
-  const settled = reads.map(isSettled);
+  const readable = reads.map(isReadable);
+  const late = listed.slice(first).findLastIndex((turn, position) => lacksStart(turn, reads[position]));
+  const targetAt = listed.slice(first).findIndex(({ turnId }) => turnId === target);
   const [opened, setOpened] = useState(false);
-  if (!opened && (target === undefined ? settled.at(-1) === true : settled.every(Boolean))) setOpened(true);
-  const end = settled.lastIndexOf(true) + 1;
-  const start = settled.lastIndexOf(false, end - 1) + 1;
+  if (!opened && (target === undefined ? readable.at(-1) === true : readable.every(Boolean) && late <= targetAt))
+    setOpened(true);
+  const end = readable.lastIndexOf(true) + 1;
+  const start = Math.max(readable.lastIndexOf(false, end - 1) + 1, late);
+  const startMissing = start === late;
+  const afterTarget = listed[first + targetAt + 1];
   const { nextCursor } = turns;
   const hasEarlier = first > 0 || nextCursor !== null;
   const failedEarlier = older.isError && nextCursor !== null;
@@ -539,10 +599,11 @@ const SessionTurns = ({
   return (
     <Frame>
       {failedEarlier && <ProblemBlock className="mb-5 max-w-4xl" error={older.error} onRetry={askEarlier} />}
-      {!failedEarlier && (start > 0 || hasEarlier) && (
+      {startMissing && reads[late]?.transcript.error === null && <LoadingStart />}
+      {!startMissing && !failedEarlier && (start > 0 || hasEarlier) && (
         <EarlierTurns ready={start === 0 && hasEarlier && !older.isPending} onSeen={askEarlier} />
       )}
-      {start === 0 && !hasEarlier && listed.length > TURN_PAGE_SIZE && (
+      {start === 0 && !startMissing && !hasEarlier && listed.length > TURN_PAGE_SIZE && (
         <p className="px-3 pb-5 text-xs text-faint">This is where the session started.</p>
       )}
       <MessageScrollerContent className="max-w-4xl gap-5 pb-4">
@@ -572,8 +633,12 @@ const SessionTurns = ({
       {target !== undefined && (
         <OpenAtMessage
           key={target}
-          messageId={target}
-          live={target === newest?.turnId && (newest.state === "Running" || newest.state === "Offered")}
+          {...(late === targetAt && afterTarget !== undefined
+            ? { messageId: afterTarget.turnId, align: "end" }
+            : { messageId: target })}
+          live={
+            target === newest?.turnId && (newest.state === "Running" || newest.state === "Offered" || late === targetAt)
+          }
         />
       )}
     </Frame>

@@ -53,11 +53,16 @@ export const PausedNote = ({
   const trail = useCrewTrail(work.subscriptionId);
   const resume = useResumeWork(tenantId, work.subscriptionId);
   const pause = usePause(tenantId, work);
-  if (work.reason.kind === "ByRequest" && pause.isPending) return <Skeleton className={cn("h-32 w-full", className)} />;
+  const foreman = useSession(tenantId, work.sessionId);
+  if ((work.reason.kind === "ByRequest" && pause.isPending) || foreman.isPending)
+    return <Skeleton className={cn("h-32 w-full", className)} />;
   const read = pause.isError ? undefined : pause.data;
-  const answered = read?.kind === "Answered" ? read : undefined;
-  const question = read?.kind === "Unanswered" || read?.kind === "Unknown" ? QUESTION_WORDING[read.kind] : undefined;
+  const archived = foreman.data?.state === "Archived";
+  const answered = read?.kind === "Answered" && !archived ? read : undefined;
+  const asked = read !== undefined && read.kind !== "NoQuestion" && answered === undefined;
+  const question = asked ? QUESTION_WORDING[read.kind === "Unanswered" ? "Unanswered" : "Unknown"] : undefined;
   const { title, detail } = pauseWording(work.reason);
+  const canAnswer = question !== undefined && !archived;
   return (
     <Alert
       className={cn(
@@ -77,8 +82,15 @@ export const PausedNote = ({
       {answered !== undefined && (
         <p className="text-pretty">The answer went to the foreman. The work goes on when you resume it.</p>
       )}
+      {archived && (
+        <p className="text-pretty">
+          {question === undefined
+            ? "The foreman is archived. When you resume, it starts on a fresh box from its plan."
+            : "The foreman is archived and no longer knows this question. To answer, send it the question and your answer together, then resume."}
+        </p>
+      )}
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {question !== undefined && (
+        {canAnswer && (
           <Button
             nativeButton={false}
             render={
@@ -94,12 +106,11 @@ export const PausedNote = ({
           </Button>
         )}
         <Button
-          variant={question === undefined ? "default" : "secondary"}
+          variant={canAnswer ? "secondary" : "default"}
           disabled={resume.isPending}
           onClick={() => resume.mutate()}
         >
-          {question === undefined && <PlayIcon aria-hidden />}{" "}
-          {resume.isPending ? "Resuming..." : (question?.resume ?? "Resume")}
+          {!canAnswer && <PlayIcon aria-hidden />} {resume.isPending ? "Resuming..." : (question?.resume ?? "Resume")}
         </Button>
       </div>
       {pause.isError && <ProblemBlock className="mt-1.5" error={pause.error} onRetry={() => void pause.refetch()} />}
