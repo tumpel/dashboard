@@ -139,6 +139,18 @@ test("the session list sends the chosen filters as sessions.list parameters, one
   assert.equal(observer.getCurrentResult().hasNextPage, false);
 });
 
+test("the Failed filter asks for failed turns, not for failed sessions", async (t) => {
+  const requests: string[] = [];
+  const api = apiAt(await server(t, [], requests));
+  const client = new QueryClient();
+  t.after(() => client.clear());
+
+  const { unsubscribe } = await observe(client, sessionListOptions(api, "tenant-a", { state: "Failed" }));
+  t.after(() => unsubscribe());
+
+  assert.deepEqual(requests, ["/v1/sessions?failed=true&order=UpdatedDescending&limit=50&withTotal=false"]);
+});
+
 test("the sessions route search defaults an omitted tag and falls back to an empty list on a malformed one", () => {
   assert.deepEqual(SessionsSearchSchema.parse({}), {
     state: [],
