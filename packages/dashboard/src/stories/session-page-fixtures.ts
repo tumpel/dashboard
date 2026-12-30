@@ -109,7 +109,7 @@ const linesFrom = (firstLine: number, parts: Part[], writtenAgo: (index: number)
 
 type TurnEnd =
   | { state: "Completed" | "Running" | "Offered" }
-  | { state: "Failed"; reason: "TurnTimedOut" | "HarnessOutOfMemory"; detail: string };
+  | { state: "Failed"; reason: "TurnTimedOut" | "HarnessOutOfMemory" | "NoFirstOutput"; detail: string };
 
 export const turn = (
   sessionId: string,
@@ -352,6 +352,26 @@ const TURN_FAILED = designed(
   ],
 );
 
+const FAILED_ARCHIVED = designed(
+  {
+    sessionId: "ses_failed_archived",
+    name: "quiet marten",
+    state: "Archived",
+    repo: "acme/web",
+    ago: 90,
+    startedAgo: 95,
+  },
+  [
+    turn("ses_failed_archived", 1, "Write the notes for version 4 from the merged pull requests.", 95, 5, [], {
+      end: {
+        state: "Failed",
+        reason: "NoFirstOutput",
+        detail: `the agent gave no output within 5 minutes; check the model and the credential of the persona. The box's console during the turn: ${"[ OK ] Started a service of the box. ".repeat(24)}`,
+      },
+    }),
+  ],
+);
+
 const QUEUED = designed(
   { sessionId: "ses_queued", name: "bright finch", state: "Queued", repo: "acme/docs", ago: 4, startedAgo: 4 },
   [
@@ -566,6 +586,7 @@ export const DESIGN_SESSIONS: DesignSession[] = [
   IDLE,
   FOREMAN,
   TURN_FAILED,
+  FAILED_ARCHIVED,
   LONG,
   FROM_ISSUE,
   quiet(

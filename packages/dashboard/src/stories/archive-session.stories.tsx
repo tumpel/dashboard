@@ -35,6 +35,6 @@ export const StartedBeforeConfirm: StoryObj<typeof StoryApp> = {
     const page = within(document.body);
     const dialog = within(await page.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Archive" }));
-    await page.findByText("This session is archived, so it takes no more prompts.");
+    await page.findByText(/^This session is archived\. The next prompt starts it on a fresh box/);
   },
 };

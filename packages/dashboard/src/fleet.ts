@@ -234,7 +234,7 @@ export const sessionLabel = ({
 export const BUSY: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
 
 export const takesPrompts = (session: SessionSummary): boolean =>
-  !["Archived", "Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
+  !["Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
 
 export type PersonaReadiness =
   | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }

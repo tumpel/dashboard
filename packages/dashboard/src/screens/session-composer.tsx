@@ -21,7 +21,6 @@ const FRAME =
 const STEER_REFUSALS: ReadonlySet<ReturnType<typeof problemCode>> = new Set(["TurnNotRunning", "SteerUnsupported"]);
 
 const closedNote = (session: SessionSummary): string => {
-  if (session.state === "Archived") return "This session is archived, so it takes no more prompts.";
   if (session.state === "Queued") return "This session never started, so it takes no prompts.";
   if (session.state === "Unrecognised")
     return "This session is in a state this dashboard does not recognise. Reload the page to update the dashboard.";
@@ -151,6 +150,12 @@ export const Composer = ({
             )
           }
         />
+      )}
+      {session.state === "Archived" && (
+        <p className="text-sm text-pretty text-muted-foreground max-sm:text-xs">
+          This session is archived. The next prompt starts it on a fresh box: its files are gone, and the agent does not
+          remember earlier turns.
+        </p>
       )}
       {!survivesReload && (
         <p role="status" className="text-sm text-muted-foreground">

@@ -111,7 +111,7 @@ const [FIRST = QUEUED] = SESSIONS;
 const failed = (
   sessionId: string,
   title: string,
-  reason: "TurnTimedOut" | "HarnessOutOfMemory" | "HarnessFailed",
+  reason: "TurnTimedOut" | "HarnessOutOfMemory" | "CreditExhausted",
 ): SessionSummary =>
   Object.assign({}, FIRST, {
     sessionId,
@@ -123,7 +123,7 @@ const failed = (
 const FAILED = [
   failed("ses_time", "Export last year's orders for the accountant", "TurnTimedOut"),
   failed("ses_memory", "Update the guide for taxes", "HarnessOutOfMemory"),
-  failed("ses_other", "Shrink the home page images", "HarnessFailed"),
+  failed("ses_other", "Shrink the home page images", "CreditExhausted"),
 ];
 
 export const FailedAndWhy: Story = {

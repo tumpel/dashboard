@@ -60,7 +60,7 @@ export const WAKE_TEXTS: Record<ChoosableEvent, WakeText> = {
   },
   SessionArchived: {
     label: "A session is archived",
-    hint: "It takes no more prompts.",
+    hint: "Its saved files are gone. A new prompt starts it on a fresh box.",
   },
   StartRefused: {
     label: "A start or a prompt is refused",

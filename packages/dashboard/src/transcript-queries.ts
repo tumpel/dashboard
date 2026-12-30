@@ -1,6 +1,15 @@
 import { type QueryKey, queryOptions } from "@tanstack/react-query";
 import type { TranscriptQuery, TumpelApi } from "./api/port.ts";
-import { drainTranscript, TRANSCRIPT_PAGE_BYTES, type TranscriptView } from "./transcript.ts";
+import {
+  drainTranscript,
+  EMPTY_TRANSCRIPT,
+  mergePage,
+  TRANSCRIPT_PAGE_BYTES,
+  type TranscriptView,
+} from "./transcript.ts";
+
+const LONG_TURN_LINES = 80;
+const END_LINES = 40;
 
 export const turnTranscriptsKey = (tenantId: string, sessionId: string, turnId: string) =>
   [tenantId, "sessions", sessionId, "transcript", turnId] as const;
@@ -25,19 +34,27 @@ export const transcriptOptions = (
   sessionId: string,
   turnId: string,
   compact: boolean,
-) =>
-  queryOptions({
+  endFirstOf = 0,
+) => {
+  const readPage = (after: number, signal: AbortSignal) =>
+    api.readTranscript(
+      sessionId,
+      { turnId, compact: compact ? true : undefined, after, maxBytes: TRANSCRIPT_PAGE_BYTES },
+      signal,
+    );
+  const readEnd = async (signal: AbortSignal): Promise<TranscriptView> => {
+    const first = await api.readTranscript(sessionId, { turnId, limit: 1 }, signal);
+    if (first.form === "Unrecognised") return EMPTY_TRANSCRIPT;
+    const cursor = first.cursor - 1 + endFirstOf - END_LINES;
+    return { ...mergePage({ ...EMPTY_TRANSCRIPT, cursor }, await readPage(cursor, signal)), finished: false };
+  };
+  return queryOptions({
     queryKey: transcriptKey(tenantId, sessionId, turnId, compact),
-    queryFn: drainTranscript((after, signal) =>
-      api.readTranscript(
-        sessionId,
-        { turnId, compact: compact ? true : undefined, after, maxBytes: TRANSCRIPT_PAGE_BYTES },
-        signal,
-      ),
-    ),
+    queryFn: drainTranscript(readPage, 1, endFirstOf > LONG_TURN_LINES ? readEnd : undefined),
     staleTime: neverStaleOnceFinished,
     gcTime: 0,
   });
+};
 
 export const answerOptions = (
   api: TranscriptApi,

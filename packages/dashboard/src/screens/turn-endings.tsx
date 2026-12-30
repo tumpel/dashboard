@@ -10,12 +10,15 @@ import { SessionLink } from "../components/session-link";
 import { TIGHT_LINKS } from "../components/tight-links";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
+import { Fold } from "../components/ui/fold";
 import { useCrewTrail } from "../crew-trail";
 import { queuedStartFailed, takesPrompts } from "../fleet";
 import { cn } from "../lib";
-import { type FailedTurn, turnFailure } from "../turn-failure";
+import { type FailedTurn, failureAdvice, turnOutcome } from "../turn-failure";
 import { TryAgain, useRetryTurn } from "./session-composer";
 import { RanOutOfMemory } from "./session-memory";
+
+const DETAIL_LINES = 6;
 
 const LastTurnFailed = ({
   session,
@@ -27,14 +30,19 @@ const LastTurnFailed = ({
   onDismiss: () => void;
 }) => {
   const retry = useRetryTurn(session);
-  const { outcome, advice } = turnFailure(lastTurn);
-  const title = queuedStartFailed(session) ? "This session did not start" : `The last turn ${outcome}`;
+  const title = queuedStartFailed(session) ? "This session did not start" : `The last turn ${turnOutcome(lastTurn)}`;
   const open = takesPrompts(session);
   return (
     <>
       <DismissibleAlert title={title} onDismiss={onDismiss}>
-        <AlertDescription className="text-pretty wrap-anywhere">{lastTurn.detail}</AlertDescription>
-        <p className="text-foreground">{open ? advice : "Fix what it names, then start a new session."}</p>
+        <AlertDescription className="text-pretty wrap-anywhere">
+          <Fold lines={DETAIL_LINES} more="Show the whole message">
+            {lastTurn.detail}
+          </Fold>
+        </AlertDescription>
+        <p className="text-foreground">
+          {open ? failureAdvice(lastTurn) : "Fix what it names, then start a new session."}
+        </p>
         {open && (
           <div className="mt-2">
             <TryAgain retry={retry} />
@@ -65,8 +73,8 @@ export const CancelledRetry = ({ session, turnId }: { session: SessionSummary; t
 
 export const LastTurnEnding = ({ session }: { session: SessionSummary }) => {
   const [dismissedTurnId, setDismissedTurnId] = useState<string | null>(null);
-  const { lastTurn, state } = session;
-  if (lastTurn.state !== "Failed" || state === "Archived" || dismissedTurnId === lastTurn.turnId) return null;
+  const { lastTurn } = session;
+  if (lastTurn.state !== "Failed" || dismissedTurnId === lastTurn.turnId) return null;
   if (lastTurn.reason === "Cancelled") return null;
   const dismiss = () => setDismissedTurnId(lastTurn.turnId);
   const ranOutMib = ranOutAt(lastTurn);
@@ -119,7 +127,7 @@ export const EarlierEnding = ({ turn, principalId }: { turn: FailedTurn; princip
   if (reason !== "Cancelled")
     return (
       <p className="px-3 text-xs wrap-anywhere text-destructive">
-        This turn {turnFailure(turn).outcome}. {detail}
+        This turn {turnOutcome(turn)}. {detail}
       </p>
     );
   if (foldedInto !== undefined)

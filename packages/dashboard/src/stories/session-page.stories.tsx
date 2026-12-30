@@ -34,6 +34,9 @@ export const Idle390Px: Story = { ...Idle, globals: MOBILE };
 export const TurnFailed: Story = { args: { open: "/ses_failed" } };
 export const TurnFailed390Px: Story = { ...TurnFailed, globals: MOBILE };
 
+export const ArchivedTurnFailed: Story = { args: { open: "/ses_failed_archived" } };
+export const ArchivedTurnFailed390Px: Story = { ...ArchivedTurnFailed, globals: MOBILE };
+
 export const Queued: Story = { args: { open: "/ses_queued" } };
 export const Queued390Px: Story = { ...Queued, globals: MOBILE };
 
