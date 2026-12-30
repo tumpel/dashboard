@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Steer } from "../src/api/port.ts";
-import { blocksOf, EMPTY_TRANSCRIPT, mergePage, senderOf } from "../src/transcript.ts";
+import {
+  argumentsOf,
+  blocksOf,
+  EMPTY_TRANSCRIPT,
+  mergePage,
+  senderOf,
+  type TranscriptBlock,
+  toolLabel,
+} from "../src/transcript.ts";
 
 test("a page appends only the lines beyond the view cursor and advances to the page cursor", () => {
   const view = { ...EMPTY_TRANSCRIPT, lines: [{ lineSeq: 2, text: "second" }], cursor: 2 };
@@ -59,6 +67,7 @@ test("lines group into messages, and a line without parts is one agent message",
     lines: [
       {
         lineSeq: 1,
+        createdAt: 5,
         text: "",
         parts: [
           { kind: "Text", text: "Looking." },
@@ -70,54 +79,96 @@ test("lines group into messages, and a line without parts is one agent message",
       { lineSeq: 4, text: "", parts: [{ kind: "Report", text: "[error] Credit balance is too low" }] },
       { lineSeq: 5, text: "", parts: [{ kind: "Report", text: "[result] 10 in", usage: {} }] },
     ],
+    outcomes: [],
   });
 
   assert.deepEqual(blocks, [
     { kind: "Prompt", id: "trn_1", text: "Fix it", at: 1 },
-    { kind: "Agent", id: "trn_1-1-0", texts: [{ id: "trn_1-1-0", text: "Looking." }] },
+    { kind: "Agent", id: "trn_1-1-0", at: 5, lineSeq: 1, texts: [{ id: "trn_1-1-0", text: "Looking." }] },
     {
       kind: "Tool",
       id: "trn_1-1-1",
+      at: 5,
       calls: [
-        { id: "trn_1-1-1", tool: "Read", argument: "a.ts" },
-        { id: "trn_1-2-0", tool: "Edit", argument: "a.ts" },
+        { id: "trn_1-1-1", lineSeq: 1, tool: "Read", argument: "a.ts" },
+        { id: "trn_1-2-0", lineSeq: 2, tool: "Edit", argument: "a.ts" },
       ],
     },
-    { kind: "Agent", id: "trn_1-3-0", texts: [{ id: "trn_1-3-0", text: "[Bash] npm test" }] },
+    {
+      kind: "Agent",
+      id: "trn_1-3-0",
+      at: undefined,
+      lineSeq: 3,
+      texts: [{ id: "trn_1-3-0", text: "[Bash] npm test" }],
+    },
     { kind: "Note", id: "trn_1-4-0", text: "[error] Credit balance is too low" },
   ]);
 });
 
-test("a completed turn closes with its time and summed cost, and with no cost while lines are missing or unpriced", () => {
-  const priced = [
-    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 300_000 } }] },
-    { lineSeq: 2, text: "", parts: [{ kind: "Report" as const, text: "[step]", usage: { costMicroUsd: 120_000 } }] },
-  ];
-  const tiny = [
-    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: { costMicroUsd: 4_200 } }] },
-  ];
-  const free = [
-    { lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: { costMicroUsd: 0 } }] },
-  ];
-  const unpriced = [{ lineSeq: 1, text: "", parts: [{ kind: "Report" as const, text: "[result]", usage: {} }] }];
-  const turn = { turnId: "trn_1", prompt: undefined, promptedAt: 1, steers: [] };
+const call = (callId: string, argument: string) => ({ kind: "ToolCall" as const, tool: "Bash", argument, callId });
+const outcomesOf = (blocks: TranscriptBlock[]) =>
+  blocks
+    .flatMap((block) => (block.kind === "Tool" ? block.calls : []))
+    .map(({ argument, outcome }) => [argument, outcome?.lineSeq]);
 
+test("an outcome belongs to the last call with its ID on its own line or an earlier one, also from a later page", () => {
+  const outcome = (callId: string, lineSeq: number) => ({ callId, lineSeq, failed: false, isCut: false });
+  const page = (lines: object[], outcomes: object[], cursor: number) =>
+    ({
+      form: "Compact",
+      sessionId: "ses_1",
+      sessionState: "Running",
+      turns: [{ turnId: "trn_1", lines, outcomes }],
+      cursor,
+      finished: false,
+    }) as Parameters<typeof mergePage>[1];
+  const view = [
+    page(
+      [
+        { lineSeq: 1, text: "", parts: [call("a", "first")] },
+        { lineSeq: 3, text: "", parts: [call("a", "second"), call("b", "one line")] },
+      ],
+      [outcome("a", 2), outcome("b", 3)],
+      3,
+    ),
+    page([], [outcome("a", 3), outcome("a", 4), outcome("gone", 4)], 4),
+    page([{ lineSeq: 5, text: "", parts: [call("a", "third")] }], [], 5),
+  ].reduce(mergePage, EMPTY_TRANSCRIPT);
+
+  const blocks = blocksOf({ turnId: "trn_1", prompt: undefined, promptedAt: 1, steers: [], ...view });
+
+  assert.deepEqual(outcomesOf(blocks), [
+    ["first", 2],
+    ["second", 4],
+    ["one line", 3],
+    ["third", undefined],
+  ]);
+});
+
+test("a tool shows by the last part of its name, whichever harness named it", () => {
+  assert.deepEqual(
+    ["Bash", "mcp__recall__recall_save", "mcp__team_chat__send", "recall.recall_search", "shop.list"].map(toolLabel),
+    ["Bash", "save", "send", "search", "list"],
+  );
+});
+
+test("the full arguments of a call show by name, and cut arguments as they are", () => {
+  const command = { id: "1", lineSeq: 1, tool: "Bash", argument: "npm run", description: "Run the checks" };
   assert.deepEqual(
     [
-      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 960_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: priced, ended: { name: "Turn 1", spentMs: 7_500_000, linesComplete: false } }),
-      blocksOf({ ...turn, lines: tiny, ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: free, ended: { name: "Turn 1", spentMs: 45_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: unpriced, ended: { name: "This turn", spentMs: 45_000, linesComplete: true } }),
-      blocksOf({ ...turn, lines: priced }),
+      argumentsOf(command, undefined),
+      argumentsOf(command, '{"command":"npm run\\nnpm test","description":"Run the checks"}'),
+      argumentsOf(command, '{"command":"npm run","timeout":5}'),
+      argumentsOf(command, '{"command":"npm ru'),
     ],
     [
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 16 min. $0.42" }],
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 2 h 5 min." }],
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 45 s. Less than $0.01" }],
-      [{ kind: "Note", id: "trn_1-end", text: "Turn 1 finished in 45 s. $0.00" }],
-      [{ kind: "Note", id: "trn_1-end", text: "This turn finished in 45 s." }],
-      [],
+      [{ text: "npm run" }],
+      [{ text: "npm run\nnpm test" }],
+      [
+        { name: "command", text: "npm run" },
+        { name: "timeout", text: "5" },
+      ],
+      [{ text: '{"command":"npm ru' }],
     ],
   );
 });
@@ -133,6 +184,7 @@ test("a steer sits before the lines that arrived after it was sent, whatever its
       { lineSeq: 2, text: "two", createdAt: 20 },
       { lineSeq: 3, text: "three", createdAt: 20 },
     ],
+    outcomes: [],
   });
 
   assert.deepEqual(
@@ -148,6 +200,7 @@ test("steers follow the lines of a control plane that sends no line times", () =
     promptedAt: 1,
     steers: [steer("early", "Delivered", 15), steer("late", "Pending", 40)],
     lines: [{ lineSeq: 1, text: "one" }],
+    outcomes: [],
   });
 
   assert.deepEqual(
