@@ -61,6 +61,9 @@ import type {
   TriggerTestSchema,
 } from "@tumpel/schemas";
 import type { z } from "zod";
+import type { DetailedLine, DetailedPage, Titled, Worked, WorkProgress, WorkReport } from "./next-contract.ts";
+
+export type { CompactToolOutcome, TurnWork, WorkProgress, WorkReport, WorkTask } from "./next-contract.ts";
 
 export type DecodeKey = Parameters<typeof decode>[0];
 export type Decoded<K extends DecodeKey> = Extract<ReturnType<typeof decode<K>>, { success: true }>["data"];
@@ -110,16 +113,22 @@ export interface EventSubscription {
   stop(): void;
 }
 export type ReportedHostUsage = Decoded<"ReportedHostUsageSchema">;
-export type Session = Decoded<"SessionSchema">;
+export type Session = Titled<Decoded<"SessionSchema">>;
 export type BulkSessionEditOutcome = Decoded<"BulkSessionEditResultSchema">["results"][number];
-export type SessionPage = Decoded<"SessionPageSchema">;
-export type SessionSummary = SessionPage["items"][number];
-export type SessionView = Decoded<"SessionViewSchema">;
+type DecodedSummary = Decoded<"SessionPageSchema">["items"][number];
+export type SessionSummary = Titled<Omit<DecodedSummary, "lastTurn">> & {
+  lastTurn: Worked<DecodedSummary["lastTurn"]>;
+};
+export type SessionPage = Omit<Decoded<"SessionPageSchema">, "items"> & { items: SessionSummary[] };
+export type SessionView = Omit<Decoded<"SessionViewSchema">, "session" | "turns"> & {
+  session: SessionSummary;
+  turns: TurnPage;
+};
 export type SessionStatus = Decoded<"SessionStatusPageSchema">["items"][number];
 export const SESSION_PAGE_SIZE = 50;
 
 export const PERSONA_FILE_MEDIA_TYPE = "application/octet-stream";
-export type SessionListQuery = z.infer<typeof SessionListQuerySchema>;
+export type SessionListQuery = z.infer<typeof SessionListQuerySchema> & { failed?: boolean };
 export type Whoami = Decoded<"WhoamiWithEndpointSchema">;
 export type MintedEnrolmentToken = Decoded<"MintedEnrolmentTokenSchema">;
 export type Problem = Decoded<"EventProblemSchema">;
@@ -132,7 +141,7 @@ export type PersonaSummary = Omit<
   files: (Omit<PersonaFileSummary, "mediaType"> & { mediaType: string | null })[];
 };
 export type KnownPersona = Omit<Persona, "files"> & { files: z.infer<typeof PersonaFileSchema>[] };
-export type SessionStart = z.infer<typeof SessionStartSchema>;
+export type SessionStart = Titled<z.infer<typeof SessionStartSchema>>;
 export type SessionPatch = z.infer<typeof SessionPatchSchema>;
 export type StartedSession = Decoded<"StartedSessionSchema">;
 export type SessionStartFromIssue = z.infer<typeof SessionStartFromIssueSchema>;
@@ -140,23 +149,23 @@ export type StartedSessionFromIssue = Decoded<"StartedSessionFromIssueSchema">;
 export type GitHubRepository = Decoded<"GitHubRepositorySchema">;
 export type GitHubRepositoryPath = z.infer<typeof GitHubRepositoryPathSchema>;
 export type GitHubIssue = Decoded<"GitHubIssueSchema">;
-export type Turn = Decoded<"TurnSchema">;
-export type TurnSummary = Decoded<"TurnSummarySchema">;
-export type TurnPage = Decoded<"TurnPageSchema">;
+export type Turn = Worked<Decoded<"TurnSchema">>;
+export type TurnSummary = Worked<Decoded<"TurnSummarySchema">>;
+export type TurnPage = Omit<Decoded<"TurnPageSchema">, "items"> & { items: TurnSummary[] };
 export const TURN_PAGE_SIZE = 5;
 export type Steer = Decoded<"SteerSchema">;
-export type Subscription = Decoded<"SubscriptionSchema">;
-export type SubscriptionPage = Decoded<"SubscriptionPageSchema">;
-export type SubscriptionSummary = SubscriptionPage["items"][number];
+export type Subscription = Decoded<"SubscriptionSchema"> & { report?: WorkReport };
+export type SubscriptionSummary = Decoded<"SubscriptionPageSchema">["items"][number] & { progress?: WorkProgress };
+export type SubscriptionPage = Omit<Decoded<"SubscriptionPageSchema">, "items"> & { items: SubscriptionSummary[] };
 export type SubscriptionState = Decoded<"SubscriptionStateSchema">;
 export type SubscriptionPauseReason = Decoded<"SubscriptionPauseReasonSchema">;
 export type SubscriptionEndReason = Decoded<"SubscriptionEndReasonSchema">;
 export type SubscriptionSettings = Decoded<"SubscriptionSettingsSchema">;
 export type SubscriptionSettingsSet = z.infer<typeof SubscriptionSettingsSchema>;
 export type SubscriptionListQuery = z.infer<typeof SubscriptionListQuerySchema>;
-export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema>;
-export type TranscriptPage = Decoded<"TranscriptPageSchema">;
-export type TranscriptText = Decoded<"CompactTranscriptLineSchema">;
+export type TranscriptQuery = z.infer<typeof TranscriptQuerySchema> & { full?: boolean };
+export type TranscriptText = DetailedLine<Decoded<"CompactTranscriptLineSchema">>;
+export type TranscriptPage = DetailedPage<Decoded<"TranscriptPageSchema">, TranscriptText>;
 export type Snapshot = Decoded<"SnapshotSchema">;
 export type CredentialHandover = Decoded<"CredentialHandoverSchema">;
 export type StopFailure = Decoded<"StopFailureSchema">;

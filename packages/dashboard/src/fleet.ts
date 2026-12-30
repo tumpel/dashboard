@@ -223,16 +223,18 @@ export const hostPatchOf = (stored: HostPolicy, draft: HostPolicy): HostPatch =>
     : { diskOversubscriptionPercent: draft.diskOversubscriptionPercent }),
 });
 
-export const sessionLabel = ({ origin, name, sessionId }: Pick<Session, "sessionId" | "name" | "origin">): string =>
-  origin.kind === "Issue" ? origin.title : (name ?? sessionId);
+export const sessionLabel = ({
+  title,
+  origin,
+  name,
+  sessionId,
+}: Pick<Session, "sessionId" | "name" | "origin" | "title">): string =>
+  title ?? (origin.kind === "Issue" ? origin.title : (name ?? sessionId));
 
 export const BUSY: ReadonlySet<Session["state"]> = new Set(["Queued", "Starting", "Running", "Stopping"]);
 
 export const takesPrompts = (session: SessionSummary): boolean =>
   !["Archived", "Failed", "Unrecognised"].includes(session.state) && !queuedStartFailed(session);
-
-export const lastTurnFailed = (session: SessionSummary): boolean =>
-  session.lastTurnState === "Failed" && session.state !== "Failed" && session.state !== "Archived";
 
 export type PersonaReadiness =
   | { kind: "Ready"; persona: PersonaSummary; secretSet: SecretSet; expiresAt: string | null }

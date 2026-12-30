@@ -30,13 +30,19 @@ import type {
 } from "./api/port.ts";
 import { nextSetupReadIn } from "./claude-setup-reads.ts";
 import { connectorsKey } from "./connectors.ts";
-import { useTenantApi } from "./context.tsx";
+import { type LiveStatus, useTenantApi } from "./context.tsx";
 import { crewKeys } from "./crew-queries.ts";
 import { followLiveQueries, type LiveEventsFailure } from "./live-queries.ts";
 import { type MetricTurnOrder, turnsQuery } from "./metrics.ts";
 import { prebuildKeys } from "./prebuild-queries.ts";
 import { secretSetOptions, secretSetsOptions } from "./secret-set-queries.ts";
-import { type SessionListFilterInput, sessionKey, sessionListKey, sessionListOptions } from "./session-list.ts";
+import {
+  type SessionListFilterInput,
+  sessionKey,
+  sessionListKey,
+  sessionListOptions,
+  sessionOptions,
+} from "./session-list.ts";
 import { addOlderTurns, mayNeverHaveRun, sessionViewOptions } from "./session-view.ts";
 import { SESSION_EVENTS } from "./smart-subscriptions.ts";
 import { EMPTY_TRANSCRIPT } from "./transcript.ts";
@@ -195,6 +201,11 @@ export const useSessionView = (tenantId: string, sessionId: string) => {
   return useQuery(sessionViewOptions(api, tenantId, sessionId));
 };
 
+export const useSession = (tenantId: string, sessionId: string) => {
+  const api = useTenantApi(tenantId);
+  return useQuery(sessionOptions(api, tenantId, sessionId));
+};
+
 export const useOlderTurns = (tenantId: string, sessionId: string) => {
   const api = useTenantApi(tenantId);
   const client = useQueryClient();
@@ -241,6 +252,11 @@ const useWholeList = <T>(
   return { data: rest.isError ? undefined : whole.current, error: rest.error, refetch: rest.refetch };
 };
 
+export const useSteers = (tenantId: string, turnId: string | undefined) => {
+  const api = useTenantApi(tenantId);
+  return useQuery({ ...steersOptions(api, tenantId, turnId ?? ""), enabled: turnId !== undefined });
+};
+
 export const useTurnReads = (tenantId: string, sessionId: string, turns: readonly TurnSummary[], compact: boolean) => {
   const api = useTenantApi(tenantId);
   const prompts = useQueries({ queries: turns.map(({ turnId }) => turnOptions(api, tenantId, turnId)) });
@@ -281,10 +297,11 @@ export const useSessionSubscription = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const useSessionEvents = (tenantId: string, sessionId: string) => {
+export const useSessionEvents = (tenantId: string, sessionId: string, enabled = true) => {
   const api = useTenantApi(tenantId);
   return useQuery({
     queryKey: [...sessionKey(tenantId, sessionId), "events"],
+    enabled,
     queryFn: () => readKeptEvents(api.listEvents, SESSION_EVENTS, { sessionId }),
   });
 };
@@ -575,7 +592,7 @@ const staleQueriesOf = (tenantId: string, event: TenantEvent): InvalidateQueryFi
   return [];
 };
 
-export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
+export const useLiveEvents = (tenantId: string): LiveStatus => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const [failure, setFailure] = useState<LiveEventsFailure | null>(null);
@@ -590,5 +607,5 @@ export const useLiveEvents = (tenantId: string): LiveEventsFailure | null => {
       setFailure,
     );
   }, [api, queryClient, tenantId]);
-  return failure;
+  return failure === null ? { state: "Live" } : { state: "Stopped", reconnect: failure.reconnect };
 };

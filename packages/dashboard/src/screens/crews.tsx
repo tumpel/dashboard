@@ -140,7 +140,6 @@ export const CrewsScreen = () => {
   const { tenantId, crewId } = useParams({ strict: false });
   if (tenantId === undefined) throw new Error("The crews page needs a tenant in its address");
   const { search: [search = ""] = [] } = useSearch({ strict: false });
-  const navigate = useNavigate();
   const crews = useCrews(tenantId, search.trim());
   if (crews.data?.length === 0 && search.trim() === "" && !crews.isPlaceholderData)
     return (
@@ -160,13 +159,11 @@ export const CrewsScreen = () => {
   return (
     <div data-fill className="h-full">
       <ThreeColumn
-        selected={crewId !== undefined}
-        back="Crews"
-        onBack={() =>
-          void navigate({ to: "/t/$tenantId/crews", params: { tenantId }, search: ({ search }) => ({ search }) })
-        }
+        listTitle="Crews"
+        name="crews"
         list={<CrewsList tenantId={tenantId} crews={crews} selectedId={crewId} search={search} />}
-        item={<Outlet />}
+        item={crewId === undefined ? null : <Outlet />}
+        empty={<Outlet />}
       />
     </div>
   );

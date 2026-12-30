@@ -67,7 +67,7 @@ export const sessionListOptions = (
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.listSessions({
-        ...(filters.state === null ? {} : { state: filters.state }),
+        ...(filters.state === null ? {} : filters.state === "Failed" ? { failed: true } : { state: filters.state }),
         ...(filters.hostId === null ? {} : { hostId: filters.hostId }),
         ...(filters.triggerId === null ? {} : { triggerId: filters.triggerId }),
         ...(filters.personaId === null ? {} : { personaId: filters.personaId }),

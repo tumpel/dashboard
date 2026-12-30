@@ -1,4 +1,4 @@
-import type { TurnSummary } from "./api/port.ts";
+import type { SessionSummary, TurnSummary } from "./api/port.ts";
 
 export type FailedTurn = Extract<TurnSummary, { state: "Failed" }>;
 
@@ -24,3 +24,14 @@ const OTHER_FAILURE = { outcome: "failed", advice: "Fix what it names, then try 
 
 export const turnFailure = ({ reason }: FailedTurn): { outcome: string; advice: string } =>
   FAILURES[reason] ?? OTHER_FAILURE;
+
+const FAILURE_LABELS: Partial<Record<FailedTurn["reason"], string>> = {
+  TurnTimedOut: "Ran out of time",
+  HarnessOutOfMemory: "Ran out of memory",
+  Evicted: "Host ran short of memory",
+};
+
+export const failureLabel = ({ lastTurn, state }: SessionSummary): string | undefined => {
+  if (lastTurn.state !== "Failed" || lastTurn.reason === "Cancelled") return undefined;
+  return FAILURE_LABELS[lastTurn.reason] ?? (state === "Failed" ? "Failed" : "Last turn failed");
+};

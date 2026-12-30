@@ -62,6 +62,15 @@ export const useDashboard = (): DashboardContextValue => {
   return value;
 };
 
+export interface LiveStatus {
+  state: "Live" | "Reconnecting" | "Stopped";
+  reconnect?: () => void;
+}
+
+const LiveContext = createContext<LiveStatus>({ state: "Live" });
+export const LiveProvider = LiveContext.Provider;
+export const useLiveStatus = (): LiveStatus => useContext(LiveContext);
+
 export const useClock = (): (() => number) => useDashboard().ports.now;
 
 export const useNow = (): number => {

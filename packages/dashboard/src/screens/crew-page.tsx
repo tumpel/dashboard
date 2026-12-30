@@ -3,19 +3,23 @@ import { PanelRightOpenIcon } from "lucide-react";
 import { useId } from "react";
 import type { Arbiter, Crew, SubscriptionSummary } from "../api/port";
 import { UNRECOGNISED_LABEL, type Wording } from "../api/wording";
-import { ForemanLink, PausedNote, WorkItemLink } from "../components/crew-work";
+import { ForemanLink, PausedNote } from "../components/crew-work";
 import { Facts } from "../components/facts";
+import { ItemHeader } from "../components/item-header";
 import { ListPagination } from "../components/list-pagination";
 import { ListRow } from "../components/list-row";
 import { ProblemBlock, ProblemCard } from "../components/problem-block";
 import { ArbiterLink, PersonaLink, PersonaLinks } from "../components/references";
+import { SessionLines } from "../components/session-lines";
 import { StateLabel } from "../components/state-label";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
+import { WorkItemLink } from "../components/work-item";
 import { useClock } from "../context";
 import { useCrew, useCrewWork, useWorkSessions, type WorkFilter } from "../crew-queries";
+import { useCrewTrail } from "../crew-trail";
 import { cannotListByCrew, END_REASONS, WORK_FILTERS, workTitle } from "../crew-work";
-import { relativeTime, repositoryLabel, sessionLabel } from "../fleet";
+import { relativeTime } from "../fleet";
 import { useHashDialog } from "../hash-dialog";
 import { useArbiters, usePersonas } from "../queries";
 import { RightPanel } from "../shell/right-panel";
@@ -57,6 +61,7 @@ const endLabel = (work: SubscriptionSummary, now: number): string =>
 
 const WorkSessions = ({ tenantId, work }: { tenantId: string; work: SubscriptionSummary }) => {
   const now = useClock();
+  const trail = useCrewTrail(work.subscriptionId);
   const sessions = useWorkSessions(tenantId, work);
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-1">
@@ -74,16 +79,15 @@ const WorkSessions = ({ tenantId, work }: { tenantId: string; work: Subscription
             key={session.sessionId}
             selected={false}
             className="hover:bg-muted/60"
-            render={<Link to="/t/$tenantId/sessions/$sessionId" params={{ tenantId, sessionId: session.sessionId }} />}
+            render={
+              <Link
+                to="/t/$tenantId/sessions/$sessionId"
+                params={{ tenantId, sessionId: session.sessionId }}
+                search={trail}
+              />
+            }
           >
-            <span className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate">{sessionLabel(session)}</span>
-              <span className="shrink-0 text-xs text-faint">{relativeTime(session.updatedAt, now())}</span>
-            </span>
-            <span className="flex items-center gap-2">
-              <StateLabel state={session.state} />
-              <span className="truncate text-xs text-muted-foreground">{repositoryLabel(session.repository)}</span>
-            </span>
+            <SessionLines session={session} now={now()} />
           </ListRow>
         ))}
       </ul>
@@ -121,8 +125,8 @@ const WorkCard = ({ tenantId, work }: { tenantId: string; work: SubscriptionSumm
       {work.state === "Paused" && <PausedNote tenantId={tenantId} work={work} />}
       <Facts
         facts={{
-          "Work item": <WorkItemLink work={work} />,
-          Foreman: <ForemanLink tenantId={tenantId} sessionId={work.sessionId} />,
+          "Work item": work.spineItem === undefined ? "None" : <WorkItemLink address={work.spineItem} />,
+          Foreman: <ForemanLink tenantId={tenantId} sessionId={work.sessionId} subscriptionId={work.subscriptionId} />,
         }}
       />
       <WorkSessions tenantId={tenantId} work={work} />
@@ -209,7 +213,7 @@ export const CrewScreen = () => {
   const panel = useHashDialog();
   if (crew.data === undefined)
     return (
-      <div className={PAGE}>
+      <div data-item="open" className={PAGE}>
         {crew.isError ? (
           <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />
         ) : (
@@ -219,18 +223,22 @@ export const CrewScreen = () => {
     );
   return (
     <>
-      <div className={PAGE}>
+      <div data-item="open" className={PAGE}>
         <section className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <div className="flex items-center gap-3">
-            <h1 className="min-w-0 flex-1 text-xl font-title wrap-anywhere">{crew.data.name}</h1>
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={<Link to="." search={(search) => search} hash={ROSTER_HASH} />}
-            >
-              <PanelRightOpenIcon aria-hidden /> Roster
-            </Button>
-          </div>
+          <ItemHeader
+            title={crew.data.name}
+            back="Crews"
+            backLink={<Link to="/t/$tenantId/crews" params={{ tenantId }} search={({ search }) => ({ search })} />}
+            actions={
+              <Button
+                variant="secondary"
+                nativeButton={false}
+                render={<Link to="." search={(search) => search} hash={ROSTER_HASH} />}
+              >
+                <PanelRightOpenIcon aria-hidden /> Roster
+              </Button>
+            }
+          />
           {crew.isError && <ProblemBlock error={crew.error} onRetry={() => void crew.refetch()} />}
           {personas.isError && <ProblemBlock error={personas.error} onRetry={() => void personas.refetch()} />}
           {arbiters.isError && <ProblemBlock error={arbiters.error} onRetry={() => void arbiters.refetch()} />}

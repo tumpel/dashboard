@@ -35,14 +35,22 @@ const STATES: Record<LabelledState, { tint: string; icon: typeof CircleDotIcon }
   Unrecognised: { tint: "[--c:var(--fabric-warn)]", icon: CircleQuestionMarkIcon },
 };
 
-export const StateLabel = ({ state, className }: { state: LabelledState; className?: string }) => {
+export const StateLabel = ({
+  state,
+  text = state === "Unrecognised" ? UNRECOGNISED_LABEL : state,
+  className,
+}: {
+  state: LabelledState;
+  text?: string;
+  className?: string;
+}) => {
   const { tint, icon: Icon } = STATES[state];
   return (
     <span
       className={cn("tint inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-xs", tint, className)}
     >
       <Icon className={cn("size-3.5", state === "Running" && "motion-safe:animate-pulse")} aria-hidden />
-      {state === "Unrecognised" ? UNRECOGNISED_LABEL : state}
+      {text}
     </span>
   );
 };

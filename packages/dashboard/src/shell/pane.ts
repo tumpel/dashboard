@@ -1,4 +1,4 @@
-const STEP = 16;
+export const STEP = 16;
 
 export const storedWidth = (name: string): number | undefined => {
   const width = Number(localStorage.getItem(`fabric-${name}-width`));
@@ -18,37 +18,47 @@ type Resize = {
   width: () => number;
   apply: (width: number) => void;
 };
-
 export function resizable(handle: HTMLElement, { name, edge, min, max, width, apply }: Resize): () => void {
   const sign = edge === "end" ? 1 : -1;
   const clamp = (w: number) => Math.round(Math.min(Math.max(w, min), Math.max(min, max())));
+  const announce = (w: number) => {
+    handle.setAttribute("aria-valuemax", String(clamp(Infinity)));
+    handle.setAttribute("aria-valuenow", String(w));
+  };
   const set = (w: number) => {
     apply(w);
-    handle.setAttribute("aria-valuenow", String(w));
+    announce(w);
   };
   const save = () => localStorage.setItem(`fabric-${name}-width`, String(clamp(width())));
 
   handle.setAttribute("aria-valuemin", String(min));
-  handle.setAttribute("aria-valuenow", String(Math.round(width())));
+  const measure = () => announce(Math.round(width()));
+  measure();
 
+  let release = (): void => undefined;
   const down = (event: PointerEvent) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || "resizing" in document.documentElement.dataset) return;
     event.preventDefault();
     const startX = event.clientX;
     const startWidth = width();
     handle.setPointerCapture(event.pointerId);
     document.documentElement.dataset.resizing = "";
-    const move = (e: PointerEvent) => set(clamp(startWidth + sign * (e.clientX - startX)));
-    const up = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      handle.removeEventListener("pointercancel", up);
-      delete document.documentElement.dataset.resizing;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId === event.pointerId) set(clamp(startWidth + sign * (e.clientX - startX)));
+    };
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      release();
       save();
     };
+    release = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("lostpointercapture", end);
+      delete document.documentElement.dataset.resizing;
+      release = () => undefined;
+    };
     handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    handle.addEventListener("pointercancel", up);
+    handle.addEventListener("lostpointercapture", end);
   };
   const key = (event: KeyboardEvent) => {
     const step = { ArrowLeft: -STEP, ArrowRight: STEP }[event.key];
@@ -59,8 +69,11 @@ export function resizable(handle: HTMLElement, { name, edge, min, max, width, ap
   };
   handle.addEventListener("pointerdown", down);
   handle.addEventListener("keydown", key);
+  handle.addEventListener("focus", measure);
   return () => {
+    release();
     handle.removeEventListener("pointerdown", down);
     handle.removeEventListener("keydown", key);
+    handle.removeEventListener("focus", measure);
   };
 }

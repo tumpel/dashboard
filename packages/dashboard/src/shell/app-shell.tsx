@@ -26,6 +26,7 @@ import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { ApiFailure, type Failure, failureOf } from "../api/port";
 import { updateNotice, wordingOf } from "../api/wording";
+import { LiveNotice } from "../components/live-notice";
 import { Logo, LogoMark } from "../components/logo";
 import { ProblemBlock } from "../components/problem-block";
 import { Button } from "../components/ui/button";
@@ -41,7 +42,7 @@ import {
 } from "../components/ui/dropdown-menu";
 import { Toaster } from "../components/ui/sonner";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/ui/tooltip";
-import { useDashboard, useSignedOut } from "../context";
+import { LiveProvider, useDashboard, useSignedOut } from "../context";
 import { DraftsProvider } from "../drafts";
 import { useHashDialog } from "../hash-dialog";
 import { cn } from "../lib";
@@ -168,7 +169,7 @@ const PhoneTabs = ({ tenantId }: { tenantId: string }) => {
     <>
       <nav
         aria-label="Sections"
-        className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-around rounded-lg bg-card p-1 shadow-float md:hidden"
+        className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-around rounded-lg bg-card p-1 shadow-float group-has-data-[item=reading]/shell:hidden md:hidden"
       >
         {tab(OVERVIEW)}
         {tab(SESSIONS)}
@@ -366,7 +367,7 @@ export const AppShell = () => {
   const { ports } = useDashboard();
   const signedOut = useSignedOut();
   const whoami = useWhoami(tenantId);
-  const liveFailure = useLiveEvents(tenantId);
+  const live = useLiveEvents(tenantId);
   const stored = ports.auth.signedInTenants().find((tenant) => tenant.tenantId === tenantId);
   const tenantName = whoami.data?.tenant.name ?? stored?.tenantName ?? tenantId;
   const email = whoami.data?.principal.email ?? stored?.email ?? "";
@@ -375,7 +376,8 @@ export const AppShell = () => {
   const [collapsed, setCollapsed] = useState(false);
   return (
     <TooltipProvider delay={300}>
-      <div className="flex min-h-svh">
+      <div className="group/shell flex min-h-svh">
+        {!signedOut && <LiveNotice status={live} />}
         <aside
           className={cn(
             "sticky top-0 hidden h-svh shrink-0 flex-col gap-6 overflow-y-auto px-3 py-5 transition-[width] duration-200 md:flex",
@@ -422,7 +424,7 @@ export const AppShell = () => {
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col has-data-fill:h-svh">
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 px-4 md:px-10">
+          <header className="sticky top-0 z-30 flex h-14 items-center gap-2 px-4 max-md:group-has-data-item/shell:hidden md:px-10">
             <span className="md:hidden">
               <LogoMark size={24} />
             </span>
@@ -436,19 +438,6 @@ export const AppShell = () => {
             />
           </header>
           {signedOut && <SignedOutNotice />}
-          {!signedOut && liveFailure !== null && (
-            <div
-              role="status"
-              className="flex items-center justify-between gap-3 border-b bg-muted/50 px-4 py-2 text-sm md:px-10"
-            >
-              <span>Live updates stopped</span>
-              {liveFailure.reconnect !== undefined && (
-                <Button size="sm" variant="outline" onClick={liveFailure.reconnect}>
-                  Reconnect
-                </Button>
-              )}
-            </div>
-          )}
           {switching !== null && (
             <div className="border-b px-4 py-3 md:px-10">
               <SwitchingNotice switching={switching} onRetry={() => switchTo(switching.target)} />
@@ -460,7 +449,9 @@ export const AppShell = () => {
             data-inert={signedOut}
           >
             <DraftsProvider>
-              <Outlet />
+              <LiveProvider value={live}>
+                <Outlet />
+              </LiveProvider>
             </DraftsProvider>
           </main>
         </div>

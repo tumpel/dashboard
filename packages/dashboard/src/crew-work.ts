@@ -2,6 +2,8 @@ import { SubscriptionStateSchema } from "@tumpel/schemas";
 import { z } from "zod";
 import {
   ApiFailure,
+  type SessionSummary,
+  type Steer,
   type SubscriptionEndReason,
   type SubscriptionPauseReason,
   type SubscriptionSummary,
@@ -9,6 +11,7 @@ import {
 import { UNRECOGNISED_LABEL } from "./api/wording.ts";
 import type { WorkFilter } from "./crew-queries.ts";
 import { relativeTime } from "./fleet.ts";
+import type { SessionEvent } from "./smart-subscriptions.ts";
 
 export const WORK_FILTERS = SubscriptionStateSchema.options;
 
@@ -45,7 +48,26 @@ const PAUSE_REASONS: Record<Exclude<SubscriptionPauseReason["kind"], "ByRequest"
   Unrecognised: UNRECOGNISED_LABEL,
 };
 
+export type PausedWork = Extract<SubscriptionSummary, { state: "Paused" }>;
+
+export const isQuestion = ({ subscriptionId, reason }: PausedWork, events: readonly SessionEvent[]): boolean =>
+  reason.kind === "ByRequest" &&
+  events.some(
+    (event) =>
+      event.event === "QuestionAsked" && event.subscriptionId === subscriptionId && event.question === reason.message,
+  );
+
+export const answeredAt = (
+  { pausedAt }: PausedWork,
+  { lastTurn }: Pick<SessionSummary, "lastTurn">,
+  steers: readonly Steer[],
+): number | undefined =>
+  [...(lastTurn.sender?.kind === "Person" ? [lastTurn] : []), ...steers.filter(({ state }) => state !== "TurnEnded")]
+    .map(({ createdAt }) => createdAt)
+    .filter((createdAt) => createdAt > Date.parse(pausedAt))
+    .toSorted((left, right) => right - left)[0];
+
 export const pauseWording = (reason: SubscriptionPauseReason): { title: string; detail: string } =>
   reason.kind === "ByRequest"
-    ? { title: "The crew waits for you", detail: reason.message }
+    ? { title: "The crew is paused", detail: reason.message }
     : { title: "The crew stopped", detail: PAUSE_REASONS[reason.kind] };
