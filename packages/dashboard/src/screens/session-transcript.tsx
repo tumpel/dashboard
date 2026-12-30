@@ -123,8 +123,8 @@ type TurnRead = ReturnType<typeof useTurnReads>["reads"][number];
 const isSettled = ({ prompt, steers, transcript }: TurnRead): boolean =>
   !prompt.isPending && steers?.isPending !== true && (transcript.error !== null || transcript.data?.drained === true);
 
-const isEndingNoted = ({ turnId }: TurnSummary, { lastTurnId, state }: SessionSummary): boolean =>
-  turnId !== lastTurnId || state === "Archived";
+const isEndingNoted = ({ turnId }: TurnSummary, { lastTurn, state }: SessionSummary): boolean =>
+  turnId !== lastTurn.turnId || state === "Archived";
 
 const rawTitleOf = ({ createdAt }: TurnSummary, now: number): string => `Started ${relativeTime(createdAt, now)}`;
 
