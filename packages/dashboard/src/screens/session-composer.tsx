@@ -38,17 +38,17 @@ const Closed = ({ tenantId, session }: { tenantId: string; session: SessionSumma
 );
 
 interface Submission {
-  draft: string;
+  revision?: number;
   readPrompt: () => string | Promise<string>;
 }
 
-export const useSendTurn = (tenantId: string, sessionId: string, onSent: (draft: string) => void) => {
+export const useSendTurn = (tenantId: string, sessionId: string, onSent: (revision?: number) => void) => {
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ readPrompt }: Submission) => api.sendTurn(sessionId, await readPrompt()),
-    onSuccess: (turn, { draft }) => {
-      onSent(draft);
+    onSuccess: (turn, { revision }) => {
+      onSent(revision);
       return showTurn(queryClient, tenantId, turn);
     },
   });
@@ -60,7 +60,7 @@ export const useRetryTurn = ({ tenantId, sessionId, lastTurnId }: SessionSummary
   const { scrollToEnd } = useMessageScroller();
   const { mutate, isPending, isError, error } = useSendTurn(tenantId, sessionId, () => scrollToEnd());
   const readPrompt = async () => (await queryClient.ensureQueryData(turnOptions(api, tenantId, lastTurnId))).prompt;
-  return { send: () => mutate({ draft: "", readPrompt }), isPending, isError, error };
+  return { send: () => mutate({ readPrompt }), isPending, isError, error };
 };
 
 export const TryAgain = ({ retry: { send, isPending } }: { retry: ReturnType<typeof useRetryTurn> }) => (
@@ -83,19 +83,19 @@ export const Composer = ({
   const api = useTenantApi(tenantId);
   const queryClient = useQueryClient();
   const { scrollToEnd } = useMessageScroller();
-  const { text: draft, survivesReload, write, clearSubmitted } = useDraft(session.sessionId);
-  const showSent = (submitted: string) => {
-    clearSubmitted(submitted);
+  const { text: draft, revision, survivesReload, write, clearRevision } = useDraft(session.sessionId);
+  const showSent = (submitted?: number) => {
+    if (submitted !== undefined) clearRevision(submitted);
     onSent();
     scrollToEnd();
   };
   const send = useSendTurn(tenantId, session.sessionId, showSent);
   const steer = useMutation({
-    mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string; draft: string }) =>
+    mutationFn: ({ turnId, prompt }: { turnId: string; prompt: string; revision: number }) =>
       api.steerTurn(turnId, prompt),
-    onSuccess: ({ turnId }, { draft }) => {
+    onSuccess: ({ turnId }, { revision }) => {
       void queryClient.invalidateQueries({ queryKey: steersKey(tenantId, turnId) });
-      showSent(draft);
+      showSent(revision);
     },
   });
   if (!takesPrompts(session)) return <Closed tenantId={tenantId} session={session} />;
@@ -110,12 +110,12 @@ export const Composer = ({
         : "Send the next prompt";
   const submit = () => {
     if (prompt === "" || pending) return;
-    if (steered === undefined) send.mutate({ draft, readPrompt: () => prompt });
-    else steer.mutate({ turnId: steered.turnId, prompt, draft });
+    if (steered === undefined) send.mutate({ revision, readPrompt: () => prompt });
+    else steer.mutate({ turnId: steered.turnId, prompt, revision });
   };
   const sendInstead = () => {
     steer.reset();
-    send.mutate({ draft, readPrompt: () => prompt });
+    send.mutate({ revision, readPrompt: () => prompt });
   };
   return (
     <form

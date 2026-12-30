@@ -735,75 +735,100 @@ test("a draft is there again on a turn link, after another session and after a r
   assert.deepEqual(sentPrompts, ["Half a thought"]);
 });
 
-for (const { fault, storage } of [
-  {
-    fault: "denies its storage",
-    storage: () => {
-      throw new DOMException("Access is denied.", "SecurityError");
-    },
-  },
-  {
-    fault: "has a full storage",
-    storage: () => ({
-      getItem: () => null,
-      removeItem: () => undefined,
-      setItem: () => {
-        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
-      },
-    }),
-  },
-]) {
-  test(`a browser that ${fault} keeps the text on a turn link and says that a reload loses it`, async (t) => {
-    root?.unmount();
-    document.body.innerHTML = "";
-    sentPrompts.length = 0;
-    const { sessionStorage } = window;
-    Object.defineProperty(window, "sessionStorage", { configurable: true, get: storage });
-    t.after(() => {
-      Object.defineProperty(window, "sessionStorage", { configurable: true, value: sessionStorage });
-    });
-    const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-    const box = () =>
-      screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Send the next prompt" }, { timeout: 10_000 });
-    root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
-    fireEvent.change(await box(), { target: { value: "Half a thought" } });
-    await screen.findByText("This browser cannot save your text. Send it before you reload or close this page.");
-
-    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
-    const panel = within(await screen.findByRole("dialog", { name: "wise owl" }));
-    fireEvent.click((await panel.findAllByRole("link", { name: /^Turn \d+$/ }, { timeout: 10_000 }))[0] as HTMLElement);
-    await waitFor(() => assert.equal(screen.queryAllByRole("dialog").length, 0), { timeout: 10_000 });
-    assert.equal((await box()).value, "Half a thought");
-  });
-}
-
-test("an edit made while the prompt is on its way stays in the box", async (t) => {
+test("a browser that denies its storage keeps the text on a turn link and says that a reload loses it", async (t) => {
   root?.unmount();
   document.body.innerHTML = "";
   sentPrompts.length = 0;
-  const held = Promise.withResolvers<void>();
-  sendAnswered = held.promise;
+  const { sessionStorage } = window;
+  Object.defineProperty(window, "sessionStorage", {
+    configurable: true,
+    get: () => {
+      throw new DOMException("Access is denied.", "SecurityError");
+    },
+  });
   t.after(() => {
-    sendAnswered = undefined;
+    Object.defineProperty(window, "sessionStorage", { configurable: true, value: sessionStorage });
   });
   const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
-  const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
-  root = rendered.root;
+  const box = () =>
+    screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Send the next prompt" }, { timeout: 10_000 });
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
+  fireEvent.change(await box(), { target: { value: "Half a thought" } });
+  await screen.findByText("This browser cannot save your text. Send it before you reload or close this page.");
+
+  fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+  const panel = within(await screen.findByRole("dialog", { name: "wise owl" }));
+  fireEvent.click((await panel.findAllByRole("link", { name: /^Turn \d+$/ }, { timeout: 10_000 }))[0] as HTMLElement);
+  await waitFor(() => assert.equal(screen.queryAllByRole("dialog").length, 0), { timeout: 10_000 });
+  assert.equal((await box()).value, "Half a thought");
+});
+
+test("an edit that no longer fits the storage stays in the box, beside the copy saved before it", async (t) => {
+  root?.unmount();
+  document.body.innerHTML = "";
+  sentPrompts.length = 0;
+  const { sessionStorage } = window;
+  sessionStorage.setItem("tumpel.draft.ses_suspended", "Half a thought");
+  const refuse = () => {
+    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  };
+  const full = new Proxy(sessionStorage, {
+    get: (storage, key) => (key === "setItem" ? refuse : Reflect.get(storage, key)),
+  });
+  Object.defineProperty(window, "sessionStorage", { configurable: true, value: full });
+  t.after(() => {
+    Object.defineProperty(window, "sessionStorage", { configurable: true, value: sessionStorage });
+    sessionStorage.clear();
+  });
+  const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+  root = renderApp(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
   const box = await screen.findByRole<HTMLTextAreaElement>(
     "textbox",
     { name: "Send the next prompt" },
     { timeout: 10_000 },
   );
-  fireEvent.change(box, { target: { value: "Go on." } });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
-  await waitFor(() => assert.deepEqual(sentPrompts, ["Go on."]), { timeout: 10_000 });
-  fireEvent.change(box, { target: { value: "Go on.\n" } });
+  assert.equal(box.value, "Half a thought");
 
-  held.resolve();
-  await screen.findByText("Go on.", { ignore: "textarea" }, { timeout: 10_000 });
-  await waitFor(() => assert.equal(rendered.client.isMutating(), 0), { timeout: 10_000 });
-  assert.equal(box.value, "Go on.\n");
+  fireEvent.change(box, { target: { value: "Half a thought, and more" } });
+  await screen.findByText("This browser cannot save your text. Send it before you reload or close this page.");
+  assert.equal(box.value, "Half a thought, and more");
+  assert.equal(sessionStorage.getItem("tumpel.draft.ses_suspended"), "Half a thought");
 });
+
+for (const { edit, typed } of [
+  { edit: "a new line", typed: ["Go on.\n"] },
+  { edit: "the same text typed again", typed: ["", "Go on."] },
+]) {
+  test(`${edit} while the prompt is on its way stays in the box and in the storage`, async (t) => {
+    root?.unmount();
+    document.body.innerHTML = "";
+    sentPrompts.length = 0;
+    const held = Promise.withResolvers<void>();
+    sendAnswered = held.promise;
+    t.after(() => {
+      sendAnswered = undefined;
+      window.sessionStorage.clear();
+    });
+    const apiOrigin = `http://127.0.0.1:${(controlPlane.address() as AddressInfo).port}`;
+    const rendered = renderAppWithClient(apiOrigin, "/t/tnt_a/sessions/ses_suspended");
+    root = rendered.root;
+    const box = await screen.findByRole<HTMLTextAreaElement>(
+      "textbox",
+      { name: "Send the next prompt" },
+      { timeout: 10_000 },
+    );
+    fireEvent.change(box, { target: { value: "Go on." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => assert.deepEqual(sentPrompts, ["Go on."]), { timeout: 10_000 });
+    for (const value of typed) fireEvent.change(box, { target: { value } });
+
+    held.resolve();
+    await screen.findByText("Go on.", { ignore: "textarea" }, { timeout: 10_000 });
+    await waitFor(() => assert.equal(rendered.client.isMutating(), 0), { timeout: 10_000 });
+    assert.equal(box.value, typed.at(-1));
+    assert.equal(window.sessionStorage.getItem("tumpel.draft.ses_suspended"), typed.at(-1));
+  });
+}
 
 test("activity that arrives between two ticks of the page's clock reads now", async (t) => {
   t.after(() => {
