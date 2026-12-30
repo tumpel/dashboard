@@ -269,12 +269,12 @@ export const useSessionEvents = (tenantId: string, sessionId: string) => {
   });
 };
 
-export const usePause = (tenantId: string, work: PausedWork, onScreen: boolean) => {
+export const usePause = (tenantId: string, work: PausedWork) => {
   const api = useTenantApi(tenantId);
   const { sessionId, subscriptionId, pausedAt, reason } = work;
   return useQuery({
     queryKey: [...pauseKey(tenantId, sessionId), subscriptionId, pausedAt],
-    queryFn: reason.kind === "ByRequest" && onScreen ? () => readPause(api, work, reason.message) : skipToken,
+    queryFn: reason.kind === "ByRequest" ? () => readPause(api, work, reason.message) : skipToken,
   });
 };
 
