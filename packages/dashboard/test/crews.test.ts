@@ -435,7 +435,7 @@ test("the page lands on a linked card once, after the cards above it have loaded
     "GET /v1/crews/crw_a": () => [200, crew],
     "GET /v1/subscriptions": (url) => [
       200,
-      page(url.searchParams.get("state") === "Paused" ? [{ ...above, progress }] : [linked]),
+      url.searchParams.get("state") === "Paused" ? page([{ ...above, progress }]) : page([linked]),
     ],
     "GET /v1/subscriptions/sub_a": () => [200, { ...linked, prompt: "Plan" }],
     "GET /v1/subscriptions/sub_above": async () => {
