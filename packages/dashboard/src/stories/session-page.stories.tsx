@@ -82,7 +82,7 @@ const manyMessages: TumpelApi["readTranscript"] = async (...query) => {
   const turns = page.turns.map((turn) => ({
     ...turn,
     lines: Array.from({ length: 8 }, (_, copy) =>
-      turn.lines.map((line) => ({ ...line, lineSeq: line.lineSeq + copy * 10 })),
+      turn.lines.map((line) => ({ ...line, lineSeq: line.lineSeq + copy * 100 })),
     ).flat(),
   }));
   return { ...page, turns };
