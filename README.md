@@ -15,9 +15,9 @@ The screenshots show the dashboard with the placeholder data from the Storybook 
 
 ![Overview: setup progress, host and session counts, metrics and box slots.](doc/screenshots/overview.png)
 
-![Sessions: the session list with state filters and per-session actions.](doc/screenshots/sessions.png)
+![Sessions: the session list with search, state filters, titles and work items.](doc/screenshots/sessions.png)
 
-![Session detail: the startup timeline and the live transcript of a running turn.](doc/screenshots/session-detail.png)
+![Session detail: an open session beside the list, with a finished turn's answer, a running turn's tool calls and a waiting prompt.](doc/screenshots/session-detail.png)
 
 ![Hosts: enrolled hosts with state, version, labels and free box slots.](doc/screenshots/hosts.png)
 
